@@ -1,0 +1,150 @@
+# Widescreen Unit panel
+
+S3-01 design for the native port. The panel is a read-only part of the main game picture. It follows the map cursor and uses the same unit and forecast data as the standalone Second Screen. Ordinary map commands, the native combat forecast and the standalone screen keep their existing controls.
+
+## Frame and map viewport
+
+All dimensions are logical GBA pixels. Rectangles use half-open bounds. The main frame remains `W × 160`, where `W` is the existing even width from `PortConfig_WideWidth()` or the headless width override. Keep the existing 320 px cap and texture sizes. A 426 px frame is outside the current renderer's width budget.
+
+When the setting is enabled and the current frame qualifies, use `M = min(248, W - 44)` and `P = W - M`. Draw the map at `[0,M) × [0,160)` and the panel at `[M,W) × [0,160)` with no gap. The panel begins at the same column for every camera position at a given width.
+
+| Output | Map width `M` | Panel width `P` | Layout |
+| --- | ---: | ---: | --- |
+| 240×160, native GBA | 240 | 0 | Existing native frame |
+| 256×160, 16:10 | 256 | 0 | Existing widescreen frame on eligible maps |
+| 284×160, 16:9 | 240 | 44 | Compact |
+| 292×160 | 248 | 44 | Compact |
+| 310×160 | 248 | 62 | Compact |
+| 312×160 | 248 | 64 | Full |
+| 320×160, 2:1 | 248 | 72 | Full |
+
+Widths below 284 use the existing path. On a 4:3 display, Auto still resolves to the native 240×160 image with the host's existing letterboxing. In a claimed wide map frame, pass the effective map width `M` to the existing placement math in `port/src/widescreen.c`. With `cam = frame.cameraX`, use `L = min(frame.left, cam)` and `R = max(frame.right, cam + 240)` to preserve the native screen even on undersized maps. Compute the native origin `O` as follows.
+
+- If `R - L >= M`, clamp `floor((M - 240) / 2)` to `[cam + M - R, cam - L]`.
+- Otherwise use `cam - L + floor((M - (R - L)) / 2)`. Center the available span within the map viewport and black-fill beyond it using the existing edge treatment.
+- Clamp the result to `[0, M - 240]`. For example, a 248 px viewport over a 240 px span has four black columns on each side of that span. A map narrower than 240 keeps the game's placement and backdrop inside the native core. The panel never moves into that space.
+
+The native core is always `[O,O + 240)`. Keep the native cursor, HUD, windows and menus inside that interval. For `M > 240`, use the existing terrain, validated range tiles and OAM tags to fill the map viewport. The visible world clip is `[clamp(L - cam + O, 0, M), clamp(R - cam + O, visL, M))`. World OBJ wrap uses `M - O`; weather keeps the existing 256 px repeat and shares the visible-world clip. Report `O` and `M - 240 - O` through `Port_WideLeft/Right()` for the existing unit sprite culling and the standalone map camera outline. These margins describe the last rendered map frame. A newly exposed fringe can take the normal OAM update to populate when leaving the panel or resizing. The native 240 columns are available throughout.
+
+For `M = 240`, use the native PPU path, with both reported map extensions zero. For either width, call the PPU once, then copy each map row using source stride `M` and destination stride `W` into the existing presentation buffer `sWide`. Draw clipped, opaque panel pixels directly into the remaining columns. Complete the composite before SDL or headless presentation. Keep `Port_WideWidth()` as the output width and record the effective map width separately so `Port_WideRight()` never counts panel columns. The PPU never sees panel pixels or a panel-adjusted camera register.
+
+## Visibility and transitions
+
+`Port_WideGameFrame()` remains the authority for whether the PPU currently shows a battle map. Its mode, BG3, forced-blank, battle-map proc and validated tile-ring checks run every frame. Publish a separate per-frame panel eligibility bit alongside the validated map frame. Apply it only when the setting and width qualify. If the map frame fails validation, use the existing centered native picture and bars. If the panel is suppressed while the map frame still validates, give all `W` columns back to the existing widescreen map renderer.
+
+Use the following suppression checks on the game side, before collecting panel data.
+
+- Title, save menus and full-screen UI use the failed-map fallback. Also suppress if the stat screen (`gProcScr_StatScreen`), preparation menu (`ProcScr_PrepMenu`) or world map (`ProcScr_WorldMapMain`) is present while the map parent is still alive.
+- Suppress scripted cutscenes while `EventEngineExists()` or `BattleEventEngineExists()` is true, and during `gProcScr_ChapterIntro` or `gProcScr_ChapterIntroTitleOnly`. This includes events staged on the actual chapter map.
+- Suppress full battle animation while the battle proc or its daemon (`gProc_ekrBattle`, `gProc_ekrBattleDeamon`) is active. For battles shown on the map, suppress during `ProcScr_MapAnimBattle`, `ProcScr_MapAnimEventBattle` and `ProcScr_MapAnimEnd`. Resume from a fresh snapshot on the first qualifying frame after the transition.
+
+An ordinary unit command menu, movement range, AI phase and an idle empty tile remain eligible. `canControl` gates standalone input only. A valid `gProcScr_BKSEL` forecast replaces the sidebar contents in place, subject to the same suppression checks. Canceling immediately restores unit or terrain details. Confirming combat switches to the battle suppression path and discards the forecast.
+
+Keep output width fixed during automatic collapse and reappearance. Publish rendered-frame metadata with the panel width, content mode (unit, terrain or forecast) and native origin. In SDL, invalidate blending with the previous frame when the panel width or content mode changes, even though the texture width may stay fixed. Capture the metadata alongside the frame before processing resize events and clear that presentation history on state load. Keep the existing host scaling and filter options.
+
+## FE8 panel drawing
+
+Use a pixel-aligned visual treatment at native resolution. The 3 px frame uses the FE8 map window's dark outline, warm bevel and inner shade. Draw a 1 px outer dark stroke, a 1 px bevel lit on the top and left and shaded on the bottom and right, then a 1 px dark inner stroke. Chamfer the four outer corners by one pixel and fill them with outline shadow so the composite stays opaque. In unit view, draw single-pixel inset-colored rules at y=116 in compact mode or y=92 in full mode, and at y=139 in both. Use BGR555 palette values expanded to ABGR8888 with the same bit replication as `screen2_game.c`.
+
+| Role | BGR555 channel values `(r,g,b)`, 0–31 |
+| --- | --- |
+| Outline, lit bevel, shaded bevel | (3,3,6), (26,22,13), (12,9,6) |
+| Body, inset, text, label | (5,7,13), (3,4,8), (30,30,28), (29,24,14) |
+| Header for player, ally, enemy, purple, object or no unit | (7,11,22), (6,16,10), (19,7,7), (13,8,19), (10,10,12) |
+| HP normal, at or below half, at or below quarter, predicted loss | (9,25,11), (28,22,7), (28,9,8), (14,6,7) |
+
+Draw the faction tone behind the unit name or forecast name. Use warm text for stat labels and equipped items, ivory for values and a pale violet status line for conditions. Keep header colors when a unit has acted. Use the grey standing sprite for an acted blue unit, matching the standalone view. Draw a 1 px dark shadow under names where the header or inset has room.
+
+For names, class, terrain, status and item text, use the port's `font8x8.h` glyph bitmap at 1× with proportional advance from occupied columns plus one blank column (space advances 3 px). Right-align numbers using their measured advances. Use a 3×5 bitmap with 4 px advance for dense labels and digits, including `-`, `/`, `+`, `×` (or ASCII `x`) and the durability marker. This keeps text on integer pixels with no antialiasing. Use whole-glyph clipping and reserve a trailing dot when truncating. Text supplied by the game keeps the snapshot's localized, ASCII-folded strings. Static compact labels below are the initial English UI strings, matching the standalone renderer.
+
+All panel coordinates below are local to `(M,0)`. Normal content spans `[4,P-4)`. The y coordinate for text is the top row. Bottom padding begins at y=157.
+
+### Unit details
+
+| Content | Compact, `P = 44–62` | Full, `P = 64–72` |
+| --- | --- | --- |
+| Name and class | Faction name strip `[3,13)` in y, name at y=4 and class at y=14 | Same name strip. Class at x=38, y=15 and 23, wrapping on a space where possible |
+| Character art | Standing sprite centered and bottom-aligned in a 32×32 inset at y=22 | Mini portrait or standing sprite in `[4,36) × [14,46)` |
+| Level and experience | y=55, labeled `Lv` at left and `Exp` at right, tiny font | x=38, y=32 and 40, one line each |
+| HP | `HP` and right-aligned `current/max` at y=64, tiny font. Bar `[4,P-4) × [73,77)` | Same text at y=47. Bar `[4,P-4) × [55,59)` |
+| Stats | Two columns split at `P/2`. Row tops 79, 87, 95, 103, 111 | Same split, row tops 61, 67, 73, 79, 85 |
+| Inventory | Equipped name y=117, equipped uses y=125, five 6×6 icons at x=`5 + 7i`, y=132. Gold underline at y=138 marks the equipped slot | Five 9 px rows at y=`94 + 9i`, 8×8 icon at x=4, name from x=14 and durability right-aligned at x=`P-4`. Equip row uses gold text and a gold line at x=3 |
+| Terrain and status | Terrain at y=140, status at y=148 | Same |
+
+The stat pairs are Str or Mag / Skl, Spd / Lck, Def / Res, Con / Mov, Aid / empty. Use `St/Mg`, `Sk`, `Sp`, `Lu`, `Df`, `Rs`, `Cn`, `Mv`, `Ad` in the compact columns. If a signed value needs four characters in compact mode, shorten its label to one character for that row. Values and labels are drawn in separate measured runs. Treat the game's disabled EXP value (255) as a dash. Draw a 1 px dark trough around the HP fill and use `floor(innerWidth * clamp(hp, 0, maxHp) / maxHp)` for the fill, with a one-pixel minimum for positive HP and an empty bar if max HP is zero.
+
+Use `Port_S2Sprite()` with its existing three-frame cadence and faction palette, at 1×. The full variant prefers the unit's 32×32 minimug. Decode ordinary face IDs from the existing `FaceData.imgChibi` and palette using the tile ordering in `PutFaceChibi()`, into a bounded host cache. Fall back to the standing sprite for absent, unsupported special or out-of-range faces. If both graphics are unavailable, use a centered 8×8 faction-colored tile. Compact always uses the sprite so moved units remain recognizable at 16:9.
+
+Use the existing inventory order and equipped flag. Decode item icon tiles and palette directly from `item_icon_tiles` and `item_icon_palette[0]` as four 4bpp tiles per icon. Sample nearest-neighbor at the stated icon sizes. Use a dash glyph in the icon slot for an invalid icon ID. Display durability as `uses/max`, or `--` for unbreakable items. Reserve its measured width before clipping the name. In compact mode the icon strip shows all held slots while the name and durability belong to the equipped item. If a unit holds only unequipped items, the icons remain and the equipped name reads `No equip.`. Use `No items` in the first inventory row or at y=117 for an empty inventory. The terrain line reports the cursor tile. The status line displays the current status text, or `Rescue` if the unit is carrying someone and has no status. Leave the status row blank otherwise.
+
+If a frame qualifies but there is no visible unit or forecast, keep the viewport steady. Use a neutral `Terrain` header and show the terrain name at x=4, y=22. Show a dash for an out-of-bounds cursor and omit the unit and inventory content. Clear the body for every frame.
+
+### Battle forecast
+
+Use the entire panel with a neutral `Forecast` title in the dense font at x=4, y=4 and two stacked side cards with top coordinates `t=16` and `t=86`. Both variants use this arrangement. Each card spans `[4,P-4) × [t,t+68)`. Use the following offsets from `t`.
+
+| Offset | Content |
+| ---: | --- |
+| 0 | Name on an 8 px faction strip. Attacker above defender |
+| 9 | Weapon name, or dash if absent |
+| 18 | `HP` and right-aligned current/max |
+| 24 | 4 px HP trough with current fill and a loss tint within that fill |
+| 30 | `To` and the projected HP value |
+| 38, 46, 54 | Damage, hit, crit. Right-align numbers and append `xN` to damage for multiple attacks |
+| 62 | `Eff.` for effective attacks |
+
+Use the dense font for numeric rows. Treat negative damage, hit or crit as unavailable and show `--` with no attack multiplier. Compute projected HP as `max(0, hp - max(0, foe.mt) * max(0, foe.hits))` with bounded arithmetic. Match the standalone forecast's nominal damage for all listed strikes, without rolling hit or crit. Tint the portion between projected and current HP with the loss color. These are display values and the sidebar never runs battle simulation or handles clicks.
+
+## Data flow and state ownership
+
+The existing snapshot API is `Port_S2Snapshot()`, returning `const struct PortS2State *`. The sidebar uses the contract in `include/port/screen2.h`, which `port/game/screen2_game.c` fills from the map after game updates. Reuse `onMap`, `terrain`, `detail.valid`, `detail.unit`, EXP, all nine stats, magic flag, status, `items[]` and `forecast`. The snapshot already provides sprite ID, faction, acted/rescuing flags, item icon, durability, equipped flag and forecast hit count and effectiveness. Add one field, `unsigned short portraitId`, to `PortS2Detail`, filled via `GetUnitMiniPortraitId()`. Zero represents missing art. Any other consumer of the snapshot can ignore that field.
+
+Factor terrain, unit detail and forecast collection into a shared internal helper. Add a game-thread lightweight entry point, `Port_S2UnitSnapshot()`, that fills a separate transient `PortS2State` with just those fields and `onMap`. Keep the existing full entry point for the standalone map, army, controls and diagnostics. Its existing map-picture rebuild, unit scan and camera outline remain on that path. Reuse the same localized text cache and game-side getters, with localized text decoded into caller-owned scratch. The sidebar calls the lightweight API once on eligible frames and consumes the result immediately, before any other consumer. It falls back to the legacy map renderer if `onMap` is false. This API has no input queue side effects.
+
+Preserve the existing cursor/selected-unit priority. Read terrain only for an in-bounds cursor and resolve the unit from `gBmMapUnit` first. On an empty tile during non-idle player phase, use the existing acting-unit fallback. For sidebar presentation reject invalid/dead/rescued units, hidden cursor candidates and any non-player candidate outside player fog visibility. A deliberately hidden blue acting unit may still be shown while moving if it is the active player unit, valid, alive and deployed. Never infer a unit from other occupancy maps through fog. Keep the standalone selection behavior available through its existing entry point. Zero or freshly fill the sidebar view each call, and require forecast participants as well as the forecast proc before rendering the forecast.
+
+Put sidebar layout metadata, snapshots, decoded glyph/icon/portrait caches, and compositing buffers in ordinary host or game-side non-serialized storage. Game-side scratch follows the existing `#pragma clang section bss = "" data = ""` scope. Avoid `PORT_STATE`, the serialized game/EWRAM/IWRAM sections, GBA registers, palettes, OAM and VRAM when drawing the sidebar. Use bounded, validated ROM asset reads and private decode scratch, never the native face, icon or text drawing routines that allocate tiles or schedule DMA. Use existing fixed GBA mappings and low image base `0x10000000` with the current Windows linker settings. Keep POSIX and ELF build paths intact.
+
+Keep save-state version, region order, section sizes and serialized structs intact. Preserve the current native build/address checks, which already limit states containing raw native pointers to compatible binaries. The panel preference stays in the host config across loads. Rebuild layout/snapshot on the next frame after load, reset or chapter transition and discard cached presentation geometry on load or reset. Cache only immutable art by asset ID within a loaded ROM and clear it when the ROM changes. For SDL save thumbnails, record the native origin alongside the last uploaded frame. When the panel is visible, copy its 240 native map columns into the existing 240×160 thumbnail. Continue the legacy center crop for frames without the panel. The thumbnail byte format is unchanged.
+
+## Settings and host integration
+
+```ini
+[video]
+widescreen_unit_panel = false
+```
+
+Add `bool widescreenUnitPanel` to `PortConfig` in `port/include/port_config.h`, default false. Read and write the key using the existing boolean convention in `port/src/config.c`. In `port/src/menu.cpp`, add the **Widescreen unit panel** checkbox directly below **Widescreen** on the Video page, with help text “Shows unit details on battle maps at 16:9 or wider.” Keep the checkbox editable at every width so a preference can be set before resizing. Use the existing config apply/save path in `host_sdl.c` to pass the option to the compositor on the game thread, including initial configuration. Apply on the following rendered frame. The composed frame continues through the normal presentation path and includes the panel in main-window captures.
+
+The `second_screen` setting is independent. The desktop window and Android lower display can still show Map, Unit or Army. A standalone Unit view and the sidebar can display the same forecast simultaneously. The sidebar uses no touch regions, hotkeys or mouse targets. The standalone screen still owns its tab, cursor and button handling. When disabled, the 240 px native path, current widescreen geometry, OAM rules and fallback rendering follow the existing code path.
+
+## Implementation sequence and verification
+
+1. Share the game-side snapshot collection, add the lightweight reader and portrait field, and publish sidebar eligibility from validated wide frames.
+2. Add effective viewport placement and compositing to `port/src/widescreen.c`. Put the plain C renderer in `port/src/unit_panel.c` and add it to the common `fe8_port` sources in CMake. Add the settings and host wiring, including the presentation history and thumbnail changes. Add `--unit-panel on|off` to `port/src/host_headless.c` so the headless host can drive the same option independently of SDL. Default it to off and reject other values.
+3. Run the matrix below on a Windows UCRT64 headless EU build and smoke-check the SDL toggle. Keep fixtures, save copies, logs and output under ignored `build-headless-eu/` or `build-eu/`. Use a private SRAM copy per run and the local matching EU ROM. Start with bounded runs of at most 3,000 frames and a 60-second process timeout. Use `--dump-every 1` only for short transition replays located from a sparse capture or the existing Second Screen trace.
+
+Example post-implementation commands from the repository root in the UCRT64 shell. Prepare `panel-fixtures/map.sav` as a disposable SRAM copy with a resumable chapter and derive the resume input from one sparse run for that fixture. Put the replay arguments in `panel-fixtures/replay-args.txt`, one shell argument per line (for example, `--press` on one line and `700:A:3` on the next). Replay the same input in every variant. Set the frame budget to the final sample plus one.
+
+```sh
+cmake -S . -B build-headless-eu -G Ninja -DFE8_HOST=headless -DFE8_REGION=eu \
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang \
+  -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_ASM_COMPILER=clang
+ninja -C build-headless-eu -j4
+rom='/c/progs/msys2/tmp/opencode/rom/Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba'
+cp build-headless-eu/panel-fixtures/map.sav build-headless-eu/panel-on.sav
+mapfile -t replay < build-headless-eu/panel-fixtures/replay-args.txt
+timeout 60s ./build-headless-eu/fe8_headless.exe --rom "$rom" --width 284 \
+  --unit-panel on --screen2 2 --frames 3000 --dump-every 60 "${replay[@]}" \
+  --save build-headless-eu/panel-on.sav --out build-headless-eu/panel-on
+```
+
+Use existing `--press FRAME:KEYS:LEN` for chapter entry, cursor movement, forecast, confirmation, cancellation and menu transitions. When coordinating with the standalone Map view, `--screen2 1 --touch2 FRAME:X:Y` can move the cursor while player input is free. Capture P6 main frames from `frame_*.ppm` and standalone frames from `screen2_*.ppm`. Parse width, height and pixel bytes, then use per-row crops for comparisons. Inspect nearest-neighbor magnified captures for readability as well.
+
+| Check | Evidence required |
+| --- | --- |
+| Disabled and below threshold | Compare matched 240, 256, 284 and 320 disabled frames byte-for-byte against the pre-feature build. On/off equality at 240 and 256. Use deterministic boot/input and matching SRAM for cross-build runs. |
+| Panel bounds and camera | Compare a 284 enabled map's first 240 columns with the same native frame. At 292, 310, 312 and 320, verify the stated seam, then compare the enabled map crop to a panel-disabled run at width `M` using the same gameplay frame. Check center and both camera limits, the native cursor and HUD, movement/range tiles, weather and a world sprite crossing the visible fringe. On a narrow-map fixture, verify black columns and centering in `[0,M)` with an opaque panel at `[M,W)`. |
+| Unit, empty terrain and fog | Hover blue, green and red units, an acted blue unit and an empty tile. Inspect art, clipped long names, HP thresholds, held-item order, equip marker, durability, rescue/status and neutral terrain. On a fog fixture verify that moving onto a hidden enemy tile yields terrain only. Check missing art and five-item rows at 284 and 320. |
+| Forecast and collapse | Sample consecutive frames around forecast open, cancel and confirm. Verify names, initial and projected HP, damage multiplier and no-counter display against standalone Unit output. Verify collapse for title, world map, stat screen, event dialogue and both battle animation modes, and recovery on return. Compare collapsed output with legacy rendering at the same width at settled frames. |
+| State and host behavior | Within the feature build, save a map with `--state-save FRAME:FILE` while off and load it with `--state-load FRAME:FILE` while on, then reverse the options. Confirm current data and config drive the first eligible frame, and compare matched state sizes and serialized region layout against the pre-feature build. Test an existing state from an address-compatible build with the normal loader. Use `--dump-mem FRAME:FILE` on matched on/off frames to compare I/O, palette, VRAM and OAM at width 284 versus native width 240 after the map settles. In SDL, toggle while on a map and on a non-map screen, restart to check persistence, resize through the threshold, check the 240×160 state thumbnail, and exercise standalone modes and touches with the sidebar enabled. Check that frame blending never shows the outgoing panel after collapse. |

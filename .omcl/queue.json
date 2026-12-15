@@ -966,10 +966,83 @@
         "rationale": "UI/PPU architecture and diegetic visual design should be nailed down cleanly before implementation."
       },
       "max_attempts": 3,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "blocked_reason": null,
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-15T21:51:08Z",
+          "finished_at": "2026-12-15T21:58:35Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\S3-01\\attempt_1",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 375.34,
+            "status": "DONE",
+            "summary": "Completed the design-first specification for the right-side Unit panel. It defines exact layouts for 284–320 px frames, preserves the native 240 px map area, and specifies forecast handling, automatic collapse, snapshot data flow, save-state compatibility, settings, and headless PPM verification. No gameplay source was modified. Runtime verification is planned for implementation.",
+            "files_changed": [
+              "docs/DESIGN-WIDESCREEN-UNIT-PANEL.md"
+            ],
+            "checks_run": [
+              {
+                "command": "git diff --stat docs/DESIGN-WIDESCREEN-UNIT-PANEL.md",
+                "passed": true,
+                "notes": "Exited successfully. The document is untracked, so the required command produced no output."
+              },
+              {
+                "command": "git diff --no-index --check -- /dev/null docs/DESIGN-WIDESCREEN-UNIT-PANEL.md",
+                "passed": true,
+                "notes": "Reported no whitespace errors. Exit 1 indicates the new file differs from the empty baseline."
+              },
+              {
+                "command": "Python width-table and viewport bounds assertions",
+                "passed": true,
+                "notes": "Validated every qualifying even width and sampled camera positions across narrow and wide maps."
+              },
+              {
+                "command": "git status --short --untracked-files=all",
+                "passed": true,
+                "notes": "The design document is the only task change. The existing .omcl/queue.json modification was present before work began."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 70.61,
+            "verdict": "APPROVE",
+            "summary": "Independent review of S3-01 (docs/DESIGN-WIDESCREEN-UNIT-PANEL.md) passed all acceptance criteria. The design document is concrete, internally consistent, and verified against the existing widescreen, second-screen, config, menu, SDL, headless, and FE8 game headers. Geometry and pixel bounds for compact (44-62 px) and full (64-72 px) panel modes fit cleanly within 284-320x160 without overlap, save-state and legacy 4:3/widescreen compatibility are preserved, and no gameplay or source files were modified.",
+            "acceptance_checks": [
+              {
+                "criterion": "docs/DESIGN-WIDESCREEN-UNIT-PANEL.md exists and specifies exact pixel layout, map-viewport interaction, diegetic FE8 visual styling, data-flow from screen2_game.c, edge cases (narrow maps, battle/cutscene transitions, battle forecast), config options, and verification steps.",
+                "evidence": "Read docs/DESIGN-WIDESCREEN-UNIT-PANEL.md (150 lines). Verified exact pixel geometry for 284-320 px frames (M=min(248, W-44), P=W-M, compact 44-62 px and full 64-72 px layouts, non-overlapping y coordinates within [3,157)), map-viewport origin/clipping and narrow-map centering math, BGR555 palette and 8x8/3x5 font rendering, PortS2State/Port_S2UnitSnapshot data flow and portraitId addition, all referenced FE8 proc/asset symbols (gProcScr_StatScreen, ProcScr_PrepMenu, ProcScr_WorldMapMain, EventEngineExists, BattleEventEngineExists, gProcScr_ChapterIntro, gProcScr_ChapterIntroTitleOnly, gProc_ekrBattle, gProc_ekrBattleDeamon, ProcScr_MapAnimBattle, ProcScr_MapAnimEventBattle, ProcScr_MapAnimEnd, GetUnitMiniPortraitId, FaceData.imgChibi, PutFaceChibi, item_icon_tiles, item_icon_palette, font8x8.h) verified present in repo, settings.ini/PortConfig/ImGui menu integration, and headless PPM verification matrix.",
+                "passed": true
+              },
+              {
+                "criterion": "Design preserves save-state compatibility and 4:3 / existing widescreen behavior when disabled.",
+                "evidence": "Design keeps all panel metadata, snapshots, art caches, and compositing buffers out of PORT_STATE and serialized EWRAM/IWRAM sections (using #pragma clang section bss = \"\" data = \"\"), never writes GBA IO/palette/VRAM/OAM, preserves save-state format and 240x160 SDL thumbnails, defaults widescreen_unit_panel to false, and leaves 4:3 (<284 px) and disabled widescreen paths plus POSIX/ELF build paths unchanged.",
+                "passed": true
+              },
+              {
+                "criterion": "No gameplay source files are modified yet (design-first gate before implementation).",
+                "evidence": "Verified via git status --short --untracked-files=all and git diff --stat: only pre-existing .omcl/queue.json (2+/2-) is modified and docs/DESIGN-WIDESCREEN-UNIT-PANEL.md is untracked. git diff --stat docs/DESIGN-WIDESCREEN-UNIT-PANEL.md exited 0 with no diff against tracked files. No gameplay, port, build, or ROM files were modified or tracked.",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 446.37
     },
     {
       "id": "S3-02",
