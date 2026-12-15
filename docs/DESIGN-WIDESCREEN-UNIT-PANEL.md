@@ -44,18 +44,19 @@ Keep output width fixed during automatic collapse and reappearance. Publish rend
 
 ## FE8 panel drawing
 
-Use a pixel-aligned visual treatment at native resolution. The 3 px frame uses the FE8 map window's dark outline, warm bevel and inner shade. Draw a 1 px outer dark stroke, a 1 px bevel lit on the top and left and shaded on the bottom and right, then a 1 px dark inner stroke. Chamfer the four outer corners by one pixel and fill them with outline shadow so the composite stays opaque. In unit view, draw single-pixel inset-colored rules at y=116 in compact mode or y=92 in full mode, and at y=139 in both. Use BGR555 palette values expanded to ABGR8888 with the same bit replication as `screen2_game.c`.
+The panel is **widescreen-only** (never shown in 4:3 or widths below `284` px) and uses FE8's own popup-window visual system so it looks and behaves like a native in-game window:
 
-| Role | BGR555 channel values `(r,g,b)`, 0–31 |
+- **Popup-window frame & background**: Decode `gUiFrameImage` (via `Decompress` into a private host scratch buffer once per ROM load, never touching GBA VRAM) and tile its 8×8 border/corner/fill tiles across `[0,P) × [0,160)` just like `DrawUiFrame2()`.
+- **Dynamic Window Color palette**: Export `uint8_t windowColor` (`gPlaySt.config.windowColor & 3`) in the lightweight snapshot and render the window tiles with the corresponding ROM palette (`gUiFramePaletteA`, `gUiFramePaletteB`, `gUiFramePaletteC`, or `gUiFramePaletteD` from `src/uiutils.c`). Changing Window Color in FE8's in-game Options menu immediately re-themes the sidebar to match every popup window in the game.
+- **Faction header & HP bar accents**: Draw a subtle faction-colored header strip behind the unit/forecast name (and keep grey standing sprites for acted blue units), and render the HP bar using FE8's stat-bar palette / BGR555 accents expanded to ABGR8888:
+
+| Role | Source / BGR555 `(r,g,b)` |
 | --- | --- |
-| Outline, lit bevel, shaded bevel | (3,3,6), (26,22,13), (12,9,6) |
-| Body, inset, text, label | (5,7,13), (3,4,8), (30,30,28), (29,24,14) |
-| Header for player, ally, enemy, purple, object or no unit | (7,11,22), (6,16,10), (19,7,7), (13,8,19), (10,10,12) |
-| HP normal, at or below half, at or below quarter, predicted loss | (9,25,11), (28,22,7), (28,9,8), (14,6,7) |
+| Window frame & body | ROM `gUiFrameImage` + `gUiFramePaletteA..D[gPlaySt.config.windowColor]` |
+| Header for player, ally, enemy, purple, object/empty | `(7,11,22)`, `(6,16,10)`, `(19,7,7)`, `(13,8,19)`, `(10,10,12)` |
+| HP normal, ≤50%, ≤25%, predicted loss | `(9,25,11)`, `(28,22,7)`, `(28,9,8)`, `(14,6,7)` |
 
-Draw the faction tone behind the unit name or forecast name. Use warm text for stat labels and equipped items, ivory for values and a pale violet status line for conditions. Keep header colors when a unit has acted. Use the grey standing sprite for an acted blue unit, matching the standalone view. Draw a 1 px dark shadow under names where the header or inset has room.
-
-For names, class, terrain, status and item text, use the port's `font8x8.h` glyph bitmap at 1× with proportional advance from occupied columns plus one blank column (space advances 3 px). Right-align numbers using their measured advances. Use a 3×5 bitmap with 4 px advance for dense labels and digits, including `-`, `/`, `+`, `×` (or ASCII `x`) and the durability marker. This keeps text on integer pixels with no antialiasing. Use whole-glyph clipping and reserve a trailing dot when truncating. Text supplied by the game keeps the snapshot's localized, ASCII-folded strings. Static compact labels below are the initial English UI strings, matching the standalone renderer.
+- **FE8 proportional ROM font**: Render unit names, class names, item names, and status text using FE8's own proportional `System` ROM glyph table (`EuGetGlyphTable(gEuTextGlyphs_System, 0x100)` on EU builds, or the US system glyph table in `src/fontgrp.c`) decoded directly from `struct Glyph` (`glyph->width` and 2bpp bitmap: 0=transparent, 1=shadow, 2=body, 3=highlight) into a private host cache. This gives authentic GBA Fire Emblem typography, narrower proportional advances (~4–6 px) so names like `Eirika`, `Rapier`, and `Vulnerary` fit far more cleanly, and native EU accented glyph support. Use a crisp 3×5 pixel font (4 px advance) only for dense compact stat labels/numbers where horizontal space is tight. Use whole-glyph clipping with a trailing `.` when truncating.
 
 All panel coordinates below are local to `(M,0)`. Normal content spans `[4,P-4)`. The y coordinate for text is the top row. Bottom padding begins at y=157.
 
@@ -63,21 +64,21 @@ All panel coordinates below are local to `(M,0)`. Normal content spans `[4,P-4)`
 
 | Content | Compact, `P = 44–62` | Full, `P = 64–72` |
 | --- | --- | --- |
-| Name and class | Faction name strip `[3,13)` in y, name at y=4 and class at y=14 | Same name strip. Class at x=38, y=15 and 23, wrapping on a space where possible |
+| Name and class | Faction name strip `[3,13)` in y, name at y=4 and class at y=14 (FE8 ROM font) | Same name strip. Class at x=38, y=15 and 23, wrapping on a space where possible (FE8 ROM font) |
 | Character art | Standing sprite centered and bottom-aligned in a 32×32 inset at y=22 | Mini portrait or standing sprite in `[4,36) × [14,46)` |
-| Level and experience | y=55, labeled `Lv` at left and `Exp` at right, tiny font | x=38, y=32 and 40, one line each |
-| HP | `HP` and right-aligned `current/max` at y=64, tiny font. Bar `[4,P-4) × [73,77)` | Same text at y=47. Bar `[4,P-4) × [55,59)` |
+| Level and experience | y=55, labeled `Lv` at left and `Exp` at right, dense font | x=38, y=32 and 40, one line each |
+| HP | `HP` and right-aligned `current/max` at y=64, dense font. Bar `[4,P-4) × [73,77)` | Same text at y=47. Bar `[4,P-4) × [55,59)` |
 | Stats | Two columns split at `P/2`. Row tops 79, 87, 95, 103, 111 | Same split, row tops 61, 67, 73, 79, 85 |
-| Inventory | Equipped name y=117, equipped uses y=125, five 6×6 icons at x=`5 + 7i`, y=132. Gold underline at y=138 marks the equipped slot | Five 9 px rows at y=`94 + 9i`, 8×8 icon at x=4, name from x=14 and durability right-aligned at x=`P-4`. Equip row uses gold text and a gold line at x=3 |
-| Terrain and status | Terrain at y=140, status at y=148 | Same |
+| Inventory | Equipped name y=117 (FE8 ROM font), equipped uses y=125, five 6×6 icons at x=`5 + 7i`, y=132. Gold underline at y=138 marks the equipped slot | Five 9 px rows at y=`94 + 9i`, 8×8 icon at x=4, name from x=14 (FE8 ROM font) and durability right-aligned at x=`P-4`. Equip row uses gold text and a gold line at x=3 |
+| Bottom area (`y = 139..156`) | **Intentionally left blank** (reserved for future features; do not draw terrain name here; optionally show active status condition only if non-empty, or keep completely empty) | **Intentionally left blank** (same — reserved for future features; omit `"Plain"` / terrain footer) |
 
 The stat pairs are Str or Mag / Skl, Spd / Lck, Def / Res, Con / Mov, Aid / empty. Use `St/Mg`, `Sk`, `Sp`, `Lu`, `Df`, `Rs`, `Cn`, `Mv`, `Ad` in the compact columns. If a signed value needs four characters in compact mode, shorten its label to one character for that row. Values and labels are drawn in separate measured runs. Treat the game's disabled EXP value (255) as a dash. Draw a 1 px dark trough around the HP fill and use `floor(innerWidth * clamp(hp, 0, maxHp) / maxHp)` for the fill, with a one-pixel minimum for positive HP and an empty bar if max HP is zero.
 
 Use `Port_S2Sprite()` with its existing three-frame cadence and faction palette, at 1×. The full variant prefers the unit's 32×32 minimug. Decode ordinary face IDs from the existing `FaceData.imgChibi` and palette using the tile ordering in `PutFaceChibi()`, into a bounded host cache. Fall back to the standing sprite for absent, unsupported special or out-of-range faces. If both graphics are unavailable, use a centered 8×8 faction-colored tile. Compact always uses the sprite so moved units remain recognizable at 16:9.
 
-Use the existing inventory order and equipped flag. Decode item icon tiles and palette directly from `item_icon_tiles` and `item_icon_palette[0]` as four 4bpp tiles per icon. Sample nearest-neighbor at the stated icon sizes. Use a dash glyph in the icon slot for an invalid icon ID. Display durability as `uses/max`, or `--` for unbreakable items. Reserve its measured width before clipping the name. In compact mode the icon strip shows all held slots while the name and durability belong to the equipped item. If a unit holds only unequipped items, the icons remain and the equipped name reads `No equip.`. Use `No items` in the first inventory row or at y=117 for an empty inventory. The terrain line reports the cursor tile. The status line displays the current status text, or `Rescue` if the unit is carrying someone and has no status. Leave the status row blank otherwise.
+Use the existing inventory order and equipped flag. Decode item icon tiles and palette directly from `item_icon_tiles` and `item_icon_palette[0]` as four 4bpp tiles per icon. Sample nearest-neighbor at the stated icon sizes. Use a dash glyph in the icon slot for an invalid icon ID. Display durability as `uses/max`, or `--` for unbreakable items. Reserve its measured width before clipping the name. In compact mode the icon strip shows all held slots while the name and durability belong to the equipped item. If a unit holds only unequipped items, the icons remain and the equipped name reads `No equip.`. Use `No items` in the first inventory row or at y=117 for an empty inventory. Leave the bottom area (`y = 139..156`) intentionally blank (reserved for future features; do not display terrain name there).
 
-If a frame qualifies but there is no visible unit or forecast, keep the viewport steady. Use a neutral `Terrain` header and show the terrain name at x=4, y=22. Show a dash for an out-of-bounds cursor and omit the unit and inventory content. Clear the body for every frame.
+If a frame qualifies but there is no visible unit or forecast, keep the viewport steady with the active FE8 popup window frame and blank interior (no terrain footer). Clear the body for every frame.
 
 ### Battle forecast
 
@@ -97,7 +98,7 @@ Use the dense font for numeric rows. Treat negative damage, hit or crit as unava
 
 ## Data flow and state ownership
 
-The existing snapshot API is `Port_S2Snapshot()`, returning `const struct PortS2State *`. The sidebar uses the contract in `include/port/screen2.h`, which `port/game/screen2_game.c` fills from the map after game updates. Reuse `onMap`, `terrain`, `detail.valid`, `detail.unit`, EXP, all nine stats, magic flag, status, `items[]` and `forecast`. The snapshot already provides sprite ID, faction, acted/rescuing flags, item icon, durability, equipped flag and forecast hit count and effectiveness. Add one field, `unsigned short portraitId`, to `PortS2Detail`, filled via `GetUnitMiniPortraitId()`. Zero represents missing art. Any other consumer of the snapshot can ignore that field.
+The existing snapshot API is `Port_S2Snapshot()`, returning `const struct PortS2State *`. The sidebar uses the contract in `include/port/screen2.h`, which `port/game/screen2_game.c` fills from the map after game updates. Reuse `onMap`, `detail.valid`, `detail.unit`, EXP, all nine stats, magic flag, status, `items[]` and `forecast`. The snapshot already provides sprite ID, faction, acted/rescuing flags, item icon, durability, equipped flag and forecast hit count and effectiveness. Add `unsigned short portraitId` to `PortS2Detail` (filled via `GetUnitMiniPortraitId()`, zero = missing art) and `unsigned char windowColor` to `PortS2State` (filled via `gPlaySt.config.windowColor & 3`). Any other consumer of the snapshot can ignore those fields.
 
 Factor terrain, unit detail and forecast collection into a shared internal helper. Add a game-thread lightweight entry point, `Port_S2UnitSnapshot()`, that fills a separate transient `PortS2State` with just those fields and `onMap`. Keep the existing full entry point for the standalone map, army, controls and diagnostics. Its existing map-picture rebuild, unit scan and camera outline remain on that path. Reuse the same localized text cache and game-side getters, with localized text decoded into caller-owned scratch. The sidebar calls the lightweight API once on eligible frames and consumes the result immediately, before any other consumer. It falls back to the legacy map renderer if `onMap` is false. This API has no input queue side effects.
 
