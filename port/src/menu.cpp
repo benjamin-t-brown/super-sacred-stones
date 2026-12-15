@@ -318,6 +318,10 @@ void PageVideo()
 #ifndef __ANDROID__
     changed |= ImGui::Checkbox("Fullscreen", &cfg.fullscreen);
 #endif
+#ifdef _WIN32
+    changed |= ImGui::Checkbox("Skip Startup Splashes", &cfg.skipIntro);
+    Hint("Applies on the next launch or soft reset. Turn this off to choose a language on European ROMs.");
+#endif
     changed |= ImGui::Checkbox("Integer scaling (even pixels)", &cfg.integerScaling);
     changed |= ImGui::Checkbox("Smooth filter (bilinear)", &cfg.smoothScaling);
     changed |= ImGui::Combo("Effect", &cfg.filter, kFilters, PORT_FILTER_COUNT);

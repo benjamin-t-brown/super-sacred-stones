@@ -34,6 +34,22 @@ extern struct ProcCmd CONST_DATA ProcScr_GameEarlyStartUI[]; // pre-intro cutsce
 extern struct ProcCmd CONST_DATA ProcScr_OpAnim[]; // intro cutscene
 extern struct ProcCmd CONST_DATA ProcScr_WorldMapWrapper[];
 
+#if defined(PLATFORM_PC) && defined(_WIN32)
+static void GameControl_TrySkipStartup(struct GameCtrlProc * proc)
+{
+    if (!Port_HostSkipIntro())
+        return;
+
+    // AgbMain has already loaded the saved language before starting GAMECTRL.
+    GameControl_8009A58(proc);
+    EnableKeyComboResetEN();
+    GameControl_EnableSoundEffects(proc);
+    StartBgmExt(SONG_MAIN_THEME, 0, 0);
+    sub_8009AD8(proc);
+    Proc_Goto(proc, LGAMECTRL_EXEC_SAVEMENU);
+}
+#endif
+
 struct ProcCmd CONST_DATA gUnused_085916BC[] =
 {
     PROC_CALL(GameControl_8009A58),
@@ -49,6 +65,9 @@ struct ProcCmd CONST_DATA gProcScr_GameControl[] =
 
     PROC_15,
     PROC_CALL(GameControl_CallEraseSaveEventWithKeyCombo),
+#if defined(PLATFORM_PC) && defined(_WIN32)
+    PROC_CALL(GameControl_TrySkipStartup),
+#endif
 #ifdef REGION_EU
     PROC_SLEEP(0),
     PROC_START_CHILD_BLOCKING(gProcScr_EuSelectLanguage),

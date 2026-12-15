@@ -1265,6 +1265,13 @@ void Port_HostFrameBoundary(void)
 
 // ---- host interface -------------------------------------------------------------
 
+#ifdef _WIN32
+int Port_HostSkipIntro(void)
+{
+    return sConfig.skipIntro;
+}
+#endif
+
 bool Port_HostInit(const PortHostConfig* cfg)
 {
     if (cfg->argc > 1)

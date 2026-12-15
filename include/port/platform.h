@@ -39,6 +39,11 @@ void Port_SramWritten(void);
  * same there, so the host can take or restore save states. */
 void Port_HostFrameBoundary(void);
 
+#ifdef _WIN32
+/* Host preference read on boot and soft reset. */
+int Port_HostSkipIntro(void);
+#endif
+
 /* Testing aid: the chapter a new game starts on, from the FE8_WARP environment
  * variable (a chapter index), or 0. */
 int Port_NewGameChapter(void);

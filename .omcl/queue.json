@@ -666,10 +666,99 @@
         "rationale": "Focused proc-flow change in gamecontrol.c plus config toggle; smart reviewer checks EU language init and palette/audio state."
       },
       "max_attempts": 3,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "blocked_reason": null,
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-15T21:28:02Z",
+          "finished_at": "2026-12-15T21:40:52Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\Q2-01\\attempt_1",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 609.9,
+            "status": "DONE",
+            "summary": "Windows SDL now boots directly to the Save/New Game menu by default. Set [game] skip_intro = false in settings.ini or turn off Skip Startup Splashes under Video to restore the original startup sequence and EU language picker. The Windows headless build supports --skip-intro for scripted runs.",
+            "files_changed": [
+              "include/port/platform.h",
+              "port/include/port_config.h",
+              "port/src/config.c",
+              "port/src/host_headless.c",
+              "port/src/host_sdl.c",
+              "port/src/menu.cpp",
+              "src/gamecontrol.c"
+            ],
+            "checks_run": [
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "Built without warnings."
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "Built without warnings."
+              },
+              {
+                "command": "EU headless startup, soft-reset, audio, and save-state smoke tests",
+                "passed": true,
+                "notes": "New Game rendered by frame 20. Saved French survived soft reset. A same-build save state restored with skipping disabled and resumed pixel-identical menu rendering. Recorded audio had no clipping or silent gaps in the sampled menu intervals."
+              },
+              {
+                "command": "EU SDL startup and ImGui settings smoke tests",
+                "passed": true,
+                "notes": "Verified direct English and French menu entry, matching menu palette and sprite data, and the EU language picker with skipping disabled. Toggled the ImGui checkbox and verified settings.ini persistence."
+              },
+              {
+                "command": "git diff --check",
+                "passed": true,
+                "notes": "No whitespace issues."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 159.62,
+            "verdict": "APPROVE",
+            "summary": "Independent review approves Q2-01. All Windows-specific startup-skip logic, config persistence, ImGui option, and headless --skip-intro support are cleanly guarded with #ifdef _WIN32 (preserving POSIX/Linux/macOS/Android parity), both EU targets build cleanly with the required 0x10000000 non-ASLR PE layout, and headless/SDL smoke tests confirm direct main-menu boot, EU saved-language loading, soft-reset, save-state, visual, and audio integrity.",
+            "acceptance_checks": [
+              {
+                "criterion": "Launching build-eu/fe8.exe skips the startup splash/intro screens and boots directly to the main menu.",
+                "evidence": "Verified PortConfig_Defaults sets skipIntro=true on _WIN32, Port_HostSkipIntro returns sConfig.skipIntro, and GameControl_TrySkipStartup initializes reset/sound/BGM and jumps to LGAMECTRL_EXEC_SAVEMENU. Verified headless --skip-intro renders the New Game / Extras main menu by frame 30 (and survives A+B+Start+Select soft reset), and build-eu/fe8.exe launches cleanly with the EU ROM and settings.ini.",
+                "passed": true
+              },
+              {
+                "criterion": "EU ROM language initialization works cleanly without visual, audio, or palette glitches.",
+                "evidence": "Verified AgbMain calls EuLoadLanguage() before StartGame(). Visually inspected rendered frames for default English (New Game / Extras), persisted German from .sav (Neues Spiel / Extras) under --skip-intro, and the EU language selector when skipping is disabled. Verified 48 kHz stereo WAV output has active main-theme BGM with peak=8305, rms=2220.7, clipped=0, and verified save-state save/load compatibility.",
+                "passed": true
+              },
+              {
+                "criterion": "Option is exposed in settings.ini / ImGui options menu so splashes can be re-enabled if desired.",
+                "evidence": "Verified port/src/config.c defaults, loads, and saves [game] skip_intro (true/false) and port/src/menu.cpp exposes the 'Skip Startup Splashes' checkbox with hint in PageVideo() calling sHost.applyConfig() on change, all guarded under #ifdef _WIN32.",
+                "passed": true
+              },
+              {
+                "criterion": "Both build-headless-eu and build-eu build cleanly and pass smoke tests.",
+                "evidence": "Ran 'ninja -C build-headless-eu -j4' and 'ninja -C build-eu -j4' (both exited 0 cleanly). Verified PE32+ headers for both binaries preserve ImageBase=0x10000000 with DYNAMIC_BASE=False and HIGH_ENTROPY_VA=False. Ran headless EU skip, no-skip, soft-reset, language-persistence, save-state restore, and SDL launch smoke tests; all passed.",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 769.87
     }
   ]
 }

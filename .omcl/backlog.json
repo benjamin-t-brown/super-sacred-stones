@@ -4,6 +4,37 @@
   "notes": "Future phases held in backlog until promoted into queue.json via `omcl promote`.",
   "tasks": [
     {
+      "id": "Q2-02",
+      "phase": "Phase 2: Windows Documentation & Polish",
+      "title": "Add --no-audio / FE8_NO_AUDIO silent-boot option for host_sdl and silence OMCL agent runs",
+      "description": "Add a clean silent-boot option to the SDL frontend so users and automated background agents can launch fe8.exe without sound/music.\n\nDetails:\n- In port/src/host_sdl.c:\n  - Support `--no-audio` / `--mute` CLI flag (in addition to passing the ROM path, in any order) AND `FE8_NO_AUDIO=1` (any non-empty non-\"0\" value) environment variable.\n  - When silent boot is active, skip opening the SDL playback audio device (`sAudio` stays NULL, or mute/dummy cleanly without breaking frame pacing in `port/src/pacing.c` or `Port_HostPushAudio`). Verify frame pacing still runs smoothly when `sAudio == NULL`.\n- In .omcl/queue.json: set `environment.env` to include `\"FE8_NO_AUDIO\": \"1\"` and `\"SDL_AUDIO_DRIVER\": \"dummy\"` so all future OMCL agent test launches are completely silent.\n- Keep existing audio behavior completely unchanged when neither `--no-audio` nor `FE8_NO_AUDIO` is set.",
+      "depends_on": [],
+      "target_files": [
+        "port/src/host_sdl.c",
+        ".omcl/queue.json"
+      ],
+      "acceptance_criteria": [
+        "Launching build-eu/fe8.exe with `--no-audio` or `FE8_NO_AUDIO=1` boots and runs smoothly with zero audio output and no crashes or pacing regressions.",
+        "Launching build-eu/fe8.exe normally (without `--no-audio` or `FE8_NO_AUDIO`) still plays audio as before.",
+        ".omcl/queue.json environment.env sets FE8_NO_AUDIO=1 and SDL_AUDIO_DRIVER=dummy for silent background agent runs.",
+        "Both build-headless-eu and build-eu build cleanly."
+      ],
+      "verification_commands": [
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "smart",
+        "rationale": "Small, well-bounded change in host_sdl.c; smart reviewer checks frame pacing when sAudio is NULL."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
       "id": "S3-01",
       "phase": "Phase 3: Diegetic Widescreen Unit Sidebar",
       "title": "Design diegetic right-side Unit panel for widescreen mode",

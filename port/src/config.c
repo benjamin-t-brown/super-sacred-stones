@@ -139,6 +139,9 @@ void PortConfig_Defaults(PortConfig* cfg)
     cfg->rumbleDevice = false;
     cfg->rumbleStrength = 100;
     cfg->secondScreen = PORT_SCREEN2_OFF;
+#ifdef _WIN32
+    cfg->skipIntro = true;
+#endif
     PortConfig_DefaultBindings(cfg);
     PortConfig_DefaultTouchLayout(cfg);
 #ifdef __ANDROID__
@@ -307,6 +310,11 @@ bool PortConfig_Load(PortConfig* cfg, const char* path)
                 if (m >= 0)
                     cfg->secondScreen = m;
             }
+#ifdef _WIN32
+        } else if (strcmp(section, "game") == 0) {
+            if (strcmp(key, "skip_intro") == 0)
+                cfg->skipIntro = ParseBool(value);
+#endif
         } else if (strcmp(section, "rumble") == 0) {
             if (strcmp(key, "gamepad") == 0)
                 cfg->rumbleGamepad = ParseBool(value);
@@ -376,6 +384,10 @@ bool PortConfig_Save(const PortConfig* cfg, const char* path)
     fprintf(f, "widescreen = %s ; off | auto | 16:10 | 16:9 | 2:1\n", sWideNames[cfg->widescreen]);
     fprintf(f, "second_screen = %s ; off | map | unit | army\n\n", sScreen2Names[cfg->secondScreen]);
 
+#ifdef _WIN32
+    fprintf(f, "[game]\n");
+    fprintf(f, "skip_intro = %s\n\n", cfg->skipIntro ? "true" : "false");
+#endif
     fprintf(f, "[rumble]\n");
     fprintf(f, "gamepad = %s\n", cfg->rumbleGamepad ? "true" : "false");
     fprintf(f, "device = %s ; the phone's own vibrator (Android)\n", cfg->rumbleDevice ? "true" : "false");

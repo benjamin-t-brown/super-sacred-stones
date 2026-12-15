@@ -16,6 +16,7 @@
 // --screen2 also dumps the second screen (1 map, 2 unit, 3 army) next to each
 // frame, 256x224; --touch2 touches it at X,Y for LEN frames (default 2).
 // --width renders a wider picture (widescreen option, e.g. 284 = 16:9).
+// --skip-intro boots directly into the save menu on Windows.
 #include "port.h"
 #include "port_screen2.h"
 #include "../../include/port/screen2.h"
@@ -47,6 +48,15 @@ static FILE* sWav;
 static uint32_t sWavFrames;
 static Press sPresses[1024];
 static int sPressCount;
+
+#ifdef _WIN32
+static bool sSkipIntro;
+
+int Port_HostSkipIntro(void)
+{
+    return sSkipIntro;
+}
+#endif
 
 typedef struct StateOp {
     uint64_t frame;
@@ -92,6 +102,10 @@ bool Port_HostInit(const PortHostConfig* cfg)
         if (strcmp(a, "--frames") == 0 && v) {
             sMaxFrames = strtoull(v, NULL, 10);
             i++;
+#ifdef _WIN32
+        } else if (strcmp(a, "--skip-intro") == 0) {
+            sSkipIntro = true;
+#endif
         } else if (strcmp(a, "--dump-every") == 0 && v) {
             sDumpEvery = strtoull(v, NULL, 10);
             i++;
