@@ -108,6 +108,12 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|amd64")
     # -mno-sse2/-mmx/-fxsr too: clang (zig cc) keeps +sse2 with -mno-sse alone.
     list(APPEND FE8_GAME_FLAGS -mno-sse -mno-sse2 -mno-mmx -mno-fxsr)
 endif()
+if(WIN32)
+    # Match GCC/AAPCS bitfield packing for ROM-mapped structs (e.g. struct REDA,
+    # UnitDefinition): MinGW clang defaults to -mms-bitfields which pads bitfield
+    # containers and breaks ROM struct sizes/offsets.
+    list(APPEND FE8_GAME_FLAGS -mno-ms-bitfields)
+endif()
 target_compile_options(fe8_game PRIVATE
     $<$<COMPILE_LANGUAGE:C>:-include port/native.h ${FE8_GAME_FLAGS}>)
 
