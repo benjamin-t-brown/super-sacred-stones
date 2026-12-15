@@ -29,6 +29,423 @@
       "attempts": 0,
       "blocked_reason": null,
       "history": []
+    },
+    {
+      "id": "Q2-01",
+      "phase": "Phase 2: Windows Documentation & Polish",
+      "title": "Skip startup splash and intro screens to boot straight to the main menu",
+      "description": "Skip the startup splash/logos/health-and-safety/opening intro screens (ProcScr_GameEarlyStartUI, ProcScr_OpAnim in src/gamecontrol.c and related startup proc flow) so the game boots directly into the main menu (save/new-game menu) on launch.\n\nDetails:\n- Inspect src/gamecontrol.c (LGAMECTRL_GAME_INTRO_UI, ProcScr_GameEarlyStartUI, ProcScr_OpAnim, StartTitleScreen_*, and the transition to the main Save/New Game menu) as well as EU language initialization (port/game/eu_language.c) so EU ROMs still initialize language properly without crashing or losing saved language selection.\n- Gate behind a port option (e.g. `skip_intro` / `Skip Startup Splashes` in port/src/config.c, port/src/menu.cpp, default ON for SDL desktop) and ensure soft-reset and save-state compatibility remain intact.\n- Verify via headless and SDL builds that the game reaches the main menu cleanly on boot with no audio/palette/VRAM glitches.",
+      "depends_on": [],
+      "target_files": [
+        "src/gamecontrol.c",
+        "port/game/eu_language.c",
+        "port/src/config.c",
+        "port/src/menu.cpp",
+        "port/include/port.h"
+      ],
+      "acceptance_criteria": [
+        "Launching build-eu/fe8.exe skips the startup splash/intro screens and boots directly to the main menu.",
+        "EU ROM language initialization works cleanly without visual, audio, or palette glitches.",
+        "Option is exposed in settings.ini / ImGui options menu so splashes can be re-enabled if desired.",
+        "Both build-headless-eu and build-eu build cleanly and pass smoke tests."
+      ],
+      "verification_commands": [
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "smart",
+        "rationale": "Focused proc-flow change in gamecontrol.c plus config toggle; smart reviewer checks EU language init and palette/audio state."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "S3-01",
+      "phase": "Phase 3: Diegetic Widescreen Unit Sidebar",
+      "title": "Design diegetic right-side Unit panel for widescreen mode",
+      "description": "Produce a concrete, implementation-ready design document at docs/DESIGN-WIDESCREEN-UNIT-PANEL.md before writing implementation code.\n\nScope:\n- Integrate the Second Screen's Unit screen information (port/src/second_screen.c, port/game/screen2_game.c, include/port/screen2.h) diegetically onto the right side of the widescreen battle view (port/src/widescreen.c, port/game/widescreen_game.c) so it looks and feels like a native GBA Fire Emblem UI panel.\n- Specify:\n  1. Frame & viewport geometry: pixel dimensions (e.g., 16:9 / 284px-426px wide budget), how the battle map viewport shifts/clips relative to the fixed right-hand Unit panel, behavior on narrow maps, and automatic hide/collapse on non-map screens (title, battle scenes, stat screens, world map, cutscenes).\n  2. Diegetic visual language: GBA FE8 window border style, faction-colored headers, portrait/standing sprite presentation, HP bar, stats, equipped/held items, terrain/status info, and pixel font rendering so it blends seamlessly with the GBA PPU output.\n  3. Data & state architecture: what can be reused directly from PortScreen2Snapshot vs any new fields needed, keeping all UI/layout buffers strictly outside save-state sections.\n  4. Configuration & UX: settings.ini option + Dear ImGui menu toggle (port/src/config.c, port/src/menu.cpp), coexistence with the standalone Second Screen window, and headless PPM verification plan.",
+      "depends_on": [],
+      "target_files": [
+        "docs/DESIGN-WIDESCREEN-UNIT-PANEL.md"
+      ],
+      "acceptance_criteria": [
+        "docs/DESIGN-WIDESCREEN-UNIT-PANEL.md exists and specifies exact pixel layout, map-viewport interaction, diegetic FE8 visual styling, data-flow from screen2_game.c, edge cases (narrow maps, battle/cutscene transitions, battle forecast), config options, and verification steps.",
+        "Design preserves save-state compatibility and 4:3 / existing widescreen behavior when disabled.",
+        "No gameplay source files are modified yet (design-first gate before implementation)."
+      ],
+      "verification_commands": [
+        "git diff --stat docs/DESIGN-WIDESCREEN-UNIT-PANEL.md"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "smart",
+        "rationale": "UI/PPU architecture and diegetic visual design should be nailed down cleanly before implementation."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "S3-02",
+      "phase": "Phase 3: Diegetic Widescreen Unit Sidebar",
+      "title": "Implement diegetic right-side Unit panel in widescreen renderer",
+      "description": "Implement the approved design from docs/DESIGN-WIDESCREEN-UNIT-PANEL.md.\n\nDetails:\n- Reserve/compose the right-hand diegetic Unit panel alongside the widescreen battle map in port/src/widescreen.c (and a dedicated port/src/side_panel.c or shared helpers with port/src/second_screen.c), shifting/clipping the map area cleanly without breaking GBA camera logic.\n- Render the hovered/selected unit's info (name, class, level/exp, HP bar, core stats, inventory/equipped weapon, portrait/sprite, terrain/status) using GBA FE8-styled frames, palettes, and crisp pixel typography.\n- Ensure the panel appears only on battle map screens and cleanly hides on title, cutscenes, battle animations, and menus.\n- Keep all new port/game buffers outside save-state sections (#pragma clang section bss = \"\" data = \"\").",
+      "depends_on": [
+        "S3-01"
+      ],
+      "target_files": [
+        "port/src/widescreen.c",
+        "port/src/second_screen.c",
+        "port/game/screen2_game.c",
+        "port/game/widescreen_game.c",
+        "port/include/port.h",
+        "CMakeLists.txt"
+      ],
+      "acceptance_criteria": [
+        "Both build-headless-eu and build-eu compile and link cleanly on Windows without warnings or errors.",
+        "Headless widescreen frame dumps (--width) during Prologue map cursor movement show the diegetic Unit panel on the right side with accurate unit data and clean borders, and hide cleanly on non-map screens.",
+        "Save states and 4:3 mode remain unaffected."
+      ],
+      "verification_commands": [
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "smart",
+        "rationale": "Widescreen PPU composition and diegetic rendering require careful coordinate and palette handling."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "S3-03",
+      "phase": "Phase 3: Diegetic Widescreen Unit Sidebar",
+      "title": "Add config persistence, ImGui menu toggle, and headless verification for widescreen Unit panel",
+      "description": "Expose the diegetic widescreen Unit panel as a persistent user option in port/src/config.c, port/src/menu.cpp, and port/src/host_sdl.c, and verify both enabled/disabled states in headless and SDL builds.",
+      "depends_on": [
+        "S3-02"
+      ],
+      "target_files": [
+        "port/src/config.c",
+        "port/src/menu.cpp",
+        "port/src/host_sdl.c",
+        "port/src/host_headless.c"
+      ],
+      "acceptance_criteria": [
+        "Users can toggle the diegetic widescreen Unit panel in the in-game ImGui options menu and it persists in settings.ini.",
+        "Disabling the option restores the standard full-width widescreen map.",
+        "Both build-headless-eu and build-eu build cleanly and pass smoke tests."
+      ],
+      "verification_commands": [
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "smart",
+        "rationale": "Bounded config/UI plumbing on top of S3-02."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "E4-01",
+      "phase": "Phase 4: Engage-Style Combat Indicators",
+      "title": "Add Engage-style threat highlight and attack indicator arrows when hovering movement destination",
+      "description": "Implement Fire Emblem Engage-style enemy threat indicators during player unit movement selection (src/playerphase.c / PlayerPhase_RangeDisplayIdle and port overlay rendering).\n\nBehavior:\n- While a player unit is selected for movement and the player hovers a valid destination tile in movement range:\n  1. Identify all visible enemy units (respecting fog of war and passability/movement/weapon ranges) that can attack the hovered destination tile on the next enemy phase.\n  2. Highlight each threatening enemy on the map.\n  3. Draw a clear, diegetic Engage-style attack indicator arrow from each threatening enemy's tile to the hovered destination tile.\n- Work cleanly in both standard 4:3 and widescreen views (and alongside the diegetic Unit sidebar if enabled).\n- Do not mutate GBA game state or break save states (all threat-calculation scratch state stays outside save-state sections).\n- Expose a toggle in settings.ini / ImGui options menu.",
+      "depends_on": [],
+      "target_files": [
+        "src/playerphase.c",
+        "port/game/",
+        "port/src/",
+        "port/src/config.c",
+        "port/src/menu.cpp"
+      ],
+      "acceptance_criteria": [
+        "Hovering a movement destination tile inside an enemy's attack range highlights the threatening enemy and draws an arrow pointing from that enemy to the hovered tile.",
+        "Hovering a safe tile clears the threat highlight and arrows immediately.",
+        "Works in both 4:3 and widescreen without mutating GBA map buffers (gBmMapMovement/gBmMapRange) or breaking save states.",
+        "Both build-headless-eu and build-eu build cleanly and pass headless gameplay verification."
+      ],
+      "verification_commands": [
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "smart",
+        "rationale": "Requires exact enemy movement/weapon range computation without disturbing GBA map state, plus crisp overlay arrow rendering."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "E4-02",
+      "phase": "Phase 4: Engage-Style Combat Indicators",
+      "title": "Red-tinge enemies holding weapons effective against the currently selected moving unit",
+      "description": "When the player selects a unit to move (PlayerPhase_RangeDisplayIdle), visually warn about weapon effectiveness threats:\n- Inspect every visible enemy unit's equipped weapon AND all held inventory items (slots 0..UNIT_ITEM_COUNT-1) that the enemy can wield, checking effectiveness against the currently selected moving unit (`gActiveUnit`) using `IsItemEffectiveAgainst(item, gActiveUnit)` (src/bmitem.c) and weapon usability (`CanUnitUseWeapon`).\n- Apply a clear red tinge (subtle pulsing or distinct red tint) to those enemies' map sprites while the unit is selected to move.\n- Clear the red tinge immediately when movement is cancelled or completed.\n- Keep all tracking state outside save-state sections, work in both 4:3 and widescreen, and share or provide a toggle in settings.ini / ImGui options.",
+      "depends_on": [
+        "E4-01"
+      ],
+      "target_files": [
+        "src/playerphase.c",
+        "src/bmitem.c",
+        "port/game/",
+        "port/src/",
+        "port/src/config.c",
+        "port/src/menu.cpp"
+      ],
+      "acceptance_criteria": [
+        "Selecting a unit to move red-tinges every visible enemy that has an equipped or held usable weapon effective against that unit (e.g., Bow vs flier, Horseslayer/Halberd vs cavalry, Armorslayer vs knight, Rapier vs cavalry/armor).",
+        "Enemies without effective weapons against the selected unit are not red-tinged, and the tint clears as soon as movement selection ends.",
+        "Works cleanly in both 4:3 and widescreen without corrupting GBA palettes or save states.",
+        "Both build-headless-eu and build-eu build cleanly."
+      ],
+      "verification_commands": [
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "smart",
+        "rationale": "Needs accurate FE8 weapon-effectiveness/usability checks and clean sprite-tinting integration in the PPU/widescreen pipeline."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "V5-01",
+      "phase": "Phase 5: PlayStation Vita Port",
+      "title": "Design PS Vita port architecture and memory-map strategy",
+      "description": "Research and document the PlayStation Vita native port design in docs/DESIGN-VITA-PORT.md before implementing.\n\nKey technical questions to resolve:\n1. 32-bit ARMv7 address space & fixed GBA memory map: Vita is 32-bit ARMv7 (pointers are natively 32-bit, so no 64->32 pointer truncation!), but Vita userland virtual memory starts at 0x81000000+ (low addresses 0x02000000..0x0E000000 are not mappable with VirtualAlloc/mmap). Evaluate the cleanest Vita strategy (e.g., relocating GBA region symbols to `sceKernelAllocMemBlock` / `.bss` or custom linker script at Vita-valid 32-bit addresses while remapping ROM pointers via `gen_abs_symbols.py` / loader or pointer rebase, vs whether any ROM data contains hardcoded `0x08xxxxxx` pointers that must be patched at load time).\n2. Toolchain & build: VitaSDK (`arm-vita-eabi-gcc` / `clang`), CMake toolchain integration, `vita-elf-create` / `vita-make-fself` / `vita-mksfoex` / `vita-pack-vpk`.\n3. Frontend & I/O: SDL2/SDL3 on Vita vs native `vita2d`/GXM + `sceAudioOut` + `sceCtrlPeekBufferPositive` + front touch, 960x544 native 16:9 widescreen scaling (great match for widescreen + diegetic Unit sidebar!), and ROM/save paths under `ux0:data/super-sacred-stones/`.\n4. Memory budget: Vita userland RAM (~256-330 MiB) vs 32 MiB ROM + EWRAM/IWRAM/VRAM + textures/audio.",
+      "depends_on": [],
+      "target_files": [
+        "docs/DESIGN-VITA-PORT.md"
+      ],
+      "acceptance_criteria": [
+        "docs/DESIGN-VITA-PORT.md thoroughly addresses Vita's 32-bit VA layout vs GBA 0x02000000..0x0E000000 addresses, ROM pointer handling, VitaSDK toolchain, display/audio/input backend, 960x544 widescreen presentation, and VPK packaging.",
+        "Identifies concrete milestones and file-level changes for V5-02."
+      ],
+      "verification_commands": [
+        "git diff --stat docs/DESIGN-VITA-PORT.md"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "smart",
+        "rationale": "Vita's non-mappable low virtual address space vs GBA fixed addresses is the core architectural challenge and must be designed carefully."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "V5-02",
+      "phase": "Phase 5: PlayStation Vita Port",
+      "title": "Implement VitaSDK CMake target, memory backend, and host frontend (VPK build)",
+      "description": "Implement the PS Vita port per docs/DESIGN-VITA-PORT.md:\n- Add Vita platform support in CMakeLists.txt (VitaSDK toolchain, ELF -> SELF -> VPK packaging in packaging/vita/).\n- Implement Vita memory allocation/mapping and ROM loading (`ux0:data/super-sacred-stones/`) in port/src/gba_mem.c (and any ROM pointer rebase/relocation mechanism designed in V5-01).\n- Implement Vita display/audio/input host frontend (`port/src/host_vita.c` or SDL-vita path) targeting 960x544.\n- Preserve Linux/macOS/Windows/Android builds completely unchanged.",
+      "depends_on": [
+        "V5-01"
+      ],
+      "target_files": [
+        "CMakeLists.txt",
+        "port/src/gba_mem.c",
+        "port/src/host_vita.c",
+        "packaging/vita/"
+      ],
+      "acceptance_criteria": [
+        "VitaSDK build produces a valid fe8.vpk with eboot.bin and param.sfo.",
+        "Existing Windows/Linux/Android build configurations remain unaffected."
+      ],
+      "verification_commands": [
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "smart",
+        "rationale": "Embedded console platform bring-up and linker/memory backend require high reasoning."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "V5-03",
+      "phase": "Phase 5: PlayStation Vita Port",
+      "title": "Document PS Vita build, ROM installation, and hardware testing guide",
+      "description": "Add docs/VITA.md documenting VitaSDK setup, VPK build commands, copying the player's EU/US ROM to ux0:data/super-sacred-stones/, controls, widescreen/960x544 notes, and hardware/Vita3K testing steps.",
+      "depends_on": [
+        "V5-02"
+      ],
+      "target_files": [
+        "docs/VITA.md"
+      ],
+      "acceptance_criteria": [
+        "docs/VITA.md covers build prerequisites, VPK installation, ROM placement, and controls clearly.",
+        "No ROMs or build artifacts are committed."
+      ],
+      "verification_commands": [
+        "git diff --stat docs/VITA.md"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "competent",
+        "rationale": "Straightforward documentation task."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "R6-01",
+      "phase": "Phase 6: FE8 Romhack Support (Sacred Trilogy & Vision Quest)",
+      "title": "Design romhack compatibility architecture for Sacred Trilogy and Vision Quest",
+      "description": "Research and write docs/DESIGN-ROMHACK-SUPPORT.md detailing how to run major FE8U romhacks (specifically Sacred Trilogy and Vision Quest) natively in super-sacred-stones.\n\nTechnical areas to cover:\n1. Base region & ROM loading (port/src/assets.c): both Sacred Trilogy and Vision Quest are built on FE8U (`FE8_REGION=us`) and expand ROMs up to 32 MiB. Design a clean romhack mode (and optional UPS/BPS/IPS patch loading) that validates the FE8 header without rejecting modified SHA-1s.\n2. Repointed ROM tables: vanilla builds bind symbols in port/data/rom_symbols_us.txt to fixed ROM addresses, but FEBuilderGBA / Event Assembler hacks repoint core tables (characters, classes, items, chapters, text, portraits, animations, songs, chapter events) into free space (`0x08E00000`–`0x09FFFFFF`). Design how the native build resolves repointed tables dynamically by reading the ROM's own pointer tables/literal pools at load time.\n3. Custom ARM/Thumb ASM hooks & ASMCs: hacks like Vision Quest and Sacred Trilogy install SkillSystem, Str/Mag split, custom UI/battle hooks, and event ASMCs (`0x08xxxxxx`/`0x09xxxxxx`) that are not in `Port_GbaFunc()` (tools/port/gen_gba_funcs.py) and also patch vanilla function prologues with `ldr rN, =target; bx rN` trampolines. Design a hybrid execution strategy (e.g., an embedded ARM7TDMI/Thumb CPU fallback sharing the live `0x02000000..0x0E000000` GBA memory map, invoked for unknown `Port_GbaFunc` targets and ROM-hooked vanilla functions, with native-to-Thumb and Thumb-to-native call trampolines).\n4. Save/state isolation: per-ROM save file names (keyed by ROM filename or SHA-1 prefix) so romhack saves never collide with vanilla `fe8_us.sav`/`fe8_eu.sav`.",
+      "depends_on": [],
+      "target_files": [
+        "docs/DESIGN-ROMHACK-SUPPORT.md"
+      ],
+      "acceptance_criteria": [
+        "docs/DESIGN-ROMHACK-SUPPORT.md thoroughly addresses FE8U base builds, repointed ROM table resolution, vanilla-hook detection, hybrid ARM/Thumb execution for custom ASMCs/SkillSystem, and per-ROM save isolation.",
+        "Identifies concrete file-level changes and test plan for R6-02, R6-03, and R6-04."
+      ],
+      "verification_commands": [
+        "git diff --stat docs/DESIGN-ROMHACK-SUPPORT.md"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "smart",
+        "rationale": "Hybrid native-recomp + romhack table/ASM-hook architecture is a deep systems design problem."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "R6-02",
+      "phase": "Phase 6: FE8 Romhack Support (Sacred Trilogy & Vision Quest)",
+      "title": "Implement romhack loader, repointed table resolution, and ARM/Thumb hook bridge",
+      "description": "Implement the shared romhack infrastructure designed in docs/DESIGN-ROMHACK-SUPPORT.md:\n- Add romhack/custom-ROM loading mode and per-ROM save path isolation in port/src/assets.c and port/src/host_sdl.c / host_headless.c.\n- Resolve repointed ROM data tables dynamically from the loaded ROM image when running in romhack mode.\n- Implement the ARM/Thumb execution fallback & hook bridge for unknown `Port_GbaFunc()` addresses and ROM-patched vanilla hooks.\n- Keep vanilla US/EU builds completely intact and regression-free.",
+      "depends_on": [
+        "R6-01"
+      ],
+      "target_files": [
+        "port/src/assets.c",
+        "port/src/host_sdl.c",
+        "port/src/host_headless.c",
+        "tools/port/gen_gba_funcs.py",
+        "CMakeLists.txt"
+      ],
+      "acceptance_criteria": [
+        "Vanilla EU and US builds continue to compile and pass headless verification unchanged.",
+        "Romhack mode loads a modified FE8U ROM cleanly, isolates its save file, resolves repointed tables, and executes unmapped Thumb/ARM ROM routines via the bridge without crashing."
+      ],
+      "verification_commands": [
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "smart",
+        "rationale": "Core binary/table loader and ARM/Thumb interop layer."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "R6-03",
+      "phase": "Phase 6: FE8 Romhack Support (Sacred Trilogy & Vision Quest)",
+      "title": "Bring up and verify Sacred Trilogy romhack on desktop build",
+      "description": "Test Sacred Trilogy (FE8U-based romhack) on the desktop headless and SDL builds, diagnosing and fixing any romhack-specific repointed tables, custom ASMCs, text/font encoding, audio, or battle/event hooks until Sacred Trilogy boots cleanly, starts a new game, enters the opening chapter map, and renders/plays without crashing. Never commit ROM or patch files.",
+      "depends_on": [
+        "R6-02"
+      ],
+      "target_files": [
+        "port/src/",
+        "port/game/",
+        "src/"
+      ],
+      "acceptance_criteria": [
+        "Sacred Trilogy ROM boots cleanly to title/menu, starts a new game, and reaches playable map gameplay without crashing in both headless and SDL builds.",
+        "Vanilla FE8 EU/US builds remain unaffected and no ROM/patch files are committed."
+      ],
+      "verification_commands": [
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "smart",
+        "rationale": "End-to-end romhack debugging against custom FEBuilder/EA patches."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "R6-04",
+      "phase": "Phase 6: FE8 Romhack Support (Sacred Trilogy & Vision Quest)",
+      "title": "Bring up and verify Vision Quest romhack on desktop build",
+      "description": "Test Vision Quest (FE8U-based romhack with SkillSystem / custom mechanics) on the desktop headless and SDL builds, diagnosing and fixing any SkillSystem, Str/Mag split, custom UI, ASMC, or battle-calc hook issues until Vision Quest boots cleanly, starts a new game, enters the opening chapter map, and plays without crashing. Never commit ROM or patch files.",
+      "depends_on": [
+        "R6-02"
+      ],
+      "target_files": [
+        "port/src/",
+        "port/game/",
+        "src/"
+      ],
+      "acceptance_criteria": [
+        "Vision Quest ROM boots cleanly to title/menu, starts a new game, and reaches playable map gameplay (including custom skills/UI) without crashing in both headless and SDL builds.",
+        "Vanilla FE8 EU/US builds remain unaffected and no ROM/patch files are committed."
+      ],
+      "verification_commands": [
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "smart",
+        "rationale": "Vision Quest exercises heavy SkillSystem and custom ASM hooks requiring careful interop verification."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
     }
   ]
 }
