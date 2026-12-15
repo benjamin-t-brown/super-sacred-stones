@@ -155,10 +155,19 @@ function(fe8_low_image target)
         target_link_options(${target} PRIVATE -no-pie -fuse-ld=lld "-Wl,--image-base=${FE8_IMAGE_BASE}")
     endif()
 endfunction()
+# zig cc rejects -fno-pic on Linux ("the selected target requires position
+# independent code"), so allow PIC objects to be linked non-PIE at the low
+# image base instead. The image base stays below 4 GiB either way.
+option(FE8_FORCE_PIC "Use -fPIC instead of -fno-pic -fno-pie (zig cc)" OFF)
+if(FE8_FORCE_PIC)
+    set(FE8_CODE_MODEL_FLAGS -fPIC)
+else()
+    set(FE8_CODE_MODEL_FLAGS -fno-pic -fno-pie)
+endif()
 if(NOT ANDROID)
     foreach(lib fe8_game fe8_port)
         set_target_properties(${lib} PROPERTIES POSITION_INDEPENDENT_CODE OFF)
-        target_compile_options(${lib} PRIVATE -fno-pic -fno-pie)
+        target_compile_options(${lib} PRIVATE ${FE8_CODE_MODEL_FLAGS})
     endforeach()
 endif()
 
@@ -167,7 +176,7 @@ endif()
 # ---------------------------------------------------------------------------
 if(FE8_HOST STREQUAL "headless")
     add_executable(fe8_headless port/src/host_headless.c)
-    target_compile_options(fe8_headless PRIVATE -std=gnu11 -Wall -Wextra -fno-pic -fno-pie)
+    target_compile_options(fe8_headless PRIVATE -std=gnu11 -Wall -Wextra ${FE8_CODE_MODEL_FLAGS})
     target_link_libraries(fe8_headless PRIVATE fe8_port fe8_game fe8_port)
     fe8_low_image(fe8_headless)
     # Frame pacing / sound rate control test (no ROM needed).
