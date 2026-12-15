@@ -19,6 +19,17 @@
 
 ---
 
+> ### Super Sacred Stones (fork)
+> This repository is a fork of
+> [kalasyan/fire-emblem-ss-recomp](https://github.com/kalasyan/fire-emblem-ss-recomp)
+> (itself built on the
+> [fireemblem8u](https://github.com/FireEmblemUniverse/fireemblem8u) decompilation).
+> It adds a desktop development setup — prerequisites, build/run commands, the
+> headless test host, code map, and where game data comes from — in
+> [`docs/DESKTOP.md`](docs/DESKTOP.md), plus a small x86-64 codegen fix for
+> clang/zig builds (`FE8_FORCE_PIC`, full `-mno-sse*`). See
+> `build-desktop.sh` for one-command builds. No game data is included.
+
 ## ✨ What is this?
 
 **fire-emblem-ss-recomp** turns *Fire Emblem: The Sacred Stones* (GBA) into a
