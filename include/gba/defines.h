@@ -6,8 +6,13 @@
 #define TRUE  1
 #define FALSE 0
 
+#if defined(_WIN32) && defined(PLATFORM_PC)
+#define IWRAM_DATA __attribute__((section(".fe8iw$m")))
+#define EWRAM_DATA __attribute__((section(".fe8ew$m")))
+#else
 #define IWRAM_DATA __attribute__((section("iwram_data")))
 #define EWRAM_DATA __attribute__((section("ewram_data")))
+#endif
 
 #define ALIGNED(n) __attribute__((aligned(n)))
 

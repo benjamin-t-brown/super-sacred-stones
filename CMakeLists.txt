@@ -130,6 +130,9 @@ add_library(fe8_port STATIC
     port/src/pacing.c
     port/ppu/src/virtuappu.c
     port/ppu/src/mode1.c)
+if(WIN32)
+    target_sources(fe8_port PRIVATE port/src/section_bounds.S)
+endif()
 target_include_directories(fe8_port PUBLIC port/include PRIVATE port/ppu/include)
 file(READ "${CMAKE_SOURCE_DIR}/fe8_${FE8_REGION}.sha1" FE8_SHA1_LINE)
 string(REGEX MATCH "^[0-9a-fA-F]+" FE8_ROM_SHA1 "${FE8_SHA1_LINE}")
@@ -151,7 +154,14 @@ endif()
 # The game image is placed below 4 GiB: a non-PIE executable at
 # FE8_IMAGE_BASE on desktop (Android loads its library there at run time).
 function(fe8_low_image target)
-    if(NOT ANDROID)
+    if(WIN32)
+        set_target_properties(${target} PROPERTIES POSITION_INDEPENDENT_CODE OFF)
+        # Fail to load if the preferred base is occupied: game pointers need
+        # to stay at their linked addresses.
+        target_link_options(${target} PRIVATE -fuse-ld=lld
+            "-Wl,--image-base=${FE8_IMAGE_BASE}"
+            -Wl,--disable-dynamicbase -Wl,--disable-high-entropy-va -Wl,--disable-reloc-section)
+    elseif(NOT ANDROID)
         set_target_properties(${target} PROPERTIES POSITION_INDEPENDENT_CODE OFF)
         target_link_options(${target} PRIVATE -no-pie -fuse-ld=lld "-Wl,--image-base=${FE8_IMAGE_BASE}")
     endif()
@@ -160,7 +170,9 @@ endfunction()
 # independent code"), so allow PIC objects to be linked non-PIE at the low
 # image base instead. The image base stays below 4 GiB either way.
 option(FE8_FORCE_PIC "Use -fPIC instead of -fno-pic -fno-pie (zig cc)" OFF)
-if(FE8_FORCE_PIC)
+if(WIN32)
+    set(FE8_CODE_MODEL_FLAGS)
+elseif(FE8_FORCE_PIC)
     set(FE8_CODE_MODEL_FLAGS -fPIC)
 else()
     set(FE8_CODE_MODEL_FLAGS -fno-pic -fno-pie)
@@ -176,6 +188,9 @@ endif()
 # Executables.
 # ---------------------------------------------------------------------------
 if(FE8_HOST STREQUAL "headless")
+    if(WIN32)
+        enable_language(CXX)
+    endif()
     add_executable(fe8_headless port/src/host_headless.c)
     target_compile_options(fe8_headless PRIVATE -std=gnu11 -Wall -Wextra ${FE8_CODE_MODEL_FLAGS})
     target_link_libraries(fe8_headless PRIVATE fe8_port fe8_game fe8_port)
@@ -185,6 +200,9 @@ if(FE8_HOST STREQUAL "headless")
     target_include_directories(fe8_pacing_test PRIVATE port/include)
     target_compile_options(fe8_pacing_test PRIVATE -std=gnu11 -Wall -Wextra)
     target_link_libraries(fe8_pacing_test PRIVATE m)
+    if(WIN32)
+        target_link_options(fe8_pacing_test PRIVATE -fuse-ld=lld)
+    endif()
 elseif(FE8_HOST STREQUAL "sdl")
     if(NOT ANDROID)
         find_package(SDL3 CONFIG QUIET)

@@ -144,7 +144,11 @@ bool Port_QuitRequested(void);
 // ---- save states (port/src/savestate.c) -------------------------------------
 // Port variables that are part of the machine state live in the same section
 // as the game's globals (IWRAM_DATA), so a save state copies them together.
+#ifdef _WIN32
+#define PORT_STATE __attribute__((section(".fe8st$m")))
+#else
 #define PORT_STATE __attribute__((section("fe8_state")))
+#endif
 
 typedef enum PortStateResult {
     PORT_STATE_OK,

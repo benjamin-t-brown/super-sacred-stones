@@ -15,7 +15,11 @@
 #pragma clang section bss = "" data = ""
 static struct ROMChapterData sEuChapters[0x80];
 static u8 sEuChapterReady[0x80];
+#ifdef _WIN32
+FE8_GAME_SECTIONS
+#else
 #pragma clang section bss = "fe8_bss" data = "fe8_data"
+#endif
 
 static const struct ROMChapterData* EuChapter(unsigned chIndex) {
     struct ROMChapterData* ch = &sEuChapters[chIndex];

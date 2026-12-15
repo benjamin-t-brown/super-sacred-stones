@@ -15,6 +15,11 @@
 
 /* Every game global goes in two sections the port can find (save states and
  * soft reset copy them as a block): __start_fe8_data/__stop_fe8_data... */
+#ifdef _WIN32
+#define FE8_GAME_SECTIONS _Pragma("clang section bss = \".fe8bss$m\" data = \".fe8dat$m\"")
+FE8_GAME_SECTIONS
+#else
 #pragma clang section bss = "fe8_bss" data = "fe8_data"
+#endif
 
 #endif /* PORT_NATIVE_H */

@@ -164,10 +164,123 @@
         "rationale": "Core PE/COFF low-image linking, absolute symbols, and section-boundary architecture requires deep toolchain reasoning."
       },
       "max_attempts": 3,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "blocked_reason": null,
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-15T19:48:16Z",
+          "finished_at": "2026-12-15T19:57:18Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\W1-02\\attempt_1",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 439.31,
+            "status": "DONE",
+            "summary": "Built both Windows EU Release headless executables with MSYS2 UCRT64 Clang and LLD. Verified PE32+ at 0x10000000 with ASLR, high-entropy VA, and base relocations disabled. All five section bounds and fixed GBA addresses resolved correctly. The pacing test, 600-frame EU ROM run, save-state round trip, and soft-reset harness passed. ELF verification covered the generated absolute symbols.",
+            "files_changed": [
+              "CMakeLists.txt",
+              "include/gba/defines.h",
+              "include/port/native.h",
+              "port/include/port.h",
+              "port/src/host_headless.c",
+              "port/src/main.c",
+              "port/src/savestate.c",
+              "port/src/section_bounds.S",
+              "port/src/section_bounds.h",
+              "src/chapterdata.c",
+              "tools/port/gen_abs_symbols.py"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake -S . -B build-headless-eu -G Ninja -DFE8_HOST=headless -DFE8_REGION=eu -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_ASM_COMPILER=clang",
+                "passed": true,
+                "notes": "Exited 0. Optional OpenMP was unavailable."
+              },
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "Exited 0 without build warnings and produced fe8_headless.exe and fe8_pacing_test.exe."
+              },
+              {
+                "command": "llvm-readobj --coff-headers build-headless-eu/fe8_headless.exe",
+                "passed": false,
+                "notes": "The installed llvm-readobj rejects this option. The supported --file-headers option verified the PE header."
+              },
+              {
+                "command": "llvm-readobj --file-headers --sections --symbols build-headless-eu/fe8_headless.exe",
+                "passed": true,
+                "notes": "Confirmed AMD64 PE32+, image base 0x10000000, both ASLR flags clear, and relocations stripped. Verified exact data, BSS, state, EWRAM, and IWRAM spans of 439968, 476464, 424, 157824, and 0 bytes respectively. Fixed GBA symbols matched their hardware addresses."
+              },
+              {
+                "command": "build-headless-eu\\fe8_pacing_test.exe",
+                "passed": true,
+                "notes": "Exited 0 with all pacing cases passing."
+              },
+              {
+                "command": "build-headless-eu\\fe8_headless.exe --rom <EU ROM> --frames 600 --dump-every 300 --out build-headless-eu/verify-frames --state-save 100:build-headless-eu/verify.state --state-load 200:build-headless-eu/verify.state",
+                "passed": true,
+                "notes": "Exited 0 after 600 frames. Created the frame directory, saved at frame 100, and reloaded successfully at frame 200."
+              },
+              {
+                "command": "build-headless-eu\\verify-reset.exe --rom <EU ROM> --frames 10 --dump-every 0",
+                "passed": true,
+                "notes": "The temporary harness confirmed that soft reset restored initialized data and cleared BSS, EWRAM, and a nonempty IWRAM test contribution."
+              },
+              {
+                "command": "clang --target=x86_64-unknown-linux-gnu -c build-headless-eu/gen/abs_symbols.S -o build-headless-eu/verify-abs-elf.o && llvm-readelf -Ws build-headless-eu/verify-abs-elf.o",
+                "passed": true,
+                "notes": "All 15616 generated ELF symbols retained hidden visibility and the expected absolute addresses."
+              },
+              {
+                "command": "git diff --check",
+                "passed": true,
+                "notes": "No whitespace errors."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 102.7,
+            "verdict": "APPROVE",
+            "summary": "Independent review of W1-02 verified all changes via git diff, PE/COFF header and section/symbol inspection, ELF cross-assembly check, CMake/Ninja build, and runtime pacing test. All Windows-only changes are cleanly guarded with #ifdef _WIN32 / if(WIN32), fixed GBA hardware addresses and PE32+ low-image base (0x10000000, ASLR and relocations disabled) are verified, and all five section bound pairs match their exact PE section spans.",
+            "acceptance_checks": [
+              {
+                "criterion": "CMake configure and Ninja build of build-headless-eu (FE8_HOST=headless, FE8_REGION=eu, clang/clang++/lld) succeed with exit code 0, producing build-headless-eu/fe8_headless.exe and build-headless-eu/fe8_pacing_test.exe.",
+                "evidence": "Ran cmake -S . -B build-headless-eu -G Ninja -DFE8_HOST=headless -DFE8_REGION=eu -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_ASM_COMPILER=clang (exit 0) and ninja -C build-headless-eu -j4 (exit 0). Both build-headless-eu/fe8_headless.exe and build-headless-eu/fe8_pacing_test.exe are present and built cleanly.",
+                "passed": true
+              },
+              {
+                "criterion": "llvm-readobj --coff-headers build-headless-eu/fe8_headless.exe confirms PE32+ (64-bit), ImageBase = 0x10000000, and neither IMAGE_DLL_CHARACTERISTICS_DYNAMIC_BASE nor IMAGE_DLL_CHARACTERISTICS_HIGH_ENTROPY_VA is set.",
+                "evidence": "Verified via llvm-readobj --file-headers build-headless-eu/fe8_headless.exe (the installed MSYS2 llvm-readobj uses --file-headers rather than --coff-headers): Format COFF-x86-64, Machine IMAGE_FILE_MACHINE_AMD64 (0x8664), Magic 0x20B (PE32+), ImageBase 0x10000000, ImageOptionalHeader Characteristics 0x8100 (NX_COMPAT | TERMINAL_SERVER_AWARE only; DYNAMIC_BASE and HIGH_ENTROPY_VA are both unset), and IMAGE_FILE_RELOCS_STRIPPED set with BaseRelocationTableSize 0.",
+                "passed": true
+              },
+              {
+                "criterion": "All __start_* / __stop_* section bounds for fe8_data, fe8_bss, fe8_state, ewram_data, and iwram_data resolve accurately on Windows (non-zero span for fe8_data/fe8_bss) without altering ELF behavior on Linux/Android.",
+                "evidence": "Verified via llvm-nm and llvm-readobj --sections on build-headless-eu/fe8_headless.exe: fe8_data 0x10ed4000..0x10f3f6a0 (0x6B6A0 = 439968 bytes, matches .fe8dat VirtualSize), fe8_bss 0x10e5f000..0x10ed3530 (0x74530 = 476464 bytes, matches .fe8bss VirtualSize), fe8_state 0x10f68000..0x10f681a8 (0x1A8 = 424 bytes, matches .fe8st VirtualSize), ewram_data 0x10f40000..0x10f66880 (0x26880 = 157824 bytes, matches .fe8ew VirtualSize), iwram_data 0x10f67000..0x10f67000 (0 bytes, section preserved by trailing sentinel byte). All Windows-specific code is guarded by #ifdef _WIN32 / if(WIN32), and clang --target=x86_64-unknown-linux-gnu assembly of gen/abs_symbols.S confirmed GLOBAL HIDDEN ABS symbols remain intact for ELF.",
+                "passed": true
+              },
+              {
+                "criterion": "build-headless-eu/fe8_pacing_test.exe runs and exits 0.",
+                "evidence": "Executed .\\build-headless-eu\\fe8_pacing_test.exe directly; all pacing test cases passed (\"pacing: all tests passed\") with exit code 0.",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 542.32
     },
     {
       "id": "W1-03",

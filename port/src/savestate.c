@@ -17,21 +17,10 @@
 // same build.
 #include "port.h"
 #include "port_assets.h"
+#include "section_bounds.h"
 
 #define STATE_MAGIC "FE8STATE"
 #define STATE_VERSION 2
-
-// Bounds of the sections, made by the linker.
-extern unsigned char __start_fe8_data[];
-extern unsigned char __stop_fe8_data[];
-extern unsigned char __start_fe8_bss[];
-extern unsigned char __stop_fe8_bss[];
-extern unsigned char __start_fe8_state[];
-extern unsigned char __stop_fe8_state[];
-extern unsigned char __start_ewram_data[] __attribute__((weak));
-extern unsigned char __stop_ewram_data[] __attribute__((weak));
-extern unsigned char __start_iwram_data[] __attribute__((weak));
-extern unsigned char __stop_iwram_data[] __attribute__((weak));
 
 typedef struct Region {
     unsigned char* data;

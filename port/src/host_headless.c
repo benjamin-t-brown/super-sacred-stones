@@ -23,7 +23,11 @@
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
+#ifdef _WIN32
+#include <direct.h>
+#else
 #include <sys/stat.h>
+#endif
 
 typedef struct Press {
     uint64_t frame;
@@ -149,7 +153,11 @@ bool Port_HostInit(const PortHostConfig* cfg)
         }
     }
 
+#ifdef _WIN32
+    if (sDumpEvery != 0 && _mkdir(sOutDir) != 0 && errno != EEXIST) {
+#else
     if (sDumpEvery != 0 && mkdir(sOutDir, 0755) != 0 && errno != EEXIST) {
+#endif
         Port_Log("can't create %s", sOutDir);
         return false;
     }

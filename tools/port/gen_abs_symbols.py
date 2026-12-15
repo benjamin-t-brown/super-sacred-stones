@@ -32,7 +32,11 @@ def main():
             seen.add(name)
             # Hidden: resolved at link time, with no dynamic relocation (the
             # address is the same in every process).
-            lines.append(f"\t.globl {name}\n\t.hidden {name}\n\t.set {name}, 0x{addr:08x}\n")
+            lines.append(
+                f"\t.globl {name}\n"
+                f"#ifndef _WIN32\n\t.hidden {name}\n#endif\n"
+                f"\t.set {name}, 0x{addr:08x}\n"
+            )
     text = "".join(lines)
     try:
         if open(out).read() == text:

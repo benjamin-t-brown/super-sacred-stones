@@ -3,6 +3,7 @@
 #include "port.h"
 #include "port_game.h"
 #include "port_assets.h"
+#include "section_bounds.h"
 
 #include <setjmp.h>
 #include <stdarg.h>
@@ -80,16 +81,6 @@ _Noreturn void Port_Fatal(const char* fmt, ...)
 }
 
 // The game's globals as they are at startup, restored on soft reset.
-extern unsigned char __start_fe8_data[];
-extern unsigned char __stop_fe8_data[];
-extern unsigned char __start_fe8_bss[];
-extern unsigned char __stop_fe8_bss[];
-// EWRAM_DATA / IWRAM_DATA variables: GBA RAM the game never initializes,
-// cleared at every start like the rest of RAM.
-extern unsigned char __start_ewram_data[] __attribute__((weak));
-extern unsigned char __stop_ewram_data[] __attribute__((weak));
-extern unsigned char __start_iwram_data[] __attribute__((weak));
-extern unsigned char __stop_iwram_data[] __attribute__((weak));
 static unsigned char* sInitialData;
 
 static jmp_buf sResetJump;
