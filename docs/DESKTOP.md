@@ -76,6 +76,47 @@ ninja -C build-sdl -j3
 
 `./build-desktop.sh sdl` wraps this (set `FE8_ZIG=1 FE8_CONSOLE=1`).
 
+### Windows (MSYS2 UCRT64)
+
+Open the **MSYS2 UCRT64** shell (`ucrt64.exe`) on 64-bit Windows and install
+Clang, LLD, CMake, Ninja, Python 3 and Git:
+
+```sh
+pacman -S --needed git mingw-w64-ucrt-x86_64-{clang,lld,cmake,ninja,python}
+pacman -S --needed mingw-w64-ucrt-x86_64-sdl3  # windowed build
+```
+
+CMake uses the shared SDL3 package when available and can fetch SDL3 from source
+otherwise. The first SDL configure also fetches Dear ImGui and needs network
+access to GitHub.
+
+From the repo root in the same shell, set `rom` to the path to your own EU ROM.
+The ROM is only needed at run time. Quote the path if it contains spaces.
+For a USA ROM, use `-DFE8_REGION=us` and separate build directories.
+
+```sh
+rom='/c/path/to/fe8_eu.gba'  # replace with your ROM path
+
+# Headless
+cmake -S . -B build-headless-eu -G Ninja -DFE8_HOST=headless -DFE8_REGION=eu \
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang \
+  -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_ASM_COMPILER=clang
+ninja -C build-headless-eu
+./build-headless-eu/fe8_headless.exe --rom "$rom" --frames 600 \
+  --dump-every 0 --save build-headless-eu/fe8_headless.sav
+
+# SDL3 windowed app
+cmake -S . -B build-eu -G Ninja -DFE8_HOST=sdl -DFE8_REGION=eu \
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang \
+  -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_ASM_COMPILER=clang
+ninja -C build-eu
+./build-eu/fe8.exe "$rom"
+```
+
+To launch the windowed app without a ROM argument, place `fe8_eu.gba` next to
+`fe8.exe` (use `fe8_us.gba` for a USA build) or select your ROM in the file picker.
+CMake copies `SDL3.dll` next to `fe8.exe` during the build.
+
 ## 3. Headless host: fast test loop without a window
 
 ```sh

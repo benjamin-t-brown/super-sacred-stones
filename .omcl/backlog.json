@@ -4,67 +4,6 @@
   "notes": "Future phases held in backlog until promoted into queue.json via `omcl promote`.",
   "tasks": [
     {
-      "id": "W2-01",
-      "phase": "Phase 2: Windows Documentation & Polish",
-      "title": "Document Windows MSYS2 ucrt64 build and run instructions in docs/DESKTOP.md",
-      "description": "Add a concise Windows (MSYS2 ucrt64 Clang + LLD + Ninja) build section to docs/DESKTOP.md covering both headless and SDL3 builds, required toolchain packages, and ROM placement, matching the style of the existing Linux/macOS sections.",
-      "depends_on": [],
-      "target_files": [
-        "docs/DESKTOP.md"
-      ],
-      "acceptance_criteria": [
-        "docs/DESKTOP.md includes accurate Windows MSYS2 ucrt64 configure/build/run commands for both headless and SDL3 frontends.",
-        "Existing Linux/macOS documentation remains intact."
-      ],
-      "verification_commands": [
-        "git diff --stat docs/DESKTOP.md"
-      ],
-      "model_recommendations": {
-        "implementor": "competent",
-        "reviewer": "competent",
-        "rationale": "Documentation update with low risk."
-      },
-      "max_attempts": 3,
-      "status": "pending",
-      "attempts": 0,
-      "blocked_reason": null,
-      "history": []
-    },
-    {
-      "id": "Q2-01",
-      "phase": "Phase 2: Windows Documentation & Polish",
-      "title": "Skip startup splash and intro screens to boot straight to the main menu",
-      "description": "Skip the startup splash/logos/health-and-safety/opening intro screens (ProcScr_GameEarlyStartUI, ProcScr_OpAnim in src/gamecontrol.c and related startup proc flow) so the game boots directly into the main menu (save/new-game menu) on launch.\n\nDetails:\n- Inspect src/gamecontrol.c (LGAMECTRL_GAME_INTRO_UI, ProcScr_GameEarlyStartUI, ProcScr_OpAnim, StartTitleScreen_*, and the transition to the main Save/New Game menu) as well as EU language initialization (port/game/eu_language.c) so EU ROMs still initialize language properly without crashing or losing saved language selection.\n- Gate behind a port option (e.g. `skip_intro` / `Skip Startup Splashes` in port/src/config.c, port/src/menu.cpp, default ON for SDL desktop) and ensure soft-reset and save-state compatibility remain intact.\n- Verify via headless and SDL builds that the game reaches the main menu cleanly on boot with no audio/palette/VRAM glitches.",
-      "depends_on": [],
-      "target_files": [
-        "src/gamecontrol.c",
-        "port/game/eu_language.c",
-        "port/src/config.c",
-        "port/src/menu.cpp",
-        "port/include/port.h"
-      ],
-      "acceptance_criteria": [
-        "Launching build-eu/fe8.exe skips the startup splash/intro screens and boots directly to the main menu.",
-        "EU ROM language initialization works cleanly without visual, audio, or palette glitches.",
-        "Option is exposed in settings.ini / ImGui options menu so splashes can be re-enabled if desired.",
-        "Both build-headless-eu and build-eu build cleanly and pass smoke tests."
-      ],
-      "verification_commands": [
-        "ninja -C build-headless-eu -j4",
-        "ninja -C build-eu -j4"
-      ],
-      "model_recommendations": {
-        "implementor": "competent",
-        "reviewer": "smart",
-        "rationale": "Focused proc-flow change in gamecontrol.c plus config toggle; smart reviewer checks EU language init and palette/audio state."
-      },
-      "max_attempts": 3,
-      "status": "pending",
-      "attempts": 0,
-      "blocked_reason": null,
-      "history": []
-    },
-    {
       "id": "S3-01",
       "phase": "Phase 3: Diegetic Widescreen Unit Sidebar",
       "title": "Design diegetic right-side Unit panel for widescreen mode",
