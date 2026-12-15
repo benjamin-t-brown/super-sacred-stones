@@ -1245,7 +1245,10 @@ static void RunMenu(void)
         if (!VsyncWanted())
             SDL_Delay(16);
     }
-    PortConfig_Save(&sConfig, sConfigPath);
+    if (!PortConfig_Save(&sConfig, sConfigPath)) {
+        Port_Log("can't write settings: %s", sConfigPath);
+        Toast("Could not save settings.ini");
+    }
     ApplyVideoConfig();
     if (sAudio)
         SDL_ResumeAudioStreamDevice(sAudio);

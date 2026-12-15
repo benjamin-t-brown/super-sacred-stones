@@ -6,6 +6,7 @@
 //                [--press FRAME:KEYS:LEN ...] [--wav FILE]
 //                [--state-save FRAME:FILE] [--state-load FRAME:FILE] [--dump-mem FRAME:FILE]
 //                [--screen2 MODE] [--touch2 FRAME:X:Y[:LEN] ...] [--width W]
+//                [--unit-panel on|off]
 //
 // Frames are written as PPM images (no dependencies). KEYS is a combination
 // of the letters A B s(elect) S(tart) R(ight) L(eft) U(p) D(own) r l.

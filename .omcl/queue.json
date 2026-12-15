@@ -1219,10 +1219,86 @@
         "rationale": "Bounded config/UI plumbing on top of S3-02."
       },
       "max_attempts": 3,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "blocked_reason": null,
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-15T23:03:09Z",
+          "finished_at": "2026-12-15T23:11:27Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\S3-03\\attempt_1",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 315.64,
+            "status": "DONE",
+            "summary": "S3-02 already wired the Unit panel to settings.ini and the ImGui Video menu. This change clarifies that disabling the panel restores the full-width map and reports settings write failures. Both EU builds passed their smoke tests.",
+            "files_changed": [
+              "port/src/config.c",
+              "port/src/menu.cpp",
+              "port/src/host_sdl.c",
+              "port/src/host_headless.c"
+            ],
+            "checks_run": [
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "Built without compiler or linker warnings."
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "Built without compiler or linker warnings."
+              },
+              {
+                "command": "python3 build-headless-eu/s3-03/smoke.py",
+                "passed": true,
+                "notes": "Replayed both settings across eight widths. Disabled frames matched the pre-panel build byte-for-byte at all four baseline widths. Verified the default, invalid argument handling, and pacing."
+              },
+              {
+                "command": "python3 -u build-eu/s3-03/smoke.py",
+                "passed": true,
+                "notes": "A temporary SDL input driver clicked the real ImGui checkbox in both directions. The stock executable restored each saved setting after restart and rendered the expected map. A forced write failure produced the expected diagnostic."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 182.31,
+            "verdict": "APPROVE",
+            "summary": "All acceptance criteria for S3-03 are met and independently verified. The widescreen Unit panel toggle in the ImGui Video menu, settings.ini persistence with write-error reporting, headless CLI validation/documentation, full-width widescreen fallback when disabled, PE image base/ASLR invariants, POSIX/Android platform parity, and both EU builds and smoke tests pass cleanly.",
+            "acceptance_checks": [
+              {
+                "criterion": "Users can toggle the diegetic widescreen Unit panel in the in-game ImGui options menu and it persists in settings.ini.",
+                "evidence": "Verified in port/src/menu.cpp (PageVideo renders Checkbox \"Widescreen unit panel\" bound to cfg.widescreenUnitPanel with updated explanatory hint and invokes sHost.applyConfig()), port/src/config.c (PortConfig_Defaults sets false, PortConfig_Load parses [video] widescreen_unit_panel, PortConfig_Save writes widescreen_unit_panel and checks !ferror(f) && fclose(f) == 0), and port/src/host_sdl.c (Port_HostInit loads settings.ini and calls ApplyVideoConfig -> Port_WideSetUnitPanel; RunMenu saves settings.ini on menu exit and logs/toasts on write failure).",
+                "passed": true
+              },
+              {
+                "criterion": "Disabling the option restores the standard full-width widescreen map.",
+                "evidence": "Verified in port/src/widescreen.c (Port_WideRenderFrame skips Port_S2UnitSnapshot and Port_UnitPanelDraw when sUnitPanel is false, rendering RenderWide(sWidth) at full width) and empirically via build-headless-eu/fe8_headless.exe on the EU ROM at Prologue battle map frame 1140: at 284x160 default (no flag) and --unit-panel off are byte-for-byte identical, while --unit-panel on differs across all 7040/7040 pixels in x>=240 (and 11520/11520 pixels in x>=248 at 320x160). Invalid --unit-panel values exit 1 with \"--unit-panel expects on or off\".",
+                "passed": true
+              },
+              {
+                "criterion": "Both build-headless-eu and build-eu build cleanly and pass smoke tests.",
+                "evidence": "Ran ninja -C build-headless-eu -j4 and ninja -C build-eu -j4 (both exit 0, up to date). Verified PE headers via llvm-readobj: both fe8_headless.exe and fe8.exe have ImageBase 0x10000000 and DllCharacteristics 0x8100 (ASLR/dynamicbase/high-entropy-va disabled). Ran fe8_pacing_test.exe (exit 0, all tests passed) and fe8_headless.exe EU ROM smoke runs at widths 284 and 320 with --unit-panel off/on/default/invalid. Git status/diff confirms only intended files changed, POSIX/Linux/Android parity intact, and no ROMs or build artifacts tracked.",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 498.26
     }
   ]
 }

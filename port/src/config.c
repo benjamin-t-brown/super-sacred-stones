@@ -438,6 +438,6 @@ bool PortConfig_Save(const PortConfig* cfg, const char* path)
         fputc('\n', f);
     }
 
-    fclose(f);
-    return true;
+    const bool written = !ferror(f);
+    return fclose(f) == 0 && written;
 }
