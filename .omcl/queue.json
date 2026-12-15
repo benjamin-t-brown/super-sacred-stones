@@ -313,10 +313,97 @@
         "rationale": "Runtime debugging of 32-bit pointer truncation, fixed virtual memory layout, and Windows PE behavior benefits from high reasoning."
       },
       "max_attempts": 3,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "blocked_reason": null,
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-15T19:57:18Z",
+          "finished_at": "2026-12-15T20:02:26Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\W1-03\\attempt_1",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 177.34,
+            "status": "DONE",
+            "summary": "The Windows EU headless executable completed 600 frames and exited with code 0. All ten 240×160 P6 dumps had full RGB payloads and non-uniform pixels. Live checks confirmed all eight GBA regions at their fixed hardware addresses and the executable at 0x10000000. A separate scripted run confirmed that the game clock reset and execution continued. No runtime fixes were needed. The save, frames, and logs are in gitignored build-headless-eu/.",
+            "files_changed": [],
+            "checks_run": [
+              {
+                "command": "Get-FileHash -Algorithm SHA1 -LiteralPath $rom",
+                "passed": true,
+                "notes": "Matched the expected EU ROM SHA-1 51b166dcca231369d7f98000766746dd4b98839c."
+              },
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "Ninja reported the build was up to date."
+              },
+              {
+                "command": "build-headless-eu\\fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --frames 600 --dump-every 60 --out build-headless-eu\\frames-test --save build-headless-eu\\test.sav",
+                "passed": true,
+                "notes": "The process exited with code 0. Stderr reported ROM EU OK and stopped after 600 frames. Stdout was empty and the save was 65,536 bytes."
+              },
+              {
+                "command": "python -c \"import glob, pathlib; files = sorted(glob.glob('build-headless-eu/frames-test/*.ppm')); assert len(files) >= 10, f'only {len(files)} frames'; data = pathlib.Path(files[-1]).read_bytes(); assert data.startswith(b'P6') and len(set(data[15:])) > 10, 'blank/invalid PPM'; print(f'OK: {len(files)} frames, last={files[-1]} ({len(data)} bytes)')\"",
+                "passed": true,
+                "notes": "Found ten dumps through frame_000540.ppm. A separate check parsed every P6 header and confirmed 115,200 RGB bytes and 35 to 41 distinct colors per frame."
+              },
+              {
+                "command": "llvm-readobj --file-headers build-headless-eu\\fe8_headless.exe and live VirtualQueryEx checks",
+                "passed": true,
+                "notes": "Confirmed the fixed AMD64 image base, stripped relocations, disabled dynamic base and high-entropy VA flags, and all eight live GBA mappings. The ROM mapping was read-only after loading."
+              },
+              {
+                "command": "Scripted headless soft-reset check with --press 650:ABsS:1 and ReadProcessMemory",
+                "passed": true,
+                "notes": "After scripted input passed the EU language and safety screens, the reset run's game clock dropped from 649 to 1 and the process reached 800 frames. The control run completed with no clock reset."
+              },
+              {
+                "command": "git check-ignore, git ls-files, and git diff --check",
+                "passed": true,
+                "notes": "Verified the requested outputs are ignored and no ROM, save, or PPM files are tracked. Removed supplemental test outputs. The pre-existing .omcl/queue.json edit was untouched."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 80.9,
+            "verdict": "APPROVE",
+            "summary": "Independently verified W1-03: the Windows headless EU build (fixed ImageBase 0x10000000, no ASLR/relocs) ran 600 frames against the SHA-1-verified EU ROM and exited with code 0, producing 10 valid 240x160 PPM P6 frames with rendered non-uniform RGB content and a 64 KiB save file inside gitignored build-headless-eu/, with no tracked source regressions or stray artifacts.",
+            "acceptance_checks": [
+              {
+                "criterion": "build-headless-eu/fe8_headless.exe runs 600 frames against the EU ROM on Windows and exits with code 0 without crashing.",
+                "evidence": "Verified EU ROM SHA-1 (51B166DCCA231369D7F98000766746DD4B98839C), ninja -C build-headless-eu -j4 exited 0, llvm-readobj confirmed AMD64 PE with ImageBase 0x10000000, IMAGE_FILE_RELOCS_STRIPPED, and no DYNAMIC_BASE/HIGH_ENTROPY_VA, and fe8_headless.exe completed 600 frames with exit code 0 (\"ROM EU OK (32768 KiB)\", \"headless: stopped after 600 frames\") and wrote 65,536-byte build-headless-eu/test.sav.",
+                "passed": true
+              },
+              {
+                "criterion": "At least 10 PPM frame dumps are produced in build-headless-eu/frames-test/ with non-empty valid PPM P6 payloads and non-uniform pixel content (rendered game visuals).",
+                "evidence": "Verification Python command passed: \"OK: 10 frames, last=build-headless-eu/frames-test/frame_000540.ppm (115215 bytes)\". Inspection of all 10 files (frame_000000.ppm..frame_000540.ppm) confirmed valid 15-byte \"P6\\n240 160\\n255\\n\" headers, exact 115,200-byte RGB payloads (240x160x3), and 35-41 distinct RGB colors per frame.",
+                "passed": true
+              },
+              {
+                "criterion": "No ROM files, .sav files, or frame dumps are left in tracked directories (everything stays inside gitignored build-headless-eu/).",
+                "evidence": "git status --short shows only pre-existing \"M .omcl/queue.json\" (zero source/POSIX changes); git check-ignore -v confirms build-headless-eu, build-headless-eu/frames-test, and build-headless-eu/test.sav match .gitignore:972:/build*/; git ls-files \"*.gba\" \"*.sav\" \"*.ppm\" and a workspace scan outside build* directories returned no files.",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer_retry_error": "Could not extract structured JSON result from reviewer output (see C:\\progs\\super-sacred-stones\\.omcl\\runs\\W1-03\\attempt_1\\reviewer_stdout.log)."
+        }
+      ],
+      "total_duration_sec": 307.8
     },
     {
       "id": "W1-04",
