@@ -13,7 +13,10 @@
     "path_prepend": [
       "C:\\progs\\msys2\\ucrt64\\bin"
     ],
-    "env": {}
+    "env": {
+      "FE8_NO_AUDIO": "1",
+      "SDL_AUDIO_DRIVER": "dummy"
+    }
   },
   "implementor_rules": [
     "Guard all Windows-specific code with #ifdef _WIN32 (or if(WIN32) in CMake) so Linux/macOS/Android builds remain completely intact.",
@@ -759,6 +762,284 @@
         }
       ],
       "total_duration_sec": 769.87
+    },
+    {
+      "id": "Q2-02",
+      "phase": "Phase 2: Windows Documentation & Polish",
+      "title": "Add --no-audio / FE8_NO_AUDIO silent-boot option for host_sdl and silence OMCL agent runs",
+      "description": "Add a clean silent-boot option to the SDL frontend so users and automated background agents can launch fe8.exe without sound/music.\n\nDetails:\n- In port/src/host_sdl.c:\n  - Support `--no-audio` / `--mute` CLI flag (in addition to passing the ROM path, in any order) AND `FE8_NO_AUDIO=1` (any non-empty non-\"0\" value) environment variable.\n  - When silent boot is active, skip opening the SDL playback audio device (`sAudio` stays NULL, or mute/dummy cleanly without breaking frame pacing in `port/src/pacing.c` or `Port_HostPushAudio`). Verify frame pacing still runs smoothly when `sAudio == NULL`.\n- In .omcl/queue.json: set `environment.env` to include `\"FE8_NO_AUDIO\": \"1\"` and `\"SDL_AUDIO_DRIVER\": \"dummy\"` so all future OMCL agent test launches are completely silent.\n- Keep existing audio behavior completely unchanged when neither `--no-audio` nor `FE8_NO_AUDIO` is set.",
+      "depends_on": [],
+      "target_files": [
+        "port/src/host_sdl.c",
+        ".omcl/queue.json"
+      ],
+      "acceptance_criteria": [
+        "Launching build-eu/fe8.exe with `--no-audio` or `FE8_NO_AUDIO=1` boots and runs smoothly with zero audio output and no crashes or pacing regressions.",
+        "Launching build-eu/fe8.exe normally (without `--no-audio` or `FE8_NO_AUDIO`) still plays audio as before.",
+        ".omcl/queue.json environment.env sets FE8_NO_AUDIO=1 and SDL_AUDIO_DRIVER=dummy for silent background agent runs.",
+        "Both build-headless-eu and build-eu build cleanly."
+      ],
+      "verification_commands": [
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "smart",
+        "rationale": "Small, well-bounded change in host_sdl.c; smart reviewer checks frame pacing when sAudio is NULL."
+      },
+      "max_attempts": 3,
+      "status": "done",
+      "attempts": 2,
+      "blocked_reason": null,
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-15T21:41:16Z",
+          "finished_at": "2026-12-15T21:46:53Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\Q2-02\\attempt_1",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 138.78,
+            "status": "DONE",
+            "summary": "Added SDL silent boot via --no-audio, --mute, or any non-empty FE8_NO_AUDIO value other than 0. Both flags work on either side of the ROM path. Silent launches skipped SDL audio initialization and sustained about 59 fps with a zero audio queue. Normal launches queued audio on the default playback device. OMCL already had both requested environment values.",
+            "files_changed": [
+              "port/src/host_sdl.c"
+            ],
+            "checks_run": [
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "Build was up to date."
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "Recompiled and linked without warnings."
+              },
+              {
+                "command": "build-eu/fe8.exe with the EU ROM and FE8_SYNC_LOG=1",
+                "passed": true,
+                "notes": "All seven launch cases booted and closed cleanly. Silent cases ran at 58.90–58.94 fps with zero queued audio. The unset, empty, and 0 cases ran at 58.99–59.00 fps with active audio queues."
+              },
+              {
+                "command": "build-headless-eu/fe8_headless.exe --rom <EU ROM> --frames 600",
+                "passed": true,
+                "notes": "Loaded the EU ROM and completed 600 frames."
+              },
+              {
+                "command": "build-headless-eu/fe8_pacing_test.exe",
+                "passed": true,
+                "notes": "All pacing tests passed."
+              },
+              {
+                "command": "Validate .omcl/queue.json environment.env and run git diff --check",
+                "passed": true,
+                "notes": "Confirmed FE8_NO_AUDIO=1 and SDL_AUDIO_DRIVER=dummy. No whitespace errors."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 94.67,
+            "verdict": "ERROR",
+            "summary": "",
+            "acceptance_checks": [],
+            "issues": [],
+            "blocked_reason": null,
+            "error": "Could not extract structured JSON result from reviewer output (see C:\\progs\\super-sacred-stones\\.omcl\\runs\\Q2-02\\attempt_1\\reviewer_stdout.log)."
+          },
+          "reviewer_retry_error": "Could not extract structured JSON result from reviewer output (see C:\\progs\\super-sacred-stones\\.omcl\\runs\\Q2-02\\attempt_1\\reviewer_stdout.log)."
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-15T21:46:53Z",
+          "finished_at": "2026-12-15T21:51:08Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\Q2-02\\attempt_2",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 126.86,
+            "status": "DONE",
+            "summary": "Verified the SDL silent-boot implementation carried over from attempt 1. Both CLI flags and FE8_NO_AUDIO suppress playback while maintaining about 59 fps. Normal launches queued audio on the default playback device. The existing OMCL queue already contains both requested environment values.",
+            "files_changed": [
+              "port/src/host_sdl.c"
+            ],
+            "checks_run": [
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "Exited 0. The headless build was up to date."
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "Exited 0. The SDL build was up to date."
+              },
+              {
+                "command": "build-headless-eu/fe8_pacing_test.exe",
+                "passed": true,
+                "notes": "All pacing tests passed."
+              },
+              {
+                "command": "python3 - (seven-case Windows SDL launch smoke test)",
+                "passed": true,
+                "notes": "All seven launches accepted the EU ROM, sustained 58.9–59.0 fps, and exited cleanly. Silent cases reported a 0.0 ms audio queue. Normal, empty-value, and zero-value cases each queued 29.1 ms on the default playback device. Playback was verified through SDL queue telemetry. The harness removed its temporary directories and left no game processes running."
+              },
+              {
+                "command": "ConvertFrom-Json .omcl/queue.json via Get-Content; git diff --check",
+                "passed": true,
+                "notes": "Confirmed environment.env contains FE8_NO_AUDIO=1 and SDL_AUDIO_DRIVER=dummy. The queue was left untouched during this attempt. The whitespace check passed."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 127.17,
+            "verdict": "APPROVE",
+            "summary": "Independent review of Q2-02 verified the silent-boot implementation in port/src/host_sdl.c and environment configuration in .omcl/queue.json. Both `--no-audio`/`--mute` (in any argument order) and `FE8_NO_AUDIO` (non-empty, non-\"0\") cleanly skip SDL_INIT_AUDIO and audio device opening while preserving null-safety across all sAudio call sites, smooth ~59 fps frame pacing, normal audio behavior when disabled, and full POSIX/Android parity. Both headless and SDL EU builds and pacing tests pass cleanly with no untracked artifacts or stray processes.",
+            "acceptance_checks": [
+              {
+                "criterion": "Launching build-eu/fe8.exe with `--no-audio` or `FE8_NO_AUDIO=1` boots and runs smoothly with zero audio output and no crashes or pacing regressions.",
+                "evidence": "Independently ran build-eu/fe8.exe against the EU ROM with FE8_SYNC_LOG=1 across four silent cases: `--no-audio <rom>` (59.074 fps, sound queue 0.0 ms), `<rom> --no-audio` (59.077 fps, sound queue 0.0 ms), `--mute <rom>` (59.057 fps, sound queue 0.0 ms), and `FE8_NO_AUDIO=1` (59.070 fps, sound queue 0.0 ms). All stayed alive and exited cleanly on termination. Verified every use of sAudio in port/src/host_sdl.c is null-guarded and build-headless-eu/fe8_pacing_test.exe passed all pacing tests.",
+                "passed": true
+              },
+              {
+                "criterion": "Launching build-eu/fe8.exe normally (without `--no-audio` or `FE8_NO_AUDIO`) still plays audio as before.",
+                "evidence": "Independently ran build-eu/fe8.exe with FE8_NO_AUDIO unset (59.079 fps, sound queue 33.5 ms) and FE8_NO_AUDIO=0 (59.084 fps, sound queue 16.8 ms), confirming SDL_INIT_AUDIO is enabled, OpenAudio() opens the SDL audio stream, and Port_HostQueueAudio queues audio normally.",
+                "passed": true
+              },
+              {
+                "criterion": ".omcl/queue.json environment.env sets FE8_NO_AUDIO=1 and SDL_AUDIO_DRIVER=dummy for silent background agent runs.",
+                "evidence": "Inspected .omcl/queue.json lines 16-19 and git diff: environment.env contains \"FE8_NO_AUDIO\": \"1\" and \"SDL_AUDIO_DRIVER\": \"dummy\".",
+                "passed": true
+              },
+              {
+                "criterion": "Both build-headless-eu and build-eu build cleanly.",
+                "evidence": "Ran `ninja -C build-headless-eu -j4` and `ninja -C build-eu -j4`; both exited 0 cleanly with no errors or warnings.",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 591.89
+    },
+    {
+      "id": "S3-01",
+      "phase": "Phase 3: Diegetic Widescreen Unit Sidebar",
+      "title": "Design diegetic right-side Unit panel for widescreen mode",
+      "description": "Produce a concrete, implementation-ready design document at docs/DESIGN-WIDESCREEN-UNIT-PANEL.md before writing implementation code.\n\nScope:\n- Integrate the Second Screen's Unit screen information (port/src/second_screen.c, port/game/screen2_game.c, include/port/screen2.h) diegetically onto the right side of the widescreen battle view (port/src/widescreen.c, port/game/widescreen_game.c) so it looks and feels like a native GBA Fire Emblem UI panel.\n- Specify:\n  1. Frame & viewport geometry: pixel dimensions (e.g., 16:9 / 284px-426px wide budget), how the battle map viewport shifts/clips relative to the fixed right-hand Unit panel, behavior on narrow maps, and automatic hide/collapse on non-map screens (title, battle scenes, stat screens, world map, cutscenes).\n  2. Diegetic visual language: GBA FE8 window border style, faction-colored headers, portrait/standing sprite presentation, HP bar, stats, equipped/held items, terrain/status info, and pixel font rendering so it blends seamlessly with the GBA PPU output.\n  3. Data & state architecture: what can be reused directly from PortScreen2Snapshot vs any new fields needed, keeping all UI/layout buffers strictly outside save-state sections.\n  4. Configuration & UX: settings.ini option + Dear ImGui menu toggle (port/src/config.c, port/src/menu.cpp), coexistence with the standalone Second Screen window, and headless PPM verification plan.",
+      "depends_on": [],
+      "target_files": [
+        "docs/DESIGN-WIDESCREEN-UNIT-PANEL.md"
+      ],
+      "acceptance_criteria": [
+        "docs/DESIGN-WIDESCREEN-UNIT-PANEL.md exists and specifies exact pixel layout, map-viewport interaction, diegetic FE8 visual styling, data-flow from screen2_game.c, edge cases (narrow maps, battle/cutscene transitions, battle forecast), config options, and verification steps.",
+        "Design preserves save-state compatibility and 4:3 / existing widescreen behavior when disabled.",
+        "No gameplay source files are modified yet (design-first gate before implementation)."
+      ],
+      "verification_commands": [
+        "git diff --stat docs/DESIGN-WIDESCREEN-UNIT-PANEL.md"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "smart",
+        "rationale": "UI/PPU architecture and diegetic visual design should be nailed down cleanly before implementation."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "S3-02",
+      "phase": "Phase 3: Diegetic Widescreen Unit Sidebar",
+      "title": "Implement diegetic right-side Unit panel in widescreen renderer",
+      "description": "Implement the approved design from docs/DESIGN-WIDESCREEN-UNIT-PANEL.md.\n\nDetails:\n- Reserve/compose the right-hand diegetic Unit panel alongside the widescreen battle map in port/src/widescreen.c (and a dedicated port/src/side_panel.c or shared helpers with port/src/second_screen.c), shifting/clipping the map area cleanly without breaking GBA camera logic.\n- Render the hovered/selected unit's info (name, class, level/exp, HP bar, core stats, inventory/equipped weapon, portrait/sprite, terrain/status) using GBA FE8-styled frames, palettes, and crisp pixel typography.\n- Ensure the panel appears only on battle map screens and cleanly hides on title, cutscenes, battle animations, and menus.\n- Keep all new port/game buffers outside save-state sections (#pragma clang section bss = \"\" data = \"\").",
+      "depends_on": [
+        "S3-01"
+      ],
+      "target_files": [
+        "port/src/widescreen.c",
+        "port/src/second_screen.c",
+        "port/game/screen2_game.c",
+        "port/game/widescreen_game.c",
+        "port/include/port.h",
+        "CMakeLists.txt"
+      ],
+      "acceptance_criteria": [
+        "Both build-headless-eu and build-eu compile and link cleanly on Windows without warnings or errors.",
+        "Headless widescreen frame dumps (--width) during Prologue map cursor movement show the diegetic Unit panel on the right side with accurate unit data and clean borders, and hide cleanly on non-map screens.",
+        "Save states and 4:3 mode remain unaffected."
+      ],
+      "verification_commands": [
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "smart",
+        "rationale": "Widescreen PPU composition and diegetic rendering require careful coordinate and palette handling."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "S3-03",
+      "phase": "Phase 3: Diegetic Widescreen Unit Sidebar",
+      "title": "Add config persistence, ImGui menu toggle, and headless verification for widescreen Unit panel",
+      "description": "Expose the diegetic widescreen Unit panel as a persistent user option in port/src/config.c, port/src/menu.cpp, and port/src/host_sdl.c, and verify both enabled/disabled states in headless and SDL builds.",
+      "depends_on": [
+        "S3-02"
+      ],
+      "target_files": [
+        "port/src/config.c",
+        "port/src/menu.cpp",
+        "port/src/host_sdl.c",
+        "port/src/host_headless.c"
+      ],
+      "acceptance_criteria": [
+        "Users can toggle the diegetic widescreen Unit panel in the in-game ImGui options menu and it persists in settings.ini.",
+        "Disabling the option restores the standard full-width widescreen map.",
+        "Both build-headless-eu and build-eu build cleanly and pass smoke tests."
+      ],
+      "verification_commands": [
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "smart",
+        "rationale": "Bounded config/UI plumbing on top of S3-02."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
     }
   ]
 }

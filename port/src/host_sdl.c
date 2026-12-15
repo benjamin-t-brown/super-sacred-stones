@@ -39,11 +39,12 @@ static SDL_Renderer* sRenderer;
 static SDL_Texture* sTexture;
 static SDL_Gamepad* sGamepad;
 static SDL_AudioStream* sAudio;
+static bool sNoAudio;
 static char* sPrefPath;
 static char sRegionSuffix[8]; // "" for US, "_eu" / "_jp" otherwise
 static char sSavePath[1024];
 static char sConfigPath[1024];
-static const char* sRomArgPath; // fe8 [path/to/rom.gba]
+static const char* sRomArgPath; // fe8 [--no-audio | --mute] [path/to/rom.gba]
 
 static PortConfig sConfig;
 static bool sFastForwardHeld;
@@ -273,6 +274,9 @@ static void MenuDrawTouchPad(int highlight)
 
 static void OpenAudio(void)
 {
+    if (sNoAudio)
+        return;
+
     const SDL_AudioSpec spec = { SDL_AUDIO_S16, 2, PORT_AUDIO_RATE };
     sAudio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
     if (sAudio) {
@@ -1274,10 +1278,22 @@ int Port_HostSkipIntro(void)
 
 bool Port_HostInit(const PortHostConfig* cfg)
 {
-    if (cfg->argc > 1)
-        sRomArgPath = cfg->argv[1];
+    const char* noAudio = SDL_getenv("FE8_NO_AUDIO");
+    sNoAudio = noAudio && *noAudio && SDL_strcmp(noAudio, "0") != 0;
+    sRomArgPath = NULL;
+    for (int i = 1; i < cfg->argc; i++) {
+        const char* arg = cfg->argv[i];
+        if (SDL_strcmp(arg, "--no-audio") == 0 || SDL_strcmp(arg, "--mute") == 0)
+            sNoAudio = true;
+        else if (!sRomArgPath)
+            sRomArgPath = arg;
+    }
+
+    SDL_InitFlags initFlags = SDL_INIT_VIDEO | SDL_INIT_GAMEPAD;
+    if (!sNoAudio)
+        initFlags |= SDL_INIT_AUDIO;
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) {
+    if (!SDL_Init(initFlags)) {
         Port_Log("SDL_Init: %s", SDL_GetError());
         return false;
     }
