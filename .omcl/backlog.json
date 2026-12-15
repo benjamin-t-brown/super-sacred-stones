@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "project": "super-sacred-stones",
+  "notes": "Future phases held in backlog until promoted into queue.json via `omcl promote`.",
+  "tasks": [
+    {
+      "id": "W2-01",
+      "phase": "Phase 2: Windows Documentation & Polish",
+      "title": "Document Windows MSYS2 ucrt64 build and run instructions in docs/DESKTOP.md",
+      "description": "Add a concise Windows (MSYS2 ucrt64 Clang + LLD + Ninja) build section to docs/DESKTOP.md covering both headless and SDL3 builds, required toolchain packages, and ROM placement, matching the style of the existing Linux/macOS sections.",
+      "depends_on": [],
+      "target_files": [
+        "docs/DESKTOP.md"
+      ],
+      "acceptance_criteria": [
+        "docs/DESKTOP.md includes accurate Windows MSYS2 ucrt64 configure/build/run commands for both headless and SDL3 frontends.",
+        "Existing Linux/macOS documentation remains intact."
+      ],
+      "verification_commands": [
+        "git diff --stat docs/DESKTOP.md"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "competent",
+        "rationale": "Documentation update with low risk."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    }
+  ]
+}

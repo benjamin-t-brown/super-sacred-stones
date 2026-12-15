@@ -7,12 +7,16 @@
 // (port/data/hardware_symbols.txt).
 #include "port.h"
 
+#ifdef _WIN32
+#include <windows.h>
+#else
 #include <errno.h>
 #include <sys/mman.h>
 #include <unistd.h>
 
 #ifndef MAP_FIXED_NOREPLACE
 #define MAP_FIXED_NOREPLACE 0x100000
+#endif
 #endif
 
 typedef struct Region {
@@ -38,6 +42,52 @@ void* gPortSoundInfoPtr;
 unsigned short gPortIntrCheck;
 void* gPortIntrVector;
 
+#ifdef _WIN32
+static size_t PageRound(size_t size)
+{
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    const size_t page = si.dwPageSize;
+    return (size + page - 1) / page * page;
+}
+
+bool Port_MapGbaMemory(void)
+{
+    static bool sMapped;
+
+    if (sMapped)
+        return true;
+    for (size_t i = 0; i < sizeof(sRegions) / sizeof(sRegions[0]); i++) {
+        const Region* r = &sRegions[i];
+        void* want = (void*)r->address;
+        void* got = VirtualAlloc(want, PageRound(r->size), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        if (got != want) {
+            if (got == NULL) {
+                Port_Log("cannot map the GBA %s at %p (Windows error %lu)", r->name, want,
+                    (unsigned long)GetLastError());
+            } else {
+                Port_Log("cannot map the GBA %s at %p (address taken)", r->name, want);
+                VirtualFree(got, 0, MEM_RELEASE);
+            }
+            while (i > 0) {
+                i--;
+                VirtualFree((void*)sRegions[i].address, 0, MEM_RELEASE);
+            }
+            return false;
+        }
+    }
+    sMapped = true;
+    return true;
+}
+
+// The ROM region is read-only once the player's ROM is in it.
+void Port_ProtectRom(bool readOnly)
+{
+    DWORD oldProtect;
+    if (!VirtualProtect(gPortRom, sizeof(gPortRom), readOnly ? PAGE_READONLY : PAGE_READWRITE, &oldProtect))
+        Port_Log("cannot change GBA ROM protection (Windows error %lu)", (unsigned long)GetLastError());
+}
+#else
 static size_t PageRound(size_t size)
 {
     const size_t page = (size_t)sysconf(_SC_PAGESIZE);
@@ -72,6 +122,7 @@ void Port_ProtectRom(bool readOnly)
 {
     mprotect(gPortRom, sizeof(gPortRom), readOnly ? PROT_READ : PROT_READ | PROT_WRITE);
 }
+#endif
 
 void Port_MemReset(void)
 {

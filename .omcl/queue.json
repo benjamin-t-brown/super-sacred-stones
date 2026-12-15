@@ -1,0 +1,247 @@
+{
+  "version": 1,
+  "project": "super-sacred-stones",
+  "facilitator_notes": "Phase 1: Native Windows x86_64 port (MSYS2 ucrt64 Clang + LLD + Ninja) preserving the fixed-address GBA memory map and low-4GB image base. Builds and verifies both headless (600 frames against EU ROM) and SDL3 desktop frontends.",
+  "context": {
+    "memory_model": "GBA regions must stay mapped at exact fixed hardware addresses (EWRAM 0x02000000, IWRAM 0x03000000, IO 0x04000000, palette 0x05000000, VRAM 0x06000000, OAM 0x07000000, ROM 0x08000000, SRAM 0x0E000000) and the x86_64 executable image base must stay below 4 GiB at FE8_IMAGE_BASE=0x10000000 with ASLR/dynamicbase/high-entropy-va disabled, because game code truncates/stores pointers in 32-bit fields.",
+    "toolchain": "Windows 11 AMD64 with MSYS2 ucrt64 toolchain (C:\\progs\\msys2\\ucrt64\\bin): clang, clang++, lld, cmake, ninja, python3.",
+    "eu_rom_path": "C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba (SHA-1: 51b166dcca231369d7f98000766746dd4b98839c). Never commit ROM files or build outputs.",
+    "platform_parity": "All existing Linux/macOS/Android POSIX paths and ELF linker flags must remain intact and unchanged. Guard Windows-specific logic with #ifdef _WIN32 (C/C++/asm) and if(WIN32) (CMake).",
+    "handoff_doc": "HANDOFF-WINDOWS-PORT.md documents the full port background and Definition of Done."
+  },
+  "environment": {
+    "path_prepend": [
+      "C:\\progs\\msys2\\ucrt64\\bin"
+    ],
+    "env": {}
+  },
+  "implementor_rules": [
+    "Guard all Windows-specific code with #ifdef _WIN32 (or if(WIN32) in CMake) so Linux/macOS/Android builds remain completely intact.",
+    "Do NOT relocate GBA memory regions or move FE8_IMAGE_BASE above 4 GiB; the 32-bit pointer model requires exact fixed addresses.",
+    "Keep all temporary build/test outputs inside gitignored build directories (build-headless-eu/, build-eu/) and never commit ROMs or frame dumps.",
+    "Keep all test commands bounded in time and clean up any spawned GUI processes before returning."
+  ],
+  "reviewer_rules": [
+    "Verify via git diff that existing POSIX/Linux/Android behavior is preserved and no unintended files (ROMs, build artifacts, frame dumps) are tracked.",
+    "Independently run the task's verification commands and verify PE/COFF headers or runtime behavior as specified in acceptance_criteria."
+  ],
+  "defaults": {
+    "max_attempts": 3
+  },
+  "tasks": [
+    {
+      "id": "W1-01",
+      "phase": "Phase 1: Windows Native Port",
+      "title": "Add Windows fixed-address GBA memory mapping in port/src/gba_mem.c",
+      "description": "Implement the Windows (_WIN32) backend in port/src/gba_mem.c while preserving the existing POSIX mmap/mprotect/sysconf path verbatim under #else.\n\nDetails:\n- Under #ifdef _WIN32, include <windows.h> (with WIN32_LEAN_AND_MEAN if helpful) instead of <sys/mman.h> and <unistd.h>.\n- PageRound(size_t size): use GetSystemInfo(&si) and si.dwPageSize to round up to the host page size.\n- Port_MapGbaMemory(void): for each entry in sRegions[], call VirtualAlloc((void*)r->address, PageRound(r->size), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE). Verify got == want. On failure, log r->name, want, and GetLastError() (or \"address taken\" if got != NULL and != want); if got != NULL, call VirtualFree(got, 0, MEM_RELEASE); also release any previously mapped regions from earlier loop iterations so partial failures leave no leaked mappings, and return false.\n- Port_ProtectRom(bool readOnly): use VirtualProtect(gPortRom, sizeof(gPortRom), readOnly ? PAGE_READONLY : PAGE_READWRITE, &oldProtect) (log if it fails).\n- Keep Port_MemReset() and all exported globals (gPortSoundInfoPtr, gPortIntrCheck, gPortIntrVector) unchanged.",
+      "depends_on": [],
+      "target_files": [
+        "port/src/gba_mem.c"
+      ],
+      "acceptance_criteria": [
+        "port/src/gba_mem.c compiles cleanly with MSYS2 ucrt64 clang (-std=gnu11 -Wall -Wextra -Wno-unused-parameter) with zero warnings or errors.",
+        "Windows implementation maps every region in sRegions[] at its exact fixed address via VirtualAlloc(MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE), checks got == want, cleans up on partial failure, and implements Port_ProtectRom via VirtualProtect.",
+        "Existing POSIX implementation (#else branch) is completely preserved for Linux/macOS/Android."
+      ],
+      "verification_commands": [
+        "clang -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Iport/include -c port/src/gba_mem.c -o build-eu/gba_mem_check.obj"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "smart",
+        "rationale": "Well-bounded single-file Win32 memory API port; smart reviewer ensures fixed-address invariants, cleanup, and POSIX parity."
+      },
+      "max_attempts": 3,
+      "status": "done",
+      "attempts": 1,
+      "blocked_reason": null,
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-15T19:45:01Z",
+          "finished_at": "2026-12-15T19:48:15Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\W1-01\\attempt_1",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 100.03,
+            "status": "DONE",
+            "summary": "Implemented Windows fixed-address mapping for all eight GBA regions, rollback on partial failure, and ROM protection via VirtualProtect. The required MSYS2 UCRT64 Clang compile passed with zero warnings. The POSIX source, memory reset, and exported globals were verified byte for byte against HEAD.",
+            "files_changed": [
+              "port/src/gba_mem.c"
+            ],
+            "checks_run": [
+              {
+                "command": "clang -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Iport/include -c port/src/gba_mem.c -o build-eu/gba_mem_check.obj",
+                "passed": true,
+                "notes": "Compiled with MSYS2 UCRT64 Clang and produced no diagnostics."
+              },
+              {
+                "command": "python3 - (POSIX source comparison against git show HEAD:port/src/gba_mem.c)",
+                "passed": true,
+                "notes": "Removing the Windows branches reproduced the original source byte for byte."
+              },
+              {
+                "command": "python3 - (compile and run temporary Windows memory mapping harness)",
+                "passed": true,
+                "notes": "Verified all eight exact addresses, release of earlier mappings after a forced SRAM collision, successful retry, repeat calls, and both ROM protection modes. The harness initially used the wrong VirtualQuery field for a tail-page assertion. The corrected harness passed and its temporary files were removed."
+              },
+              {
+                "command": "git diff --check",
+                "passed": true,
+                "notes": "No whitespace errors."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 93.43,
+            "verdict": "APPROVE",
+            "summary": "All acceptance criteria for W1-01 are met. port/src/gba_mem.c adds a clean #ifdef _WIN32 backend using VirtualAlloc/VirtualFree/VirtualProtect and GetSystemInfo with exact fixed-address verification and full partial-failure rollback, compiles with zero warnings under MSYS2 ucrt64 clang, passed independent runtime verification for all 8 GBA regions, rollback, and ROM protection, and preserves the existing POSIX path and exported symbols verbatim.",
+            "acceptance_checks": [
+              {
+                "criterion": "port/src/gba_mem.c compiles cleanly with MSYS2 ucrt64 clang (-std=gnu11 -Wall -Wextra -Wno-unused-parameter) with zero warnings or errors.",
+                "evidence": "Ran `clang -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Iport/include -c port/src/gba_mem.c -o build-eu/gba_mem_check.obj` using MSYS2 ucrt64 clang (`C:\\progs\\msys2\\ucrt64\\bin\\clang.exe`); exited with code 0 and produced zero warnings or errors.",
+                "passed": true
+              },
+              {
+                "criterion": "Windows implementation maps every region in sRegions[] at its exact fixed address via VirtualAlloc(MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE), checks got == want, cleans up on partial failure, and implements Port_ProtectRom via VirtualProtect.",
+                "evidence": "Inspected `port/src/gba_mem.c` lines 10-20 and 45-89 (`#ifdef _WIN32`): includes `<windows.h>`, rounds sizes via `GetSystemInfo(&si)` and `si.dwPageSize`, calls `VirtualAlloc(want, PageRound(r->size), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)`, checks `got != want`, logs `GetLastError()` or `\"address taken\"`, frees misplaced `got` if non-NULL, and releases all previously mapped regions `i-1..0` via `VirtualFree(..., 0, MEM_RELEASE)` on partial failure. `Port_ProtectRom` calls `VirtualProtect(gPortRom, sizeof(gPortRom), readOnly ? PAGE_READONLY : PAGE_READWRITE, &oldProtect)` and logs on failure. Independently verified at runtime with a linked test harness at image base `0x10000000` (ASLR disabled): forced collision at SRAM (`0x0E000000`) returned false, logged Windows error 487, and freed all 7 prior regions; retry mapped all 8 regions RW at exact fixed addresses; repeat call was idempotent; `Port_ProtectRom(true)`/`false` toggled the full 32 MiB ROM region between `PAGE_READONLY` and `PAGE_READWRITE`.",
+                "passed": true
+              },
+              {
+                "criterion": "Existing POSIX implementation (#else branch) is completely preserved for Linux/macOS/Android.",
+                "evidence": "Verified via `git diff port/src/gba_mem.c` that the diff is strictly additive (+51 lines, 0 deletions). The `#else` includes (`<errno.h>`, `<sys/mman.h>`, `<unistd.h>`, `MAP_FIXED_NOREPLACE`), `PageRound`, `Port_MapGbaMemory`, `Port_ProtectRom`, `Port_MemReset`, `sRegions[]`, and exported globals (`gPortSoundInfoPtr`, `gPortIntrCheck`, `gPortIntrVector`) are preserved verbatim. `git status --short` shows only `M port/src/gba_mem.c` (plus pre-existing untracked `.omcl/` and `HANDOFF-WINDOWS-PORT.md`) with no unintended build artifacts or ROMs tracked.",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 193.81
+    },
+    {
+      "id": "W1-02",
+      "phase": "Phase 1: Windows Native Port",
+      "title": "Enable Windows COFF/PE low-image headless build (CMake, abs_symbols, section bounds, headless mkdir)",
+      "description": "Make the headless EU target (build-headless-eu/fe8_headless.exe and build-headless-eu/fe8_pacing_test.exe) configure, compile, and link cleanly on Windows using MSYS2 ucrt64 Clang + LLD + Ninja while preserving the fixed low-4GB image base and exact section boundaries.\n\nInspect and address these Windows PE/COFF requirements:\n1. tools/port/gen_abs_symbols.py: ELF-only `.hidden <name>` directive may fail under COFF/PE assembler. Guard `.hidden` with `#ifndef _WIN32` / `#endif` in the generated abs_symbols.S (or equivalent COFF-safe guard) so ELF output on Linux/Android is unchanged while COFF/PE assembles cleanly with exact absolute symbol addresses.\n2. CMakeLists.txt:\n   - In fe8_low_image(target): for WIN32, link with `-fuse-ld=lld`, `\"-Wl,--image-base=${FE8_IMAGE_BASE}\"`, `-Wl,--disable-dynamicbase`, `-Wl,--disable-high-entropy-va` (and omit ELF-only `-no-pie` if rejected by MinGW clang/lld). Keep non-WIN32 non-ANDROID behavior unchanged.\n   - Gate `FE8_CODE_MODEL_FLAGS` (`-fno-pic -fno-pie`) cleanly on WIN32 if MinGW clang warns or errors on them.\n   - Ensure target_link_libraries / math lib (`m`) and any other flags work cleanly under MinGW ucrt64.\n3. Section start/stop symbols (`__start_fe8_data`, `__stop_fe8_data`, `__start_fe8_bss`, `__stop_fe8_bss`, `__start_fe8_state`, `__stop_fe8_state`, `__start_ewram_data`, `__stop_ewram_data`, `__start_iwram_data`, `__stop_iwram_data`) used in port/src/main.c and port/src/savestate.c:\n   - Test whether MinGW ld.lld synthesizes these symbols for PE/COFF. If ld.lld reports undefined `__start_*`/`__stop_*` symbols, implement a clean Windows-only solution (e.g., PE section grouping with `$a`/`$z` sentinel symbols in a Windows-only C/asm file or MinGW linker script, or `#ifdef _WIN32` section-bound helpers) so that soft reset (`Port_Main`) and save states (`savestate.c`) accurately cover the exact game data/bss/state/ewram/iwram sections without breaking Linux/Android ELF builds.\n4. port/src/host_headless.c: on `_WIN32`, include `<direct.h>` and use `_mkdir(sOutDir)` instead of POSIX two-argument `mkdir(sOutDir, 0755)`.\n5. Configure and build `build-headless-eu` (FE8_HOST=headless, FE8_REGION=eu, Release) and verify both `fe8_headless.exe` and `fe8_pacing_test.exe` link cleanly and `fe8_headless.exe` has ImageBase 0x10000000 with DYNAMIC_BASE and HIGH_ENTROPY_VA disabled.",
+      "depends_on": [
+        "W1-01"
+      ],
+      "target_files": [
+        "CMakeLists.txt",
+        "tools/port/gen_abs_symbols.py",
+        "port/src/host_headless.c",
+        "port/src/main.c",
+        "port/src/savestate.c",
+        "include/port/native.h"
+      ],
+      "acceptance_criteria": [
+        "CMake configure and Ninja build of build-headless-eu (FE8_HOST=headless, FE8_REGION=eu, clang/clang++/lld) succeed with exit code 0, producing build-headless-eu/fe8_headless.exe and build-headless-eu/fe8_pacing_test.exe.",
+        "llvm-readobj --coff-headers build-headless-eu/fe8_headless.exe confirms PE32+ (64-bit), ImageBase = 0x10000000, and neither IMAGE_DLL_CHARACTERISTICS_DYNAMIC_BASE nor IMAGE_DLL_CHARACTERISTICS_HIGH_ENTROPY_VA is set.",
+        "All __start_* / __stop_* section bounds for fe8_data, fe8_bss, fe8_state, ewram_data, and iwram_data resolve accurately on Windows (non-zero span for fe8_data/fe8_bss) without altering ELF behavior on Linux/Android.",
+        "build-headless-eu/fe8_pacing_test.exe runs and exits 0."
+      ],
+      "verification_commands": [
+        "cmake -S . -B build-headless-eu -G Ninja -DFE8_HOST=headless -DFE8_REGION=eu -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_ASM_COMPILER=clang",
+        "ninja -C build-headless-eu -j4",
+        "llvm-readobj --coff-headers build-headless-eu/fe8_headless.exe",
+        "build-headless-eu\\fe8_pacing_test.exe"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "smart",
+        "rationale": "Core PE/COFF low-image linking, absolute symbols, and section-boundary architecture requires deep toolchain reasoning."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "W1-03",
+      "phase": "Phase 1: Windows Native Port",
+      "title": "Run and verify headless EU ROM execution (600 frames) and fix any Windows runtime issues",
+      "description": "Execute build-headless-eu/fe8_headless.exe against the verified EU ROM for 600 frames and verify that fixed-address GBA memory mapping, low-image execution, ROM loading, soft-reset section initialization, and PPM frame dumping all work cleanly on Windows.\n\nSteps:\n1. Run:\n   build-headless-eu\\fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --frames 600 --dump-every 60 --out build-headless-eu\\frames-test --save build-headless-eu\\test.sav\n2. Verify exit code 0 and inspect stderr/stdout logs and generated PPM files in build-headless-eu\\frames-test\\.\n3. Verify that dumped PPM frames exist (at least 10 frames for 600 frames / every 60), have valid PPM headers and non-zero pixel variance (i.e. actual rendered game frames, not all-black/corrupt).\n4. If ANY Windows runtime bug occurs (e.g., VirtualAlloc collision at 0x02000000..0x0E000000, image loaded at wrong base, pointer > 32-bit, fopen text vs binary mode, section copy/zero crash, uninitialized RAM), diagnose the root cause and fix it cleanly under #ifdef _WIN32, then rebuild and re-verify.",
+      "depends_on": [
+        "W1-02"
+      ],
+      "target_files": [
+        "port/src/gba_mem.c",
+        "port/src/main.c",
+        "port/src/host_headless.c",
+        "port/src/savestate.c",
+        "CMakeLists.txt"
+      ],
+      "acceptance_criteria": [
+        "build-headless-eu/fe8_headless.exe runs 600 frames against the EU ROM on Windows and exits with code 0 without crashing.",
+        "At least 10 PPM frame dumps are produced in build-headless-eu/frames-test/ with non-empty valid PPM P6 payloads and non-uniform pixel content (rendered game visuals).",
+        "No ROM files, .sav files, or frame dumps are left in tracked directories (everything stays inside gitignored build-headless-eu/)."
+      ],
+      "verification_commands": [
+        "ninja -C build-headless-eu -j4",
+        "build-headless-eu\\fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --frames 600 --dump-every 60 --out build-headless-eu\\frames-test --save build-headless-eu\\test.sav",
+        "python -c \"import glob, pathlib; files = sorted(glob.glob('build-headless-eu/frames-test/*.ppm')); assert len(files) >= 10, f'only {len(files)} frames'; data = pathlib.Path(files[-1]).read_bytes(); assert data.startswith(b'P6') and len(set(data[15:])) > 10, 'blank/invalid PPM'; print(f'OK: {len(files)} frames, last={files[-1]} ({len(data)} bytes)')\""
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "smart",
+        "rationale": "Runtime debugging of 32-bit pointer truncation, fixed virtual memory layout, and Windows PE behavior benefits from high reasoning."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "W1-04",
+      "phase": "Phase 1: Windows Native Port",
+      "title": "Build and smoke-test Windows SDL3 frontend (build-eu/fe8.exe)",
+      "description": "Configure, build, and smoke-test the native Windows SDL3 + Dear ImGui frontend (FE8_HOST=sdl, FE8_REGION=eu) into build-eu/fe8.exe.\n\nDetails:\n1. Configure build-eu with CMake + Ninja + MSYS2 ucrt64 clang/clang++ (FE8_HOST=sdl, FE8_REGION=eu, Release) and build build-eu/fe8.exe.\n2. Fix any Windows-specific compile or link issues in CMakeLists.txt, port/src/host_sdl.c, port/src/config.c, or port/src/menu.cpp (guard all Windows adjustments with WIN32 / _WIN32 so Linux/macOS/Android remain unchanged).\n3. Confirm via llvm-readobj --coff-headers build-eu/fe8.exe that ImageBase is 0x10000000 and DYNAMIC_BASE / HIGH_ENTROPY_VA are disabled.\n4. Run a bounded smoke test launching build-eu/fe8.exe with the EU ROM path for ~5 seconds (using Python subprocess with timeout/terminate), confirming it does not immediately exit/crash during Port_MapGbaMemory, SDL initialization, or ROM loading, and clean up the process cleanly.\n5. Also re-verify build-headless-eu still builds cleanly so both frontends stay green.",
+      "depends_on": [
+        "W1-03"
+      ],
+      "target_files": [
+        "CMakeLists.txt",
+        "port/src/host_sdl.c",
+        "port/src/config.c",
+        "port/src/menu.cpp"
+      ],
+      "acceptance_criteria": [
+        "build-eu/fe8.exe builds cleanly with exit code 0 using MSYS2 ucrt64 clang/clang++/lld + Ninja.",
+        "llvm-readobj --coff-headers build-eu/fe8.exe confirms PE32+ with ImageBase = 0x10000000 and DYNAMIC_BASE / HIGH_ENTROPY_VA disabled.",
+        "Bounded smoke launch of build-eu/fe8.exe with the EU ROM stays alive past startup/ROM-load without crashing or logging fatal/memory-map errors, and is terminated cleanly.",
+        "build-headless-eu still builds cleanly."
+      ],
+      "verification_commands": [
+        "cmake -S . -B build-eu -G Ninja -DFE8_HOST=sdl -DFE8_REGION=eu -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_ASM_COMPILER=clang",
+        "ninja -C build-eu -j4",
+        "llvm-readobj --coff-headers build-eu/fe8.exe",
+        "python -c \"import subprocess, time; p = subprocess.Popen(['build-eu/fe8.exe', r'C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba'], stdout=subprocess.PIPE, stderr=subprocess.PIPE); time.sleep(5); rc = p.poll(); p.terminate(); out, err = p.communicate(timeout=5); print('poll_after_5s=', rc); print('stderr=', err.decode('utf-8', 'replace')[:1000]); assert rc is None, f'fe8.exe exited early with {rc}'\"",
+        "ninja -C build-headless-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "smart",
+        "rationale": "SDL3 frontend builds on the already-verified Windows memory/PE layer; smart reviewer checks headers, parity, and smoke test."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    }
+  ]
+}
