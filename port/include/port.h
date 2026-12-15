@@ -89,6 +89,21 @@ const uint32_t* Port_PpuRenderFrame(int width);
 // side hands the port the whole map (include/port/widescreen.h); other frames
 // (menus, battle scenes, cutscenes) are drawn at 240 px, centered.
 void Port_WideSetWidth(int width);
+void Port_WideSetUnitPanel(bool enabled);
+enum PortPanelMode {
+    PORT_PANEL_NONE,
+    PORT_PANEL_TERRAIN,
+    PORT_PANEL_UNIT,
+    PORT_PANEL_FORECAST,
+};
+typedef struct PortWideLayout {
+    int panelWidth;
+    enum PortPanelMode mode;
+    int nativeOrigin;
+    unsigned resetSerial;
+} PortWideLayout;
+PortWideLayout Port_WideLastLayout(void);
+void Port_WideResetLayout(void);
 // Renders this frame's picture; *width is its width (Port_WideWidth()).
 const uint32_t* Port_WideRenderFrame(int* width);
 

@@ -578,6 +578,11 @@ void ReadSuspendSave(int slot)
     SetGameTime(gPlaySt.time_saved);
 
     ReadSramFast(&src->action, &gActionData, sizeof(struct ActionData));
+#ifdef PLATFORM_PC
+    // Suspend saves carry the inline hit script with its old native address.
+    if (gActionData.scriptedBattleHits)
+        gActionData.scriptedBattleHits = gActionData.script_hits;
+#endif
     LoadRNStateFromActionStruct();
     InitUnits();
 

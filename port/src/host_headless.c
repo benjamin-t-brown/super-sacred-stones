@@ -16,6 +16,7 @@
 // --screen2 also dumps the second screen (1 map, 2 unit, 3 army) next to each
 // frame, 256x224; --touch2 touches it at X,Y for LEN frames (default 2).
 // --width renders a wider picture (widescreen option, e.g. 284 = 16:9).
+// --unit-panel on|off shows unit details at widths of at least 284 (default off).
 // --skip-intro boots directly into the save menu on Windows.
 #include "port.h"
 #include "port_screen2.h"
@@ -146,6 +147,13 @@ bool Port_HostInit(const PortHostConfig* cfg)
             i++;
         } else if (strcmp(a, "--width") == 0 && v) {
             Port_WideSetWidth(atoi(v));
+            i++;
+        } else if (strcmp(a, "--unit-panel") == 0) {
+            if (!v || (strcmp(v, "on") != 0 && strcmp(v, "off") != 0)) {
+                Port_Log("--unit-panel expects on or off");
+                return false;
+            }
+            Port_WideSetUnitPanel(strcmp(v, "on") == 0);
             i++;
         } else if (strcmp(a, "--screen2") == 0 && v) {
             sScreen2Mode = atoi(v);

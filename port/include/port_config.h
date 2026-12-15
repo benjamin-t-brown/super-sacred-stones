@@ -99,6 +99,7 @@ typedef struct PortConfig {
     bool syncToDisplay; // game speed locked to the refresh rate (port_pacing.h)
     bool frameBlend;    // mix the last two frames on 90/144 Hz... screens
     int widescreen; // PORT_WIDE_*
+    bool widescreenUnitPanel;
     int secondScreen; // PORT_SCREEN2_* (port_screen2.h): AYN Thor's lower screen, a window on PC
 #ifdef _WIN32
     // [game]

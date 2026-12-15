@@ -6,8 +6,8 @@
  * a second window on PC) shows of the battle map, read from the game state by
  * port/game/screen2_game.c and drawn by port/src/second_screen.c.
  *
- * Shared by game code and port code: plain C types only. Strings are ASCII
- * (accented letters lose their accents).
+ * Shared by game code and port code: plain C types only. The standalone
+ * snapshot uses ASCII, and the unit snapshot keeps System font accents.
  */
 
 #ifdef __cplusplus
@@ -52,6 +52,8 @@ struct PortS2Detail {
     unsigned char exp;
     signed char pow, skl, spd, lck, def, res, con, mov, aid;
     unsigned char magic; /* "Mag" instead of "Str" */
+    unsigned short banimId; /* one-based, 0: no battle animation */
+    short banimPalId; /* character palette index, or -1 for the faction palette */
     char status[PORT_S2_NAME_LEN];
     int itemCount;
     struct PortS2Item items[PORT_S2_MAX_ITEMS];
@@ -74,6 +76,7 @@ struct PortS2Forecast {
 
 struct PortS2State {
     int onMap;  /* 0: no battle map (title, world map, menus...) */
+    unsigned char windowColor;
     char chapter[32];
     int turn;
     int phase;  /* PORT_S2_FACTION_* of the side whose turn it is */
@@ -98,10 +101,17 @@ struct PortS2State {
 
 /* Refreshes and returns the snapshot. Game thread only. */
 const struct PortS2State* Port_S2Snapshot(void);
+/* Lightweight, read-only sidebar snapshot with stricter fog/visibility checks. */
+const struct PortS2State* Port_S2UnitSnapshot(void);
 
 /* A standing map sprite: ABGR, w x h, frame 0..2, palette PORT_S2_FACTION_*
  * (or 4 = grey). NULL if it can't be drawn. Game thread only. */
 const unsigned int* Port_S2Sprite(int sms, int palette, int frame, int* w, int* h);
+static inline int Port_S2StandingFrame(unsigned long long frame)
+{
+    static const unsigned char anim[] = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 1 };
+    return anim[(frame / 4) % sizeof(anim)];
+}
 
 /* Asks the game to put the map cursor on a tile (and the camera on it).
  * Applied at the next frame boundary, when the player can move the cursor. */

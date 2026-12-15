@@ -281,8 +281,7 @@ static void ScaleMap(const struct PortS2State* s, float ts, int vx, int vy, int 
 static void Sprite(const struct PortS2Unit* u, int tileX, int tileY, float ts)
 {
     // The standing animation: long rests between short steps (like the map's).
-    static const uint8_t anim[] = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 1 };
-    const int frame = anim[(Port_FrameCount() / 4) % sizeof(anim)];
+    const int frame = Port_S2StandingFrame(Port_FrameCount());
     const int palette = (u->acted && u->faction == PORT_S2_FACTION_BLUE) ? 4 : u->faction;
     int w, h;
     const unsigned* px = Port_S2Sprite(u->sms, palette, frame, &w, &h);

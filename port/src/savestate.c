@@ -121,6 +121,7 @@ PortStateResult Port_StateLoad(const uint8_t* buf, size_t size)
         buf += r[i].size;
     }
     Port_RumbleReset();
+    Port_WideResetLayout();
     return PORT_STATE_OK;
 }
 

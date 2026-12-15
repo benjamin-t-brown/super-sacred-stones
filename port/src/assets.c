@@ -18,11 +18,17 @@
 #endif
 
 static size_t sRomSize;
+static unsigned sRomGeneration;
 
 const uint8_t* Port_RomData(size_t* size)
 {
     *size = sRomSize;
     return gPortRom;
+}
+
+unsigned Port_RomGeneration(void)
+{
+    return sRomGeneration;
 }
 
 const char* Port_RomRegionName(void)
@@ -77,6 +83,7 @@ PortRomStatus Port_LoadRom(const uint8_t* rom, size_t size)
     }
     Port_ProtectRom(true);
     sRomSize = size;
+    sRomGeneration++;
     Port_Log("ROM %s OK (%zu KiB)", FE8_ROM_REGION_NAME, size / 1024);
     return PORT_ROM_OK;
 }

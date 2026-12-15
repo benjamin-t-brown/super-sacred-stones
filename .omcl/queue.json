@@ -1075,10 +1075,120 @@
         "rationale": "Widescreen PPU composition and diegetic rendering require careful coordinate and palette handling."
       },
       "max_attempts": 3,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "blocked_reason": null,
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-15T22:30:16Z",
+          "finished_at": "2026-12-15T23:03:08Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\S3-02\\attempt_1",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 1653.44,
+            "status": "DONE",
+            "summary": "Implemented the optional FE8-styled widescreen Unit panel with battle sprites, unit stats, inventory, and combat forecasts. It follows the map cursor and collapses during cutscenes, full-screen menus, and battle animations. Fixed a stale pointer in Prologue suspend saves loaded by a rebuilt executable. Representative frames are in build-headless-eu/panel-verification/evidence/.",
+            "files_changed": [
+              "CMakeLists.txt",
+              "include/port/screen2.h",
+              "include/port/unit_panel_assets.h",
+              "include/port/widescreen.h",
+              "port/game/screen2_game.c",
+              "port/game/unit_panel_assets.c",
+              "port/game/widescreen_game.c",
+              "port/include/port.h",
+              "port/include/port_assets.h",
+              "port/include/port_config.h",
+              "port/src/assets.c",
+              "port/src/config.c",
+              "port/src/host_headless.c",
+              "port/src/host_sdl.c",
+              "port/src/main.c",
+              "port/src/menu.cpp",
+              "port/src/savestate.c",
+              "port/src/second_screen.c",
+              "port/src/unit_panel.c",
+              "port/src/unit_panel.h",
+              "port/src/widescreen.c",
+              "src/bmsave.c"
+            ],
+            "checks_run": [
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "Windows EU headless executable compiled and linked without compiler or linker warnings."
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "Windows EU SDL executable compiled and linked without compiler or linker warnings."
+              },
+              {
+                "command": "python -u build-headless-eu/panel-verification/matrix.py",
+                "passed": true,
+                "notes": "Verified the pane boundary at all five supported widths, pixel-identical native map crops, and unchanged output below 284 px. Panel-on and panel-off save states were byte-identical and loaded under either preference."
+              },
+              {
+                "command": "python -u build-headless-eu/panel-verification/combat2.py",
+                "passed": true,
+                "notes": "Verified Prologue unit details, forecast values against the standalone screen, and collapse on combat confirmation. The tutorial fixture locks forecast cancellation."
+              },
+              {
+                "command": "python -u build-headless-eu/panel-verification/transitions.py",
+                "passed": true,
+                "notes": "Verified on-map battle animation suppression and next-frame updates for all four FE8 Window Colors."
+              },
+              {
+                "command": "python -u build-eu/panel-sdl-smoke.py on; python -u build-eu/panel-sdl-smoke.py",
+                "passed": true,
+                "notes": "Verified both saved preference values in SDL, the Video checkbox display, and the 240×160 native-map save thumbnail. The smoke test set the preference through an isolated settings file."
+              },
+              {
+                "command": "git diff --check; build-headless-eu/fe8_pacing_test.exe",
+                "passed": true,
+                "notes": "Diff and pacing checks passed. Both executables retained the 0x10000000 image base with relocations stripped."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 207.39,
+            "verdict": "APPROVE",
+            "summary": "Independent review of S3-02 confirms the diegetic right-side widescreen Unit panel implementation matches docs/DESIGN-WIDESCREEN-UNIT-PANEL.md, preserves the fixed 0x10000000 PE image base and POSIX/Android parity, keeps all new buffers outside save-state sections, and passes build, headless matrix, combat forecast, transition, and visual checks cleanly.",
+            "acceptance_checks": [
+              {
+                "criterion": "Both build-headless-eu and build-eu compile and link cleanly on Windows without warnings or errors.",
+                "evidence": "Ran `ninja -C build-headless-eu -j4` and `ninja -C build-eu -j4` (both exited 0 with up-to-date clean builds). Verified PE headers via `llvm-readobj --file-headers` on `build-headless-eu/fe8_headless.exe` and `build-eu/fe8.exe`: both retain `ImageBase: 0x10000000`, `Characteristics: 0x23` (relocs stripped), and `DllCharacteristics: 0x8100` (no DYNAMIC_BASE / HIGH_ENTROPY_VA). `build-headless-eu/fe8_pacing_test.exe` also passed.",
+                "passed": true
+              },
+              {
+                "criterion": "Headless widescreen frame dumps (--width) during Prologue map cursor movement show the diegetic Unit panel on the right side with accurate unit data and clean borders, and hide cleanly on non-map screens.",
+                "evidence": "Ran `python -u build-headless-eu/panel-verification/matrix.py`, `combat2.py`, and `transitions.py`, and visually inspected `build-headless-eu/panel-verification/evidence/overview.png`. Confirmed flush FE8 border, matte Window Color theming (all 4 colors verified on next rendered frame), battle animation sprites (Eirika, Seth Paladin) with proportional fit-to-box, FE8 proportional ROM font, accurate stats/HP bars/inventory in Compact (284-310) and Full (312-320) layouts, battle forecast matching native/standalone values, pixel-identical map crops at all 5 widescreen widths, and clean collapse on stat screen, cutscenes, full battle animations, and on-map battle animations.",
+                "passed": true
+              },
+              {
+                "criterion": "Save states and 4:3 mode remain unaffected.",
+                "evidence": "Verified `#pragma clang section bss = \"\" data = \"\"` guards all new game-side caches/snapshots in `port/game/unit_panel_assets.c` and `port/game/screen2_game.c`, and host rendering state lives in `fe8_port`. `matrix.py` confirmed: 240/256/284/320 panel-off frames match pre-feature baseline byte-for-byte; 240/248/256 panel-on frames match panel-off; I/O, palette, VRAM, and OAM dumps at frame 240 are identical between enabled 284 and native 240; save states are 1,471,016 bytes, byte-identical between panel-on and panel-off with matching header/section lengths vs baseline, and cross-load cleanly under either preference. Also verified POSIX/Linux/Android build paths remain intact and no unintended files are tracked.",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer_retry_error": "Could not extract structured JSON result from reviewer output (see C:\\progs\\super-sacred-stones\\.omcl\\runs\\S3-02\\attempt_1\\reviewer_stdout.log)."
+        }
+      ],
+      "total_duration_sec": 1971.75
     },
     {
       "id": "S3-03",

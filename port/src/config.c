@@ -9,6 +9,7 @@
 //   sync_to_display = false      ; lock the game to 60/120 Hz screens
 //   frame_blend = false          ; mix frames on 90/144 Hz screens
 //   widescreen = auto            ; off | auto | 16:10 | 16:9 | 2:1
+//   widescreen_unit_panel = false
 //   [audio]
 //   volume = 100                 ; percent, 0 = muted
 //   [input]
@@ -133,6 +134,7 @@ void PortConfig_Defaults(PortConfig* cfg)
     cfg->fastForwardToggle = false;
     cfg->filter = PORT_FILTER_NONE;
     cfg->widescreen = PORT_WIDE_AUTO;
+    cfg->widescreenUnitPanel = false;
     cfg->syncToDisplay = false;
     cfg->frameBlend = false;
     cfg->rumbleGamepad = false;
@@ -299,6 +301,8 @@ bool PortConfig_Load(PortConfig* cfg, const char* path)
                 cfg->syncToDisplay = ParseBool(value);
             } else if (strcmp(key, "frame_blend") == 0) {
                 cfg->frameBlend = ParseBool(value);
+            } else if (strcmp(key, "widescreen_unit_panel") == 0) {
+                cfg->widescreenUnitPanel = ParseBool(value);
             } else if (strcmp(key, "widescreen") == 0) {
                 const int w = FindName(sWideNames, PORT_WIDE_COUNT, value);
                 if (w >= 0)
@@ -382,6 +386,7 @@ bool PortConfig_Save(const PortConfig* cfg, const char* path)
             cfg->syncToDisplay ? "true" : "false");
     fprintf(f, "frame_blend = %s ; mix frames on 90/144 Hz screens\n", cfg->frameBlend ? "true" : "false");
     fprintf(f, "widescreen = %s ; off | auto | 16:10 | 16:9 | 2:1\n", sWideNames[cfg->widescreen]);
+    fprintf(f, "widescreen_unit_panel = %s\n", cfg->widescreenUnitPanel ? "true" : "false");
     fprintf(f, "second_screen = %s ; off | map | unit | army\n\n", sScreen2Names[cfg->secondScreen]);
 
 #ifdef _WIN32

@@ -131,6 +131,7 @@ add_library(fe8_port STATIC
     port/src/main.c
     port/src/savestate.c
     port/src/second_screen.c
+    port/src/unit_panel.c
     port/src/widescreen.c
     port/src/rumble.c
     port/src/pacing.c

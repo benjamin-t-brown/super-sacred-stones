@@ -1,0 +1,7 @@
+#ifndef PORT_UNIT_PANEL_H
+#define PORT_UNIT_PANEL_H
+
+struct PortS2State;
+enum PortPanelMode Port_UnitPanelDraw(uint32_t* px, int pitch, int width, const struct PortS2State* state);
+
+#endif

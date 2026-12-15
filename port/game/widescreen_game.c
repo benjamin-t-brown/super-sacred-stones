@@ -180,5 +180,6 @@ void Port_WideGameFrame(void)
     frame.cameraX = frame.bg[3].x;
     frame.left = 0;
     frame.right = w * 16;
+    frame.panelEligible = Port_WidePanelEligible();
     Port_WideSetFrame(&frame);
 }

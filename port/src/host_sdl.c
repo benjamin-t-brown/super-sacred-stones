@@ -52,6 +52,7 @@ static bool sFastForwardOn; // toggle mode
 static bool sTouchVisible;
 static uint64_t sNextFrameNs;
 static uint32_t sLastFrame[PORT_MAX_SCREEN_WIDTH * GBA_SCREEN_HEIGHT];
+static PortWideLayout sLastLayout;
 static int sFrameW = GBA_SCREEN_WIDTH; // width of sTexture / sLastFrame
 
 static bool sMenuRequested; // opened at the next frame boundary
@@ -407,14 +408,20 @@ static bool SetFrameWidth(int width)
     // Until the next frame: the last one, centered (or cropped).
     static uint32_t old[PORT_MAX_SCREEN_WIDTH * GBA_SCREEN_HEIGHT];
     const int oldW = sFrameW;
+    const bool hadPanel = sLastLayout.panelWidth != 0;
+    const int oldOrigin = hadPanel ? sLastLayout.nativeOrigin : 0;
+    const int span = hadPanel ? GBA_SCREEN_WIDTH : oldW;
     memcpy(old, sLastFrame, sizeof(old));
     for (int y = 0; y < GBA_SCREEN_HEIGHT; y++) {
         for (int x = 0; x < width; x++) {
-            const int ox = x - (width - oldW) / 2;
-            sLastFrame[y * width + x] = (ox >= 0 && ox < oldW) ? old[y * oldW + ox] : 0xFF000000u;
+            const int ox = x - (width - span) / 2;
+            sLastFrame[y * width + x] = (ox >= 0 && ox < span)
+                ? old[y * oldW + ox + oldOrigin] : 0xFF000000u;
         }
     }
     sFrameW = width;
+    sLastLayout.panelWidth = 0;
+    sLastLayout.mode = PORT_PANEL_NONE;
     SDL_UpdateTexture(sTexture, NULL, sLastFrame, sFrameW * 4);
     // Frame blending's previous frame must have the same size.
     if (sPrevTexture) {
@@ -431,6 +438,7 @@ static bool SetFrameWidth(int width)
 static void ApplyVideoConfig(void)
 {
     const SDL_ScaleMode scale = sConfig.smoothScaling ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST;
+    Port_WideSetUnitPanel(sConfig.widescreenUnitPanel);
     Port_WideSetWidth(WantedFrameWidth());
     SetFrameWidth(Port_WideWidth());
     SDL_SetRenderVSync(sRenderer, VsyncWanted() ? 1 : 0);
@@ -608,7 +616,7 @@ static void StatePath(int slot, char* out, size_t size)
 }
 
 // File: the port's state image followed by a 240x160 thumbnail (ABGR8888;
-// the middle of the picture when it is wider).
+// the native map core with the panel, otherwise the middle of a wide picture).
 static bool SaveState(int slot, char* error, size_t errorSize)
 {
     char path[1100];
@@ -620,9 +628,10 @@ static bool SaveState(int slot, char* error, size_t errorSize)
         return false;
     }
     Port_StateSave(buf);
+    const int origin = sLastLayout.panelWidth ? sLastLayout.nativeOrigin : (sFrameW - GBA_SCREEN_WIDTH) / 2;
     for (int y = 0; y < GBA_SCREEN_HEIGHT; y++)
         memcpy(buf + size + (size_t)y * GBA_SCREEN_WIDTH * 4,
-               sLastFrame + (size_t)y * sFrameW + (sFrameW - GBA_SCREEN_WIDTH) / 2, GBA_SCREEN_WIDTH * 4);
+               sLastFrame + (size_t)y * sFrameW + origin, GBA_SCREEN_WIDTH * 4);
     StatePath(slot, path, sizeof(path));
     const bool ok = SDL_SaveFile(path, buf, size + THUMB_BYTES);
     free(buf);
@@ -662,6 +671,8 @@ static bool LoadState(int slot, char* error, size_t errorSize)
         SDL_UpdateTexture(sTexture, NULL, sLastFrame, sFrameW * 4);
     }
     sPrevValid = false; // don't blend with the frame from before the load
+    if (r == PORT_STATE_OK)
+        sLastLayout = (PortWideLayout){0};
     SDL_free(buf);
     if (r != PORT_STATE_OK) {
         Port_Log("state %s: %s", path, Port_StateResultText(r));
@@ -1552,6 +1563,7 @@ static bool Present(uint64_t start)
 
 bool Port_HostPresent(const uint32_t* abgr, int width, int height)
 {
+    const PortWideLayout layout = Port_WideLastLayout();
     if (!PumpEvents())
         return false;
 
@@ -1561,7 +1573,8 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
     // screens clearly faster than the GBA (at 60 Hz there is nothing to mix).
     sBlendActive = sConfig.frameBlend && sPrevTexture && !sSyncDivisor && !FastForwarding() && sRefreshNs > 0 &&
                    sRefreshNs < GBA_FRAME_NS * 9 / 10 && VsyncWorks();
-    if (sBlendActive) {
+    if (sBlendActive && layout.panelWidth == sLastLayout.panelWidth && layout.mode == sLastLayout.mode &&
+        layout.resetSerial == sLastLayout.resetSerial) {
         SDL_Texture* t = sPrevTexture;
         sPrevTexture = sTexture;
         sTexture = t;
@@ -1570,6 +1583,7 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
         sPrevValid = false;
     }
     memcpy(sLastFrame, abgr, (size_t)width * GBA_SCREEN_HEIGHT * sizeof(uint32_t));
+    sLastLayout = layout;
     SDL_UpdateTexture(sTexture, NULL, abgr, width * (int)sizeof(uint32_t));
     (void)height;
     // "auto" widescreen follows the window (the next frame uses it).

@@ -158,6 +158,7 @@ int Port_Main(int argc, char** argv)
         Port_MemReset();
         Port_DmaReset();
         Port_ApuReset();
+        Port_WideResetLayout();
         Port_PpuInit();
         while (!sQuit)
             AgbMain();

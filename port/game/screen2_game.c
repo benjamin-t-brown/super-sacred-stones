@@ -19,6 +19,7 @@
 #include "playerphase.h"
 #include "unit_icon_data.h"
 #include "port/screen2.h"
+#include "port/unit_panel_assets.h"
 #include "port/widescreen.h"
 
 // The snapshot and the picture caches are not machine state: keep them out of
@@ -53,40 +54,46 @@ static char PlainChar(u8 c)
     return 0;
 }
 
-// Message `id` as plain ASCII into `out` (control codes dropped).
-static void CopyMsg(char *out, int size, int id)
+// Cache localized game text. The standalone renderer uses ASCII, while the
+// sidebar can use the accented characters of the System font.
+struct SnapshotText {
+    char scratch[0x1000];
+    bool8 sidebar;
+};
+
+static void CopyMsg(struct SnapshotText *text, char *out, int size, int id)
 {
-    // Decoded messages, by (localized) id: the same names come up every frame.
     static struct { int id; char text[32]; } cache[256];
-    static char buf[0x1000];
-    const u8 *s;
-    int n = 0, key, slot;
+    const u8 *src;
+    int n = 0;
 
     out[0] = 0;
     if (id <= 0)
         return;
-    key = Port_LocalizeMsg(id);
-    slot = key & 0xFF;
-    if (cache[slot].id == key && size <= (int)sizeof(cache[slot].text)) {
-        memcpy(out, cache[slot].text, size);
-        out[size - 1] = 0;
-        return;
+
+    const int key = Port_LocalizeMsg(id);
+    const int slot = key & 0xFF;
+    if (cache[slot].id != key) {
+        char *dst = cache[slot].text;
+        GetStringFromIndexInBuffer(id, text->scratch);
+        for (src = (const u8 *)text->scratch; *src && n < (int)sizeof(cache[slot].text) - 1; src++) {
+            if ((*src >= 0x20 && *src < 0x7F) || *src >= 0xC0)
+                dst[n++] = *src;
+            else if (*src < 0x20 && n > 0 && dst[n - 1] != ' ')
+                dst[n++] = ' ';
+        }
+        while (n > 0 && dst[n - 1] == ' ')
+            n--;
+        dst[n] = 0;
+        cache[slot].id = key;
     }
-    GetStringFromIndexInBuffer(id, buf);
-    for (s = (const u8 *)buf; *s && n < size - 1; s++) {
-        char c = PlainChar(*s);
-        if (*s < 0x20 && n > 0 && out[n - 1] != ' ')
-            c = ' '; // line breaks
-        if (c)
-            out[n++] = c;
-    }
+
+    n = 0;
+    for (src = (const u8 *)cache[slot].text; *src && n < size - 1; src++)
+        out[n++] = text->sidebar ? *src : PlainChar(*src);
     while (n > 0 && out[n - 1] == ' ')
         n--;
     out[n] = 0;
-    if (size <= (int)sizeof(cache[slot].text)) {
-        cache[slot].id = key;
-        memcpy(cache[slot].text, out, n + 1);
-    }
 }
 
 // ---- map picture ------------------------------------------------------------
@@ -271,35 +278,39 @@ static int Faction(const struct Unit *unit)
     }
 }
 
-static void FillUnit(struct PortS2Unit *out, struct Unit *unit)
+static void FillUnit(struct SnapshotText *text, struct PortS2Unit *out, struct Unit *unit)
 {
     out->id = unit->index;
     out->faction = Faction(unit);
     out->x = unit->xPos;
     out->y = unit->yPos;
-    out->hp = GetUnitCurrentHp(unit);
     out->maxHp = GetUnitMaxHp(unit);
+    // The native current-HP getter can write to the unit when it clamps.
+    if (text->sidebar)
+        out->hp = unit->curHP < 0 ? 0 : unit->curHP > out->maxHp ? out->maxHp : unit->curHP;
+    else
+        out->hp = GetUnitCurrentHp(unit);
     out->level = unit->level;
     out->acted = (unit->state & US_UNSELECTABLE) != 0;
     out->boss = (UNIT_CATTRIBUTES(unit) & CA_BOSS) != 0;
     out->sms = GetUnitSMSId(unit);
     out->rescuing = (unit->state & US_RESCUING) != 0;
-    CopyMsg(out->name, sizeof(out->name), unit->pCharacterData->nameTextId);
-    CopyMsg(out->className, sizeof(out->className), unit->pClassData->nameTextId);
+    CopyMsg(text, out->name, sizeof(out->name), unit->pCharacterData->nameTextId);
+    CopyMsg(text, out->className, sizeof(out->className), unit->pClassData->nameTextId);
 }
 
-static void FillItem(struct PortS2Item *out, int item)
+static void FillItem(struct SnapshotText *text, struct PortS2Item *out, int item)
 {
     const struct ItemData *data = GetItemData(ITEM_INDEX(item));
 
-    CopyMsg(out->name, sizeof(out->name), data->nameTextId);
+    CopyMsg(text, out->name, sizeof(out->name), data->nameTextId);
     out->uses = ITEM_USES(item);
     out->maxUses = (data->attributes & IA_UNBREAKABLE) ? 0 : data->maxUses;
     out->icon = GetItemIconId(item);
     out->equipped = 0;
 }
 
-static void FillDetail(struct PortS2Detail *out, struct Unit *unit)
+static void FillDetail(struct SnapshotText *text, struct PortS2Detail *out, struct Unit *unit)
 {
     int i, equipped;
 
@@ -307,7 +318,7 @@ static void FillDetail(struct PortS2Detail *out, struct Unit *unit)
     if (!UNIT_IS_VALID(unit) || !unit->pClassData)
         return;
     out->valid = 1;
-    FillUnit(&out->unit, unit);
+    FillUnit(text, &out->unit, unit);
     out->exp = unit->exp;
     out->pow = GetUnitPower(unit);
     out->skl = GetUnitSkill(unit);
@@ -320,23 +331,23 @@ static void FillDetail(struct PortS2Detail *out, struct Unit *unit)
     out->aid = GetUnitAid(unit);
     out->magic = UnitHasMagicRank(unit);
     if (unit->statusIndex)
-        CopyMsg(out->status, sizeof(out->status), Port_StatusNameTextId(unit->statusIndex));
+        CopyMsg(text, out->status, sizeof(out->status), Port_StatusNameTextId(unit->statusIndex));
     equipped = GetUnitEquippedWeaponSlot(unit);
     for (i = 0; i < UNIT_ITEM_COUNT && i < PORT_S2_MAX_ITEMS && unit->items[i]; i++) {
-        FillItem(&out->items[i], unit->items[i]);
+        FillItem(text, &out->items[i], unit->items[i]);
         out->items[i].equipped = i == equipped;
     }
     out->itemCount = i;
 }
 
-static void FillFighter(struct PortS2Fighter *out, struct BattleUnit *bu, struct BattleUnit *foe, int hits, int eff)
+static void FillFighter(struct SnapshotText *text, struct PortS2Fighter *out, struct BattleUnit *bu, struct BattleUnit *foe, int hits, int eff)
 {
     const int canAttack = bu->weapon != 0 || bu->weaponBroke;
 
     memset(out, 0, sizeof(*out));
-    CopyMsg(out->name, sizeof(out->name), bu->unit.pCharacterData ? bu->unit.pCharacterData->nameTextId : 0);
+    CopyMsg(text, out->name, sizeof(out->name), bu->unit.pCharacterData ? bu->unit.pCharacterData->nameTextId : 0);
     if (bu->weaponBefore)
-        CopyMsg(out->weapon, sizeof(out->weapon), GetItemData(ITEM_INDEX(bu->weaponBefore))->nameTextId);
+        CopyMsg(text, out->weapon, sizeof(out->weapon), GetItemData(ITEM_INDEX(bu->weaponBefore))->nameTextId);
     out->faction = bu->unit.index ? Faction(&bu->unit) : PORT_S2_FACTION_OBJECT;
     out->hp = bu->hpInitial;
     out->maxHp = bu->unit.maxHP;
@@ -370,22 +381,71 @@ static ProcPtr IdlePlayerPhase(void)
     return proc;
 }
 
+static bool8 OnMap(void)
+{
+    return Proc_Find(gProc_BMapMain) != NULL && gBmMapUnit && gBmMapFog && gBmMapBaseTiles &&
+        gBmMapSize.x > 0 && gBmMapSize.y > 0 && gBmMapSize.x <= MAP_MAX && gBmMapSize.y <= MAP_MAX;
+}
+
+static bool8 SidebarUnitVisible(const struct Unit *unit, bool8 acting)
+{
+    if (!UNIT_IS_VALID(unit) || !unit->pClassData || (unit->state & (US_UNAVAILABLE | US_RESCUED)) ||
+        unit->curHP <= 0)
+        return FALSE;
+    if (acting)
+        return UNIT_FACTION(unit) == FACTION_BLUE && gPlaySt.faction == FACTION_BLUE;
+    if (unit->state & US_HIDDEN)
+        return FALSE;
+    return UNIT_FACTION(unit) == FACTION_BLUE ||
+        (unit->xPos >= 0 && unit->xPos < gBmMapSize.x && unit->yPos >= 0 && unit->yPos < gBmMapSize.y &&
+         gBmMapFog[unit->yPos][unit->xPos]);
+}
+
+static struct Unit *CollectDetails(struct PortS2State *s, struct SnapshotText *text)
+{
+    struct Unit *unit = NULL;
+    const int x = gBmSt.playerCursor.x, y = gBmSt.playerCursor.y;
+    struct BattleForecastProc *bksel = Proc_Find(gProcScr_BKSEL);
+    s->windowColor = gPlaySt.config.windowColor & 3;
+    s->detail.valid = 0;
+    s->forecast.valid = 0;
+    s->terrain[0] = 0;
+
+    if (x >= 0 && x < gBmMapSize.x && y >= 0 && y < gBmMapSize.y) {
+        const int id = gBmMapUnit[y][x];
+        const bool8 acting = !id && Proc_Find(gProcScr_PlayerPhase) && !IdlePlayerPhase();
+        unit = id ? GetUnit(id) : acting ? gActiveUnit : NULL;
+
+        CopyMsg(text, s->terrain, sizeof(s->terrain), gUnknown_0880D374[gBmMapTerrain[y][x]]);
+        if (unit && (!text->sidebar || SidebarUnitVisible(unit, acting)))
+            FillDetail(text, &s->detail, unit);
+    }
+
+    if (bksel && gBattleActor.unit.pCharacterData && gBattleTarget.unit.pCharacterData &&
+        (!text->sidebar || (gBattleActor.unit.pClassData && gBattleTarget.unit.pClassData))) {
+        s->forecast.valid = 1;
+        FillFighter(text, &s->forecast.attacker, &gBattleActor, &gBattleTarget, bksel->hitCountA, bksel->isEffectiveA);
+        FillFighter(text, &s->forecast.defender, &gBattleTarget, &gBattleActor, bksel->hitCountB, bksel->isEffectiveB);
+    }
+    return unit;
+}
+
 const struct PortS2State *Port_S2Snapshot(void)
 {
     struct PortS2State *s = &sState;
-    struct BattleForecastProc *bksel;
+    struct SnapshotText text;
     struct Unit *unit;
     int x, y;
+    text.sidebar = FALSE;
 
-    s->onMap = Proc_Find(gProc_BMapMain) != NULL && gBmMapUnit && gBmMapFog && gBmMapBaseTiles &&
-               gBmMapSize.x > 0 && gBmMapSize.y > 0 && gBmMapSize.x <= MAP_MAX && gBmMapSize.y <= MAP_MAX;
+    s->onMap = OnMap();
     s->unitCount = 0;
     s->detail.valid = 0;
     s->forecast.valid = 0;
     if (!s->onMap)
         return s;
 
-    CopyMsg(s->chapter, sizeof(s->chapter), GetROMChapterStruct(gPlaySt.chapterIndex)->chapTitleTextId);
+    CopyMsg(&text, s->chapter, sizeof(s->chapter), GetROMChapterStruct(gPlaySt.chapterIndex)->chapTitleTextId);
     s->turn = gPlaySt.chapterTurnNumber;
     s->phase = gPlaySt.faction == FACTION_RED ? PORT_S2_FACTION_RED
              : gPlaySt.faction == FACTION_GREEN ? PORT_S2_FACTION_GREEN
@@ -417,30 +477,28 @@ const struct PortS2State *Port_S2Snapshot(void)
             unit = GetUnit(id);
             if (!UNIT_IS_VALID(unit) || !unit->pClassData || (unit->state & (US_HIDDEN | US_DEAD)))
                 continue;
-            FillUnit(&s->units[s->unitCount++], unit);
+            FillUnit(&text, &s->units[s->unitCount++], unit);
         }
     }
 
-    if (s->cursorX >= 0 && s->cursorX < s->mapW && s->cursorY >= 0 && s->cursorY < s->mapH) {
-        CopyMsg(s->terrain, sizeof(s->terrain), gUnknown_0880D374[gBmMapTerrain[s->cursorY][s->cursorX]]);
-        unit = GetUnit(gBmMapUnit[s->cursorY][s->cursorX]);
-        if (!gBmMapUnit[s->cursorY][s->cursorX] && Proc_Find(gProcScr_PlayerPhase) && !IdlePlayerPhase())
-            unit = gActiveUnit; // moving or acting
-        else if (gBmMapUnit[s->cursorY][s->cursorX] == 0)
-            unit = NULL;
-        if (unit)
-            FillDetail(&s->detail, unit);
-    } else {
-        s->terrain[0] = 0;
-    }
-
-    bksel = Proc_Find(gProcScr_BKSEL);
-    if (bksel && gBattleActor.unit.pCharacterData && gBattleTarget.unit.pCharacterData) {
-        s->forecast.valid = 1;
-        FillFighter(&s->forecast.attacker, &gBattleActor, &gBattleTarget, bksel->hitCountA, bksel->isEffectiveA);
-        FillFighter(&s->forecast.defender, &gBattleTarget, &gBattleActor, bksel->hitCountB, bksel->isEffectiveB);
-    }
+    CollectDetails(s, &text);
     return s;
+}
+
+const struct PortS2State *Port_S2UnitSnapshot(void)
+{
+    static struct PortS2State view;
+    struct SnapshotText text;
+    text.sidebar = TRUE;
+
+    memset(&view, 0, sizeof(view));
+    view.onMap = OnMap();
+    if (view.onMap) {
+        struct Unit *unit = CollectDetails(&view, &text);
+        if (view.detail.valid)
+            Port_UnitPanelBattleInfo(&view.detail, unit);
+    }
+    return &view;
 }
 
 // ---- requests ---------------------------------------------------------------

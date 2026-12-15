@@ -22,11 +22,13 @@
 // map, cutscenes) are drawn at 240 px and centered.
 #include "port.h"
 
-#include "../../include/port/widescreen.h"
+#include "unit_panel.h"
+#include "../../include/port/screen2.h"
 #include "../ppu/include/cpu/mode1.h"
 #include "../ppu/include/virtuappu.h"
 
 static int sWidth = GBA_SCREEN_WIDTH;
+static bool sUnitPanel;
 
 // Reported by the game for the frame being drawn.
 static bool sFrameSet;
@@ -34,6 +36,8 @@ static struct PortWideFrame sFrame;
 
 // Placement of the last wide frame (-1: the last frame wasn't wide).
 static int sOrigin = -1;
+static int sMapWidth = GBA_SCREEN_WIDTH;
+static PortWideLayout sLayout;
 
 static uint32_t sWide[PORT_MAX_SCREEN_WIDTH * GBA_SCREEN_HEIGHT];
 
@@ -54,6 +58,23 @@ int Port_WideWidth(void)
     return sWidth;
 }
 
+void Port_WideSetUnitPanel(bool enabled)
+{
+    sUnitPanel = enabled;
+}
+
+PortWideLayout Port_WideLastLayout(void)
+{
+    return sLayout;
+}
+
+void Port_WideResetLayout(void)
+{
+    sOrigin = -1;
+    sFrameSet = false;
+    sLayout = (PortWideLayout){ .resetSerial = sLayout.resetSerial + 1 };
+}
+
 int Port_WideLeft(void)
 {
     return sOrigin >= 0 ? sOrigin : 0;
@@ -61,7 +82,7 @@ int Port_WideLeft(void)
 
 int Port_WideRight(void)
 {
-    return sOrigin >= 0 ? sWidth - GBA_SCREEN_WIDTH - sOrigin : 0;
+    return sOrigin >= 0 ? sMapWidth - GBA_SCREEN_WIDTH - sOrigin : 0;
 }
 
 void Port_WideSetFrame(const struct PortWideFrame* frame)
@@ -75,9 +96,8 @@ static int Clamp(int v, int lo, int hi)
     return v < lo ? lo : v > hi ? hi : v;
 }
 
-static const uint32_t* RenderWide(void)
+static const uint32_t* RenderWide(int w)
 {
-    const int w = sWidth;
     const int extra = (w - GBA_SCREEN_WIDTH) / 2;
     const int cam = sFrame.cameraX;
     // The part of the map that may be shown always contains the GBA screen.
@@ -153,6 +173,9 @@ static const uint32_t* RenderWide(void)
 const uint32_t* Port_WideRenderFrame(int* width)
 {
     *width = sWidth;
+    sLayout.panelWidth = 0;
+    sLayout.mode = PORT_PANEL_NONE;
+    sLayout.nativeOrigin = (sWidth - GBA_SCREEN_WIDTH) / 2;
     if (sWidth == GBA_SCREEN_WIDTH) {
         sOrigin = -1;
         return Port_PpuRenderFrame(GBA_SCREEN_WIDTH);
@@ -160,8 +183,28 @@ const uint32_t* Port_WideRenderFrame(int* width)
 
     sFrameSet = false;
     Port_WideGameFrame();
-    if (sFrameSet)
-        return RenderWide();
+    if (sFrameSet) {
+        const struct PortS2State* panel = NULL;
+        if (sUnitPanel && sWidth >= 284 && sFrame.panelEligible)
+            panel = Port_S2UnitSnapshot();
+        if (!panel || !panel->onMap) {
+            sMapWidth = sWidth;
+            const uint32_t* frame = RenderWide(sMapWidth);
+            sLayout.nativeOrigin = sOrigin;
+            return frame;
+        }
+
+        sMapWidth = Clamp(sWidth - 44, GBA_SCREEN_WIDTH, 248);
+        sOrigin = 0;
+        const uint32_t* map = sMapWidth == GBA_SCREEN_WIDTH
+            ? Port_PpuRenderFrame(GBA_SCREEN_WIDTH) : RenderWide(sMapWidth);
+        for (int y = 0; y < GBA_SCREEN_HEIGHT; y++)
+            memcpy(sWide + y * sWidth, map + y * sMapWidth, sMapWidth * sizeof(*map));
+        sLayout.nativeOrigin = sOrigin;
+        sLayout.panelWidth = sWidth - sMapWidth;
+        sLayout.mode = Port_UnitPanelDraw(sWide + sMapWidth, sWidth, sLayout.panelWidth, panel);
+        return sWide;
+    }
 
     // Away from the battle map: the GBA picture in the middle.
     sOrigin = -1;

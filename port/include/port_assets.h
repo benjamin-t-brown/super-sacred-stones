@@ -21,6 +21,7 @@ const char* Port_RomStatusText(PortRomStatus status);
 const char* Port_RomRegionName(void);
 // The player's ROM, as mapped at 0x08000000.
 const uint8_t* Port_RomData(size_t* size);
+unsigned Port_RomGeneration(void);
 const char* Port_RomExpectedSha1(void);
 
 void Port_Sha1(const void* data, size_t size, uint8_t out[20]);
