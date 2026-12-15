@@ -438,10 +438,104 @@
         "rationale": "SDL3 frontend builds on the already-verified Windows memory/PE layer; smart reviewer checks headers, parity, and smoke test."
       },
       "max_attempts": 3,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "blocked_reason": null,
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-15T20:02:27Z",
+          "finished_at": "2026-12-15T20:14:38Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\W1-04\\attempt_1",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 593.75,
+            "status": "DONE",
+            "summary": "Built the Windows SDL3 and Dear ImGui frontend at build-eu/fe8.exe. Windows startup now maps the GBA regions at their fixed addresses before loading SDL3 and its GUI dependencies. The EU ROM was accepted and rendered for more than five seconds. The Windows headless frontend also built and ran 600 frames.",
+            "files_changed": [
+              "CMakeLists.txt",
+              "port/src/host_sdl.c"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake -S . -B build-eu -G Ninja -DFE8_HOST=sdl -DFE8_REGION=eu -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_ASM_COMPILER=clang",
+                "passed": true,
+                "notes": "Configured with MSYS2 UCRT64 Clang. Optional OpenMP was unavailable."
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "Linked fe8.exe with LLD 22.1.7 without compiler or linker warnings."
+              },
+              {
+                "command": "llvm-readobj --coff-headers build-eu/fe8.exe",
+                "passed": false,
+                "notes": "LLVM 22.1.7 rejects this option. Its --file-headers option reports the required PE fields."
+              },
+              {
+                "command": "llvm-readobj --file-headers --coff-imports build-eu/fe8.exe",
+                "passed": true,
+                "notes": "Confirmed AMD64 PE32+, ImageBase 0x10000000, relocations stripped, DYNAMIC_BASE and HIGH_ENTROPY_VA cleared, and SDL3.dll delay-loaded."
+              },
+              {
+                "command": "python build-eu/w1-04-smoke/verify.py",
+                "passed": true,
+                "notes": "Both launches showed a visible window, logged ROM EU OK and approximately 59 game frames per second, and remained alive after 5.25 seconds without fatal or mapping errors. The first was terminated and reaped. The second closed through WM_CLOSE and exited with code 0."
+              },
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "Build passed. A separate bounded run accepted the same EU ROM and completed 600 frames."
+              },
+              {
+                "command": "git diff --check",
+                "passed": true,
+                "notes": "No whitespace errors. No test processes remained."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 137.73,
+            "verdict": "APPROVE",
+            "summary": "Independent review passed for W1-04. Changes in CMakeLists.txt and port/src/host_sdl.c are minimal, properly guarded by WIN32/_WIN32 to preserve Linux/macOS/Android parity, and cleanly solve Windows low-memory reservation by delay-loading SDL3.dll and mapping GBA memory before SDL_RunApp. PE32+ headers (ImageBase 0x10000000, ASLR/HIGH_ENTROPY_VA disabled), the 5-second EU ROM smoke launch, and the headless build all passed with no tracked artifacts or leftover processes.",
+            "acceptance_checks": [
+              {
+                "criterion": "build-eu/fe8.exe builds cleanly with exit code 0 using MSYS2 ucrt64 clang/clang++/lld + Ninja.",
+                "evidence": "Configured build-eu with CMake (MSYS2 ucrt64 clang/clang++/ninja, FE8_HOST=sdl, FE8_REGION=eu, Release) and ran `ninja -C build-eu -j4`; both exited with code 0 and build-eu/fe8.exe and build-eu/SDL3.dll exist.",
+                "passed": true
+              },
+              {
+                "criterion": "llvm-readobj --coff-headers build-eu/fe8.exe confirms PE32+ with ImageBase = 0x10000000 and DYNAMIC_BASE / HIGH_ENTROPY_VA disabled.",
+                "evidence": "Ran `llvm-readobj --file-headers --coff-imports build-eu/fe8.exe` (LLVM 22.1.7 uses --file-headers): confirmed Format COFF-x86-64, Machine IMAGE_FILE_MACHINE_AMD64 (0x8664), Magic 0x20B (PE32+), ImageBase 0x10000000, IMAGE_FILE_RELOCS_STRIPPED, OptionalHeader Characteristics 0x8100 (only NX_COMPAT and TERMINAL_SERVER_AWARE; DYNAMIC_BASE and HIGH_ENTROPY_VA are disabled), and SDL3.dll delay-loaded.",
+                "passed": true
+              },
+              {
+                "criterion": "Bounded smoke launch of build-eu/fe8.exe with the EU ROM stays alive past startup/ROM-load without crashing or logging fatal/memory-map errors, and is terminated cleanly.",
+                "evidence": "Ran the 5-second Python subprocess smoke test with the EU ROM: `poll_after_5s= None`, stderr logged `display 144.00 Hz: game paced by the GBA clock (59.73 Hz)` and `ROM EU OK (32768 KiB)` with no fatal or memory-map errors, process terminated cleanly, and `Get-Process fe8` confirmed no leftover processes.",
+                "passed": true
+              },
+              {
+                "criterion": "build-headless-eu still builds cleanly.",
+                "evidence": "Ran `ninja -C build-headless-eu -j4`; exited with code 0 (`ninja: no work to do.`).",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 731.78
     }
   ]
 }

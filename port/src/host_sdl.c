@@ -24,6 +24,9 @@
 #include "port_screen2.h"
 
 #include <SDL3/SDL.h>
+#ifdef _WIN32
+#define SDL_MAIN_HANDLED
+#endif
 #include <SDL3/SDL_main.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1926,5 +1929,15 @@ void Port_HostWriteSave(const uint8_t* data, size_t size)
 
 int main(int argc, char** argv)
 {
+#ifdef _WIN32
+    (void)argc;
+    (void)argv;
+    // Reserve the fixed GBA addresses before SDL_RunApp loads the GUI DLLs.
+    if (!Port_MapGbaMemory())
+        return 1;
+    // SDL supplies UTF-8 argv from the Windows command line.
+    return SDL_RunApp(0, NULL, Port_Main, NULL);
+#else
     return Port_Main(argc, argv);
+#endif
 }
