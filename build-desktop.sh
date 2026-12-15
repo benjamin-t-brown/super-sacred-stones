@@ -8,6 +8,7 @@
 #   FE8_CC, FE8_CXX, FE8_ASM   compilers to use instead of cmake's default
 #   FE8_ZIG=1                  use zig cc (adds -DFE8_FORCE_PIC=ON)
 #   FE8_CONSOLE=1              build SDL3 without X11/Wayland (-DSDL_UNIX_CONSOLE_BUILD=ON)
+#   FE8_REGION=eu|us           ROM region of the build (upstream default: us)
 #   FE8_EXTRA_CMAKE="..."      extra cmake arguments
 set -eu
 
@@ -37,6 +38,7 @@ if [ -n "${FE8_CXX:-}" ]; then set -- "$@" -DCMAKE_CXX_COMPILER="$FE8_CXX"; fi
 if [ -n "${FE8_ASM:-}" ]; then set -- "$@" -DCMAKE_ASM_COMPILER="$FE8_ASM"; fi
 if [ "${FE8_ZIG:-0}" = 1 ]; then set -- "$@" -DFE8_FORCE_PIC=ON; fi
 if [ "${FE8_CONSOLE:-0}" = 1 ]; then set -- "$@" -DSDL_UNIX_CONSOLE_BUILD=ON; fi
+if [ -n "${FE8_REGION:-}" ]; then set -- "$@" -DFE8_REGION="$FE8_REGION"; fi
 if [ -n "${FE8_EXTRA_CMAKE:-}" ]; then
     # shellcheck disable=SC2086
     set -- "$@" $FE8_EXTRA_CMAKE

@@ -27,12 +27,27 @@ tree.)
 
 ## 2. Build and run (windowed desktop app)
 
+**Pick your region**: the build is region-specific. Upstream's default is `us`;
+for the European ROM add `-DFE8_REGION=eu` (or `FE8_REGION=eu` with the script).
+
 ```sh
-cmake -B build -G Ninja -DFE8_HOST=sdl -DCMAKE_BUILD_TYPE=Release
-ninja -C build
-./build/fe8                     # finds rom.gba in the pref folder, fe8_us.gba/fe8_eu.gba next to the exe, or opens a picker
-./build/fe8 path/to/rom.gba     # or pass the ROM explicitly
+cmake -B build-eu -G Ninja -DFE8_HOST=sdl -DFE8_REGION=eu -DCMAKE_BUILD_TYPE=Release
+ninja -C build-eu
+./build-eu/fe8                  # finds rom.gba in the pref folder, fe8_us.gba/fe8_eu.gba next to the exe, or opens a picker
+./build-eu/fe8 path/to/rom.gba  # or pass the ROM explicitly
+# or: FE8_REGION=eu ./build-desktop.sh sdl build-eu
 ```
+
+### Verified on this workspace (2026-12-15)
+
+- `fe8_eu.gba` = `~/fe8-vita/roms/fe8_eu.gba` (33,554,432 bytes, SHA-1
+  `51b166dcca231369d7f98000766746dd4b98839c` → matches the EU build).
+- Headless EU build (`build-headless-eu`): 3,000 frames with scripted presses
+  (`--press 700:A:3 --press 1500:S:3 --press 2100:A:3`) go through
+  language select (ENGLISH) → Health & Safety notice → Intelligent Systems logo →
+  title screen ("PRESS START"). Frame dumps in `~/fe8-vita/shots/`.
+- Desktop SDL EU binary: `build-sdl-eu/fe8` built (the server has no display; the
+  game code was validated through the headless host).
 
 - Settings, saves and save-state slots:
   `~/.local/share/fire-emblem-ss-recomp/fe8/` (`settings.ini`, `fe8_us.sav`, …).

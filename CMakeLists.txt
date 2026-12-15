@@ -105,7 +105,8 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|amd64")
     # only 4-byte aligned, but on x86-64 the compiler assumes 16 for arrays of
     # 16+ bytes and uses aligned SSE loads on them (a crash in optimized
     # builds). The GBA code needs no floating point or vectors: no SSE.
-    list(APPEND FE8_GAME_FLAGS -mno-sse)
+    # -mno-sse2/-mmx/-fxsr too: clang (zig cc) keeps +sse2 with -mno-sse alone.
+    list(APPEND FE8_GAME_FLAGS -mno-sse -mno-sse2 -mno-mmx -mno-fxsr)
 endif()
 target_compile_options(fe8_game PRIVATE
     $<$<COMPILE_LANGUAGE:C>:-include port/native.h ${FE8_GAME_FLAGS}>)
