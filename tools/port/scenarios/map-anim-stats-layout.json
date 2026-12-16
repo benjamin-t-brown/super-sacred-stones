@@ -477,7 +477,7 @@
           "name": "map-anim-stats-layout-melee",
           "width": 240,
           "height": 160,
-          "sha256": "3f044bf13cb7d29958acd040ca59e3b59ff36ea56c54d3bd313a7a7d877509f0"
+          "sha256": "721df78a95857412ca8c243b8d596ba0dfca8eff120e55f04e5acf758bc540f6"
         }
       ]
     },
@@ -510,7 +510,7 @@
           "name": "map-anim-stats-layout-melee",
           "width": 284,
           "height": 160,
-          "sha256": "5e3d339cdc8739952d215e84571b1e2b4df3d8818364fb3c4b561da811eadb52"
+          "sha256": "c9846fa9f07dd055a897c3a95d63d803b2c6829cb455afc059a38fadcef6ca79"
         }
       ]
     }

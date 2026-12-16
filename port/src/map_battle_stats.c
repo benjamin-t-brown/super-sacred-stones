@@ -49,21 +49,42 @@ static bool ColumnClear(struct Rect box, const struct PortMapBattle* mb)
     return true;
 }
 
-static bool ColumnInBounds(const struct PortMapBattle* mb, int i, int y, struct Rect* out)
+static bool RowInBounds(int y)
 {
-    const int x = (mb->halfLeft[i] + mb->halfRight[i] - PORT_MAP_BATTLE_COLUMN_W) / 2;
-    const struct Rect box = { x, y, PORT_MAP_BATTLE_COLUMN_W, PORT_MAP_BATTLE_COLUMN_H };
-    if (x < 0 || x + box.w > GBA_SCREEN_WIDTH || y < 0 || y + box.h > GBA_SCREEN_HEIGHT)
-        return false;
-    *out = box;
-    return true;
+    return y >= 0 && y + PORT_MAP_BATTLE_COLUMN_H <= GBA_SCREEN_HEIGHT;
+}
+
+// Finds the clear spot on row y nearest to centered under the combatant's
+// half, sliding sideways along the window edge when a fighter is in the way.
+static bool ColumnOnRow(const struct PortMapBattle* mb, int i, int y, const struct Rect* taken,
+                        unsigned takenMask, struct Rect* out)
+{
+    const int center = (mb->halfLeft[i] + mb->halfRight[i] - PORT_MAP_BATTLE_COLUMN_W) / 2;
+    for (int d = 0; d <= GBA_SCREEN_WIDTH; d++) {
+        for (int sign = -1; sign <= 1; sign += 2) {
+            if (d == 0 && sign > 0)
+                continue;
+            const struct Rect box = { center + sign * d, y, PORT_MAP_BATTLE_COLUMN_W, PORT_MAP_BATTLE_COLUMN_H };
+            if (box.x < 0 || box.x + box.w > GBA_SCREEN_WIDTH || !ColumnClear(box, mb))
+                continue;
+            bool free = true;
+            for (int j = 0; j < 2 && free; j++)
+                if ((takenMask & (1u << j)) && Overlaps(box, taken[j]))
+                    free = false;
+            if (free) {
+                *out = box;
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 // Places each combatant's column on the side of the vanilla window facing
 // away from the fighters: a fight above the window hangs the columns below
-// it, and a fight below it places them above. Each column is independent: an
-// obstructed column is dropped rather than pushed onto the other side, and
-// only an off-screen preferred placement falls back to the opposite side.
+// it, and a fight below it places them above. A column a fighter would cover
+// slides sideways along that edge, then tries the other edge; it is skipped
+// only when no spot on screen is clear.
 static unsigned PlaceColumns(const struct PortMapBattle* mb, struct Rect* out)
 {
     int fy = 0;
@@ -82,16 +103,9 @@ static unsigned PlaceColumns(const struct PortMapBattle* mb, struct Rect* out)
     const int alternateY = preferBelow ? aboveY : belowY;
     unsigned placed = 0;
     for (int i = 0; i < mb->count; i++) {
-        struct Rect box;
-        if (ColumnInBounds(mb, i, preferredY, &box)) {
-            if (ColumnClear(box, mb)) {
-                out[i] = box;
-                placed |= 1u << i;
-            }
-        } else if (ColumnInBounds(mb, i, alternateY, &box) && ColumnClear(box, mb)) {
-            out[i] = box;
+        if ((RowInBounds(preferredY) && ColumnOnRow(mb, i, preferredY, out, placed, &out[i])) ||
+            (RowInBounds(alternateY) && ColumnOnRow(mb, i, alternateY, out, placed, &out[i])))
             placed |= 1u << i;
-        }
     }
     return placed;
 }
