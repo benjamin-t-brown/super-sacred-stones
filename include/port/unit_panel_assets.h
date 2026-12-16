@@ -15,6 +15,8 @@ const struct PortPanelGlyph* Port_UnitPanelGlyph(unsigned char ch);
 const uint32_t* Port_UnitPanelBattleSprite(int id, int uniquePal, int faction, int* w, int* h);
 const uint32_t* Port_UnitPanelIcon(int id); /* 16 x 16 */
 uint32_t Port_UnitPanelMatte(int windowColor);
+unsigned char Port_WidePanelDocked(void);
+unsigned char Port_UnitPanelWindowColor(void);
 
 static inline uint32_t PortPanel_Bgr555(unsigned c)
 {

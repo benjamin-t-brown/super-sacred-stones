@@ -24,6 +24,7 @@
 
 #include "unit_panel.h"
 #include "../../include/port/screen2.h"
+#include "../../include/port/unit_panel_assets.h"
 #include "../ppu/include/cpu/mode1.h"
 #include "../ppu/include/virtuappu.h"
 
@@ -183,15 +184,22 @@ const uint32_t* Port_WideRenderFrame(int* width)
 
     sFrameSet = false;
     Port_WideGameFrame();
+    const bool keepDocked = sUnitPanel && sWidth >= 284 && Port_WidePanelDocked();
     if (sFrameSet) {
-        const struct PortS2State* panel = NULL;
-        if (sUnitPanel && sWidth >= 284 && sFrame.panelEligible)
-            panel = Port_S2UnitSnapshot();
-        if (!panel || !panel->onMap) {
+        if (!keepDocked) {
             sMapWidth = sWidth;
             const uint32_t* frame = RenderWide(sMapWidth);
             sLayout.nativeOrigin = sOrigin;
             return frame;
+        }
+
+        const struct PortS2State* panel = NULL;
+        struct PortS2State blank = { 0 };
+        if (sFrame.panelEligible)
+            panel = Port_S2UnitSnapshot();
+        if (!panel || !panel->onMap) {
+            blank.windowColor = Port_UnitPanelWindowColor();
+            panel = &blank;
         }
 
         sMapWidth = Clamp(sWidth - 44, GBA_SCREEN_WIDTH, 248);
@@ -203,6 +211,29 @@ const uint32_t* Port_WideRenderFrame(int* width)
         sLayout.nativeOrigin = sOrigin;
         sLayout.panelWidth = sWidth - sMapWidth;
         sLayout.mode = Port_UnitPanelDraw(sWide + sMapWidth, sWidth, sLayout.panelWidth, panel);
+        return sWide;
+    }
+
+    if (keepDocked) {
+        // Cutscenes, combat animations, and phase transitions inside a chapter:
+        // keep the viewport anchored on the left and show a blank sidebar on the right.
+        sMapWidth = Clamp(sWidth - 44, GBA_SCREEN_WIDTH, 248);
+        sOrigin = -1;
+        const uint32_t* gba = Port_PpuRenderFrame(GBA_SCREEN_WIDTH);
+        const int pad = (sMapWidth - GBA_SCREEN_WIDTH) / 2;
+        for (int y = 0; y < GBA_SCREEN_HEIGHT; y++) {
+            uint32_t* row = sWide + (size_t)y * sWidth;
+            for (int x = 0; x < pad; x++)
+                row[x] = 0xFF000000u;
+            memcpy(row + pad, gba + (size_t)y * GBA_SCREEN_WIDTH, GBA_SCREEN_WIDTH * sizeof(uint32_t));
+            for (int x = pad + GBA_SCREEN_WIDTH; x < sMapWidth; x++)
+                row[x] = 0xFF000000u;
+        }
+        struct PortS2State blank = { 0 };
+        blank.windowColor = Port_UnitPanelWindowColor();
+        sLayout.nativeOrigin = pad;
+        sLayout.panelWidth = sWidth - sMapWidth;
+        sLayout.mode = Port_UnitPanelDraw(sWide + sMapWidth, sWidth, sLayout.panelWidth, &blank);
         return sWide;
     }
 

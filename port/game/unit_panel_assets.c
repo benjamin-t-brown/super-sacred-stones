@@ -42,10 +42,24 @@ static bool8 sGlyphsReady;
 static u32 sIcons[224][16 * 16];
 static bool8 sIconReady[ARRAY_COUNT(sIcons)];
 
+extern struct ProcCmd gProc_BMapMain[];
+
+unsigned char Port_WidePanelDocked(void)
+{
+    return Proc_Find(gProc_BMapMain) != NULL &&
+        !Proc_Find(gProcScr_StatScreen) && !Proc_Find(ProcScr_PrepMenu) &&
+        !Proc_Find(ProcScr_WorldMapMain);
+}
+
+unsigned char Port_UnitPanelWindowColor(void)
+{
+    return gPlaySt.config.windowColor & 3;
+}
+
 unsigned char Port_WidePanelEligible(void)
 {
-    return !Proc_Find(gProcScr_StatScreen) && !Proc_Find(ProcScr_PrepMenu) &&
-        !Proc_Find(ProcScr_WorldMapMain) && !EventEngineExists() && !BattleEventEngineExists() &&
+    return Port_WidePanelDocked() && gPlaySt.faction == FACTION_BLUE &&
+        !EventEngineExists() && !BattleEventEngineExists() &&
         !Proc_Find(gProcScr_ChapterIntro) && !Proc_Find(gProcScr_ChapterIntroTitleOnly) &&
         !Proc_Find(gProc_ekrBattle) && !Proc_Find(gProc_ekrBattleDeamon) &&
         !Proc_Find(ProcScr_MapAnimBattle) && !Proc_Find(ProcScr_MapAnimEventBattle) &&
