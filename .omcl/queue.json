@@ -1582,10 +1582,73 @@
         "rationale": "Cleanly hooking FE8's chapter victory, world map, unit roster, and recruitment events without corrupting game state requires careful design."
       },
       "max_attempts": 3,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "blocked_reason": null,
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-16T04:22:18Z",
+          "finished_at": "2026-12-16T04:28:18Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\T7-01\\attempt_1",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 284.32,
+            "status": "DONE",
+            "summary": "Wrote the design for scriptable chapter setup, party and inventory edits, turn-1 campaign sweeps, natural and simulated recruitment, and crash and regression reporting. Verified the example JSON and confirmed that no gameplay source files changed.",
+            "files_changed": [
+              "docs/DESIGN-TEST-HARNESS.md"
+            ],
+            "checks_run": [
+              {
+                "command": "git diff --stat docs/DESIGN-TEST-HARNESS.md",
+                "passed": true,
+                "notes": "Exited successfully. The new document is untracked, so Git printed no diff stat."
+              },
+              {
+                "command": "git diff --no-index --check -- /dev/null docs/DESIGN-TEST-HARNESS.md",
+                "passed": true,
+                "notes": "Git reported no whitespace errors. Exit 1 indicates that the files differ."
+              },
+              {
+                "command": "PowerShell ConvertFrom-Json and git status --short --untracked-files=all",
+                "passed": true,
+                "notes": "The scenario example parsed and its assertion references matched. Only the new design and the pre-existing queue edit appeared in the worktree."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 75.46,
+            "verdict": "APPROVE",
+            "summary": "docs/DESIGN-TEST-HARNESS.md thoroughly specifies the headless scenario, party/unit editor, turn-1 auto-win campaign sweep, map-trigger recruitment accounting, and assertion/crash-diagnostic harness, with all referenced FE8 symbols, constants, isolation constraints, and example JSON verified against the repository and no gameplay source files modified.",
+            "acceptance_checks": [
+              {
+                "criterion": "docs/DESIGN-TEST-HARNESS.md defines the JSON scenario schema, headless CLI/hook protocol, turn-1 auto-win + world-map/cutscene progression flow, map-trigger recruitment handling, unit/party/item editor hooks, and crash/assertion reporting.",
+                "evidence": "Read docs/DESIGN-TEST-HARNESS.md (468 lines). Verified all required sections are present and technically grounded in the codebase: CLI & isolation (lines 7-44), JSON scenario schema v1 with validated example JSON (lines 45-171, 349-391), unit/party/item editor records and engine hooks (lines 113-171), hook protocol & lifecycle (lines 172-215), turn-1 victory & campaign sweep progression (lines 216-274), map-trigger recruitment for Talk/Visit/Turn/Area plus Ross/Garcia/Neimi/Colm/Artur/Lute/Joshua accounting (lines 275-329), and assertions, popup capture, proc-tree snapshots, and GDB/MI crash/timeout diagnostics (lines 330-449). Cross-checked all referenced FE8/port symbols (PlayerPhase_FinishAction, MaybeCallEndEvent_, CallEndEvent, StartBattleMap, GetBattleMapKind, StartCharacterEvent, StartAvailableTileEvent, RunPhaseSwitchEvents, CallGameEndingEvent, StartFinScreen, UnitChangeFaction, GetFreeUnit, RefreshEntityBmMaps, RefreshUnitSprites, WriteNewGameSave, ReadGameSave, IsSaveValid, SaveMenuWriteNewGame, InitPlayConfig, SetPartyGoldAmount, UNIT_CON_BASE, UNIT_MOV_BASE, gProcTreeRootArray, EVFLAG_WIN, Port_HostFrameBoundary, FE8_WARP, src/popup.c, src/popup2.c) and example constants (ITEM_LANCE_HORSESLAYER=27, CLASS_SOLDIER=78, CHAPTER_L_5=0x06) against the repository; all exist and match. Example JSON parsed cleanly via ConvertFrom-Json.",
+                "passed": true
+              },
+              {
+                "criterion": "No gameplay source files modified yet (design-first gate).",
+                "evidence": "Verified via git status --short --untracked-files=all and git diff --stat (using Git for Windows): only untracked docs/DESIGN-TEST-HARNESS.md was added, alongside the pre-existing .omcl/queue.json change. Zero gameplay source files, POSIX/Linux/Android files, ROMs, or build artifacts were modified or added.",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 360.15
     },
     {
       "id": "T7-02",
