@@ -5,8 +5,11 @@ struct PortS2State;
 enum PortPanelMode Port_UnitPanelDraw(uint32_t* px, int pitch, int width, const struct PortS2State* state);
 void Port_UnitPanelDrawPillar(uint32_t* px, int pitch, int width, int windowColor, bool isLeft);
 
-struct PortMapBattle;
-void Port_UnitPanelMapBattleSize(const struct PortMapBattle* mb, bool compact, int* w, int* h);
-void Port_UnitPanelDrawMapBattle(uint32_t* px, int pitch, int x, int y, const struct PortMapBattle* mb, bool compact);
+enum {
+    PORT_MAP_BATTLE_COLUMN_W = 66,
+    PORT_MAP_BATTLE_COLUMN_H = 46,
+};
+struct PortS2Fighter;
+void Port_UnitPanelDrawMapBattleColumn(uint32_t* px, int pitch, int x, int y, const struct PortS2Fighter* f);
 
 #endif

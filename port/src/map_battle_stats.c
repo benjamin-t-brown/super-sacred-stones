@@ -6,8 +6,6 @@
 
 #pragma clang section bss = "" data = ""
 
-enum { MARGIN = 3, CLEARANCE = 8 };
-
 static bool sEnabled = true;
 
 void Port_MapBattleSetEnabled(int enabled)
@@ -29,17 +27,21 @@ static bool Overlaps(struct Rect a, struct Rect b)
     return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
-static bool Clear(struct Rect box, const struct PortMapBattle* mb)
+static bool ColumnClear(struct Rect box, const struct PortMapBattle* mb)
 {
     for (int i = 0; i < mb->count; i++) {
-        const struct Rect unit = { mb->unitX[i] - CLEARANCE, mb->unitY[i] - CLEARANCE,
-                                   16 + 2 * CLEARANCE, 16 + 2 * CLEARANCE };
+        const int w = mb->unitRight[i] - mb->unitLeft[i];
+        const int h = mb->unitBottom[i] - mb->unitTop[i];
+        if (w <= 0 || h <= 0)
+            continue;
+        const struct Rect unit = { mb->unitLeft[i], mb->unitTop[i], w, h };
         if (Overlaps(box, unit))
             return false;
     }
     if (mb->boxTop >= 0) {
+        // Include the HP-number tab protruding below the frame.
         const struct Rect hp = {
-            mb->boxLeft, mb->boxTop, mb->boxRight - mb->boxLeft, mb->boxBottom - mb->boxTop,
+            mb->boxLeft, mb->boxTop, mb->boxRight - mb->boxLeft, mb->boxLow + 1 - mb->boxTop,
         };
         if (Overlaps(box, hp))
             return false;
@@ -47,45 +49,51 @@ static bool Clear(struct Rect box, const struct PortMapBattle* mb)
     return true;
 }
 
-// Corners of the screen half away from the combatants come first, as with
-// the game's own HP window; then the other corners, then a scan of the whole
-// viewport. Returns false when nothing is clear: better no readout than one
-// over a combatant.
-static bool Place(const struct PortMapBattle* mb, int w, int h, struct Rect* out)
+static bool ColumnInBounds(const struct PortMapBattle* mb, int i, int y, struct Rect* out)
 {
-    int mid = 0, cx = 0;
+    const int x = (mb->halfLeft[i] + mb->halfRight[i] - PORT_MAP_BATTLE_COLUMN_W) / 2;
+    const struct Rect box = { x, y, PORT_MAP_BATTLE_COLUMN_W, PORT_MAP_BATTLE_COLUMN_H };
+    if (x < 0 || x + box.w > GBA_SCREEN_WIDTH || y < 0 || y + box.h > GBA_SCREEN_HEIGHT)
+        return false;
+    *out = box;
+    return true;
+}
+
+// Places each combatant's column on the side of the vanilla window facing
+// away from the fighters: a fight above the window hangs the columns below
+// it, and a fight below it places them above. Each column is independent: an
+// obstructed column is dropped rather than pushed onto the other side, and
+// only an off-screen preferred placement falls back to the opposite side.
+static unsigned PlaceColumns(const struct PortMapBattle* mb, struct Rect* out)
+{
+    int fy = 0;
     for (int i = 0; i < mb->count; i++) {
-        mid += mb->unitY[i] + 8;
-        cx += mb->unitX[i] + 8;
+        if (mb->unitBottom[i] > mb->unitTop[i])
+            fy += (mb->unitTop[i] + mb->unitBottom[i]) / 2;
+        else
+            fy += mb->unitY[i] + 8;
     }
-    mid /= mb->count;
-    cx /= mb->count;
-    const int top = MARGIN, bottom = GBA_SCREEN_HEIGHT - h - MARGIN;
-    const int left = MARGIN, right = GBA_SCREEN_WIDTH - w - MARGIN;
-    const int near = mid < GBA_SCREEN_HEIGHT / 2 ? top : bottom;
-    const int far = near == top ? bottom : top;
-    const int firstX = cx < GBA_SCREEN_WIDTH / 2 ? right : left;
-    const int secondX = firstX == left ? right : left;
-    const struct Rect candidates[] = {
-        { firstX, far, w, h }, { secondX, far, w, h }, { firstX, near, w, h }, { secondX, near, w, h },
-    };
-    for (unsigned i = 0; i < sizeof(candidates) / sizeof(candidates[0]); i++)
-        if (Clear(candidates[i], mb)) {
-            *out = candidates[i];
-            return true;
-        }
-    const int dy = far == top ? 1 : -1;
-    const int dx = firstX == left ? 1 : -1;
-    for (int y = far; y >= top && y <= bottom; y += dy) {
-        for (int x = firstX; x >= left && x <= right; x += dx) {
-            const struct Rect r = { x, y, w, h };
-            if (Clear(r, mb)) {
-                *out = r;
-                return true;
+    fy /= mb->count;
+    const int wy = (mb->boxTop + mb->boxLow) / 2;
+    const bool preferBelow = fy < wy;
+    const int belowY = mb->boxLow + 2;
+    const int aboveY = mb->boxTop - 2 - PORT_MAP_BATTLE_COLUMN_H;
+    const int preferredY = preferBelow ? belowY : aboveY;
+    const int alternateY = preferBelow ? aboveY : belowY;
+    unsigned placed = 0;
+    for (int i = 0; i < mb->count; i++) {
+        struct Rect box;
+        if (ColumnInBounds(mb, i, preferredY, &box)) {
+            if (ColumnClear(box, mb)) {
+                out[i] = box;
+                placed |= 1u << i;
             }
+        } else if (ColumnInBounds(mb, i, alternateY, &box) && ColumnClear(box, mb)) {
+            out[i] = box;
+            placed |= 1u << i;
         }
     }
-    return false;
+    return placed;
 }
 
 bool Port_MapBattleCard(struct PortS2Forecast* card, unsigned char* windowColor)
@@ -111,18 +119,14 @@ bool Port_MapBattleCard(struct PortS2Forecast* card, unsigned char* windowColor)
 bool Port_MapBattleDraw(uint32_t* frame, int pitch, int origin)
 {
     struct PortMapBattle mb;
-    if (!sEnabled || Port_MapBattleSnapshot(&mb) < 1 || mb.hidden)
+    if (!sEnabled || Port_MapBattleSnapshot(&mb) < 1 || mb.hidden || mb.boxTop < 0)
         return false;
-    int w, h;
-    struct Rect box;
-    bool compact = false;
-    Port_UnitPanelMapBattleSize(&mb, compact, &w, &h);
-    if (!Place(&mb, w, h, &box)) {
-        compact = true;
-        Port_UnitPanelMapBattleSize(&mb, compact, &w, &h);
-        if (!Place(&mb, w, h, &box))
-            return false;
-    }
-    Port_UnitPanelDrawMapBattle(frame, pitch, origin + box.x, box.y, &mb, compact);
+    struct Rect boxes[2];
+    const unsigned placed = PlaceColumns(&mb, boxes);
+    if (!placed)
+        return false;
+    for (int i = 0; i < mb.count; i++)
+        if (placed & (1u << i))
+            Port_UnitPanelDrawMapBattleColumn(frame, pitch, origin + boxes[i].x, boxes[i].y, &mb.fighter[i]);
     return true;
 }

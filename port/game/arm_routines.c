@@ -10,6 +10,7 @@
 #include "bmmap.h"
 #include "bmidoten.h"
 #include "port/widescreen.h"
+#include "port/mapbattle.h"
 
 extern u16 gPaletteBuffer[];
 extern const u32 gMsgHuffmanTable[];
@@ -176,6 +177,7 @@ void Port_PutOamHi(int x, int y, const u16 *list, int oam2)
     // their widescreen tag.
     if ((u8 *)gOamHiPutIt + list[0] * 8 > (u8 *)gOam + 0x400)
         return;
+    Port_MapBattleRecordOam(x, y, list, oam2);
     if (gPortWideOamTag)
         Port_WideTagOam(gOamHiPutIt, list[0]);
     PutOam((u16 **)&gOamHiPutIt, x, y, list, oam2);
@@ -187,6 +189,7 @@ void Port_PutOamLo(int x, int y, const u16 *list, int oam2)
     // address 0, which does nothing.
     if (gOamLoPutIt == NULL)
         return;
+    Port_MapBattleRecordOam(x, y, list, oam2);
     if (gPortWideOamTag)
         Port_WideTagOam(gOamLoPutIt, list[0]);
     PutOam((u16 **)&gOamLoPutIt, x, y, list, oam2);

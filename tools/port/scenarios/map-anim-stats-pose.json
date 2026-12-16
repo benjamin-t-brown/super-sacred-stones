@@ -1,0 +1,288 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {
+    "source": "new",
+    "slot": 0
+  },
+  "start": {
+    "chapter_id": 2,
+    "animations": false
+  },
+  "limits": {
+    "frames": 4200,
+    "step_frames": 4200,
+    "wall_seconds": 40
+  },
+  "steps": [
+    {
+      "id": "place-combatants-five-tiles-apart",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "edit_units",
+      "units": [
+        {
+          "op": "edit",
+          "select": {
+            "charId": 1,
+            "faction": "blue"
+          },
+          "x": 7,
+          "y": 2,
+          "ranks": {
+            "anima": 251
+          },
+          "items": [
+            {
+              "itemId": 59
+            }
+          ],
+          "classId": 38
+        },
+        {
+          "op": "edit",
+          "select": {
+            "unitId": 129
+          },
+          "x": 7,
+          "y": 8,
+          "stats": {
+            "maxHp": 40,
+            "hp": 40
+          },
+          "items": [],
+          "ranks": {
+            "sword": 121
+          }
+        }
+      ]
+    },
+    {
+      "id": "right-0",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "r",
+      "frames": 2
+    },
+    {
+      "id": "right-1",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "r",
+      "frames": 2
+    },
+    {
+      "id": "right-2",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "r",
+      "frames": 2
+    },
+    {
+      "id": "right-3",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "r",
+      "frames": 2
+    },
+    {
+      "id": "right-4",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "r",
+      "frames": 2
+    },
+    {
+      "id": "attack-input-1",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "attack-input-2",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "attack-input-3",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "attack-input-4",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "attack-input-5",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "confirm-3990",
+      "at": {
+        "frame": 3990
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 15
+    },
+    {
+      "id": "confirm-4011",
+      "at": {
+        "frame": 4011
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 15
+    },
+    {
+      "id": "next-4034",
+      "at": {
+        "frame": 4034
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 2
+    },
+    {
+      "id": "next-4046",
+      "at": {
+        "frame": 4046
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 2
+    },
+    {
+      "id": "next-4058",
+      "at": {
+        "frame": 4058
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 2
+    },
+    {
+      "id": "fire-bolting",
+      "at": {
+        "frame": 4068
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 1
+    },
+    {
+      "id": "pose-transition",
+      "at": {
+        "frame": 4108
+      },
+      "op": "dump_ppm",
+      "name": "map-anim-stats-pose-transition"
+    },
+    {
+      "id": "pose-after",
+      "at": {
+        "frame": 4109
+      },
+      "op": "dump_ppm",
+      "name": "map-anim-stats-pose-after"
+    }
+  ],
+  "assertions": [],
+  "display": {
+    "map_battle_stats": true
+  },
+  "runs": [
+    {
+      "name": "4x3",
+      "display": {
+        "map_battle_stats": true
+      },
+      "assertions": [
+        {
+          "id": "map-anim-stats-pose-transition-rgb",
+          "kind": "ppm",
+          "name": "map-anim-stats-pose-transition",
+          "width": 240,
+          "height": 160,
+          "sha256": "78f77f94205b908aeb3ea0859f01b058f103b0b2558eb71dc8c80244e257be41"
+        },
+        {
+          "id": "map-anim-stats-pose-after-rgb",
+          "kind": "ppm",
+          "name": "map-anim-stats-pose-after",
+          "width": 240,
+          "height": 160,
+          "sha256": "d12cebf647747c26b01f80f59b001f2958f186cd7dbbdb4306d64007c102da61"
+        }
+      ]
+    },
+    {
+      "name": "undocked",
+      "display": {
+        "map_battle_stats": true,
+        "widescreen": true
+      },
+      "assertions": [
+        {
+          "id": "map-anim-stats-pose-transition-rgb",
+          "kind": "ppm",
+          "name": "map-anim-stats-pose-transition",
+          "width": 284,
+          "height": 160,
+          "sha256": "53dde3929b0fea3714fb6b2026ed069cfa097c25c1119ab31c15497c4cc26781"
+        },
+        {
+          "id": "map-anim-stats-pose-after-rgb",
+          "kind": "ppm",
+          "name": "map-anim-stats-pose-after",
+          "width": 284,
+          "height": 160,
+          "sha256": "c00669edf4ecb546e5439b1a5ffb675896cb7f25599fef9e855571d2598c019a"
+        }
+      ]
+    }
+  ]
+}

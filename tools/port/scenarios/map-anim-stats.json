@@ -1,4 +1,4 @@
-﻿{
+{
   "version": 1,
   "mode": "scenario",
   "save": {
@@ -135,7 +135,7 @@
           "name": "map-anim-stats",
           "width": 240,
           "height": 160,
-          "sha256": "ac1d0dfe4e376557c1921005a6faa28912cb26565f3737bb9436442a7d70e688"
+          "sha256": "70a294c6c6674ec08e6ada220cf1e02af2d41fe7c31e158f1238d7b0ead71e3c"
         }
       ]
     },

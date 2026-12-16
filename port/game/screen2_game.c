@@ -17,8 +17,12 @@
 #include "bmlib.h"
 #include "bksel.h"
 #include "chapterdata.h"
+#include "hardware.h"
 #include "playerphase.h"
 #include "unit_icon_data.h"
+#include "ctc.h"
+#include "ap.h"
+#include "mu.h"
 #include "port/screen2.h"
 #include "port/mapbattle.h"
 #include "mapanim.h"
@@ -539,12 +543,227 @@ static void CaptureMapBattle(struct PortMapBattle *mb)
     }
 }
 
+// Rendered OAM lists submitted for the frame being built. Port_PutOamHi/Lo
+// records every list exactly as AP_Display handed it over (before
+// AP_ExecFrame can advance the animation to its next pose), so collision
+// checks use the pose the PPU actually renders.
+struct PortSubmittedOam {
+    u32 stamp;
+    const u16 *list;
+    int x, y, oam2;
+};
+#define PORT_SUBMITTED_OAM_MAX 256
+static struct PortSubmittedOam sSubmittedOam[PORT_SUBMITTED_OAM_MAX];
+static unsigned sSubmittedOamNext;
+
 // State loads and soft resets restore Proc slots at the same addresses: drop the
 // derived snapshot so it is rebuilt for whatever battle is restored.
 void Port_MapBattleReset(void)
 {
     sMapBattleActive = FALSE;
     sMapBattleProc = NULL;
+    memset(sSubmittedOam, 0, sizeof(sSubmittedOam));
+    sSubmittedOamNext = 0;
+}
+
+void Port_MapBattleRecordOam(int x, int y, const unsigned short *list, int oam2)
+{
+    if (!list || list[0] == 0)
+        return;
+    struct PortSubmittedOam *rec = &sSubmittedOam[sSubmittedOamNext++ % PORT_SUBMITTED_OAM_MAX];
+    rec->stamp = GetGameClock();
+    rec->list = (const u16 *)list;
+    rec->x = x;
+    rec->y = y;
+    rec->oam2 = oam2;
+}
+
+// GBA object widths/heights by shape (square, wide, tall) and size.
+static const u8 sPortObjWidth[3][4] = {
+    { 8, 16, 32, 64 },
+    { 16, 32, 32, 64 },
+    { 8, 8, 16, 32 },
+};
+static const u8 sPortObjHeight[3][4] = {
+    { 8, 16, 32, 64 },
+    { 8, 8, 16, 32 },
+    { 16, 32, 32, 64 },
+};
+
+static void AddFighterBounds(struct PortMapBattle *mb, int i,
+                             int x, int y, int w, int h, int *found)
+{
+    if (!*found) {
+        mb->unitLeft[i] = x;
+        mb->unitTop[i] = y;
+        mb->unitRight[i] = x + w;
+        mb->unitBottom[i] = y + h;
+        *found = 1;
+        return;
+    }
+    if (x < mb->unitLeft[i]) mb->unitLeft[i] = x;
+    if (y < mb->unitTop[i]) mb->unitTop[i] = y;
+    if (x + w > mb->unitRight[i]) mb->unitRight[i] = x + w;
+    if (y + h > mb->unitBottom[i]) mb->unitBottom[i] = y + h;
+}
+
+// Finds the OAM list this actor's Mu submitted for the frame being rendered.
+// The animation clock has already advanced to the next pose by the time the
+// frame is rendered, so match the submitted list by its Mu tile base (unique
+// per Mu slot, ignoring the palette bits that flash effects can change) and
+// prefer the submission at the Mu's display position.
+static const struct PortSubmittedOam *FindSubmittedOam(const struct MuProc *mu, const struct Vec2 *pos)
+{
+    // OAM is submitted during the update and synced after OnVBlank advances
+    // the game clock; accept either side of that increment.
+    const u32 clock = GetGameClock();
+    const int base = mu->sprite_anim->tileBase & 0x0FFF;
+    const struct PortSubmittedOam *fallback = NULL;
+    for (int n = 0; n < PORT_SUBMITTED_OAM_MAX; n++) {
+        const unsigned idx = (sSubmittedOamNext + PORT_SUBMITTED_OAM_MAX - 1 - n) % PORT_SUBMITTED_OAM_MAX;
+        const struct PortSubmittedOam *rec = &sSubmittedOam[idx];
+        if ((rec->stamp != clock && (u32)(clock - rec->stamp) != 1) || (rec->oam2 & 0x0FFF) != base)
+            continue;
+        if (!fallback)
+            fallback = rec;
+        if ((rec->x & 0x1FF) == (pos->x & 0x1FF) && (rec->y & 0xFF) == (pos->y & 0xFF))
+            return rec;
+    }
+    return fallback;
+}
+
+// Rendered pixel extents of every OAM part the animated fighter draws this
+// frame, following the PPU's OBJ coordinate, size, flip, affine and bounded
+// OBJ VRAM sampling rules. The submitted list is the one AP_Display handed to
+// PutOam before AP_ExecFrame advanced to the next pose, and its opaque extents
+// are sampled from the OBJ VRAM the PPU draws with.
+static bool FighterSpriteBounds(const struct MapAnimActorState *a, struct PortMapBattle *mb, int i)
+{
+    struct MuProc *mu = a->mu;
+    if (!mu || !mu->sprite_anim)
+        return false;
+    mb->unitLeft[i] = mb->unitTop[i] = mb->unitRight[i] = mb->unitBottom[i] = 0;
+    if (mu->hidden_b)
+        return true;
+    struct Vec2 pos;
+    if (!GetMuDisplayPosition(mu, &pos))
+        return true; // PutMu/PutMuSMS cull it completely
+    if (mu->facing == MU_FACING_STANDING) {
+        int found = 0;
+        const int size = unit_icon_wait_table[GetClassSMSId(mu->jid) & 0x7F].size;
+        if (size == UNIT_ICON_SIZE_32x32)
+            AddFighterBounds(mb, i, pos.x - 16, pos.y - 32, 32, 32, &found);
+        else
+            AddFighterBounds(mb, i, pos.x - 8, pos.y - 32, 16, 32, &found);
+        return true;
+    }
+    const struct PortSubmittedOam *rec = FindSubmittedOam(mu, &pos);
+    if (!rec)
+        return true; // not submitted this frame: nothing drawn
+    const u16 *obj = rec->list;
+    int count = obj[0];
+    if (count > 64)
+        count = 64;
+    const int oneD = gLCDControlBuffer.dispcnt.obj1dMap;
+    const u8 *vram = (const u8 *)OBJ_VRAM0;
+    const u16 *oam = (const u16 *)(uintptr_t)OAM;
+    const u32 xy = (u32)(rec->x & 0xFFFF) | ((u32)(rec->y & 0xFFFF) << 16);
+    const u32 oamYAdd = xy >> 16;
+
+    int left = 0, top = 0, right = 0, bottom = 0, opaque = 0;
+    for (int k = 0; k < count; k++) {
+        const u16 a0 = obj[1 + k * 3];
+        const u16 a1 = obj[2 + k * 3];
+        const u16 a2 = obj[3 + k * 3];
+        // PutOam's attribute placement (the same math the rendered OAM holds).
+        const u16 oam0 = (u16)(((a0 | oamYAdd) & 0xFF00) | ((a0 + oamYAdd) & 0xFF));
+        const u16 oam1 = (u16)(((a1 | xy) & 0xFE00) | (((a1 + xy) << 23) >> 23));
+        const u16 oam2 = (u16)(a2 + rec->oam2);
+
+        const bool affine = (oam0 & OAM0_AFFINE_ENABLE) != 0;
+        const bool doubleSize = (oam0 & OAM0_DOUBLESIZE) != 0;
+        if (!affine && doubleSize)
+            continue; // hidden OBJ (bit 9 doubles as disable when affine is off)
+        const int shape = (oam0 >> 14) & 3;
+        const int size = (oam1 >> 14) & 3;
+        if (shape >= 3)
+            continue;
+        const int w = sPortObjWidth[shape][size];
+        const int h = sPortObjHeight[shape][size];
+        int boundsW = w, boundsH = h;
+        if (affine && doubleSize) {
+            boundsW *= 2;
+            boundsH *= 2;
+        }
+        int ox = oam1 & 0x1FF;
+        int oy = oam0 & 0xFF;
+        // The PPU wraps OAM coordinates the same way.
+        if (ox >= DISPLAY_WIDTH)
+            ox -= 512;
+        if (oy >= DISPLAY_HEIGHT)
+            oy -= 256;
+        const bool bpp8 = (oam0 & OAM0_256COLORS) != 0;
+        const int tileBase = oam2 & 0x3FF;
+        const int tilesW = w / 8;
+        const bool hflip = !affine && (oam1 & OAM1_HFLIP) != 0;
+        const bool vflip = !affine && (oam1 & OAM1_VFLIP) != 0;
+        int pa = 0x100, pb = 0, pc = 0, pd = 0x100;
+        if (affine) {
+            const int group = (oam1 >> 9) & 0x1F;
+            pa = (int16_t)oam[group * 16 + 3];
+            pb = (int16_t)oam[group * 16 + 7];
+            pc = (int16_t)oam[group * 16 + 11];
+            pd = (int16_t)oam[group * 16 + 15];
+        }
+        const int halfW = boundsW / 2, halfH = boundsH / 2;
+        const int spriteHalfW = w / 2, spriteHalfH = h / 2;
+        const int mode = (oam0 >> 10) & 3;
+        for (int ly = 0; ly < boundsH; ly++) {
+            const int sy = oy + ly;
+            if (sy < 0 || sy >= DISPLAY_HEIGHT)
+                continue;
+            for (int lx = 0; lx < boundsW; lx++) {
+                const int sx = ox + lx;
+                if (sx < 0 || sx >= DISPLAY_WIDTH)
+                    continue;
+                int texX, texY;
+                if (affine) {
+                    const int relX = lx - halfW;
+                    const int relY = ly - halfH;
+                    texX = ((pa * relX + pb * relY) >> 8) + spriteHalfW;
+                    texY = ((pc * relX + pd * relY) >> 8) + spriteHalfH;
+                    if (texX < 0 || texX >= w || texY < 0 || texY >= h)
+                        continue;
+                } else {
+                    texX = hflip ? (w - 1 - lx) : lx;
+                    texY = vflip ? (h - 1 - ly) : ly;
+                }
+                const int tr = texY / 8, tc = texX / 8, px = texX % 8, py = texY % 8;
+                const int ti = (u16)(oneD
+                    ? tileBase + (tr * tilesW + tc) * (bpp8 ? 2 : 1)
+                    : tileBase + tr * 32 + tc * (bpp8 ? 2 : 1));
+                const u32 off = (u32)ti * 32u + (u32)py * (bpp8 ? 8u : 4u) + (u32)(bpp8 ? px : px / 2);
+                if (off >= OBJ_VRAM0_SIZE)
+                    continue; // the PPU treats out-of-range OBJ VRAM as transparent
+                const u8 packed = vram[off];
+                const int c = bpp8 ? packed : (px & 1) ? (packed >> 4) : (packed & 15);
+                if (!c || mode == 2)
+                    continue; // transparent or OBJ-window-only
+                if (!opaque || sx < left) left = sx;
+                if (!opaque || sy < top) top = sy;
+                if (!opaque || sx > right) right = sx;
+                if (!opaque || sy > bottom) bottom = sy;
+                opaque = 1;
+            }
+        }
+    }
+    if (opaque) {
+        mb->unitLeft[i] = left;
+        mb->unitTop[i] = top;
+        mb->unitRight[i] = right + 1;
+        mb->unitBottom[i] = bottom + 1;
+    }
+    return true;
 }
 
 int Port_MapBattleSnapshot(struct PortMapBattle *out)
@@ -570,18 +789,76 @@ int Port_MapBattleSnapshot(struct PortMapBattle *out)
     }
 
     const struct MAInfoFrameProc* box = Proc_Find(ProcScr_MapBattleInfoBox);
+    // The window is still clipped to its opening band while MapInfoBoxShake
+    // runs (proc_scrCur at the repeat after INFO_BOX_SHAKE). Only attach the
+    // columns once that repeat has broken into the HP-update repeat.
     const bool8 drawn = box && box->maMain == proc &&
-        MapAnimInfoWindowIsDrawn((const struct Proc*)box);
+        MapAnimInfoWindowIsDrawn((const struct Proc*)box) &&
+        box->proc_scrCur > &ProcScr_MapBattleInfoBox[5];
     *out = sMapBattle;
     out->boxTop = out->boxBottom = -1;
+    out->boxLow = -1;
+    out->halfLeft[0] = out->halfLeft[1] = 0;
+    out->halfRight[0] = out->halfRight[1] = 0;
     if (drawn) {
-        // The two adjacent frames use 11x5 (left) and 12x5 (right) tiles.
-        // A single actor uses a 12x5 frame.
-        const int leftActor = gManimSt.actorCount == 2 ? 1 : 0;
-        out->boxLeft = gManimSt.actor[leftActor].hp_info_x * 8;
-        out->boxRight = (gManimSt.actor[0].hp_info_x + 12) * 8;
-        out->boxTop = gManimSt.actor[0].hp_info_y * 8;
-        out->boxBottom = out->boxTop + 5 * 8;
+        // BG1 holds the HP window and BG0 its names/HP numbers. An animation
+        // effect can shake both via their scroll registers; use the same
+        // 32x32-tilemap scroll wrap the PPU renders with.
+        const int scrollX = (int)(gLCDControlBuffer.bgoffset[1].x & 0xFF) >= 128
+            ? (int)(gLCDControlBuffer.bgoffset[1].x & 0xFF) - 256 : (int)(gLCDControlBuffer.bgoffset[1].x & 0xFF);
+        const int scrollY = (int)(gLCDControlBuffer.bgoffset[1].y & 0xFF) >= 128
+            ? (int)(gLCDControlBuffer.bgoffset[1].y & 0xFF) - 256 : (int)(gLCDControlBuffer.bgoffset[1].y & 0xFF);
+        const int scrollY0 = (int)(gLCDControlBuffer.bgoffset[0].y & 0xFF) >= 128
+            ? (int)(gLCDControlBuffer.bgoffset[0].y & 0xFF) - 256 : (int)(gLCDControlBuffer.bgoffset[0].y & 0xFF);
+        int left = DISPLAY_WIDTH, right = 0, top = DISPLAY_HEIGHT, bottom = 0, low = 0;
+
+        for (int j = 0; j < gManimSt.actorCount && j < 2; j++) {
+            const struct MapAnimActorState *a = &gManimSt.actor[j];
+            const int i = a->bu == &gBattleActor ? 0 : a->bu == &gBattleTarget ? 1 : -1;
+            if (i < 0 || i >= out->count)
+                continue;
+            const int bx = a->hp_info_x * 8 - scrollX;
+            const int by = a->hp_info_y * 8 - scrollY;
+            int relLeft, relRight;
+            // DisplayBattleInfoBox draws actor 0 on the right (x - 1, 12x5
+            // frame) and actor 1 on the left (x - 11, 11x5 frame); a single
+            // actor uses actor 0 with the 12x5 frame at x - 5. These are the
+            // visible extents of those three box TSAs.
+            if (gManimSt.actorCount == 2) {
+                if (j == 1) {
+                    relLeft = 7;
+                    relRight = 88;
+                } else {
+                    relLeft = 8;
+                    relRight = 90;
+                }
+            } else {
+                relLeft = 15;
+                relRight = 90;
+            }
+            out->halfLeft[i] = bx + relLeft;
+            out->halfRight[i] = bx + relRight;
+            if (out->halfLeft[i] < left)
+                left = out->halfLeft[i];
+            if (out->halfRight[i] > right)
+                right = out->halfRight[i];
+            if (by + 2 < top)
+                top = by + 2;
+            if (by + 37 > bottom)
+                bottom = by + 37;
+            // HP numbers are drawn on BG0 at hp_info_y + 3 in one 8 px row,
+            // two pixels past the bottom of the frame TSA.
+            const int tabLow = a->hp_info_y * 8 + 31 - scrollY0;
+            if (tabLow > low)
+                low = tabLow;
+        }
+        if (low < bottom - 1)
+            low = bottom - 1;
+        out->boxLeft = left;
+        out->boxRight = right;
+        out->boxTop = top;
+        out->boxBottom = bottom;
+        out->boxLow = low;
     }
     for (int j = 0; j < gManimSt.actorCount && j < 2; j++) {
         const struct MapAnimActorState *a = &gManimSt.actor[j];
@@ -593,10 +870,20 @@ int Port_MapBattleSnapshot(struct PortMapBattle *out)
             out->unitX[i] = a->unit->xPos * 16 - gBmSt.camera.x;
             out->unitY[i] = a->unit->yPos * 16 - gBmSt.camera.y;
         }
+        if (!FighterSpriteBounds(a, out, i)) {
+            out->unitLeft[i] = out->unitX[i];
+            out->unitTop[i] = out->unitY[i];
+            out->unitRight[i] = out->unitX[i] + 16;
+            out->unitBottom[i] = out->unitY[i] + 16;
+        }
     }
     if (out->count == 1) {
         out->unitX[1] = out->unitX[0];
         out->unitY[1] = out->unitY[0];
+        out->unitLeft[1] = out->unitLeft[0];
+        out->unitTop[1] = out->unitTop[0];
+        out->unitRight[1] = out->unitRight[0];
+        out->unitBottom[1] = out->unitBottom[0];
     }
     // No overlay under a battle quote.
     out->hidden = BattleEventEngineExists() != 0;

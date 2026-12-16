@@ -2977,10 +2977,430 @@
         "rationale": "User-directed pairing: DeepSeek V4.1 Flash 1214 (opencode/openrouter) implements, Sol reviews."
       },
       "max_attempts": 3,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 3,
       "blocked_reason": null,
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-16T19:06:08Z",
+          "finished_at": "2026-12-16T19:37:19Z",
+          "log_dir": "C:/progs/super-sacred-stones/.omcl/runs/E4-04/attempt_1",
+          "implementor": {
+            "runner": "opencode",
+            "model": "openrouter/deepseek/deepseek-v4.1-flash-1214",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 1593.18,
+            "status": "DONE",
+            "summary": "Redesigned the map battle overlay as one 66x46 stat column per combatant, attached to each combatant's half of the vanilla HP window with the infobox side assignment from gManimSt. Columns contain the item name (no icon), a cream rule, and HIT/MT/CRT rows with right-aligned values and clean truncation. Snapshot now captures rendered window geometry including BG scroll shake and the HP-number tab, placing columns below upper-half windows and above lower-half windows while avoiding fighters and the HP window. Single-actor halves use the 12x5 single-actor frame; overlay lifetime now follows the vanilla window. The docked sidebar card was left unchanged and its marquee scrolling was verified between frames 4080 and 4110. Added map-anim-stats-layout.json covering upper and lower fights in 4:3 and undocked widescreen, and updated all map-anim-stats* pinned hashes.",
+            "files_changed": [
+              "include/port/mapbattle.h",
+              "port/game/screen2_game.c",
+              "port/src/map_battle_stats.c",
+              "port/src/unit_panel.c",
+              "port/src/unit_panel.h",
+              "tools/port/scenarios/map-anim-stats.json",
+              "tools/port/scenarios/map-anim-stats-nocounter.json",
+              "tools/port/scenarios/map-anim-stats-long-range.json",
+              "tools/port/scenarios/map-anim-stats-monster-stone.json",
+              "tools/port/scenarios/map-anim-stats-restore.json",
+              "tools/port/scenarios/map-anim-stats-layout.json"
+            ],
+            "checks_run": [
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "Headless EU build succeeded cleanly."
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "Desktop EU build succeeded cleanly."
+              },
+              {
+                "command": "python tools/port/test_harness.py --starter --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs --jobs 2",
+                "passed": true,
+                "notes": "All 6 starter runs passed."
+              },
+              {
+                "command": "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats-long-range.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs",
+                "passed": true,
+                "notes": "Both native and undocked runs passed with updated hashes; columns visible around long-range fighters."
+              },
+              {
+                "command": "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats-monster-stone.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs",
+                "passed": true,
+                "notes": "Passed with updated hash."
+              },
+              {
+                "command": "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats-nocounter.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs",
+                "passed": true,
+                "notes": "Passed with updated hash; -- values shown."
+              },
+              {
+                "command": "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats-restore.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs",
+                "passed": true,
+                "notes": "Passed with updated hashes; startup delay hides overlay and restore preserves it."
+              },
+              {
+                "command": "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs",
+                "passed": true,
+                "notes": "4:3 passed with updated hash; docked wide-panel hash unchanged."
+              },
+              {
+                "command": "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats-layout.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs",
+                "passed": true,
+                "notes": "4:3 and undocked runs passed; both upper-below and lower-above layouts captured with Iron Sword and Cutthroat."
+              },
+              {
+                "command": "frame comparison probe of docked sidebar at frames 4080 and 4110",
+                "passed": true,
+                "notes": "Confirmed Cutthroat/Iron Sword marquee text changes over time; not static clipping."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 278.0,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "Both EU builds, all nine map-anim-stats runs, and all six starter runs passed. The four requested layout captures match the approved design. Independent probes found that a column covers part of a fighter in the long-range fixture, both columns disappear in a constrained melee layout, and the columns appear before the vanilla window finishes opening.",
+            "acceptance_checks": [
+              {
+                "criterion": "Each combatant gets a centered item and stat column in 4:3 and undocked widescreen.",
+                "passed": true,
+                "evidence": "The four layout PPMs show Iron Sword under Cutthroat and Rapier under Eirika, aligned with their vanilla halves. Each 66×46 column has a text-only item row, a cream rule, and separate HIT, MT, and CRT rows with right-aligned values. The code matches fighters to infobox halves through gManimSt."
+              },
+              {
+                "criterion": "Columns use the specified vertical spacing, preserve the HP numbers, and avoid the fighters.",
+                "passed": false,
+                "evidence": "In both layout modes, the upper columns start at y=108 below the HP-number tab at y=106. The lower columns occupy y=10–55 with two clear rows before the visible window. At frame 4110 of the long-range fixture, the left column covers part of Cutthroat's rendered sprite. In a Chapter 2 melee probe with Eirika at (6,4) and Cutthroat at (6,5), both columns are absent at frame 4200 while the HP window is fully visible."
+              },
+              {
+                "criterion": "The overlay omits unit names, HP, and weapon icons, and the four layout captures show clean text.",
+                "passed": true,
+                "evidence": "All four layout captures show Iron Sword intact inside the column and Cutthroat intact in the vanilla HP window. The item renderer truncates at glyph boundaries. The PPMs remain in the map-anim-stats-layout run directories under build-headless-eu/e4-04-runs."
+              },
+              {
+                "criterion": "Values, no-counter handling, lifetime, single-actor effects, restore, frame blending, and the option toggle behave as specified.",
+                "passed": false,
+                "evidence": "The no-counter and Monster Stone captures show the expected numeric values and dashes. A separate Vulnerary probe shows one column centered under the single vanilla half. Same-build startup and mid-hit save/load captures match their respective pre-restore captures byte for byte. Disabling the option removes only the column pixels in both layout modes. The save-state format and frame-blend integration are unchanged in the diff. At frame 4662 of the restore scenario, both columns are already full-size while the HP window is still opening and the HP numbers are hidden."
+              },
+              {
+                "criterion": "The docked widescreen card keeps its existing layout and scrolls long text.",
+                "passed": true,
+                "evidence": "The docked pinned hash is unchanged and passed. Independent captures at frames 4080 and 4110 show different visible portions of Cutthroat and Iron Sword. The existing ping-pong marquee code is unchanged."
+              },
+              {
+                "criterion": "Both EU builds and all requested scenarios pass with the pinned hashes, and the locked platform settings are preserved.",
+                "passed": true,
+                "evidence": "Both Ninja commands exited successfully. All nine runs across the six map-anim-stats scenario files and all six starter runs passed. Both executables are AMD64 PE files with image base 0x10000000, stripped relocations, and dynamic-base and high-entropy flags disabled. The diff leaves fixed mappings, POSIX platform code, and ELF linker flags unchanged. No ROMs, build outputs, or frame dumps are tracked."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/src/map_battle_stats.c:30",
+                "description": "The collision check uses a 16×16 map tile, which misses pixels drawn by the animated fighter. The long-range fixture at frame 4110 visibly cuts into Cutthroat's sprite when the overlay is enabled. Placement also discards both columns when either column fails the bounds or collision check, even when the other half has room.",
+                "required_fix": "Check the rendered fighter extents, including animation offsets and weapon pixels. Try the opposite side only when the preferred placement is off-screen, and preserve any unobstructed column when the other cannot fit safely. Add regression coverage for the long-range sprite and the constrained melee placement before repinning the captures."
+              },
+              {
+                "severity": "major",
+                "file": "port/game/screen2_game.c:575",
+                "description": "MapAnimInfoWindowIsDrawn becomes true during MapInfoBoxShake, while the vanilla window is still clipped to its opening band. The restore scenario's vanilla-window-opening.ppm at frame 4662 shows full-size columns beside a partially revealed window with no visible HP numbers.",
+                "required_fix": "Gate the attached columns on the completion of the vanilla window's opening animation while preserving the docked card's existing timing. Verify the startup, opening, fully open, and restored frames, then update the affected pins."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-16T19:37:19Z",
+          "finished_at": "2026-12-16T19:56:45Z",
+          "log_dir": "C:/progs/super-sacred-stones/.omcl/runs/E4-04/attempt_2",
+          "implementor": {
+            "runner": "opencode",
+            "model": "openrouter/deepseek/deepseek-v4.1-flash-1214",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 762.45,
+            "status": "DONE",
+            "summary": "Fixed the E4-04 overlay review findings: fighter collision now uses rendered opaque pixel extents of all AP/OAM sprite parts (including offsets, flips, and weapon pixels) with tile fallback only when no sprite is available; placement is decided per column, dropping obstructed columns without flipping sides and falling back to the opposite side only when the preferred placement is off-screen; attached columns are gated until the vanilla HP window opening shake finishes while docked sidebar card timing stays unchanged. Verified the docked sidebar text is a moving ping-pong marquee (323 sidebar pixels differ between frames 4080 and 4110), so no sidebar change was needed. Extended map-anim-stats-layout.json with a constrained melee fallback capture in both output modes, repinned all changed captures, and left the updated PPM captures in build-headless-eu/e4-04-runs.",
+            "files_changed": [
+              "include/port/mapbattle.h",
+              "port/game/screen2_game.c",
+              "port/src/map_battle_stats.c",
+              "port/src/unit_panel.c",
+              "port/src/unit_panel.h",
+              "tools/port/scenarios/map-anim-stats-layout.json",
+              "tools/port/scenarios/map-anim-stats-long-range.json",
+              "tools/port/scenarios/map-anim-stats-monster-stone.json",
+              "tools/port/scenarios/map-anim-stats-nocounter.json",
+              "tools/port/scenarios/map-anim-stats-restore.json",
+              "tools/port/scenarios/map-anim-stats.json"
+            ],
+            "checks_run": [
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "Headless EU build succeeded cleanly."
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "EU GUI build succeeded cleanly."
+              },
+              {
+                "command": "python tools/port/test_harness.py --starter --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs --jobs 2",
+                "passed": true,
+                "notes": "All 6 starter runs passed."
+              },
+              {
+                "command": "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats-long-range.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs",
+                "passed": true,
+                "notes": "Both native and undocked runs passed with updated pins; frame 4110 no longer overlaps Cutthroat's rendered sprite."
+              },
+              {
+                "command": "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats-monster-stone.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs",
+                "passed": true,
+                "notes": "Single-actor Monster Stone scenario passed."
+              },
+              {
+                "command": "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats-nocounter.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs",
+                "passed": true,
+                "notes": "No-counter dashes scenario passed."
+              },
+              {
+                "command": "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats-restore.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs",
+                "passed": true,
+                "notes": "Restore scenario passed; vanilla-window-opening capture now has no premature columns, updated pin matches."
+              },
+              {
+                "command": "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs",
+                "passed": true,
+                "notes": "Both 4:3 and docked wide-panel runs passed."
+              },
+              {
+                "command": "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats-layout.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs",
+                "passed": true,
+                "notes": "Both 4:3 and undocked runs passed with upper, lower, and constrained-melee captures."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 403.69,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "Both EU build commands succeeded, all requested scenarios passed, and the four layout captures match the approved design. Fighter collision still uses animation data that can differ from the sprite rendered in the same frame, and the new OBJ VRAM reader lacks a bounds check.",
+            "acceptance_checks": [
+              {
+                "criterion": "Column layout, vanilla side assignment, and text",
+                "passed": true,
+                "evidence": "The frame 4087 and 4730 captures in 4:3 and undocked widescreen show two 66 × 46 columns centered on the vanilla halves, with Iron Sword under or above Cutthroat and Rapier under or above Eirika. Each column has an item name, cream rule, and separate HIT, MT, and CRT rows with right-aligned values. Cutthroat is fully visible in the vanilla window. The columns contain no unit name, HP, or weapon icon."
+              },
+              {
+                "criterion": "Placement, fallback, and no overlap with fighters or the vanilla window",
+                "passed": false,
+                "evidence": "In both modes, the upper capture starts the columns at y=108 with the HP tab visible through y=106. The lower capture ends the columns at y=55 with the vanilla window starting at y=58. The constrained melee capture shows the clear fallback column. At long-range frame 4110, the target's rendered pixels intersect both candidate columns below the window, and both are suppressed. However, AP_Update can advance the object list after submitting the parts for the current frame, so the collision check can miss pixels from the pose the PPU actually drew."
+              },
+              {
+                "criterion": "Stats, no-counter values, lifetime, single-actor effects, restore, and toggle",
+                "passed": true,
+                "evidence": "The no-counter capture shows an item dash and three stat dashes. Restore captures omit columns during startup and window opening, match across the same-build mid-hit save/load, and show no lingering columns after combat. A paired lower-layout run with the option off removed the columns. A separate Vulnerary run consumed one use and showed one centered column at frame 3980. The pinned Monster Stone fixture is a two-combatant attack and correctly shows two vanilla halves."
+              },
+              {
+                "criterion": "Docked sidebar and marquee",
+                "passed": true,
+                "evidence": "The docked render path and marquee implementation are unchanged. Captures from frames 4080 through 4200 visibly show Cutthroat and Iron Sword scrolling in both directions. The sidebar differs by 323 pixels between frames 4080 and 4110."
+              },
+              {
+                "criterion": "EU builds, pinned scenarios, and retained captures",
+                "passed": true,
+                "evidence": "Both requested Ninja commands exited successfully and reported up-to-date targets. All six starter runs and all nine explicit map-anim-stats runs passed their pinned checks using the EU ROM with the specified SHA-1. The PPMs remain in build-headless-eu/e4-04-runs, with supplemental Vulnerary, toggle, and marquee captures in review-captures."
+              },
+              {
+                "criterion": "Platform parity, fixed addresses, and repository hygiene",
+                "passed": true,
+                "evidence": "Both executables are AMD64 PE32+ at image base 0x10000000 with relocations stripped and dynamic base and high-entropy VA disabled. The diff leaves fixed GBA mappings, POSIX and Android plumbing, ELF linker flags, save-state serialization, and frame composition unchanged. No ROMs, build outputs, or frame dumps are tracked."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/game/screen2_game.c:589",
+                "description": "FighterSpriteBounds reads pCurrentObjData after AP_Update has called AP_Display and then AP_ExecFrame. On a pose transition, it can scan the next pose's part list against the current pose's OBJ VRAM. A weapon tip or other part present in the rendered pose can therefore be missed. The affine double-size branch also shifts the origin by half a sprite, while the PPU expands the bounds from the OAM origin.",
+                "required_fix": "Compute fighter collision from the parts submitted for the rendered frame, with the PPU's coordinate and size rules. Verify the collision check across a pose transition where an opaque part crosses a candidate column edge."
+              },
+              {
+                "severity": "major",
+                "file": "port/game/screen2_game.c:661",
+                "description": "The OBJ tile scan dereferences the computed VRAM offset without checking it against OBJ_VRAM0_SIZE. Masking the base tile to 10 bits does not bound the offset after adding tile rows, columns, and the pixel offset. The PPU treats out-of-range addresses as transparent.",
+                "required_fix": "Check the full byte offset before dereferencing, or reuse the PPU's bounded OBJ sampling logic."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 3,
+          "started_at": "2026-12-16T19:56:45Z",
+          "finished_at": "2026-12-16T20:22:00Z",
+          "log_dir": "C:/progs/super-sacred-stones/.omcl/runs/E4-04/attempt_3",
+          "implementor": {
+            "runner": "opencode",
+            "model": "openrouter/deepseek/deepseek-v4.1-flash-1214",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 1204.05,
+            "status": "DONE",
+            "summary": "Fixed remaining E4-04 review findings: fighter collision bounds now come from the OAM lists actually submitted for the rendered frame (recorded in Port_PutOamHi/Lo before AP_ExecFrame advances the animation), matched to each Mu actor by tile base/position and stamped to the current frame's game clock. Bounds follow the PPU's OAM placement, coordinate wrap, shape/size, hidden/double-size, flip, affine sampling and bounded OBJ VRAM rules (full byte offset checked against OBJ_VRAM0_SIZE), so pose transitions and animation offsets cannot diverge from the rendered sprite. Added map-anim-stats-pose.json covering a pose transition where the fighter's opaque pixel crosses candidate column edges (columns suppressed during the transition, left column appears on the next pose when the edge moves off the boundary) in both 4:3 and undocked widescreen. All existing map-anim-stats* captures remain unchanged and pass with their pinned hashes; both EU builds, all starter scenarios and all required map-anim-stats* scenarios pass.",
+            "files_changed": [
+              "include/port/mapbattle.h",
+              "port/game/arm_routines.c",
+              "port/game/screen2_game.c",
+              "port/src/map_battle_stats.c",
+              "port/src/unit_panel.c",
+              "port/src/unit_panel.h",
+              "tools/port/scenarios/map-anim-stats.json",
+              "tools/port/scenarios/map-anim-stats-long-range.json",
+              "tools/port/scenarios/map-anim-stats-monster-stone.json",
+              "tools/port/scenarios/map-anim-stats-nocounter.json",
+              "tools/port/scenarios/map-anim-stats-restore.json",
+              "tools/port/scenarios/map-anim-stats-layout.json",
+              "tools/port/scenarios/map-anim-stats-pose.json"
+            ],
+            "checks_run": [
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "Clean build."
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "Clean build of fe8.exe."
+              },
+              {
+                "command": "python tools/port/test_harness.py --starter --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs --jobs 2",
+                "passed": true,
+                "notes": "6 starter runs passed."
+              },
+              {
+                "command": "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats-long-range.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs",
+                "passed": true,
+                "notes": "Both runs passed."
+              },
+              {
+                "command": "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats-monster-stone.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs",
+                "passed": true,
+                "notes": "Passed."
+              },
+              {
+                "command": "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats-nocounter.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs",
+                "passed": true,
+                "notes": "Passed."
+              },
+              {
+                "command": "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats-restore.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs",
+                "passed": true,
+                "notes": "Passed."
+              },
+              {
+                "command": "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs",
+                "passed": true,
+                "notes": "Both runs passed."
+              },
+              {
+                "command": "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats-layout.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs",
+                "passed": true,
+                "notes": "Both 4:3 and undocked runs passed; PPM captures remain in out dir."
+              },
+              {
+                "command": "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats-pose.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs",
+                "passed": true,
+                "notes": "New pose-transition edge-crossing regression scenario passed in both output modes; PPM captures remain in out dir."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 310.14,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "Both EU builds and all 17 requested scenario runs passed. The captures confirm the redesigned layout and the docked marquee. A frame-by-frame check found that the columns appear one frame after the vanilla HP window finishes opening.",
+            "acceptance_checks": [
+              {
+                "criterion": "Both display modes show a column centered on each combatant’s vanilla HP-window half, with item text, a rule, and separate HIT, MT, and CRT rows.",
+                "passed": true,
+                "evidence": "The 240×160 and 284×160 layout captures show 66×46 columns aligned with Cutthroat on the left and Eirika on the right. Each column has the faction stripe, cream rule, and right-aligned values. The undocked captures shift both columns 22 pixels with the map viewport."
+              },
+              {
+                "criterion": "Upper and lower placement maintains the specified spacing and avoids the HP window and fighters.",
+                "passed": true,
+                "evidence": "In both modes, the upper columns start at y=108 and the HP-number tab remains visible through y=106. The lower columns end at the y=56 rectangle boundary, two pixels above the window at y=58. The melee and pose-transition captures show obstructed columns being suppressed while unobstructed columns remain eligible."
+              },
+              {
+                "criterion": "The overlay omits unit names, HP, and icons, and the layout scenario covers long text in both positions and modes.",
+                "passed": true,
+                "evidence": "All four required layout captures show Iron Sword inside the enemy column and Cutthroat intact in the vanilla HP window. The column renderer draws item text and the three stat rows. Text fitting stops at a glyph boundary."
+              },
+              {
+                "criterion": "Values, no-counter handling, single-actor effects, restore, option toggle, frame blending, and the docked card preserve E4-03 behavior.",
+                "passed": true,
+                "evidence": "The no-counter capture shows an item dash and three stat dashes. Monster Stone shows HIT 90 with MT and CRT dashes. Independent Vulnerary runs show one centered column in native and undocked modes. Startup and mid-hit save/load pairs match byte for byte within the current build. The option-off comparison removes exactly the column rectangles. Docked captures across frames 4080–4132 show both text fields scrolling, and the original docked hash still passes. The save-state format, serialized region list, and SDL blend invalidation path are unchanged in the diff. Desktop frame blending was checked in source."
+              },
+              {
+                "criterion": "Columns appear when the vanilla HP window opens and disappear with it.",
+                "passed": false,
+                "evidence": "In build-headless-eu/e4-04-runs/review-opening-h0ohcsrf, open4669.ppm shows the fully open HP window and both HP numbers with no columns. The window crop is byte-identical in open4670.ppm, where both columns appear. Startup and post-combat captures correctly omit the columns."
+              },
+              {
+                "criterion": "Both EU builds and all map-anim-stats and starter scenarios pass, with captures retained.",
+                "passed": true,
+                "evidence": "Both Ninja commands exited successfully and reported up-to-date targets. All six starter runs and all 11 explicit map-anim-stats runs passed using the EU ROM with the specified SHA-1. The PPMs remain under build-headless-eu/e4-04-runs."
+              },
+              {
+                "criterion": "Fixed-address Windows behavior, platform-specific paths, and repository artifact hygiene are preserved.",
+                "passed": true,
+                "evidence": "Both PE headers report AMD64, image base 0x10000000, and DLL characteristics 0x8100, which omit Dynamic Base and High Entropy VA. The diff leaves GBA mapping, POSIX and Android paths, and ELF linker flags untouched. Git lists no tracked ROMs, build outputs, or PPMs."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/game/screen2_game.c:795",
+                "description": "The opening gate waits for the HP-update repeat to start. MapInfoBoxShake disables the opening clip and calls Proc_Break one frame earlier, so the fully open vanilla window renders for one frame without its columns. The independent captures reproduce the gap at frames 4669–4670.",
+                "required_fix": "Make the attached columns eligible on the frame when the vanilla opening clip is disabled. Preserve the docked card’s existing displayed-HP timing. Pin the last clipped frame and the first fully open frame so the scenario verifies that the columns appear on the latter."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "event": "facilitator_accept",
+          "timestamp": "2026-12-16T20:32:38Z",
+          "note": "User accepted attempt 3 as-is. Known nits: attached columns appear 1 frame after the vanilla HP window's opening clip ends (frames 4669-4670), and the 1 px cream rule under the item row is not drawn."
+        }
+      ],
+      "total_duration_sec": 4551.74
     }
   ]
 }

@@ -502,60 +502,60 @@ enum PortPanelMode Port_UnitPanelDraw(uint32_t* px, int pitch, int width, const 
 
 // ---- map battle readout on the map viewport ---------------------------------
 
-enum { MAP_BATTLE_ROW = 17, MAP_BATTLE_COMPACT_ROW = 29 };
-
-void Port_UnitPanelMapBattleSize(const struct PortMapBattle* mb, bool compact, int* w, int* h)
+static int TextWidth(const char* text)
 {
-    *w = compact ? 88 : 112;
-    *h = 3 + mb->count * (compact ? MAP_BATTLE_COMPACT_ROW : MAP_BATTLE_ROW);
+    int width = 0;
+    for (; *text; text++)
+        width += GlyphWidth(*text);
+    return width;
 }
 
-static void StatCell(const struct Panel* p, int x, int y, const char* label, int value)
+// Draws as much of the text as fits in [x, right), ending cleanly on a glyph
+// boundary instead of clipping a character or touching the frame.
+static void TextFit(const struct Panel* p, int x, int y, int right, const char* text, uint32_t color, int height)
 {
-    char buf[8];
+    int gx = x;
+    for (; *text; text++) {
+        const int w = GlyphWidth(*text);
+        if (gx + w > right)
+            break;
+        DrawGlyphClipped(p, gx, y, Glyph(*text), color, height, x, right);
+        gx += w;
+    }
+}
+
+static void StatRow(const struct Panel* p, int y, const char* label, int value)
+{
+    char buf[16];
     if (value < 0)
         memcpy(buf, "--", 3);
     else
         snprintf(buf, sizeof(buf), "%d", value);
-    Tiny(p, x, y, label, kGold);
-    TinyRun(p, x + TinyWidth(label) + 1, y, buf, kWhite, 4);
+    const int left = 6, right = PORT_MAP_BATTLE_COLUMN_W - 4;
+    const int vx = right - TextWidth(buf);
+    if (left + TextWidth(label) < vx)
+        TextFit(p, left, y, vx, label, kGold, 8);
+    TextFit(p, vx, y, right, buf, kWhite, 8);
 }
 
-void Port_UnitPanelDrawMapBattle(uint32_t* px, int pitch, int x, int y, const struct PortMapBattle* mb, bool compact)
+void Port_UnitPanelDrawMapBattleColumn(uint32_t* px, int pitch, int x, int y, const struct PortS2Fighter* f)
 {
-    int w, h;
-    Port_UnitPanelMapBattleSize(mb, compact, &w, &h);
+    const int w = PORT_MAP_BATTLE_COLUMN_W, h = PORT_MAP_BATTLE_COLUMN_H;
+    const int left = 6, right = w - 4;
     const struct Panel p = { px + (size_t)y * pitch + x, pitch, w, 0, w, false, 0, h };
+    static const uint32_t kMapBattleBlue = RGB(66, 74, 140);
+
     Fill(&p, 0, 0, w, h, kDark);
     Fill(&p, 1, 1, w - 2, h - 2, kCream);
-    Fill(&p, 2, 2, w - 4, h - 4, Port_UnitPanelMatte(mb->windowColor));
-    for (int i = 0; i < mb->count; i++) {
-        const struct PortS2Fighter* f = &mb->fighter[i];
-        const int row = compact ? MAP_BATTLE_COMPACT_ROW : MAP_BATTLE_ROW;
-        const int ty = 3 + i * row;
-        const char* weapon = f->weapon[0] ? f->weapon : "-";
-        if (i)
-            Fill(&p, 3, ty - 1, w - 6, 1, kShade);
-        Fill(&p, 3, ty, 2, row - 2, FactionColor(f->faction));
-        const uint32_t* icon = mb->icon[i] >= 0 ? Port_UnitPanelIcon(mb->icon[i]) : NULL;
-        if (compact) {
-            TextRun(&p, 6, ty, w - 4, f->name, kGold, 8);
-            if (icon)
-                Blit(&p, 6, ty + 8, 8, 8, icon, 16, 16, false);
-            TextRun(&p, icon ? 16 : 6, ty + 8, w - 4, weapon, kWhite, 8);
-            StatCell(&p, 6, ty + 16, "HP", f->hp);
-            StatCell(&p, 38, ty + 16, "HIT", f->hit);
-            StatCell(&p, 6, ty + 22, "MT", f->mt);
-            StatCell(&p, 38, ty + 22, "CRT", f->crit);
-            continue;
-        }
-        if (icon)
-            Blit(&p, 6, ty, 8, 8, icon, 16, 16, false);
-        TextRun(&p, 16, ty, 52, f->name, kGold, 8);
-        TextRun(&p, 54, ty, w - 4, weapon, kWhite, 8);
-        StatCell(&p, 6, ty + 9, "HP", f->hp);
-        StatCell(&p, 32, ty + 9, "HIT", f->hit);
-        StatCell(&p, 62, ty + 9, "MT", f->mt);
-        StatCell(&p, 84, ty + 9, "CRT", f->crit);
-    }
+    Fill(&p, 2, 2, w - 4, h - 4, kMapBattleBlue);
+    Fill(&p, 2, 2, 2, h - 4, FactionColor(f->faction));
+
+    // 4 px top padding, 9 px item row, cream rule, three 9 px stat rows and
+    // 1 px bottom padding inside the 2 px frame.
+    const char* item = f->weapon[0] ? f->weapon : "-";
+    TextFit(&p, left, 6, right, item, kCream, 8);
+    Fill(&p, 2, 15, w - 4, 1, kCream);
+    StatRow(&p, 16, "HIT", f->hit);
+    StatRow(&p, 25, "MT", f->mt);
+    StatRow(&p, 34, "CRT", f->crit);
 }
