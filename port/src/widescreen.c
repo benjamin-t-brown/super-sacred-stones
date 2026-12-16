@@ -225,7 +225,39 @@ static void FadeLikeScreen(uint32_t* px, int pitch, int x0, int x1)
     }
 }
 
+// Map-frame docking, debounced: scene fades toggle BG3 for single dark frames,
+// which would blink between the pillars and the docked layout. Switch at once
+// out of a black frame, otherwise only after a few frames in a row agree.
+static bool sMapDock;
+static int sMapDockRun;
+static bool sPrevBlack;
+enum { MAP_DOCK_FRAMES = 3 };
+
+static bool MapDockDebounced(bool want)
+{
+    if (want == sMapDock || sPrevBlack) {
+        sMapDock = want;
+        sMapDockRun = 0;
+    } else if (++sMapDockRun >= MAP_DOCK_FRAMES) {
+        sMapDock = want;
+        sMapDockRun = 0;
+    }
+    return sMapDock;
+}
+
+static const uint32_t* RenderLayout(int* width);
+
 const uint32_t* Port_WideRenderFrame(int* width)
+{
+    const uint32_t* frame = RenderLayout(width);
+    bool black = true;
+    for (int i = 0; i < *width * GBA_SCREEN_HEIGHT && black; i++)
+        black = (frame[i] & 0xFFFFFFu) == 0;
+    sPrevBlack = black;
+    return frame;
+}
+
+static const uint32_t* RenderLayout(int* width)
 {
     *width = sWidth;
     sOverlayDrawn = false;
@@ -239,10 +271,16 @@ const uint32_t* Port_WideRenderFrame(int* width)
 
     sFrameSet = false;
     Port_WideGameFrame();
-    const bool keepDocked = sUnitPanel && sWidth >= 284 && Port_WidePanelDocked();
+    // Docked once the player has control, and on any frame that draws the
+    // battle map (map cutscenes, the map fading in after a skipped intro).
+    const bool mapDock = MapDockDebounced(sFrameSet && Port_WidePanelMapDockable());
+    const bool keepDocked = sUnitPanel && sWidth >= 284 && (Port_WidePanelDocked() || mapDock);
     if (!keepDocked)
         sHasLastDetail = false;
-    if (sFrameSet) {
+    // With the panel on, a map frame is either docked or (while the dock
+    // debounces) centered like the surrounding scene, never full width.
+    const bool panelMap = sUnitPanel && sWidth >= 284 && Port_WidePanelMapDockable();
+    if (sFrameSet && (keepDocked || !panelMap)) {
         if (!keepDocked) {
             sMapWidth = sWidth;
             const uint32_t* frame = RenderWide(sMapWidth, true);

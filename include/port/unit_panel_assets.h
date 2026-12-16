@@ -16,6 +16,7 @@ const uint32_t* Port_UnitPanelBattleSprite(int id, int uniquePal, int faction, i
 const uint32_t* Port_UnitPanelIcon(int id); /* 16 x 16 */
 uint32_t Port_UnitPanelMatte(int windowColor);
 unsigned char Port_WidePanelDocked(void);
+unsigned char Port_WidePanelMapDockable(void);
 void Port_WidePanelReset(void);
 unsigned char Port_UnitPanelWindowColor(void);
 

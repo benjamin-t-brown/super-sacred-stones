@@ -71,7 +71,16 @@ unsigned char Port_WidePanelDocked(void)
     if (Proc_Find(gProcScr_PlayerPhase) != NULL ||
         (gBmSt.just_resumed && gPlaySt.chapterTurnNumber >= 1))
         sChapterControlActive = TRUE;
-    return sChapterControlActive &&
+    return sChapterControlActive && Port_WidePanelMapDockable();
+}
+
+// Whether a battle-map frame may show docked even before player control:
+// map cutscenes and the map fading in after a skipped intro dock right away
+// (no shift when the player phase starts), while title cards and
+// background-image scenes, which never draw the map, stay centered.
+unsigned char Port_WidePanelMapDockable(void)
+{
+    return Proc_Find(gProc_BMapMain) != NULL &&
         !Proc_Find(gProcScr_StatScreen) && !Proc_Find(ProcScr_PrepMenu) &&
         !Proc_Find(ProcScr_WorldMapMain);
 }
