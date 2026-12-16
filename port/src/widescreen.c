@@ -250,8 +250,10 @@ const uint32_t* Port_WideRenderFrame(int* width)
 
         sMapWidth = Clamp(sWidth - 44, GBA_SCREEN_WIDTH, 248);
         sOrigin = 0;
+        // The docked card summarises the matchup; the attached columns still
+        // show on the map itself so HIT/MT/CRT sit next to the HP window.
         const uint32_t* map = sMapWidth == GBA_SCREEN_WIDTH
-            ? RenderNative(false) : RenderWide(sMapWidth, false);
+            ? RenderNative(true) : RenderWide(sMapWidth, true);
         for (int y = 0; y < GBA_SCREEN_HEIGHT; y++)
             memcpy(sWide + y * sWidth, map + y * sMapWidth, sMapWidth * sizeof(*map));
         sLayout.nativeOrigin = sOrigin;
@@ -267,7 +269,7 @@ const uint32_t* Port_WideRenderFrame(int* width)
         // phase banners, and brief fades so it never pops in and out.
         sMapWidth = Clamp(sWidth - 44, GBA_SCREEN_WIDTH, 248);
         sOrigin = -1;
-        const uint32_t* gba = RenderNative(false);
+        const uint32_t* gba = RenderNative(true);
         const int pad = (sMapWidth - GBA_SCREEN_WIDTH) / 2;
         for (int y = 0; y < GBA_SCREEN_HEIGHT; y++) {
             uint32_t* row = sWide + (size_t)y * sWidth;
