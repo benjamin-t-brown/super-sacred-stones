@@ -66,7 +66,10 @@ unsigned char Port_WidePanelDocked(void)
         sChapterControlActive = FALSE;
         sChapterControlIndex = gPlaySt.chapterIndex;
     }
-    if (Proc_Find(gProcScr_PlayerPhase) != NULL)
+    // A resumed suspend is already mid-chapter: dock from the first fade-in
+    // frame instead of popping the sidebar in once the player phase starts.
+    if (Proc_Find(gProcScr_PlayerPhase) != NULL ||
+        (gBmSt.just_resumed && gPlaySt.chapterTurnNumber >= 1))
         sChapterControlActive = TRUE;
     return sChapterControlActive &&
         !Proc_Find(gProcScr_StatScreen) && !Proc_Find(ProcScr_PrepMenu) &&
