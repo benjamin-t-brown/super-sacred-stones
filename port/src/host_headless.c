@@ -6,7 +6,7 @@
 //                [--press FRAME:KEYS:LEN ...] [--wav FILE]
 //                [--state-save FRAME:FILE] [--state-load FRAME:FILE] [--dump-mem FRAME:FILE]
 //                [--screen2 MODE] [--touch2 FRAME:X:Y[:LEN] ...] [--width W]
-//                [--unit-panel on|off]
+//                [--unit-panel on|off] [--threat-indicators on|off]
 //
 // Frames are written as PPM images (no dependencies). KEYS is a combination
 // of the letters A B s(elect) S(tart) R(ight) L(eft) U(p) D(own) r l.
@@ -155,6 +155,13 @@ bool Port_HostInit(const PortHostConfig* cfg)
                 return false;
             }
             Port_WideSetUnitPanel(strcmp(v, "on") == 0);
+            i++;
+        } else if (strcmp(a, "--threat-indicators") == 0) {
+            if (!v || (strcmp(v, "on") != 0 && strcmp(v, "off") != 0)) {
+                Port_Log("--threat-indicators expects on or off");
+                return false;
+            }
+            Port_ThreatSetEnabled(strcmp(v, "on") == 0);
             i++;
         } else if (strcmp(a, "--screen2") == 0 && v) {
             sScreen2Mode = atoi(v);

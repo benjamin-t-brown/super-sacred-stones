@@ -439,6 +439,7 @@ static void ApplyVideoConfig(void)
 {
     const SDL_ScaleMode scale = sConfig.smoothScaling ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST;
     Port_WideSetUnitPanel(sConfig.widescreenUnitPanel);
+    Port_ThreatSetEnabled(sConfig.engageIndicators);
     Port_WideSetWidth(WantedFrameWidth());
     SetFrameWidth(Port_WideWidth());
     SDL_SetRenderVSync(sRenderer, VsyncWanted() ? 1 : 0);

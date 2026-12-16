@@ -33,6 +33,10 @@
 #include "constants/items.h"
 #include "constants/songs.h"
 
+#ifdef PLATFORM_PC
+#include "port/threat.h"
+#endif
+
 // clang-format off
 
 struct ProcCmd CONST_DATA gProcScr_PlayerPhase[] =
@@ -1069,6 +1073,26 @@ bool CanMoveActiveUnitTo(int x, int y)
 
     return false;
 }
+
+#ifdef PLATFORM_PC
+int Port_PlayerPhaseMoveDestination(struct PortThreatTile *tile)
+{
+    struct Proc *phase = Proc_Find(gProcScr_PlayerPhase);
+    int x = gBmSt.playerCursor.x, y = gBmSt.playerCursor.y;
+
+    // RangeDisplayIdle also handles inspecting other units' ranges.
+    if (!phase || phase->proc_lockCnt || phase->proc_idleCb != (ProcFunc)PlayerPhase_RangeDisplayIdle ||
+        !(gBmSt.gameStateBits & BM_FLAG_1) || (gBmSt.gameStateBits & BM_FLAG_PREPSCREEN) ||
+        !UNIT_IS_VALID(gActiveUnit) || !gActiveUnit->pClassData ||
+        gPlaySt.faction != FACTION_BLUE || UNIT_FACTION(gActiveUnit) != FACTION_BLUE ||
+        x < 0 || y < 0 || x >= gBmMapSize.x || y >= gBmMapSize.y ||
+        !CanMoveActiveUnitTo(x, y))
+        return FALSE;
+
+    *tile = (struct PortThreatTile){ x, y };
+    return TRUE;
+}
+#endif
 
 //! FE8U = 0x0801D624
 void PlayerPhase_DisplayUnitMovement(void)

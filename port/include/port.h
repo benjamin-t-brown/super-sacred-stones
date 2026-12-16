@@ -107,6 +107,10 @@ void Port_WideResetLayout(void);
 // Renders this frame's picture; *width is its width (Port_WideWidth()).
 const uint32_t* Port_WideRenderFrame(int* width);
 
+// Movement-selection overlay. The buffer covers the map viewport only.
+void Port_ThreatSetEnabled(bool enabled);
+void Port_ThreatDraw(uint32_t* frame, int width, int origin);
+
 // One GBA frame: VBlank IRQ, scanline render with HBlank/VCount IRQs,
 // present, input, pacing. Called from the game's Halt/VBlankIntrWait.
 void Port_RunFrame(void);

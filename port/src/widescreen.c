@@ -171,6 +171,14 @@ static const uint32_t* RenderWide(int w)
                 row[x] = 0xFF000000u;
         }
     }
+    Port_ThreatDraw(frame, w, origin);
+    return frame;
+}
+
+static const uint32_t* RenderNative(void)
+{
+    uint32_t* frame = (uint32_t*)Port_PpuRenderFrame(GBA_SCREEN_WIDTH);
+    Port_ThreatDraw(frame, GBA_SCREEN_WIDTH, 0);
     return frame;
 }
 
@@ -182,7 +190,7 @@ const uint32_t* Port_WideRenderFrame(int* width)
     sLayout.nativeOrigin = (sWidth - GBA_SCREEN_WIDTH) / 2;
     if (sWidth == GBA_SCREEN_WIDTH) {
         sOrigin = -1;
-        return Port_PpuRenderFrame(GBA_SCREEN_WIDTH);
+        return RenderNative();
     }
 
     sFrameSet = false;
@@ -220,7 +228,7 @@ const uint32_t* Port_WideRenderFrame(int* width)
         sMapWidth = Clamp(sWidth - 44, GBA_SCREEN_WIDTH, 248);
         sOrigin = 0;
         const uint32_t* map = sMapWidth == GBA_SCREEN_WIDTH
-            ? Port_PpuRenderFrame(GBA_SCREEN_WIDTH) : RenderWide(sMapWidth);
+            ? RenderNative() : RenderWide(sMapWidth);
         for (int y = 0; y < GBA_SCREEN_HEIGHT; y++)
             memcpy(sWide + y * sWidth, map + y * sMapWidth, sMapWidth * sizeof(*map));
         sLayout.nativeOrigin = sOrigin;
@@ -235,7 +243,7 @@ const uint32_t* Port_WideRenderFrame(int* width)
         // keep the viewport anchored on the left and show a blank sidebar on the right.
         sMapWidth = Clamp(sWidth - 44, GBA_SCREEN_WIDTH, 248);
         sOrigin = -1;
-        const uint32_t* gba = Port_PpuRenderFrame(GBA_SCREEN_WIDTH);
+        const uint32_t* gba = RenderNative();
         const int pad = (sMapWidth - GBA_SCREEN_WIDTH) / 2;
         for (int y = 0; y < GBA_SCREEN_HEIGHT; y++) {
             uint32_t* row = sWide + (size_t)y * sWidth;
@@ -255,7 +263,7 @@ const uint32_t* Port_WideRenderFrame(int* width)
 
     // Away from the battle map: the GBA picture in the middle.
     sOrigin = -1;
-    const uint32_t* gba = Port_PpuRenderFrame(GBA_SCREEN_WIDTH);
+    const uint32_t* gba = RenderNative();
     const int extra = (sWidth - GBA_SCREEN_WIDTH) / 2;
     for (int y = 0; y < GBA_SCREEN_HEIGHT; y++) {
         uint32_t* row = sWide + (size_t)y * sWidth;

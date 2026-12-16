@@ -1299,6 +1299,172 @@
         }
       ],
       "total_duration_sec": 498.26
+    },
+    {
+      "id": "E4-01",
+      "phase": "Phase 4: Engage-Style Combat Indicators",
+      "title": "Add Engage-style threat highlight and animated thin attack indicator arrows when hovering movement destination",
+      "description": "Implement Fire Emblem Engage-style enemy threat indicators during player unit movement selection (src/playerphase.c / PlayerPhase_RangeDisplayIdle and port overlay rendering).\n\nBehavior & Approved Visual Spec:\n- While a player unit is selected for movement (`PlayerPhase_RangeDisplayIdle`, `gActiveUnit` valid) and the player hovers a valid destination tile in movement range (`gBmMapMovement[y][x] < 120`):\n  1. Identify all visible enemy units (respecting fog of war, passability, enemy movement + usable weapon min/max attack ranges — without mutating GBA's active `gBmMapMovement`/`gBmMapRange` buffers!) that can attack the hovered destination tile on the next enemy phase.\n  2. Highlight each threatening enemy's tile with a subtle crimson tint + border, and draw a crisp crimson corner reticle on the hovered destination tile.\n  3. Draw a sleek, **thin** Engage-style quadratic Bezier attack indicator arc from each threatening enemy's tile to the hovered destination tile:\n     - **1 px bright crimson core** `(255, 58, 52)` + **1 px 4-neighbor dark outline** `(85, 10, 16)` + compact crisp pixel arrowhead.\n     - **Animated flowing pulse ticks**: warm-gold highlight segments `(255, 200, 135)` march smoothly along the arc from the enemy toward the hovered tile driven by `Port_FrameCount()`.\n- Work cleanly in both standard 4:3 and widescreen views (and alongside the diegetic Unit sidebar — clip overlay strictly to the map viewport `[0, mapWidth)` so arrows never draw over the sidebar!).\n- Do not mutate GBA game state or break save states (all threat-calculation scratch state stays outside save-state sections via `#pragma clang section bss = \"\" data = \"\"`).\n- Expose a persistent toggle (`engage_indicators` / **Threat indicators**, default `true`) in settings.ini (`port/src/config.c`) and the ImGui Video/Gameplay menu (`port/src/menu.cpp`).",
+      "depends_on": [],
+      "target_files": [
+        "src/playerphase.c",
+        "port/game/",
+        "port/src/",
+        "port/src/config.c",
+        "port/src/menu.cpp"
+      ],
+      "acceptance_criteria": [
+        "Hovering a movement destination tile inside an enemy's attack range highlights the threatening enemy's tile, draws a crimson reticle on the hovered tile, and renders a thin (1 px core + 1 px outline) animated flowing Engage-style arc from each threatening enemy to the hovered tile.",
+        "Hovering a safe tile clears the threat highlight and arrows immediately.",
+        "Works in both 4:3 and widescreen (clipped cleanly to the map area, never overlapping the Unit sidebar) without mutating GBA map buffers (gBmMapMovement/gBmMapRange) or breaking save states.",
+        "Toggleable via settings.ini and the ImGui menu (default enabled).",
+        "Both build-headless-eu and build-eu build cleanly and pass headless gameplay verification."
+      ],
+      "verification_commands": [
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "smart",
+        "rationale": "Requires exact enemy movement/weapon range computation without disturbing GBA map state, plus crisp overlay arrow rendering."
+      },
+      "max_attempts": 3,
+      "status": "done",
+      "attempts": 1,
+      "blocked_reason": null,
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-16T01:04:44Z",
+          "finished_at": "2026-12-16T01:30:33Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\E4-01\\attempt_1",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 802.33,
+            "status": "DONE",
+            "summary": "Added default-on Threat indicators to movement selection. Visible enemies that can reach the hovered destination receive a crimson tile highlight and a thin outlined arc with gold pulses flowing toward a corner reticle. The preview calculates potential reach from current map conditions and stays within the map viewport. The toggle persists in settings.ini and is available in the Video menu.",
+            "files_changed": [
+              "CMakeLists.txt",
+              "include/port/threat.h",
+              "port/game/threat_game.c",
+              "port/include/port.h",
+              "port/include/port_config.h",
+              "port/src/config.c",
+              "port/src/host_headless.c",
+              "port/src/host_sdl.c",
+              "port/src/menu.cpp",
+              "port/src/threat_indicators.c",
+              "port/src/widescreen.c",
+              "src/playerphase.c"
+            ],
+            "checks_run": [
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "Built the EU headless executable."
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "Built the EU desktop executable."
+              },
+              {
+                "command": "EU headless gameplay and pixel comparison",
+                "passed": true,
+                "notes": "Completed 2,201 frames at native and widescreen widths. Verified the animated stroke, immediate clearing on a reachable safe tile, and pixel-identical sidebar rendering with the overlay on and off."
+              },
+              {
+                "command": "Enemy reach, settings, and save-state checks",
+                "passed": true,
+                "notes": "Verified fog, terrain costs, occupancy, weapon ranges, and multiple threats. Movement and range buffers stayed intact. The INI toggle round-tripped, and same-build save states were byte-identical with the toggle on and off and reloaded successfully."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 747.11,
+            "verdict": "APPROVE",
+            "summary": "Independent code review, build check, PE header verification, and EU headless gameplay/pixel/save-state verification confirm E4-01 meets all acceptance criteria. Threat reach calculation in port/game/threat_game.c respects fog of war, terrain costs, unit occupancy, status wear-off, AI stay flags, magic seal, and weapon/ballista ranges without mutating GBA map buffers or save-state sections. Rendering in port/src/threat_indicators.c matches the approved Engage-style visual spec, clips cleanly to the map viewport in 4:3 and widescreen+sidebar modes, clears immediately on safe tiles, and persists via settings.ini and the ImGui Video menu.",
+            "acceptance_checks": [
+              {
+                "criterion": "Hovering a movement destination tile inside an enemy's attack range highlights the threatening enemy's tile, draws a crimson reticle on the hovered tile, and renders a thin (1 px core + 1 px outline) animated flowing Engage-style arc from each threatening enemy to the hovered tile.",
+                "evidence": "Code review of port/src/threat_indicators.c confirms exact ABGR8888 colors (CORE 0xFF343AFF = (255,58,52), OUTLINE 0xFF100A55 = (85,10,16), PULSE 0xFF87C8FF = (255,200,135)), 1 px core + 1 px 4-neighbor outline, compact pixel arrowhead, subtle crimson tile tint+border, corner reticle, and Port_FrameCount()-driven pulse advancing from enemy toward target. Independent EU headless run on Prologue Turn 1 (Normal) confirmed on frame 2755: +165 core px, +280 outline px, +26 pulse px across both threatening fighters (excluding stationary boss O'Neill); pulse positions changed between frames 2825 and 2830 (6 vs 11 pulse pixels). Visual inspection of dumped PNG confirmed crisp arcs, highlights, and reticle.",
+                "passed": true
+              },
+              {
+                "criterion": "Hovering a safe tile clears the threat highlight and arrows immediately.",
+                "evidence": "In the independent EU headless run, moving Eirika's cursor onto a reachable safe tile cleared all threat overlay pixels immediately (frame 2945 with --threat-indicators on is 100% byte-identical to --threat-indicators off; visually confirmed on rendered PNG).",
+                "passed": true
+              },
+              {
+                "criterion": "Works in both 4:3 and widescreen (clipped cleanly to the map area, never overlapping the Unit sidebar) without mutating GBA map buffers (gBmMapMovement/gBmMapRange) or breaking save states.",
+                "evidence": "port/src/widescreen.c invokes Port_ThreatDraw on the map buffer before compositing the Unit sidebar, and Port_ThreatDraw clips strictly to [max(0, offsetX), min(width, offsetX + mapWidth)). port/game/threat_game.c uses its own static sMoveCost[64][64] placed outside save-state sections via #pragma clang section bss = \"\" data = \"\" and never writes to gBmMapMovement or gBmMapRange. Independent headless verification at both 240px (4:3) and 384px (--unit-panel on) showed identical threat rendering (+156..165 core, +280 outline, +26..35 pulse), 0 differing rows in the sidebar region [248, 384), and byte-identical 1,471,016-byte save states at frame 2830 with --threat-indicators on vs off.",
+                "passed": true
+              },
+              {
+                "criterion": "Toggleable via settings.ini and the ImGui menu (default enabled).",
+                "evidence": "Verified in git diff: port/include/port_config.h adds bool engageIndicators; port/src/config.c defaults cfg->engageIndicators = true and parses/writes engage_indicators in settings.ini; port/src/menu.cpp adds ImGui::Checkbox(\"Threat indicators\", &cfg.engageIndicators) in PageVideo(); port/src/host_sdl.c applies Port_ThreatSetEnabled(sConfig.engageIndicators) in ApplyVideoConfig(); port/src/host_headless.c exposes --threat-indicators on|off.",
+                "passed": true
+              },
+              {
+                "criterion": "Both build-headless-eu and build-eu build cleanly and pass headless gameplay verification.",
+                "evidence": "Ran `ninja -C build-headless-eu -j4` and `ninja -C build-eu -j4` (both exited 0 cleanly). Verified via llvm-readobj that both build-eu/fe8.exe and build-headless-eu/fe8_headless.exe retain ImageBase 0x10000000. Ran independent 2,960-frame EU headless gameplay verification across 240px and 384px widescreen+sidebar configurations. Verified git diff preserves POSIX/Linux/Android paths and ELF linker flags, and git status shows no unintended tracked/untracked ROMs, build outputs, or frame dumps.",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 1549.76
+    },
+    {
+      "id": "E4-02",
+      "phase": "Phase 4: Engage-Style Combat Indicators",
+      "title": "Add danger ! badge and red tinge on enemies holding weapons effective against the moving unit",
+      "description": "When the player selects a unit to move (PlayerPhase_RangeDisplayIdle), visually warn about weapon effectiveness threats:\n- Inspect every visible enemy unit's equipped weapon AND all held inventory items (slots 0..UNIT_ITEM_COUNT-1) that the enemy can wield, checking effectiveness against the currently selected moving unit (`gActiveUnit`) using `IsItemEffectiveAgainst(item, gActiveUnit)` (src/bmitem.c) and weapon usability (`CanUnitUseWeapon`).\n- For every matching visible enemy on screen:\n  1. Draw a crisp GBA-style **5×9 gold/red danger `!` badge** with dark outline floating right above the enemy's head, with a gentle 1 px vertical bob driven by `Port_FrameCount()` (clipped cleanly to the map viewport `[0, mapWidth)`).\n  2. Apply a subtle **red tinge** to that enemy's map sprite while the player unit is selected to move.\n- Clear both the `!` badge and red tinge immediately when movement is cancelled or completed.\n- Keep all tracking state outside save-state sections, work in both 4:3 and widescreen, and honor the Threat indicators option in settings.ini / ImGui options.",
+      "depends_on": [
+        "E4-01"
+      ],
+      "target_files": [
+        "src/playerphase.c",
+        "src/bmitem.c",
+        "port/game/",
+        "port/src/",
+        "port/src/config.c",
+        "port/src/menu.cpp"
+      ],
+      "acceptance_criteria": [
+        "Selecting a unit to move displays a gently bobbing gold/red `!` danger badge above and a subtle red tinge on every visible enemy that has an equipped or held usable weapon effective against that unit (e.g., Bow vs flier, Horseslayer/Halberd vs cavalry, Armorslayer vs knight, Rapier vs cavalry/armor).",
+        "Enemies without effective weapons against the selected unit show neither the `!` badge nor the red tinge, and both clear immediately when movement selection ends.",
+        "Works cleanly in both 4:3 and widescreen (never overlapping the Unit sidebar) without corrupting GBA palettes or save states.",
+        "Both build-headless-eu and build-eu build cleanly."
+      ],
+      "verification_commands": [
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "smart",
+        "rationale": "Needs accurate FE8 weapon-effectiveness/usability checks and clean sprite-tinting integration in the PPU/widescreen pipeline."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
     }
   ]
 }
