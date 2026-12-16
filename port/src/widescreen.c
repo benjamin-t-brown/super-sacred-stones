@@ -267,14 +267,15 @@ const uint32_t* Port_WideRenderFrame(int* width)
         return sWide;
     }
 
-    // Away from the battle map: the GBA picture in the middle.
+    // Away from the battle map: the GBA picture centered with matching textured bevel pillars.
     sOrigin = -1;
     const uint32_t* gba = RenderNative();
     const int extra = (sWidth - GBA_SCREEN_WIDTH) / 2;
+    const int winColor = Port_UnitPanelWindowColor();
+    Port_UnitPanelDrawPillar(sWide, sWidth, extra, winColor, true);
+    Port_UnitPanelDrawPillar(sWide + extra + GBA_SCREEN_WIDTH, sWidth, sWidth - extra - GBA_SCREEN_WIDTH, winColor, false);
     for (int y = 0; y < GBA_SCREEN_HEIGHT; y++) {
         uint32_t* row = sWide + (size_t)y * sWidth;
-        for (int x = 0; x < extra; x++)
-            row[x] = row[sWidth - 1 - x] = 0xFF000000u;
         memcpy(row + extra, gba + (size_t)y * GBA_SCREEN_WIDTH, GBA_SCREEN_WIDTH * sizeof(uint32_t));
     }
     return sWide;

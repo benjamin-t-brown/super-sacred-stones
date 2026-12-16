@@ -395,6 +395,82 @@ static void ForecastCard(const struct Panel* p, int t, const struct PortS2Fighte
         Tiny(p, x, t + 62, "Eff.", kGold);
 }
 
+static uint32_t ShiftRgb(uint32_t color, int delta)
+{
+    int r = (int)(color & 0xFF) + delta;
+    int g = (int)((color >> 8) & 0xFF) + delta;
+    int b = (int)((color >> 16) & 0xFF) + delta;
+    if (r < 0) r = 0; else if (r > 255) r = 255;
+    if (g < 0) g = 0; else if (g > 255) g = 255;
+    if (b < 0) b = 0; else if (b > 255) b = 255;
+    return RGB(r, g, b);
+}
+
+static uint32_t ScaleRgb(uint32_t color, int num, int den)
+{
+    int r = (int)(color & 0xFF) * num / den;
+    int g = (int)((color >> 8) & 0xFF) * num / den;
+    int b = (int)((color >> 16) & 0xFF) * num / den;
+    if (r > 255) r = 255;
+    if (g > 255) g = 255;
+    if (b > 255) b = 255;
+    return RGB(r, g, b);
+}
+
+void Port_UnitPanelDrawPillar(uint32_t* px, int pitch, int width, int windowColor, bool isLeft)
+{
+    if (width <= 0)
+        return;
+    const uint32_t matte = Port_UnitPanelMatte(windowColor);
+    const uint32_t hiTex = ShiftRgb(matte, 7);
+    const uint32_t loTex = ShiftRgb(matte, -5);
+    const uint32_t innerHi = ScaleRgb(matte, 122, 100);
+    const uint32_t innerLo = ScaleRgb(matte, 78, 100);
+    const uint32_t topHi = ScaleRgb(matte, 118, 100);
+    const uint32_t botLo = ScaleRgb(matte, 76, 100);
+
+    for (int y = 0; y < GBA_SCREEN_HEIGHT; y++) {
+        uint32_t* row = px + (size_t)y * pitch;
+        if (y == 0 || y == 1 || y == 3 || y == 4 || y == 155 || y == 156 || y == 158 || y == 159) {
+            for (int dx = 0; dx < width; dx++)
+                row[dx] = kBrown;
+            continue;
+        }
+        if (y == 2 || y == 157) {
+            for (int dx = 0; dx < width; dx++)
+                row[dx] = kCream;
+            continue;
+        }
+        const int v = (y - 5) & 7;
+        const int dv = v < 4 ? (7 - 2 * v) : (2 * v - 7); // 2 * |v - 3.5|
+        for (int dx = 0; dx < width; dx++) {
+            uint32_t col;
+            if (dx == 0 || dx == width - 1) {
+                col = kDark;
+            } else if (dx == 1) {
+                col = isLeft ? kHighlight : innerHi;
+            } else if (dx == width - 2) {
+                col = isLeft ? innerLo : kShade;
+            } else if (y == 5) {
+                col = topHi;
+            } else if (y == 154) {
+                col = botLo;
+            } else {
+                const int u = dx & 7;
+                const int du = u < 4 ? (7 - 2 * u) : (2 * u - 7); // 2 * |u - 3.5|
+                const int dist2 = du + dv;                        // 2 * (|u-3.5| + |v-3.5|)
+                if (dist2 >= 6 && dist2 <= 7)
+                    col = hiTex;
+                else if (((dx + y) & 3) == 0)
+                    col = loTex;
+                else
+                    col = matte;
+            }
+            row[dx] = col;
+        }
+    }
+}
+
 enum PortPanelMode Port_UnitPanelDraw(uint32_t* px, int pitch, int width, const struct PortS2State* state)
 {
     const bool full = width >= 64;
