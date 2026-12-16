@@ -2049,7 +2049,7 @@
         "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-03-runs"
       ],
       "model_recommendations": {
-        "implementor": "smart",
+        "implementor": "competent",
         "reviewer": "smart",
         "rationale": "Needs correct FE8 battle-forecast math, live map-anim HP tracking, and clean host-side overlay/sidebar composition across 4:3 and widescreen without touching GBA state."
       },
