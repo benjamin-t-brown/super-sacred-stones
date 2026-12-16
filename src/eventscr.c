@@ -2629,7 +2629,7 @@ u8 Event2E_CheckAt(struct EventEngineProc * proc)
             break;
     }
 
-    if (!unit)
+    if (!unit || !unit->pCharacterData)
     {
     _0800FD68:
         gEventSlots[0xC] = 0;
