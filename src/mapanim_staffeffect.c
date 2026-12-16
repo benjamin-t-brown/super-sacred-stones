@@ -1087,12 +1087,14 @@ void MapAnimMonsterStone_Loop1(struct MAEffectProc * proc)
 {
     if (proc->timer == 0)
     {
-        if (proc->frame == 0)
-            PlaySeSpacial(SONG_3BA, proc->xDisplay);
-        else if (proc->frame > 9)
+        if (proc->frame >= ARRAY_COUNT(TsaSet_MonsterStoneMapAnimfx))
         {
             Proc_Break(proc);
+            return;
         }
+
+        if (proc->frame == 0)
+            PlaySeSpacial(SONG_3BA, proc->xDisplay);
 
         Decompress(TsaSet_MonsterStoneMapAnimfx[proc->frame], gGenericBuffer);
 

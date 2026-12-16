@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {"source": "new", "slot": 0},
+  "start": {"chapter_id": 2, "animations": false},
+  "limits": {"frames": 4600, "step_frames": 4200, "wall_seconds": 30},
+  "steps": [
+    {"id": "equip-monster-stone", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "edit_units",
+      "units": [
+        {"op": "edit", "select": {"charId": 1, "faction": "blue"}, "x": 2, "y": 2, "ranks": {"dark": 251}, "items": [{"itemId": 181}], "classId": 97, "stats": {"skl": 20, "lck": 20}},
+        {"op": "edit", "select": {"unitId": 129}, "x": 2, "y": 3, "stats": {"maxHp": 40, "hp": 40}, "items": [], "ranks": {"sword": 121}}
+      ]
+    },
+    {"id": "attack-input-1", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "attack-input-2", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "attack-input-3", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "attack-input-4", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "attack-input-5", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 1},
+    {"id": "monster-stone-effect", "at": {"frame": 4050}, "op": "dump_ppm", "name": "monster-stone-effect"},
+    {"id": "map-after-monster-stone", "at": {"frame": 4500}, "op": "dump_ppm", "name": "map-after-monster-stone"}
+  ],
+  "assertions": [
+    {"id": "monster-stone-effect-rgb", "kind": "ppm", "name": "monster-stone-effect", "width": 240, "height": 160,
+      "sha256": "fb5a85d722acbf83b9ba40031b59b815faac438413bb1776fc27ab4f05abcebb"},
+    {"id": "map-after-monster-stone-rgb", "kind": "ppm", "name": "map-after-monster-stone", "width": 240, "height": 160,
+      "sha256": "25c276912d7b87c268bc52b1881673102721a06114161809f300447f698a15be"},
+    {"id": "stone-use-committed", "kind": "unit", "at": {"frame": 4500}, "select": {"charId": 1, "faction": "blue"}, "equals": {"items": [{"itemId": 181, "uses": 4}]}}
+  ],
+  "display": {"map_battle_stats": true}
+}

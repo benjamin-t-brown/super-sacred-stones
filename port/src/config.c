@@ -11,6 +11,7 @@
 //   widescreen = auto            ; off | auto | 16:10 | 16:9 | 2:1
 //   widescreen_unit_panel = false
 //   engage_indicators = true
+//   map_battle_stats = true      ; HP/Hit/Mt/Crt during map-only battles
 //   [audio]
 //   volume = 100                 ; percent, 0 = muted
 //   [input]
@@ -137,6 +138,7 @@ void PortConfig_Defaults(PortConfig* cfg)
     cfg->widescreen = PORT_WIDE_AUTO;
     cfg->widescreenUnitPanel = false;
     cfg->engageIndicators = true;
+    cfg->mapBattleStats = true;
     cfg->syncToDisplay = false;
     cfg->frameBlend = false;
     cfg->rumbleGamepad = false;
@@ -307,6 +309,8 @@ bool PortConfig_Load(PortConfig* cfg, const char* path)
                 cfg->widescreenUnitPanel = ParseBool(value);
             } else if (strcmp(key, "engage_indicators") == 0) {
                 cfg->engageIndicators = ParseBool(value);
+            } else if (strcmp(key, "map_battle_stats") == 0) {
+                cfg->mapBattleStats = ParseBool(value);
             } else if (strcmp(key, "widescreen") == 0) {
                 const int w = FindName(sWideNames, PORT_WIDE_COUNT, value);
                 if (w >= 0)
@@ -392,6 +396,7 @@ bool PortConfig_Save(const PortConfig* cfg, const char* path)
     fprintf(f, "widescreen = %s ; off | auto | 16:10 | 16:9 | 2:1\n", sWideNames[cfg->widescreen]);
     fprintf(f, "widescreen_unit_panel = %s\n", cfg->widescreenUnitPanel ? "true" : "false");
     fprintf(f, "engage_indicators = %s\n", cfg->engageIndicators ? "true" : "false");
+    fprintf(f, "map_battle_stats = %s ; HP/Hit/Mt/Crt during map-only battles\n", cfg->mapBattleStats ? "true" : "false");
     fprintf(f, "second_screen = %s ; off | map | unit | army\n\n", sScreen2Names[cfg->secondScreen]);
 
 #ifdef _WIN32

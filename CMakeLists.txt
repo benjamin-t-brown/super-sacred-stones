@@ -134,6 +134,7 @@ add_library(fe8_port STATIC
     port/src/second_screen.c
     port/src/unit_panel.c
     port/src/threat_indicators.c
+    port/src/map_battle_stats.c
     port/src/widescreen.c
     port/src/rumble.c
     port/src/pacing.c

@@ -6,6 +6,7 @@
 #include "unit_panel.h"
 #include "../../include/port/screen2.h"
 #include "../../include/port/unit_panel_assets.h"
+#include "../../include/port/mapbattle.h"
 
 #define RGB(r, g, b) (0xFF000000u | (uint32_t)(b) << 16 | (uint32_t)(g) << 8 | (uint32_t)(r))
 #define RGB5(r, g, b) ((r) | (g) << 5 | (b) << 10)
@@ -24,6 +25,7 @@ struct Panel {
     int pitch, width;
     int margin, right;
     bool full;
+    int yMin, yMax; // glyph rows outside this range are clipped
 };
 
 static int Min(int a, int b) { return a < b ? a : b; }
@@ -119,7 +121,7 @@ static void DrawGlyphClipped(const struct Panel* p, int x, int y, const struct P
     const uint32_t palette[] = { 0, kShade, color, kShadow };
     for (int dy = 0; dy < height; dy++) {
         // Keep all glyph rows, including the descenders, inside the frame trim.
-        if (y + dy < 5 || y + dy >= 155)
+        if (y + dy < p->yMin || y + dy >= p->yMax)
             continue;
         // The forecast bands merge pairs of rows, giving the body color
         // priority so that thin strokes and descenders survive at eight pixels.
@@ -367,20 +369,26 @@ static void UnitDetails(const struct Panel* p, const struct PortS2Detail* d)
 }
 
 static void ForecastCard(const struct Panel* p, int t, const struct PortS2Fighter* f,
-                         const struct PortS2Fighter* foe)
+                         const struct PortS2Fighter* foe, bool live)
 {
     const int x = 4, right = p->width - 4;
-    const int64_t loss = (int64_t)Max(0, foe->mt) * Max(0, foe->hits);
+    // A live card shows the fight as it happens: nothing is projected.
+    const int64_t loss = live ? 0 : (int64_t)Max(0, foe->mt) * Max(0, foe->hits);
     const int projected = loss >= f->hp ? 0 : f->hp - (int)loss;
     Fill(p, x, t, right - x, 8, FactionColor(f->faction));
     TextRun(p, x + 1, t, right, f->name, kWhite, 8);
-    TextRun(p, x + 1, t + 9, right, f->weapon[0] ? f->weapon : "-", kGold, 8);
+    const uint32_t* icon = live && f->icon >= 0 ? Port_UnitPanelIcon(f->icon) : NULL;
+    if (icon)
+        Blit(p, x + 1, t + 9, 8, 8, icon, 16, 16, false);
+    TextRun(p, x + (icon ? 11 : 1), t + 9, right, f->weapon[0] ? f->weapon : "-", kGold, 8);
     HpNumbers(p, x, right, t + 18, f->hp, f->maxHp);
     HpBar(p, x, right, t + 24, f->hp, f->maxHp, projected);
-    Number(p, x, right, t + 30, "To", projected);
+    if (!live)
+        Number(p, x, right, t + 30, "To", projected);
 
     const int values[] = { f->mt, f->hit, f->crit };
-    const char* labels[] = { "Dmg", "Hit", "Crt" };
+    const char* labels[] = { live ? "Mt" : "Dmg", "Hit", "Crt" };
+    const int first = live ? 30 : 38;
     for (int i = 0; i < 3; i++) {
         char buf[32];
         if (values[i] < 0)
@@ -389,9 +397,9 @@ static void ForecastCard(const struct Panel* p, int t, const struct PortS2Fighte
             snprintf(buf, sizeof(buf), "%dx%d", values[i], f->hits);
         else
             snprintf(buf, sizeof(buf), "%d", values[i]);
-        Metric(p, x, right, t + 38 + i * 8, labels[i], buf);
+        Metric(p, x, right, t + first + i * 8, labels[i], buf);
     }
-    if (f->effective)
+    if (f->effective && !live)
         Tiny(p, x, t + 62, "Eff.", kGold);
 }
 
@@ -475,12 +483,14 @@ enum PortPanelMode Port_UnitPanelDraw(uint32_t* px, int pitch, int width, const 
 {
     const bool full = width >= 64;
     const int margin = full ? 5 : 4;
-    const struct Panel p = { px, pitch, width, margin, width - margin, full };
+    const struct Panel p = { px, pitch, width, margin, width - margin, full, 5, 155 };
     Frame(&p, state->windowColor);
     if (state->forecast.valid) {
-        Tiny(&p, 4, 5, "Forecast", kWhite);
-        ForecastCard(&p, 16, &state->forecast.attacker, &state->forecast.defender);
-        ForecastCard(&p, 86, &state->forecast.defender, &state->forecast.attacker);
+        const bool live = state->forecast.valid == PORT_S2_FORECAST_LIVE;
+        Tiny(&p, 4, 5, live ? "Battle" : "Forecast", kWhite);
+        ForecastCard(&p, 16, &state->forecast.attacker, &state->forecast.defender, live);
+        if (!live || state->forecast.defender.maxHp > 0)
+            ForecastCard(&p, 86, &state->forecast.defender, &state->forecast.attacker, live);
         return PORT_PANEL_FORECAST;
     }
     if (state->detail.valid) {
@@ -488,4 +498,64 @@ enum PortPanelMode Port_UnitPanelDraw(uint32_t* px, int pitch, int width, const 
         return PORT_PANEL_UNIT;
     }
     return PORT_PANEL_TERRAIN;
+}
+
+// ---- map battle readout on the map viewport ---------------------------------
+
+enum { MAP_BATTLE_ROW = 17, MAP_BATTLE_COMPACT_ROW = 29 };
+
+void Port_UnitPanelMapBattleSize(const struct PortMapBattle* mb, bool compact, int* w, int* h)
+{
+    *w = compact ? 88 : 112;
+    *h = 3 + mb->count * (compact ? MAP_BATTLE_COMPACT_ROW : MAP_BATTLE_ROW);
+}
+
+static void StatCell(const struct Panel* p, int x, int y, const char* label, int value)
+{
+    char buf[8];
+    if (value < 0)
+        memcpy(buf, "--", 3);
+    else
+        snprintf(buf, sizeof(buf), "%d", value);
+    Tiny(p, x, y, label, kGold);
+    TinyRun(p, x + TinyWidth(label) + 1, y, buf, kWhite, 4);
+}
+
+void Port_UnitPanelDrawMapBattle(uint32_t* px, int pitch, int x, int y, const struct PortMapBattle* mb, bool compact)
+{
+    int w, h;
+    Port_UnitPanelMapBattleSize(mb, compact, &w, &h);
+    const struct Panel p = { px + (size_t)y * pitch + x, pitch, w, 0, w, false, 0, h };
+    Fill(&p, 0, 0, w, h, kDark);
+    Fill(&p, 1, 1, w - 2, h - 2, kCream);
+    Fill(&p, 2, 2, w - 4, h - 4, Port_UnitPanelMatte(mb->windowColor));
+    for (int i = 0; i < mb->count; i++) {
+        const struct PortS2Fighter* f = &mb->fighter[i];
+        const int row = compact ? MAP_BATTLE_COMPACT_ROW : MAP_BATTLE_ROW;
+        const int ty = 3 + i * row;
+        const char* weapon = f->weapon[0] ? f->weapon : "-";
+        if (i)
+            Fill(&p, 3, ty - 1, w - 6, 1, kShade);
+        Fill(&p, 3, ty, 2, row - 2, FactionColor(f->faction));
+        const uint32_t* icon = mb->icon[i] >= 0 ? Port_UnitPanelIcon(mb->icon[i]) : NULL;
+        if (compact) {
+            TextRun(&p, 6, ty, w - 4, f->name, kGold, 8);
+            if (icon)
+                Blit(&p, 6, ty + 8, 8, 8, icon, 16, 16, false);
+            TextRun(&p, icon ? 16 : 6, ty + 8, w - 4, weapon, kWhite, 8);
+            StatCell(&p, 6, ty + 16, "HP", f->hp);
+            StatCell(&p, 38, ty + 16, "HIT", f->hit);
+            StatCell(&p, 6, ty + 22, "MT", f->mt);
+            StatCell(&p, 38, ty + 22, "CRT", f->crit);
+            continue;
+        }
+        if (icon)
+            Blit(&p, 6, ty, 8, 8, icon, 16, 16, false);
+        TextRun(&p, 16, ty, 52, f->name, kGold, 8);
+        TextRun(&p, 54, ty, w - 4, weapon, kWhite, 8);
+        StatCell(&p, 6, ty + 9, "HP", f->hp);
+        StatCell(&p, 32, ty + 9, "HIT", f->hit);
+        StatCell(&p, 62, ty + 9, "MT", f->mt);
+        StatCell(&p, 84, ty + 9, "CRT", f->crit);
+    }
 }

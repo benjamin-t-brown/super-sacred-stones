@@ -441,6 +441,7 @@ static void ApplyVideoConfig(void)
     const SDL_ScaleMode scale = sConfig.smoothScaling ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST;
     Port_WideSetUnitPanel(sConfig.widescreenUnitPanel);
     Port_ThreatSetEnabled(sConfig.engageIndicators);
+    Port_MapBattleSetEnabled(sConfig.mapBattleStats);
     Port_WideSetWidth(WantedFrameWidth());
     SetFrameWidth(Port_WideWidth());
     SDL_SetRenderVSync(sRenderer, VsyncWanted() ? 1 : 0);
@@ -1579,7 +1580,7 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
     sBlendActive = sConfig.frameBlend && sPrevTexture && !sSyncDivisor && !FastForwarding() && sRefreshNs > 0 &&
                    sRefreshNs < GBA_FRAME_NS * 9 / 10 && VsyncWorks();
     if (sBlendActive && layout.panelWidth == sLastLayout.panelWidth && layout.mode == sLastLayout.mode &&
-        layout.resetSerial == sLastLayout.resetSerial) {
+        layout.resetSerial == sLastLayout.resetSerial && layout.overlay == sLastLayout.overlay) {
         SDL_Texture* t = sPrevTexture;
         sPrevTexture = sTexture;
         sTexture = t;

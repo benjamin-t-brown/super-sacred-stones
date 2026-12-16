@@ -8,7 +8,9 @@ const char *const HarnessStats[] = {"hp","maxHp","pow","skl","spd","def","res","
 const char *const HarnessRanks[] = {"sword","lance","axe","bow","staff","anima","light","dark"};
 const char *const HarnessRoutes[] = {"common","eirika","ephraim"};
 const char *const HarnessFactions[] = {"blue","green","red"};
-const char *const HarnessOperations[] = {"edit_units","map_event","press","win","dump_ppm","stop"};
+const char *const HarnessOperations[] = {
+    "edit_units","map_event","press","win","dump_ppm","stop","save_state","load_state"
+};
 static const char *const sRecruit[] = {"natural","auto"};
 static const char *sPath;
 
@@ -243,7 +245,7 @@ static void Steps(Scenario *config, const Json *array)
         return;
     }
     static const char *const fields[] = {"id at op units","id at op trigger expect_join","id at op keys frames",
-                                        "id at op recruitment","id at op name","id at op"};
+                                        "id at op recruitment","id at op name","id at op","id at op","id at op"};
     char path[100];
     int i = 0;
     for (const Json *v = array->child; v && !Harness_Status(); v = v->next, ++i) {
@@ -313,6 +315,11 @@ static void Steps(Scenario *config, const Json *array)
         case STOP:
             if (config->start.sweep)
                 Invalid("op", JsonGet(v, "op"), "sweep controls its own ending");
+            break;
+        case SAVE_STATE:
+        case LOAD_STATE:
+            if (config->start.sweep || step->at.frame < 0)
+                Invalid("at", JsonGet(v, "at"), "state operations require an exact scenario frame");
             break;
         }
     }
@@ -480,7 +487,7 @@ void Harness_Parse(Scenario *config, const Json *v, const char *path)
     sPath = "$.display";
     const Json *display = JsonGet(v, "display");
     if (display)
-        Object(display, "widescreen width unit_panel threat_indicators");
+        Object(display, "widescreen width unit_panel threat_indicators map_battle_stats");
     bool wide = Flag(display, "widescreen", false);
     bool panel = Flag(display, "unit_panel", false);
     int width = Int(display, "width", 240, PORT_MAX_SCREEN_WIDTH, wide ? 284 : 240);
@@ -489,6 +496,7 @@ void Harness_Parse(Scenario *config, const Json *v, const char *path)
     Port_WideSetWidth(width);
     Port_WideSetUnitPanel(panel);
     Port_ThreatSetEnabled(Flag(display, "threat_indicators", false));
+    Port_MapBattleSetEnabled(Flag(display, "map_battle_stats", false));
 
     sPath = "$.limits";
     const Json *limits = JsonGet(v, "limits");

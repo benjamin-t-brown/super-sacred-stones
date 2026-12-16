@@ -59,6 +59,20 @@ def scenarios(path):
     wall = limits.get("wall_seconds", 180) if isinstance(limits, dict) else None
     if type(wall) is not int or not 1 <= wall <= 2**31 - 1:
         raise InputError("$.limits.wall_seconds must be a positive signed 32-bit integer")
+    runs = config.get("runs")
+    if runs is not None:
+        # "runs": [{"name": ..., <top-level keys to replace, e.g. display, assertions>}]
+        # expands one scenario file into several independent runs.
+        if (config.get("mode") != "scenario" or not isinstance(runs, list) or not runs
+                or any(not isinstance(run, dict) or not isinstance(run.get("name"), str) for run in runs)
+                or len({run["name"] for run in runs}) != len(runs)):
+            raise InputError("$.runs must be named, distinct run objects in a scenario")
+        for run in runs:
+            expanded = copy.deepcopy(config)
+            del expanded["runs"]
+            expanded.update(copy.deepcopy({key: value for key, value in run.items() if key != "name"}))
+            yield f"{path.stem}-{run['name']}", expanded, wall
+        return
     if config.get("mode") != "sweep":
         yield path.stem, config, wall
         return
@@ -435,7 +449,7 @@ def main():
         parser.error(f"gdb executable not found: {requested_gdb}")
     paths = args.scenario
     if args.starter:
-        paths = [SCENARIOS / f"{name}.json" for name in ("effective-weapon", "map-anim-combat", "prologue-to-ch3")]
+        paths = [SCENARIOS / f"{name}.json" for name in ("effective-weapon", "map-anim-combat", "map-anim-stats", "map-anim-stats-nocounter", "prologue-to-ch3")]
     if args.campaign:
         paths = [SCENARIOS / "campaign.json"]
     try:

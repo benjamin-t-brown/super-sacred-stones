@@ -8,6 +8,7 @@
 // unit (TrySetCursorOn).
 #include "global.h"
 #include "proc.h"
+#include "constants/items.h"
 #include "bm.h"
 #include "bmunit.h"
 #include "bmmap.h"
@@ -19,6 +20,9 @@
 #include "playerphase.h"
 #include "unit_icon_data.h"
 #include "port/screen2.h"
+#include "port/mapbattle.h"
+#include "mapanim.h"
+#include "event.h"
 #include "port/unit_panel_assets.h"
 #include "port/widescreen.h"
 
@@ -342,7 +346,9 @@ static void FillDetail(struct SnapshotText *text, struct PortS2Detail *out, stru
 
 static void FillFighter(struct SnapshotText *text, struct PortS2Fighter *out, struct BattleUnit *bu, struct BattleUnit *foe, int hits, int eff)
 {
-    const int canAttack = bu->weapon != 0 || bu->weaponBroke;
+    // Scripted staff / item-effect battles keep the 255 sentinels in the stats.
+    const int canAttack = (bu->weapon != 0 || bu->weaponBroke) &&
+        !(bu->battleAttack == 0xFF && bu->battleEffectiveCritRate == 0xFF);
 
     memset(out, 0, sizeof(*out));
     CopyMsg(text, out->name, sizeof(out->name), bu->unit.pCharacterData ? bu->unit.pCharacterData->nameTextId : 0);
@@ -360,11 +366,15 @@ static void FillFighter(struct SnapshotText *text, struct PortS2Fighter *out, st
         out->hit = bu->battleEffectiveHitRate;
         out->crit = bu->battleEffectiveCritRate < 0 ? 0 : bu->battleEffectiveCritRate;
         out->hits = hits;
+        // The vanilla forecast shows dashes for Mt and Crt with a Monster Stone.
+        if (GetItemIndex(bu->weaponBefore ? bu->weaponBefore : bu->weapon) == ITEM_MONSTER_STONE)
+            out->mt = out->crit = -1;
     } else {
         out->mt = out->hit = out->crit = -1;
         out->hits = 0;
     }
     out->effective = eff;
+    out->icon = -1;
 }
 
 // ---- snapshot ---------------------------------------------------------------
@@ -504,6 +514,93 @@ const struct PortS2State *Port_S2UnitSnapshot(void)
             Port_UnitPanelBattleInfo(&view.detail, unit);
     }
     return &view;
+}
+
+
+// ---- map battle readout -----------------------------------------------------
+
+// Taken when a map-only battle starts (the numbers settle by then) and kept
+// until it ends, apart from the HP, which follows the map animation's own.
+static struct PortMapBattle sMapBattle;
+static ProcPtr sMapBattleProc;
+static bool8 sMapBattleActive;
+
+static void CaptureMapBattle(struct PortMapBattle *mb)
+{
+    struct SnapshotText *text = &(struct SnapshotText){ .sidebar = TRUE };
+    struct BattleUnit *const units[2] = { &gBattleActor, &gBattleTarget };
+
+    memset(mb, 0, sizeof(*mb));
+    mb->count = gManimSt.actorCount >= 2 && gBattleTarget.unit.pCharacterData ? 2 : 1;
+    mb->windowColor = gPlaySt.config.windowColor & 3;
+    for (int i = 0; i < mb->count; i++) {
+        FillFighter(text, &mb->fighter[i], units[i], units[1 - i], 0, 0);
+        mb->icon[i] = units[i]->weaponBefore ? GetItemIconId(units[i]->weaponBefore) : -1;
+    }
+}
+
+// State loads and soft resets restore Proc slots at the same addresses: drop the
+// derived snapshot so it is rebuilt for whatever battle is restored.
+void Port_MapBattleReset(void)
+{
+    sMapBattleActive = FALSE;
+    sMapBattleProc = NULL;
+}
+
+int Port_MapBattleSnapshot(struct PortMapBattle *out)
+{
+    ProcPtr proc = Proc_Find(ProcScr_MapAnimBattle);
+    if (!proc)
+        proc = Proc_Find(ProcScr_MapAnimEventBattle);
+
+    // Proc_GotoScript keeps the original proc identity through cleanup.
+    if (!proc) {
+        sMapBattleActive = FALSE;
+    }
+    else if (proc && (!sMapBattleActive || proc != sMapBattleProc)) {
+        sMapBattleProc = proc;
+        sMapBattleActive = gManimSt.actorCount > 0 && gBattleActor.unit.pCharacterData != NULL;
+        if (sMapBattleActive)
+            CaptureMapBattle(&sMapBattle);
+    }
+    if (!sMapBattleActive || !sMapBattle.count) {
+        out->count = 0;
+        out->hidden = 0;
+        return 0;
+    }
+
+    const struct MAInfoFrameProc* box = Proc_Find(ProcScr_MapBattleInfoBox);
+    const bool8 drawn = box && box->maMain == proc &&
+        MapAnimInfoWindowIsDrawn((const struct Proc*)box);
+    *out = sMapBattle;
+    out->boxTop = out->boxBottom = -1;
+    if (drawn) {
+        // The two adjacent frames use 11x5 (left) and 12x5 (right) tiles.
+        // A single actor uses a 12x5 frame.
+        const int leftActor = gManimSt.actorCount == 2 ? 1 : 0;
+        out->boxLeft = gManimSt.actor[leftActor].hp_info_x * 8;
+        out->boxRight = (gManimSt.actor[0].hp_info_x + 12) * 8;
+        out->boxTop = gManimSt.actor[0].hp_info_y * 8;
+        out->boxBottom = out->boxTop + 5 * 8;
+    }
+    for (int j = 0; j < gManimSt.actorCount && j < 2; j++) {
+        const struct MapAnimActorState *a = &gManimSt.actor[j];
+        const int i = a->bu == &gBattleActor ? 0 : a->bu == &gBattleTarget ? 1 : -1;
+        if (i < 0 || i >= out->count)
+            continue;
+        out->fighter[i].hp = drawn ? a->hp_displayed_q4 / 16 : a->hp_cur;
+        if (a->unit) {
+            out->unitX[i] = a->unit->xPos * 16 - gBmSt.camera.x;
+            out->unitY[i] = a->unit->yPos * 16 - gBmSt.camera.y;
+        }
+    }
+    if (out->count == 1) {
+        out->unitX[1] = out->unitX[0];
+        out->unitY[1] = out->unitY[0];
+    }
+    // No overlay under a battle quote.
+    out->hidden = BattleEventEngineExists() != 0;
+    return out->count;
 }
 
 // ---- requests ---------------------------------------------------------------

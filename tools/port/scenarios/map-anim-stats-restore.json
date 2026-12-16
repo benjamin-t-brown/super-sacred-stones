@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {"source": "new", "slot": 0},
+  "start": {"chapter_id": 2, "animations": false},
+  "limits": {"frames": 5500, "step_frames": 4200, "wall_seconds": 30},
+  "steps": [
+    {"id": "prepare-two-battles-with-different-hp", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "edit_units",
+      "units": [
+        {"op": "edit", "select": {"charId": 1, "faction": "blue"}, "x": 2, "y": 2, "ranks": {"sword": 251}, "items": [{"itemId": 9}]},
+        {"op": "edit", "select": {"unitId": 129}, "x": 2, "y": 3, "stats": {"maxHp": 40, "hp": 40}, "items": [{"itemId": 1}], "ranks": {"sword": 121}},
+        {"op": "edit", "select": {"charId": 2, "faction": "blue"}, "x": 2, "y": 1, "stats": {"hp": 24}, "items": [{"itemId": 1}]},
+        {"op": "edit", "select": {"unitId": 130}, "x": 2, "y": 0, "stats": {"hp": 30, "maxHp": 30}, "items": []}
+      ]
+    },
+    {"id": "attack-input-1", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "attack-input-2", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "attack-input-3", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "attack-input-4", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "attack-input-5", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 1},
+    {"id": "input-4501", "at": {"frame": 4501}, "op": "press", "keys": "U", "frames": 2},
+    {"id": "input-4520", "at": {"frame": 4520}, "op": "press", "keys": "A", "frames": 15},
+    {"id": "input-4540", "at": {"frame": 4540}, "op": "press", "keys": "A", "frames": 15},
+    {"id": "input-4560", "at": {"frame": 4560}, "op": "press", "keys": "A", "frames": 15},
+    {"id": "input-4580", "at": {"frame": 4580}, "op": "press", "keys": "A", "frames": 15},
+    {"id": "input-4600", "at": {"frame": 4600}, "op": "press", "keys": "A", "frames": 1},
+    {"id": "save-startup", "at": {"frame": 4611}, "op": "save_state"},
+    {"id": "startup-before-restore", "at": {"frame": 4611}, "op": "dump_ppm", "name": "startup-before-restore"},
+    {"id": "load-startup", "at": {"frame": 4660}, "op": "load_state"},
+    {"id": "startup-after-restore", "at": {"frame": 4660}, "op": "dump_ppm", "name": "startup-after-restore"},
+    {"id": "vanilla-window-opening", "at": {"frame": 4662}, "op": "dump_ppm", "name": "vanilla-window-opening"},
+    {"id": "save-mid-hit", "at": {"frame": 4686}, "op": "save_state"},
+    {"id": "mid-hit-before-restore", "at": {"frame": 4686}, "op": "dump_ppm", "name": "mid-hit-before-restore"},
+    {"id": "load-mid-hit", "at": {"frame": 4750}, "op": "load_state"},
+    {"id": "mid-hit-after-restore", "at": {"frame": 4750}, "op": "dump_ppm", "name": "mid-hit-after-restore"},
+    {"id": "mid-hit-resumed", "at": {"frame": 4751}, "op": "dump_ppm", "name": "mid-hit-resumed"},
+    {"id": "map-after-restore", "at": {"frame": 5300}, "op": "dump_ppm", "name": "map-after-restore"}
+  ],
+  "assertions": [
+    {"id": "second-target-defeated", "kind": "unit", "at": {"frame": 5300}, "select": {"unitId": 130}, "exists": false},
+    {"id": "startup-before-restore-rgb", "kind": "ppm", "name": "startup-before-restore", "width": 240, "height": 160,
+      "sha256": "38a40cf1d5d9c90f8cd4d5c3a358219886df5f4e78518ef23c2c99b6ffb22ae1"},
+    {"id": "startup-after-restore-rgb", "kind": "ppm", "name": "startup-after-restore", "width": 240, "height": 160,
+      "sha256": "e595c1b9a2ffc7f706b330e75f9f63e470af3821bd90517e3699d3617c28cde6"},
+    {"id": "vanilla-window-opening-rgb", "kind": "ppm", "name": "vanilla-window-opening", "width": 240, "height": 160,
+      "sha256": "be29d21f1c5694b2b9e602f19e01ca948c47d3c3400bc137a941ff49460a59f9"},
+    {"id": "mid-hit-before-restore-rgb", "kind": "ppm", "name": "mid-hit-before-restore", "width": 240, "height": 160,
+      "sha256": "cf92e4b115ce47fbb57274f75f3ca9f6ed3cb65850ebcd5c976d0d9047f25a55"},
+    {"id": "mid-hit-after-restore-rgb", "kind": "ppm", "name": "mid-hit-after-restore", "width": 240, "height": 160,
+      "sha256": "19b83fc9c438db768b04c335d80225d5a7c54ce1bdfd6e12bbbbf61d8e66a859"},
+    {"id": "mid-hit-resumed-rgb", "kind": "ppm", "name": "mid-hit-resumed", "width": 240, "height": 160,
+      "sha256": "dfbedd0e2d42893e2962ff9ec9bc1f81739670df2a71a6176c46084de8afcde8"},
+    {"id": "map-after-restore-rgb", "kind": "ppm", "name": "map-after-restore", "width": 240, "height": 160,
+      "sha256": "d895ac43b202550697132d16bbcd542fcd4632dee8a517a7af25b28218a1c263"}
+  ],
+  "display": {"map_battle_stats": true}
+}

@@ -25,6 +25,7 @@
 #include "unit_panel.h"
 #include "../../include/port/screen2.h"
 #include "../../include/port/unit_panel_assets.h"
+#include "../../include/port/mapbattle.h"
 #include "../ppu/include/cpu/mode1.h"
 #include "../ppu/include/virtuappu.h"
 
@@ -39,6 +40,7 @@ static struct PortWideFrame sFrame;
 static int sOrigin = -1;
 static int sMapWidth = GBA_SCREEN_WIDTH;
 static PortWideLayout sLayout;
+static bool sOverlayDrawn; // the map battle overlay is in this frame
 static struct PortS2Detail sLastDetail;
 static bool sHasLastDetail;
 
@@ -68,7 +70,9 @@ void Port_WideSetUnitPanel(bool enabled)
 
 PortWideLayout Port_WideLastLayout(void)
 {
-    return sLayout;
+    PortWideLayout l = sLayout;
+    l.overlay = sOverlayDrawn;
+    return l;
 }
 
 void Port_WideResetLayout(void)
@@ -77,6 +81,7 @@ void Port_WideResetLayout(void)
     sFrameSet = false;
     sHasLastDetail = false;
     Port_WidePanelReset();
+    Port_MapBattleReset();
     // Restored OAM has no matching host tags until the game syncs it again.
     Port_WideResetOamTags();
     sLayout = (PortWideLayout){ .resetSerial = sLayout.resetSerial + 1 };
@@ -103,7 +108,7 @@ static int Clamp(int v, int lo, int hi)
     return v < lo ? lo : v > hi ? hi : v;
 }
 
-static const uint32_t* RenderWide(int w)
+static const uint32_t* RenderWide(int w, bool overlay)
 {
     const int extra = (w - GBA_SCREEN_WIDTH) / 2;
     const int cam = sFrame.cameraX;
@@ -176,26 +181,31 @@ static const uint32_t* RenderWide(int w)
         }
     }
     Port_ThreatDraw(frame, w, origin);
+    if (overlay)
+        sOverlayDrawn |= Port_MapBattleDraw(frame, w, origin);
     return frame;
 }
 
-static const uint32_t* RenderNative(void)
+static const uint32_t* RenderNative(bool overlay)
 {
     Port_ThreatPrepare();
     uint32_t* frame = (uint32_t*)Port_PpuRenderFrame(GBA_SCREEN_WIDTH);
     Port_ThreatDraw(frame, GBA_SCREEN_WIDTH, 0);
+    if (overlay)
+        sOverlayDrawn |= Port_MapBattleDraw(frame, GBA_SCREEN_WIDTH, 0);
     return frame;
 }
 
 const uint32_t* Port_WideRenderFrame(int* width)
 {
     *width = sWidth;
+    sOverlayDrawn = false;
     sLayout.panelWidth = 0;
     sLayout.mode = PORT_PANEL_NONE;
     sLayout.nativeOrigin = (sWidth - GBA_SCREEN_WIDTH) / 2;
     if (sWidth == GBA_SCREEN_WIDTH) {
         sOrigin = -1;
-        return RenderNative();
+        return RenderNative(true);
     }
 
     sFrameSet = false;
@@ -206,7 +216,7 @@ const uint32_t* Port_WideRenderFrame(int* width)
     if (sFrameSet) {
         if (!keepDocked) {
             sMapWidth = sWidth;
-            const uint32_t* frame = RenderWide(sMapWidth);
+            const uint32_t* frame = RenderWide(sMapWidth, true);
             sLayout.nativeOrigin = sOrigin;
             return frame;
         }
@@ -217,6 +227,10 @@ const uint32_t* Port_WideRenderFrame(int* width)
             panel = Port_S2UnitSnapshot();
         else
             sHasLastDetail = false;
+
+        struct PortS2Forecast card;
+        unsigned char cardColor;
+        const bool live = Port_MapBattleCard(&card, &cardColor);
 
         if (panel && panel->onMap) {
             view = *panel;
@@ -229,11 +243,15 @@ const uint32_t* Port_WideRenderFrame(int* width)
         } else {
             view.windowColor = Port_UnitPanelWindowColor();
         }
+        if (live) {
+            view.forecast = card;
+            view.windowColor = cardColor;
+        }
 
         sMapWidth = Clamp(sWidth - 44, GBA_SCREEN_WIDTH, 248);
         sOrigin = 0;
         const uint32_t* map = sMapWidth == GBA_SCREEN_WIDTH
-            ? RenderNative() : RenderWide(sMapWidth);
+            ? RenderNative(false) : RenderWide(sMapWidth, false);
         for (int y = 0; y < GBA_SCREEN_HEIGHT; y++)
             memcpy(sWide + y * sWidth, map + y * sMapWidth, sMapWidth * sizeof(*map));
         sLayout.nativeOrigin = sOrigin;
@@ -249,7 +267,7 @@ const uint32_t* Port_WideRenderFrame(int* width)
         // phase banners, and brief fades so it never pops in and out.
         sMapWidth = Clamp(sWidth - 44, GBA_SCREEN_WIDTH, 248);
         sOrigin = -1;
-        const uint32_t* gba = RenderNative();
+        const uint32_t* gba = RenderNative(false);
         const int pad = (sMapWidth - GBA_SCREEN_WIDTH) / 2;
         for (int y = 0; y < GBA_SCREEN_HEIGHT; y++) {
             uint32_t* row = sWide + (size_t)y * sWidth;
@@ -261,6 +279,12 @@ const uint32_t* Port_WideRenderFrame(int* width)
         }
         struct PortS2State blank = { 0 };
         blank.windowColor = Port_UnitPanelWindowColor();
+        struct PortS2Forecast card;
+        unsigned char cardColor;
+        if (Port_MapBattleCard(&card, &cardColor)) {
+            blank.forecast = card;
+            blank.windowColor = cardColor;
+        }
         sLayout.nativeOrigin = pad;
         sLayout.panelWidth = sWidth - sMapWidth;
         sLayout.mode = Port_UnitPanelDraw(sWide + sMapWidth, sWidth, sLayout.panelWidth, &blank);
@@ -269,7 +293,7 @@ const uint32_t* Port_WideRenderFrame(int* width)
 
     // Away from the battle map: the GBA picture centered with matching textured bevel pillars.
     sOrigin = -1;
-    const uint32_t* gba = RenderNative();
+    const uint32_t* gba = RenderNative(false);
     const int extra = (sWidth - GBA_SCREEN_WIDTH) / 2;
     const int winColor = Port_UnitPanelWindowColor();
     Port_UnitPanelDrawPillar(sWide, sWidth, extra, winColor, true);
@@ -278,5 +302,6 @@ const uint32_t* Port_WideRenderFrame(int* width)
         uint32_t* row = sWide + (size_t)y * sWidth;
         memcpy(row + extra, gba + (size_t)y * GBA_SCREEN_WIDTH, GBA_SCREEN_WIDTH * sizeof(uint32_t));
     }
+    sOverlayDrawn |= Port_MapBattleDraw(sWide, sWidth, extra);
     return sWide;
 }

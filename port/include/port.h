@@ -101,6 +101,7 @@ typedef struct PortWideLayout {
     enum PortPanelMode mode;
     int nativeOrigin;
     unsigned resetSerial;
+    bool overlay; // map battle overlay drawn into the frame
 } PortWideLayout;
 PortWideLayout Port_WideLastLayout(void);
 void Port_WideResetLayout(void);
@@ -111,6 +112,13 @@ const uint32_t* Port_WideRenderFrame(int* width);
 void Port_ThreatSetEnabled(bool enabled);
 void Port_ThreatPrepare(void);
 void Port_ThreatDraw(uint32_t* frame, int width, int origin);
+
+// Map battle readout (map_battle_stats.c). The card is the docked sidebar's
+// live matchup; the draw is the box on the GBA screen at column `origin`.
+void Port_MapBattleSetEnabled(int enabled);
+struct PortS2Forecast;
+bool Port_MapBattleCard(struct PortS2Forecast* card, unsigned char* windowColor);
+bool Port_MapBattleDraw(uint32_t* frame, int pitch, int origin);
 
 // One GBA frame: VBlank IRQ, scanline render with HBlank/VCount IRQs,
 // present, input, pacing. Called from the game's Halt/VBlankIntrWait.

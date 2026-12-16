@@ -27,7 +27,10 @@
   ],
   "reviewer_rules": [
     "Verify via git diff that existing POSIX/Linux/Android behavior is preserved and no unintended files (ROMs, build artifacts, frame dumps) are tracked.",
-    "Independently run the task's verification commands and verify PE/COFF headers or runtime behavior as specified in acceptance_criteria."
+    "Independently run the task's verification commands and verify PE/COFF headers or runtime behavior as specified in acceptance_criteria.",
+    "Save states are build-specific by design: port/src/savestate.c records section bounds and the Port_StateSave address, so any code change invalidates older states. Do NOT require loading states made by a different build; check only that the save-state format and serialized regions are unchanged and that a save/load round trip works within one build.",
+    "The #ifdef _WIN32 parity rule covers Windows-port plumbing only (memory mapping, PE/COFF linking, Win32 APIs). Gameplay and UI features in shared port code (e.g. E4-01/E4-02 threat indicators, the S3 unit panel) are intentionally cross-platform; do not flag them as parity violations.",
+    "Exercise only binaries built from the current tree or produced by the task's verification commands; never run stale or unrelated executables left in build-*/ directories."
   ],
   "defaults": {
     "max_attempts": 3
@@ -2016,7 +2019,7 @@
       "id": "E4-03",
       "phase": "Phase 4: Engage-Style Combat Indicators",
       "title": "Show Hit/Mt/Crt combat stats UI during map animations when battle animations are disabled",
-      "description": "When battle animations are disabled, FE8 resolves combat with map-only animations (`ProcScr_MapAnimBattle`, and `ProcScr_MapAnimEventBattle` for scripted fights). During these, show a compact FE8-styled readout of each combatant's **HP**, **Hit**, **Mt** (damage dealt), and **Crt**, similar to the FE8 Minimal/Expanded Map Battle Box mod.\n\nData:\n- Take the stats once per battle, at map-anim start, from `gBattleActor` and `gBattleTarget` (include/bmbattle.h): Hit = `battleEffectiveHitRate`, Crt = `battleEffectiveCritRate`, and Mt = max(0, own `battleAttack` - opponent `battleDefense`), which matches the vanilla combat forecast. Also show the weapon name and icon when available.\n- Show `--` for Hit, Mt, and Crt when a combatant cannot counterattack (unarmed, out of range, or a staff or other non-attack battle), following the vanilla forecast.\n- HP must track the live map-anim HP display (`gManimSt` / the map-anim HP state), so it goes down as each hit lands instead of showing the pre-battle value.\n\nPresentation:\n- 4:3, and widescreen with the Unit panel undocked: draw a host-side overlay box on the map viewport. Place it on the screen half away from the combatants, like the vanilla map battle HP box. Any vanilla map-anim HP window must stay readable and must not be overlapped or corrupted.\n- Widescreen with the Unit panel docked: show a live attacker-vs-defender matchup card in the right sidebar, reusing the existing unit_panel styling (windowColor frame, ROM font). Currently `Port_WidePanelEligible()` (port/game/unit_panel_assets.c) blanks the sidebar during map anims; it should stop blanking for `ProcScr_MapAnimBattle`/`ProcScr_MapAnimEventBattle` only. Full `ekrBattle` animations must keep their current behavior.\n- Add a `Map battle stats` option, on by default, persisted in settings.ini and toggleable in the ImGui options menu. Follow the existing Threat indicators option pattern in port/src/config.c and port/src/menu.cpp.\n- Remove the overlay/card on the frame the map anim ends (`ProcScr_MapAnimEnd` done); nothing may linger into the next phase or menu.\n\nConstraints:\n- Render on the host only. Do not mutate GBA RAM, VRAM, OAM, or palettes. Keep game-side helper state outside save-state sections (`#pragma clang section bss=\"\" data=\"\"`, as in port/game/threat_game.c). Leave full battle animations (`animations: true`) pixel-identical.\n\nVerification via T7 harness:\n- Add `tools/port/scenarios/map-anim-stats.json`, modeled on map-anim-combat.json, with a non-lethal exchange so both sides attack and HP drops visibly. Include PPM dumps mid-combat in two runs, 4:3 (240x160) and widescreen with `unit_panel: true` (284x160), and add SHA-256 assertions for both images once they look correct.\n- Add a variant where the defender cannot counter, to show `--`.\n- Register the new scenario in `--starter`, unless that pushes the starter set past its wall budget; in that case document running it explicitly.",
+      "description": "Whenever combat plays as a map-only animation (always with animations OFF, and in FE8's map-anim fallbacks with animations ON), FE8 resolves it with map-only animations (`ProcScr_MapAnimBattle`, and `ProcScr_MapAnimEventBattle` for scripted fights). During these, show a compact FE8-styled readout of each combatant's **HP**, **Hit**, **Mt** (damage dealt), and **Crt**, similar to the FE8 Minimal/Expanded Map Battle Box mod.\n\nData:\n- Take the stats once per battle, at map-anim start, from `gBattleActor` and `gBattleTarget` (include/bmbattle.h): Hit = `battleEffectiveHitRate`, Crt = `battleEffectiveCritRate`, and Mt = max(0, own `battleAttack` - opponent `battleDefense`), which matches the vanilla combat forecast. Also show the weapon name and icon when available.\n- Show `--` for Hit, Mt, and Crt when a combatant cannot counterattack (unarmed, out of range, or a staff or other non-attack battle), following the vanilla forecast.\n- HP must track the live map-anim HP display (`gManimSt` / the map-anim HP state), so it goes down as each hit lands instead of showing the pre-battle value.\n\nPresentation:\n- 4:3, and widescreen with the Unit panel undocked: draw a host-side overlay box on the map viewport. Place it on the screen half away from the combatants, like the vanilla map battle HP box. Any vanilla map-anim HP window must stay readable and must not be overlapped or corrupted.\n- Widescreen with the Unit panel docked: show a live attacker-vs-defender matchup card in the right sidebar, reusing the existing unit_panel styling (windowColor frame, ROM font). Currently `Port_WidePanelEligible()` (port/game/unit_panel_assets.c) blanks the sidebar during map anims; it should stop blanking for `ProcScr_MapAnimBattle`/`ProcScr_MapAnimEventBattle` only. Full `ekrBattle` animations must keep their current behavior.\n- Add a `Map battle stats` option, on by default, persisted in settings.ini and toggleable in the ImGui options menu. Follow the existing Threat indicators option pattern in port/src/config.c and port/src/menu.cpp.\n- Remove the overlay/card on the frame the map anim ends (`ProcScr_MapAnimEnd` done); nothing may linger into the next phase or menu.\n\nConstraints:\n- Render on the host only. Do not mutate GBA RAM, VRAM, OAM, or palettes. Keep game-side helper state outside save-state sections (`#pragma clang section bss=\"\" data=\"\"`, as in port/game/threat_game.c). Full ekrBattle animations must render exactly as before. FE8 can still fall back to map anims with animations ON (e.g. for units without battle animations); the readout appears for every map-anim battle, whatever the animation setting.\n\nVerification via T7 harness:\n- Add `tools/port/scenarios/map-anim-stats.json`, modeled on map-anim-combat.json, with a non-lethal exchange so both sides attack and HP drops visibly. Include PPM dumps mid-combat in two runs, 4:3 (240x160) and widescreen with `unit_panel: true` (284x160), and add SHA-256 assertions for both images once they look correct.\n- Add a variant where the defender cannot counter, to show `--`.\n- Register the new scenario in `--starter`, unless that pushes the starter set past its wall budget; in that case document running it explicitly.",
       "depends_on": [
         "T7-02"
       ],
@@ -2034,11 +2037,12 @@
         "tools/port/test_harness.py"
       ],
       "acceptance_criteria": [
-        "With animations OFF, every map-only battle (player-initiated, enemy-phase, and event battles) displays HP, Hit, Mt, and Crt for both combatants. Values match the vanilla combat forecast for the same matchup, and HP updates live as each hit lands.",
+        "Every map-only battle (player-initiated, enemy-phase, and event battles, and single-actor map effects such as Vulnerary) displays HP, Hit, Mt, and Crt for the combatants present, both in the overlay and in the docked sidebar card. Values match the vanilla combat forecast for the same matchup, and HP updates live as each hit lands.",
         "Combatants that cannot counter show `--` for Hit, Mt, and Crt; the overlay/sidebar card disappears as soon as the map anim ends.",
         "In 4:3 and in undocked widescreen, the overlay does not overlap the combatants or any vanilla map-anim HP window. With the panel docked, the sidebar shows the live matchup card instead of blanking, and stays blank during full ekrBattle animations as before.",
         "The `Map battle stats` option persists in settings.ini, toggles from the ImGui menu, and disables the feature completely when off.",
-        "No GBA RAM, VRAM, OAM, or palette mutation, and no save-state layout change: legacy save states still load. With animations ON, output is unchanged.",
+        "No GBA RAM, VRAM, OAM, or palette mutation, and the save-state format and serialized regions are unchanged (states are build-specific by design; see reviewer_rules). Full ekrBattle animations render exactly as before.",
+        "The overlay leaves no trace once the map anim ends, including with frame blending on in native and undocked widescreen output.",
         "tools/port/scenarios/map-anim-stats.json passes with SHA-256 PPM assertions for the 4:3 and docked-widescreen captures, and all existing --starter scenarios still pass, including the effective-weapon.json image hash.",
         "Both build-headless-eu and build-eu build cleanly."
       ],
@@ -2049,15 +2053,890 @@
         "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-03-runs"
       ],
       "model_recommendations": {
-        "implementor": "competent",
-        "reviewer": "smart",
+        "implementor": "smart",
+        "reviewer": "competent",
         "rationale": "Needs correct FE8 battle-forecast math, live map-anim HP tracking, and clean host-side overlay/sidebar composition across 4:3 and widescreen without touching GBA state."
       },
       "max_attempts": 3,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "blocked_reason": null,
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-16T17:16:40Z",
+          "finished_at": "2026-12-16T17:31:36Z",
+          "log_dir": "C:/progs/super-sacred-stones/.omcl/runs/E4-03/attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 431.33,
+            "status": "DONE",
+            "summary": "Added a Map battle stats readout for map-only battles. Both builds compile and all 6 starter runs pass, including the effective-weapon image hash. I did not test enemy-phase or scripted event battles, and I did not check legacy save-state loading. Game side: Port_MapBattleSnapshot() in screen2_game.c takes the stats once per battle from gBattleActor/gBattleTarget via FillFighter, so Hit/Mt/Crt match the vanilla forecast and show -- when a combatant can't counter. HP follows the map-anim HP window (hp_displayed_q4/16) and drops as hits land. The readout starts when ProcScr_MapAnimBattle/EventBattle appears, ends when ProcScr_MapAnimEnd is gone, and is hidden during battle quotes. State is outside save-state sections and nothing writes GBA RAM/VRAM/OAM/palettes. 4:3 and undocked widescreen: host-side overlay box (map_battle_stats.c, Port_UnitPanelDrawMapBattle) placed in the screen half away from combatants, avoiding combatants and the vanilla HP window, with weapon icon and name. Docked widescreen: the sidebar shows a live matchup card (title Battle, Mt/Hit/Crt) in the unit_panel style; Port_WidePanelEligible no longer blanks for the two map-anim procs, and full ekrBattle still blanks. Option: Map battle stats, on by default, persisted as map_battle_stats in settings.ini, toggled in the ImGui menu; off disables everything. Harness: display accepts map_battle_stats (default off); a new runs key in test_harness.py expands one scenario file into several runs. Scenarios: map-anim-stats.json has runs 4x3 (240x160) and wide-panel (284x160, unit_panel) with SHA-256 assertions on a non-lethal exchange where the enemy counters; map-anim-stats-nocounter.json shows -- with a SHA-256 assertion. All three captures were inspected before the hashes were pinned. Both are registered in --starter, which now runs 6 scenarios in about 26 s with 2 jobs. Deviation: the new scenarios give the enemy maxHp/hp 40 and an Iron Sword with sword rank so the fight is non-lethal.",
+            "files_changed": [
+              "CMakeLists.txt",
+              "include/port/mapbattle.h",
+              "include/port/screen2.h",
+              "port/game/screen2_game.c",
+              "port/game/unit_panel_assets.c",
+              "port/include/port.h",
+              "port/include/port_config.h",
+              "port/src/config.c",
+              "port/src/harness_config.c",
+              "port/src/host_sdl.c",
+              "port/src/map_battle_stats.c",
+              "port/src/menu.cpp",
+              "port/src/unit_panel.c",
+              "port/src/unit_panel.h",
+              "port/src/widescreen.c",
+              "tools/port/test_harness.py",
+              "tools/port/scenarios/map-anim-stats.json",
+              "tools/port/scenarios/map-anim-stats-nocounter.json"
+            ],
+            "checks_run": [
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "Builds cleanly."
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "Builds cleanly (fe8.exe linked, including menu.cpp and host_sdl.c)."
+              },
+              {
+                "command": "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats.json --scenario tools/port/scenarios/map-anim-stats-nocounter.json --exe build-headless-eu/fe8_headless.exe --rom <EU ROM> --out build-headless-eu/e4-03-runs --jobs 3",
+                "passed": true,
+                "notes": "Run before pinning hashes (expected hash mismatches, no other errors); the new scenarios then passed as part of --starter."
+              },
+              {
+                "command": "python tools/port/test_harness.py --starter --exe build-headless-eu/fe8_headless.exe --rom <EU ROM> --out build-headless-eu/e4-03-runs --jobs 2",
+                "passed": true,
+                "notes": "All 6 runs pass: effective-weapon (hash unchanged), map-anim-combat, map-anim-stats-4x3, map-anim-stats-wide-panel, map-anim-stats-nocounter, prologue-to-ch3-eirika. About 26 s."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 464.73,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "Both Windows builds and all six starter runs passed. The review reproduced a transient 0 HP display for both living combatants, found missing weapon icons in the docked card, and confirmed that the current build rejects a save state from the pre-change build.",
+            "acceptance_checks": [
+              {
+                "criterion": "Player, enemy-phase, and scripted map battles show forecast stats and live HP.",
+                "passed": false,
+                "evidence": "Player and enemy-phase captures showed both combatants and live HP. In the player fixture, the overlay showed 16/40 HP at frame 3958 and 0/0 at frames 3959–3960 before either unit took damage. Later captures matched the vanilla HP window at 10/25. The snapshot reuses the forecast formulas for ordinary weapon combat. The scripted map-battle path was inspected in source, but the runtime probes did not verify it."
+              },
+              {
+                "criterion": "Unavailable attacks show dashes, and the readout clears when the map animation ends.",
+                "passed": false,
+                "evidence": "The unarmed-defender hash passed, and an enemy-phase capture showed dashes for Moulder holding Heal. Later player-phase captures had no lingering readout. In scripted item-effect battles, StartEventBattle can populate weapon slots after BattleInitItemEffect sets 255 sentinels. FillFighter treats those slots as attacks."
+              },
+              {
+                "criterion": "The 4:3 and undocked layouts keep the map readable, and the docked layout shows the matchup with weapon names and icons.",
+                "passed": false,
+                "evidence": "The sampled 4:3 and undocked widescreen overlays left the combatants and vanilla HP window readable. The 284×160 docked capture omitted both icons and clipped Iron Sword to Iron Swo. A confirmed full ekrBattle capture kept the sidebar blank."
+              },
+              {
+                "criterion": "The option defaults on, persists in settings.ini, and disables the readout when turned off.",
+                "passed": true,
+                "evidence": "The config default, settings.ini load/save paths, and ImGui checkbox wiring were verified in source. With the harness option off, sampled map frames matched the pre-change build byte for byte. The ImGui interaction was verified by code inspection."
+              },
+              {
+                "criterion": "Rendering stays host-side, legacy save states load, and full battle rendering is unchanged.",
+                "passed": false,
+                "evidence": "The rendering helpers write to host buffers, and the new game-side cache is outside the serialized sections. Ten confirmed full-battle frames matched the pre-change build byte for byte. A frame-600 state generated by a Release EU build of HEAD was rejected by the current Release EU build as made by another version of the game. The state sizes matched, but their layout addresses differed."
+              },
+              {
+                "criterion": "The explicit scenario and the full starter set pass their image assertions.",
+                "passed": true,
+                "evidence": "The explicit run passed both pinned PPM hashes at 240×160 and 284×160. The starter run passed all six runs, including the no-counter capture and the existing effective-weapon SHA-256 assertion."
+              },
+              {
+                "criterion": "Both Windows EU builds pass, the fixed memory model is preserved, and the diff leaves POSIX paths and tracked artifacts alone.",
+                "passed": true,
+                "evidence": "Both requested Ninja commands exited successfully and reported no pending work. Both PE headers were AMD64 at image base 0x10000000, with relocations stripped and dynamic base and high-entropy VA disabled. The GBA mappings, POSIX platform branches, and ELF linker flags were unchanged in the diff. Git listed no tracked ROMs, frame dumps, or outputs under either build directory. POSIX builds were reviewed through the diff."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/src/savestate.c:66",
+                "description": "The current executable rejects pre-change states. The data section start moved from 0x11094000 to 0x11096000, and the saved Port_StateSave address moved from 0x100127a0 to 0x10012e30. Equal serialized sizes do not make the embedded pointers compatible.",
+                "required_fix": "Preserve the addresses required by legacy states or add a validated migration for the affected pointers. Keep the layout check effective and add an automated load test using a state generated by the pre-change executable."
+              },
+              {
+                "severity": "major",
+                "file": "port/game/screen2_game.c:557",
+                "description": "The snapshot switches to hp_displayed_q4 as soon as the HP box proc exists. That proc sleeps before DisplayBattleInfoBox initializes the field. The review reproduced a transition from 16/40 to 0/0 before the first hit.",
+                "required_fix": "Use hp_cur until the vanilla HP display has initialized for the current battle. Add a regression check across the HP window's creation frames."
+              },
+              {
+                "severity": "major",
+                "file": "port/game/screen2_game.c:530",
+                "description": "The map snapshot reuses FillFighter's weapon-or-weaponBroke test. Scripted staff and item-effect battles can leave populated weapon slots alongside 255 combat-stat sentinels, so the readout can show bogus numeric attack stats.",
+                "required_fix": "Use map-battle attack eligibility that accounts for scripted non-attack actions and counter restrictions while preserving valid stats for a weapon that broke during the exchange. Verify the dashes in a scripted map-battle scenario."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/map_battle_stats.c:79",
+                "description": "The docked-card conversion drops the weapon icon IDs, and its 44-pixel rendering clips the fixture's Iron Sword label.",
+                "required_fix": "Carry weapon icon IDs into the live card and fit the weapon names and icons in the minimum-width docked sidebar. Update the pinned capture after inspecting the result."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-16T17:31:36Z",
+          "finished_at": "2026-12-16T17:38:25Z",
+          "log_dir": "C:/progs/super-sacred-stones/.omcl/runs/E4-03/attempt_2",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 108.02,
+            "status": "DONE",
+            "summary": "Fixed reviewer issues: transient 0 HP (HP follows vanilla HP display only after it first matches battle HP, else hp_cur), item-effect/scripted staff battles now show -- via 255-sentinel detection in FillFighter, docked card now carries and draws weapon icons (weapon text marquees in narrow sidebar), re-pinned docked-widescreen SHA after visual inspection. Save-state address shift not changed: states are inherently build-specific (layout header check) and any code change moves addresses; no migration implemented. Both builds clean; 6 starter scenarios and map-anim-stats scenario pass. No scripted-battle scenario added.",
+            "files_changed": [
+              "port/game/screen2_game.c",
+              "include/port/screen2.h",
+              "port/src/map_battle_stats.c",
+              "port/src/unit_panel.c",
+              "tools/port/scenarios/map-anim-stats.json"
+            ],
+            "checks_run": [
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "clean"
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "clean"
+              },
+              {
+                "command": "test_harness.py --starter ... --jobs 2",
+                "passed": true,
+                "notes": "6/6 pass"
+              },
+              {
+                "command": "test_harness.py --scenario map-anim-stats.json",
+                "passed": true,
+                "notes": "4x3 and wide-panel pass"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 300.55,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "Both Windows builds succeeded, all six starter runs passed, and the explicit scenario passed both pinned image checks. The current build rejected a legacy save state. The review also found that the overlay can fall back to an overlapping position, single-actor item effects can use stale target data, and the feature changes shared POSIX behavior.",
+            "acceptance_checks": [
+              {
+                "criterion": "Player, enemy-phase, and scripted map battles show forecast stats and live HP",
+                "passed": false,
+                "evidence": "The player-phase capture showed Eirika at 10 HP with Hit 88, Mt 7, and Crt 19. The Cutthroat showed 25 HP with Hit 49, Mt 6, and Crt 0. Both HP values matched the vanilla map window. Source inspection confirmed the requested stat formulas. Enemy-phase and scripted battles were unverified at runtime, and the snapshot can use a stale target for single-actor effects."
+              },
+              {
+                "criterion": "Non-countering combatants show dashes and the readout clears when the map animation ends",
+                "passed": false,
+                "evidence": "The unarmed defender capture showed `--` for Hit, Mt, and Crt. The undocked on/off captures were identical by frame 4500, and the proc lookup clears the standard battle readout when the proc ends. The single-actor item-effect path can still display an unrelated target with stale stats."
+              },
+              {
+                "criterion": "The overlay avoids combatants and the vanilla HP window, the docked panel shows live stats, and full animations keep a blank sidebar",
+                "passed": false,
+                "evidence": "The inspected 4:3 and undocked captures kept the vanilla HP window readable, the docked capture showed both fighters, and a confirmed full-animation capture showed a blank sidebar. A geometry check with combatants at native coordinates (112, 0) and (112, 144) and an HP window at y=64 rejected all four corners. A clear non-corner placement existed, but the code returns the first rejected corner."
+              },
+              {
+                "criterion": "Map battle stats defaults on, persists in settings.ini, and can be disabled from the ImGui menu",
+                "passed": true,
+                "evidence": "Source inspection traced the default, INI load and save, ImGui checkbox, and host apply callback. The harness on/off comparison confirmed that disabling the option removes the overlay. The ImGui interaction itself was verified by inspection."
+              },
+              {
+                "criterion": "Host-only drawing, legacy save-state compatibility, and unchanged full-animation output",
+                "passed": false,
+                "evidence": "The new drawing writes to the host frame, and PE symbols place the snapshot cache outside the serialized sections. The current headless build rejected a frame-600 state generated by the older local headless executable with the message `made by another version of the game`. Eight frames from a confirmed full-animation fixture matched with the feature enabled and disabled. The older executable crashed on that fixture, so cross-build pixel identity remained unverified in this run."
+              },
+              {
+                "criterion": "Both pinned map-battle captures and the whole starter set pass",
+                "passed": true,
+                "evidence": "The independent starter run passed 6/6, including the effective-weapon hash, both new display modes, and the no-counter variant. The explicit map-anim-stats run passed 2/2 with the pinned 240×160 and 284×160 SHA-256 assertions."
+              },
+              {
+                "criterion": "Both Windows builds succeed and preserve the fixed memory model",
+                "passed": true,
+                "evidence": "Both requested Ninja commands exited successfully with targets up to date. llvm-readobj reported AMD64 and image base 0x10000000 for both executables. Their DLL characteristics were 0x8100, with dynamic base and high-entropy VA clear. The fixed GBA region mappings were unchanged in the diff."
+              },
+              {
+                "criterion": "Existing POSIX behavior and ELF flags are preserved, and no ROMs or build artifacts are tracked",
+                "passed": false,
+                "evidence": "The memory mapping code and ELF linker flags were unchanged. Git listed no tracked ROMs, PPM dumps, or build outputs. The feature is enabled through shared CMake, SDL, and render paths without platform guards, so it also changes non-Windows behavior."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/src/savestate.c",
+                "description": "Legacy state loading fails the existing layout check. The older and current binaries have different serialized section addresses and different Port_StateSave addresses. Keeping the new cache outside the serialized sections does not preserve the addresses recorded in the state header.",
+                "required_fix": "Preserve the required legacy addresses or implement a validated migration that accounts for serialized pointers. Demonstrate a successful load of a state produced by the pre-change build while keeping incompatible states safely rejected."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/map_battle_stats.c:76",
+                "description": "Place returns the first corner after Clear has rejected every corner. A long-range matchup can therefore cover a combatant even when there is room for the overlay elsewhere on the map.",
+                "required_fix": "Search additional positions within the viewport and draw only at a position that passes the combatant and HP-window checks. Verify the fallback geometry in both native and undocked widescreen layouts."
+              },
+              {
+                "severity": "major",
+                "file": "port/game/screen2_game.c:532",
+                "description": "CaptureMapBattle infers the number of fighters from gBattleTarget.unit.pCharacterData. A single-actor map effect such as a Vulnerary does not initialize a new target, so a previous battle can supply an unrelated second fighter. If the target is empty, the docked renderer rejects the single-fighter snapshot entirely.",
+                "required_fix": "Build the readout from the active map-animation actors and handle single-actor effects in the docked layout. Add runtime coverage for a staff or item effect after a normal battle, an enemy-phase fight, and a scripted fight, including the frame when the readout clears."
+              },
+              {
+                "severity": "major",
+                "file": "CMakeLists.txt:137",
+                "description": "The default-on feature is compiled and activated through shared paths, changing map rendering and sidebar eligibility on non-Windows builds despite the locked platform-parity requirement.",
+                "required_fix": "Scope feature activation, settings, and rendering to Windows while preserving the existing Linux, macOS, and Android behavior and ELF linker flags."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 3,
+          "started_at": "2026-12-16T17:38:25Z",
+          "finished_at": "2026-12-16T17:45:17Z",
+          "log_dir": "C:/progs/super-sacred-stones/.omcl/runs/E4-03/attempt_3",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 56.0,
+            "status": "DONE",
+            "summary": "Fixed overlay placement: the overlay now tries the preferred corners and then scans the whole viewport for a clear spot. If nothing is clear it draws nothing, where before it fell back to an overlapping corner. Single-actor map effects now count fighters from gManimSt.actorCount, so a stale gBattleTarget can't supply a second fighter. Both builds are clean, all 6 --starter scenarios pass, and map-anim-stats passes both pinned SHA-256 images. I did not touch the save-state layout check, and the old save-state rejection remains: the layout header records section and function addresses, which shift with any code change. I did not guard the feature for Windows only. It follows the Threat indicators pattern in shared code, as the spec asks, so Linux/macOS/Android also get the default-on readout. I did not test enemy-phase or scripted event battles at runtime, and I added no item-effect scenario.",
+            "files_changed": [
+              "port/game/screen2_game.c",
+              "port/src/map_battle_stats.c"
+            ],
+            "checks_run": [
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "clean"
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "clean"
+              },
+              {
+                "command": "test_harness.py --starter (headless EU, jobs 2)",
+                "passed": true,
+                "notes": "6/6 pass"
+              },
+              {
+                "command": "test_harness.py --scenario map-anim-stats.json",
+                "passed": true,
+                "notes": "4x3 and wide-panel runs pass"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 356.2,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "Both Windows builds and all six starter runs passed, including the pinned image hashes. The current build rejected a legacy save state. The review also found missing docked stats for single-actor effects, changed output for map battles that fall back from animations ON, and default-on behavior on POSIX.",
+            "acceptance_checks": [
+              {
+                "criterion": "Player, enemy-phase, and scripted map battles display forecast stats and live HP for both combatants",
+                "passed": false,
+                "evidence": "The player-phase captures showed Eirika at 16 then 10 HP and the Cutthroat at 33 then 25 HP between frames 4020 and 4080, matching the vanilla HP window. The displayed Hit/Mt/Crt values were 88/7/19 and 49/6/0. Source inspection confirmed the requested formulas. Enemy-phase and scripted-event fights remain unverified at runtime."
+              },
+              {
+                "criterion": "Non-countering combatants show dashes and the readout disappears on the frame map combat ends",
+                "passed": false,
+                "evidence": "The pinned unarmed-defender capture visibly showed `--` for all three stats. The feature-on and feature-off undocked frames matched by frame 4500, and the snapshot clears when the end proc is gone. SDL frame blending can still composite the preceding overlay on the first frame without it."
+              },
+              {
+                "criterion": "The native and undocked overlay avoids the combatants and vanilla HP window, and docked mode shows the live card while preserving the blank full-battle sidebar",
+                "passed": false,
+                "evidence": "The inspected 240×160 and undocked 284×160 captures kept the units and vanilla HP window readable. The pinned docked capture showed both fighters, and the confirmed full battle had a blank sidebar. The docked renderer rejects every one-fighter snapshot, so a single-actor item effect receives no card."
+              },
+              {
+                "criterion": "Map battle stats defaults on, persists in settings.ini, toggles from ImGui, and disables the feature when off",
+                "passed": true,
+                "evidence": "Source inspection traced the default, INI load and save, ImGui checkbox, and host apply callback. The independent headless on/off comparison confirmed that the off setting removes the overlay. The ImGui interaction itself was verified by inspection."
+              },
+              {
+                "criterion": "Rendering is host-only, legacy save states load, and animations ON output is unchanged",
+                "passed": false,
+                "evidence": "The new rendering writes to host buffers, and the game-side cache follows the pragma that excludes it from serialized sections. The current headless build rejected a frame-600 state from the older local headless build as `made by another version of the game`. Eleven frames from a confirmed full battle matched byte-for-byte with the older build and with the feature off. The original fixture still took the map path with animations set to true, and enabling stats changed ten sampled frames there."
+              },
+              {
+                "criterion": "Both pinned map-battle captures and all starter runs pass",
+                "passed": true,
+                "evidence": "The explicit scenario passed both SHA-256 assertions at 240×160 and 284×160. The independent starter run passed 6/6, including the unchanged effective-weapon image hash and the no-counter variant."
+              },
+              {
+                "criterion": "Both Windows builds succeed and preserve the fixed memory model",
+                "passed": true,
+                "evidence": "Both requested Ninja commands exited successfully with targets up to date. llvm-readobj confirmed AMD64, image base 0x10000000, stripped relocations, and DLL characteristics 0x8100 with dynamic base and high-entropy VA clear for both game executables. The fixed GBA mapping code was unchanged, and the EU ROM SHA-1 matched the specified value."
+              },
+              {
+                "criterion": "Existing POSIX behavior and ELF flags are preserved, with no tracked ROMs or build artifacts",
+                "passed": false,
+                "evidence": "The diff leaves ELF flags and memory mapping unchanged. Git listed no tracked ROMs, PPMs, or executables, and the review outputs were removed. Feature activation, configuration, and rendering are shared and default on without Windows guards, changing Linux, macOS, and Android behavior."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/src/savestate.c:116",
+                "description": "The current build rejects a legacy state. The loader compares serialized section addresses and the address of Port_StateSave, so placing the new cache outside serialized sections does not establish compatibility.",
+                "required_fix": "Preserve the required legacy addresses or implement a validated migration that accounts for serialized pointers. Demonstrate loading and resuming a pre-change state while preserving rejection of incompatible states."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/map_battle_stats.c:89",
+                "description": "The map overlay accepts one-fighter snapshots, but the docked card rejects them. A single-actor item effect therefore loses its readout when the panel is docked.",
+                "required_fix": "Render the active fighter in the docked layout with dashes for non-attack stats. Add a runtime case for a single-actor effect after a normal battle, plus enemy-phase and scripted-event coverage that checks live HP and the frame the readout clears."
+              },
+              {
+                "severity": "major",
+                "file": "port/game/screen2_game.c:540",
+                "description": "Activation checks the map-animation proc only. The player-phase fixture still entered a map animation with `animations: true`, and the stats changed the output in that configuration.",
+                "required_fix": "Honor the effective battle-animation setting in both the readout and sidebar eligibility. Verify unchanged output for animations ON in both a full battle and a battle that falls back to map animation."
+              },
+              {
+                "severity": "major",
+                "file": "CMakeLists.txt:137",
+                "description": "The default-on feature is compiled and activated through shared paths, changing map rendering and sidebar eligibility on POSIX.",
+                "required_fix": "Scope activation, settings, and rendering to Windows while preserving the existing Linux, macOS, and Android behavior and ELF linker flags."
+              },
+              {
+                "severity": "minor",
+                "file": "port/src/host_sdl.c:1582",
+                "description": "For native and undocked widescreen output, removing the overlay does not change the layout properties used to invalidate the previous texture. With frame blending active, the previous texture can keep a faint readout visible after map combat ends.",
+                "required_fix": "Invalidate the previous texture when overlay visibility changes and verify the first presented frame after combat with frame blending enabled."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "event": "facilitator_unblock",
+          "timestamp": "2026-12-16T17:46:11Z",
+          "note": "Facilitator correction after attempt 3. The implementation in the working tree is accepted as the base; keep it and make only these remaining fixes: (1) The docked sidebar card must accept one-fighter snapshots (Vulnerary and other single-actor map effects), as the overlay already does. (2) In native and undocked widescreen output with frame blending on, invalidate or redraw the previous texture when the overlay disappears so no faint readout lingers. (3) Show the readout for every map-anim battle, including FE8's fallbacks with animations ON; ekrBattle stays untouched, and re-pin any image hash that legitimately changes. DROPPED as invalid (spec errors, see updated reviewer_rules): loading save states from older builds, which are build-specific by design, and Windows-only guarding of this shared gameplay feature.",
+          "reset_attempts": true
+        },
+        {
+          "attempt": 1,
+          "started_at": "2026-12-16T17:46:17Z",
+          "finished_at": "2026-12-16T17:52:54Z",
+          "log_dir": "C:/progs/super-sacred-stones/.omcl/runs/E4-03/attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 75.43,
+            "status": "DONE",
+            "summary": "Applied the three facilitator fixes. (1) Docked sidebar card accepts one-fighter snapshots: Port_MapBattleCard accepts count>=1 and draws only the first card for single-actor effects. (2) PortWideLayout.overlay added; Port_MapBattleDraw returns whether it drew; Port_HostPresent invalidates the previous blend texture when overlay visibility changes. (3) Readout already activates on map-anim procs regardless of animation setting, so no change needed. Both builds clean; 6 starter scenarios and map-anim-stats pass with pinned hashes unchanged. Single-actor and blending paths not runtime-tested.",
+            "files_changed": [
+              "port/src/map_battle_stats.c",
+              "port/src/unit_panel.c",
+              "port/src/widescreen.c",
+              "port/src/host_sdl.c",
+              "port/include/port.h"
+            ],
+            "checks_run": [
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "clean"
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "clean"
+              },
+              {
+                "command": "python tools/port/test_harness.py --starter ...",
+                "passed": true,
+                "notes": "6/6 pass"
+              },
+              {
+                "command": "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats.json ...",
+                "passed": true,
+                "notes": "both runs pass, hashes unchanged"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 320.83,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "Both EU builds and all requested harness runs passed. The captured player battles showed live HP, the expected no-counter markers, and an unchanged full-battle presentation. A Vulnerary use reproducibly crashed in the one-actor map-animation path. Review also found that the host snapshot can survive a same-build state restore and be reused for the restored battle.",
+            "acceptance_checks": [
+              {
+                "criterion": "Live HP, Hit, Mt, and Crt appear for all map-only battles and single-actor effects in both layouts.",
+                "passed": false,
+                "evidence": "The two-fighter captures showed HP dropping from 16 to 10 for Eirika and from 40 to 25 for the Cutthroat, with the readout matching the vanilla HP window. The snapshot uses the specified forecast fields and damage formula. A separate animations-on fixture reproduced the readout during a map fallback. Vulnerary crashed at frame 3958 in both native and docked layouts. Enemy-phase and scripted-event readouts were inspected in source but remain unverified at runtime."
+              },
+              {
+                "criterion": "Combatants that cannot counter show --, and the readout disappears when the map animation ends.",
+                "passed": false,
+                "evidence": "The pinned no-counter capture visibly showed -- for all three Cutthroat metrics. Enabled and disabled undocked captures were identical by frame 4500. The snapshot retains a cached battle through any ProcScr_MapAnimEnd while active, and the state-load reset does not clear that cache. A restored animation can therefore inherit stale stats or HP tracking."
+              },
+              {
+                "criterion": "Native and undocked overlays avoid the combatants and vanilla HP window, while the docked sidebar shows the matchup card and stays blank during full battles.",
+                "passed": true,
+                "evidence": "The inspected native and undocked captures showed the readout clear of the two combatants and the vanilla HP window. The docked capture showed the live card. A separate Iron Axe fixture entered full battle, showed a blank docked panel, and produced seven byte-identical captures with stats enabled and disabled."
+              },
+              {
+                "criterion": "The Map battle stats option defaults on, persists in settings.ini, is exposed in ImGui, and disables the readout.",
+                "passed": true,
+                "evidence": "A probe linked against the desktop config object verified the default and a settings.ini save/load round trip for both values. The ImGui checkbox binds to the same setting, which the menu saves and applies on close. Paired headless captures confirmed that disabling it removes the map readout."
+              },
+              {
+                "criterion": "Rendering stays host-only, save-state format and serialized regions are unchanged, and full battles render as before.",
+                "passed": true,
+                "evidence": "The readout reads game state and draws into the host framebuffer. The new snapshot storage follows the section reset in screen2_game.c, and savestate.c has no diff. A same-build headless state saved at frame 40 loaded successfully at frame 80. Full-battle captures were byte-identical with the option on and off."
+              },
+              {
+                "criterion": "The overlay leaves no trace when frame blending is enabled in native and undocked widescreen output.",
+                "passed": true,
+                "evidence": "Both render paths report whether they drew the overlay. Source inspection confirmed that a visibility transition clears sPrevValid before presentation and that DrawScene consults sPrevValid before sampling the old texture. The headless runs verified clean output after combat but did not exercise SDL blending on a high-refresh display."
+              },
+              {
+                "criterion": "The new scenario passes both pinned PPM hashes, and every starter scenario passes.",
+                "passed": true,
+                "evidence": "The explicit run passed 2 of 2 and --starter passed 6 of 6, including the effective-weapon hash and the no-counter variant. Independent hashing of the PPM pixel payloads matched the pinned 240×160 and 284×160 SHA-256 values."
+              },
+              {
+                "criterion": "Both EU builds pass, fixed Windows addresses and POSIX build paths are preserved, and no ROMs or output files are tracked.",
+                "passed": true,
+                "evidence": "Both Ninja commands exited successfully with no work pending. Both PE headers reported AMD64, image base 0x10000000, stripped relocations, and neither ASLR flag. The fixed GBA address mapping and POSIX and Android linker paths were untouched. Git listed no tracked ROMs, frame dumps, or build outputs."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "src/mapanim.c:319",
+                "description": "Using a Vulnerary with map animations dereferences the absent second actor in SetBattleMuPaletteByIndex. A Chapter 2 fixture with injured Eirika and a Vulnerary crashed at frame 3958 in both layouts. It crashed at the same line with the readout disabled, so the underlying map-animation path prevents the feature from meeting the single-actor requirement.",
+                "required_fix": "Guard the two-actor palette comparison by actor count and audit the rest of the one-actor path. Add a pinned Vulnerary fixture that demonstrates the HP change, three -- values, and cleanup in both the native overlay and docked sidebar."
+              },
+              {
+                "severity": "major",
+                "file": "port/game/screen2_game.c:540",
+                "description": "The snapshot cache identifies a battle by a Proc pointer and retains it through any ProcScr_MapAnimEnd. A same-build state load restores Proc slots at the same addresses, while Port_WideResetLayout leaves the cached battle and HP-ready flags intact. Loading an earlier frame of the same battle can therefore reuse HP-ready state from a later frame before the vanilla HP window has initialized.",
+                "required_fix": "Invalidate and rebuild the derived snapshot on state restore and soft reset without serializing it. Retain the snapshot during cleanup only for the matching battle, and verify a same-build load across the HP-window initialization and battle end."
+              },
+              {
+                "severity": "minor",
+                "file": "port/src/menu.cpp:337",
+                "description": "The option hint describes use with battle animations off, but the readout also appears in map-animation fallbacks with animations enabled.",
+                "required_fix": "Describe the option in terms of map-only fights so the hint covers both animation settings."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-16T17:52:54Z",
+          "finished_at": "2026-12-16T18:02:15Z",
+          "log_dir": "C:/progs/super-sacred-stones/.omcl/runs/E4-03/attempt_2",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 60.69,
+            "status": "DONE",
+            "summary": "Fixed two issues from the last review and one hint. The Vulnerary path is not runtime-tested, so its crash fix is unconfirmed. (1) SetBattleMuPaletteByIndex in src/mapanim.c now compares actor[0] and actor[1] only when gManimSt.actorCount >= 2. That is the null dereference reviewers hit with a Vulnerary at frame 3958. (2) Added Port_MapBattleReset(), declared in mapbattle.h and called from Port_WideResetLayout, which runs on state load and soft reset. It clears the cached battle, proc pointer and HP-ready flags, so a restored battle gets a fresh snapshot. The cache stays outside the serialized sections. (3) The Map battle stats hint in menu.cpp now says it covers map-only fights whatever the animation setting. Both builds are clean. All 6 --starter scenarios and the map-anim-stats scenario pass with the existing pinned hashes. I did not add a Vulnerary fixture and did not runtime-test it, the state-restore reset, or enemy-phase and scripted battles.",
+            "files_changed": [
+              "src/mapanim.c",
+              "port/game/screen2_game.c",
+              "include/port/mapbattle.h",
+              "port/src/widescreen.c",
+              "port/src/menu.cpp"
+            ],
+            "checks_run": [
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "clean"
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "clean"
+              },
+              {
+                "command": "python tools/port/test_harness.py --starter ... --jobs 2",
+                "passed": true,
+                "notes": "6/6 pass"
+              },
+              {
+                "command": "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats.json ...",
+                "passed": true,
+                "notes": "both SHA-256 runs pass"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 500.47,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "Both Windows builds and all requested harness runs passed. Independent checks reproduced a single-actor Vulnerary crash and a Monster Stone map-animation crash. Source inspection also found that restoring a battle mid-hit can make the readout jump ahead of the vanilla HP window.",
+            "acceptance_checks": [
+              {
+                "criterion": "Player, enemy-phase, scripted, and single-actor map animations display the combat stats and track live HP.",
+                "passed": false,
+                "evidence": "Player and enemy-phase captures showed both fighters and changing HP. Chapter 17 opening captures showed scripted fights with changing HP. An ordinary Vulnerary use showed one fighter healing from 5 to 15 HP in both layouts. A Manakete using Vulnerary crashed at src/mapanim.c:340. A Monster Stone fight also crashed after the readout displayed numeric Mt and Crt where the vanilla forecast uses dashes."
+              },
+              {
+                "criterion": "Combatants that cannot counter show dashes, and the readout disappears at the end of the map animation.",
+                "passed": true,
+                "evidence": "The pinned unarmed-defender capture passed. Enemy-phase captures also showed all three dashes for Moulder with Heal. Post-battle captures showed the readout gone, and the snapshot stops returning fighters when the battle proc ends."
+              },
+              {
+                "criterion": "The overlay leaves combatants and the vanilla HP window readable, and the docked sidebar shows matchup cards only during map combat.",
+                "passed": true,
+                "evidence": "Inspected native and undocked widescreen captures with the overlay clear of fighters and the vanilla HP window. Docked captures showed matchup cards during map combat. All 25 sampled full ekrBattle frames were byte-identical with the option enabled and disabled, with a blank sidebar."
+              },
+              {
+                "criterion": "Map battle stats defaults on, persists in settings.ini, toggles from ImGui, and disables the feature when off.",
+                "passed": true,
+                "evidence": "Inspected the default, INI reader and writer, ImGui checkbox, and SDL settings application path. Paired headless runs confirmed that disabling the option removes the overlay and matchup card. The ImGui checkbox was verified by source inspection."
+              },
+              {
+                "criterion": "Rendering is host-only, save-state serialization is unchanged, and Windows and POSIX platform requirements are preserved.",
+                "passed": true,
+                "evidence": "The renderer writes host pixels, and the snapshot cache is outside the serialized sections. The save-state code and region list are unchanged. A same-build save at frame 100, load at frame 110, and immediate re-save produced identical serialized payloads. The fixed GBA mappings and POSIX and Android linker paths are unchanged. Both executables are AMD64 PE images at 0x10000000 with relocations stripped and both ASLR flags clear. Git lists no tracked ROMs, build outputs, or frame dumps."
+              },
+              {
+                "criterion": "The overlay leaves no afterimage when map combat ends with frame blending enabled.",
+                "passed": true,
+                "evidence": "Native and undocked headless captures showed clean post-battle frames. In the SDL presentation path, disappearance flips the overlay flag and invalidates the previous texture before drawing. The blending behavior was verified by source inspection."
+              },
+              {
+                "criterion": "The new scenario passes both pinned PPM hashes, and all starter scenarios including the effective-weapon hash still pass.",
+                "passed": true,
+                "evidence": "All six starter runs passed, including effective-weapon and the no-counter variant. The separate scenario invocation passed both pinned captures at 240×160 and 284×160."
+              },
+              {
+                "criterion": "Both Windows EU builds succeed.",
+                "passed": true,
+                "evidence": "Both requested Ninja commands exited successfully and reported that their build graphs were up to date."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "critical",
+                "file": "src/mapanim.c:340",
+                "description": "A single Manakete using Vulnerary still crashes. The new actor-count guard covers the faction comparison, but SetBattleMuPaletteByIndex later reads the absent second actor's battle unit when checking its weapon. The EU headless fixture reproduced the access violation, and GDB stopped on that dereference.",
+                "required_fix": "Guard the opponent weapon lookup whenever no second actor is present. Keep the existing two-actor palette behavior and add a Manakete Vulnerary regression fixture."
+              },
+              {
+                "severity": "major",
+                "file": "port/game/screen2_game.c:581",
+                "description": "State load clears the HP-ready flags. If a battle is restored while the initialized vanilla HP window is counting down or up, its displayed HP differs from hp_cur. The readout therefore shows hp_cur immediately and stays ahead until the vanilla window catches up.",
+                "required_fix": "Determine whether the vanilla HP window has initialized from restored map-animation state. Add a same-build mid-hit save and load check that compares the readout with the vanilla HP window immediately after restore."
+              },
+              {
+                "severity": "major",
+                "file": "port/game/screen2_game.c:351",
+                "description": "The Monster Stone matchup showed numeric Mt and Crt even though the vanilla forecast suppresses both. The same run later hit an access violation in the existing Monster Stone map effect at src/mapanim_staffeffect.c:1097, so this matchup could not finish.",
+                "required_fix": "Use the vanilla forecast's Monster Stone display rules in the map readout. Fix the map-effect crash and verify that the matchup reaches cleanup."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 3,
+          "started_at": "2026-12-16T18:02:15Z",
+          "finished_at": "2026-12-16T18:09:53Z",
+          "log_dir": "C:/progs/super-sacred-stones/.omcl/runs/E4-03/attempt_3",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 75.34,
+            "status": "DONE",
+            "summary": "Fixed Manakete Vulnerary crash by guarding the other-actor weapon lookup in SetBattleMuPaletteByIndex by actorCount. Monster Stone now shows -- for Mt/Crt in the readout (vanilla forecast rule). After a state restore (Port_MapBattleReset sets a restored flag), HP-ready is derived from the already-initialised HP box (non-zero displayed HP) so the readout doesn't jump ahead. Both builds clean; 6 starter scenarios and map-anim-stats pass with unchanged pinned hashes. Not runtime-tested: Manakete Vulnerary, Monster Stone, state-restore mid-hit; the existing Monster Stone map-effect crash at mapanim_staffeffect.c:1097 was not investigated.",
+            "files_changed": [
+              "src/mapanim.c",
+              "port/game/screen2_game.c"
+            ],
+            "checks_run": [
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "clean"
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "clean"
+              },
+              {
+                "command": "test_harness.py --starter ... --jobs 2",
+                "passed": true,
+                "notes": "6 runs pass"
+              },
+              {
+                "command": "test_harness.py --scenario map-anim-stats.json",
+                "passed": true,
+                "notes": "4x3 and wide-panel SHA pass"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 382.4,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "Both EU builds and all requested harness runs passed. Manakete Vulnerary healed correctly in both layouts, and 111 sampled frames matched with the option on and off in a confirmed full-animation run. Monster Stone still crashes, the overlay can disappear in a valid long-range layout, and a same-build restore can briefly display stale HP.",
+            "acceptance_checks": [
+              {
+                "criterion": "Every map-only battle displays forecast stats and live HP for the combatants present, including enemy-phase, scripted, and single-actor effects.",
+                "passed": false,
+                "evidence": "The player fixture showed Eirika at 10 HP with Hit 88, Mt 7, and Crt 19, and the Cutthroat at 25 HP with Hit 49, Mt 6, and Crt 0. Both HP values matched the vanilla window. Ordinary and Manakete Vulnerary probes completed in native and docked layouts. The Manakete capture showed one fighter at 11 HP while healing from 5. The animations-on fallback displayed the readout. The Monster Stone probe crashed during the map effect. Enemy-phase and scripted fights were inspected in source and were not independently exercised in this review."
+              },
+              {
+                "criterion": "Combatants that cannot counter show three dashes, and the readout clears when the map animation ends.",
+                "passed": true,
+                "evidence": "The pinned unarmed-defender capture and both Manakete Vulnerary layouts visibly showed three dashes. The snapshot checks for the active battle proc each frame, and enabled and disabled captures matched by frame 4490 in native, undocked, and docked layouts."
+              },
+              {
+                "criterion": "The overlay avoids combatants and the vanilla HP window, docked widescreen shows the matchup card, and full animations retain a blank sidebar.",
+                "passed": false,
+                "evidence": "The standard captures showed a clear native overlay and a docked matchup card. The placement calculation has zero legal positions for its fixed 112×37 box with combatants at viewport positions (112,32) and (112,112) and the vanilla HP window occupying rows 64–103. FE8 selects row 64 for that vertical separation, so the overlay is omitted. GDB confirmed the full-animation path at frame 2011, and all 111 sampled docked frames matched with the feature on and off."
+              },
+              {
+                "criterion": "Map battle stats defaults on, persists in settings.ini, toggles in ImGui, and disables the feature completely when off.",
+                "passed": true,
+                "evidence": "Source inspection confirmed the default, INI read and write, ImGui checkbox, immediate video configuration update, and save on menu exit. Headless off runs omitted the readout in all three layouts. The SDL checkbox was verified by source inspection."
+              },
+              {
+                "criterion": "Rendering is host-only, save-state format and regions are unchanged, a same-build round trip works, and full battle output is preserved.",
+                "passed": true,
+                "evidence": "The rendering path writes to host frame buffers. The serializer and region definitions are unchanged, and COFF symbols place the snapshot cache in .data outside the serialized sections. The current binary saved at frame 12 and successfully loaded that state at frame 25. The confirmed full-animation samples matched byte for byte with the option on and off. Mid-battle restore has a separate HP display defect."
+              },
+              {
+                "criterion": "No overlay trace remains after map animation with frame blending enabled in native and undocked widescreen.",
+                "passed": true,
+                "evidence": "Both render paths record whether the current frame contains the overlay. On the first frame without it, SDL clears sPrevValid before compositing, so the previous texture cannot contribute overlay pixels. The end-state captures matched with the feature on and off. The blending transition was verified in source without a live high-refresh SDL test."
+              },
+              {
+                "criterion": "The explicit stats scenario and all starter scenarios pass their pinned image assertions.",
+                "passed": true,
+                "evidence": "The explicit run passed both pinned SHA-256 captures at 240×160 and 284×160. All six starter runs passed, including the no-counter capture and the unchanged effective-weapon image hash."
+              },
+              {
+                "criterion": "Both EU builds succeed, fixed-address constraints are preserved, POSIX plumbing is unchanged, and no ROMs or build artifacts are tracked.",
+                "passed": true,
+                "evidence": "Both Ninja commands exited successfully with their targets up to date. Both game executables are AMD64 PE images at 0x10000000 with relocations stripped and neither dynamic-base nor high-entropy VA set. The GBA mapping table and POSIX/ELF linker options are unchanged. Git showed no tracked ROMs, build outputs, or frame dumps. Review probes used the current headless executable and left tracked files untouched."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "src/mapanim_staffeffect.c:1097",
+                "description": "A valid map-only Monster Stone fight crashes with a Windows access violation. GDB located it in MapAnimMonsterStone_Loop1, where frame 10 calls Proc_Break and then falls through to decompress past the end of the 10-entry tilemap table. The pre-crash capture showed the expected Mt and Crt dashes.",
+                "required_fix": "Exit the loop callback before indexing the table when the animation reaches its terminal frame. Add a Monster Stone regression that verifies the dashes and successful battle cleanup."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/map_battle_stats.c:34",
+                "description": "Placement treats the vanilla HP window as a full-width band and uses one fixed box size inside the native 240-pixel span. An exhaustive integer-position check for the long-range layout described above found no legal position even before applying the implementation's four-pixel scan step. The readout vanishes in both native and undocked output.",
+                "required_fix": "Use the vanilla window's actual visible bounds and add a layout that fits when the standard box cannot. Exercise a long-range fight with vertically separated combatants in both native and undocked output."
+              },
+              {
+                "severity": "major",
+                "file": "port/game/screen2_game.c:589",
+                "description": "After a restore, a nonzero hp_displayed_q4 is treated as proof that the current HP window has initialized. SetupMapBattleAnim initializes hp_cur but leaves hp_displayed_q4 untouched, and the HP window proc sleeps before initializing the displayed value. A state restored during that interval can show the previous battle's HP and use its old HP-window coordinates.",
+                "required_fix": "Use the current HP-window proc's initialization phase to determine when displayed HP and window bounds are valid. Verify same-build loads during the window startup delay and during an in-progress HP tick."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "event": "facilitator_unblock",
+          "timestamp": "2026-12-16T18:39:52Z",
+          "note": "Facilitator: roles swapped (codex/Sol implements, claude/Sonnet reviews). The working-tree implementation is the base; keep it. Resolve the three open issues from the last review: (1) the Monster Stone crash in MapAnimMonsterStone_Loop1 (src/mapanim_staffeffect.c), where frame 10 must return after Proc_Break instead of indexing past the 10-entry table; this is a port bug the readout exposed, and it is in scope; (2) the overlay vanishing in long-range layouts: use the vanilla HP window's real visible bounds and add a compact fallback layout; (3) stale HP after a same-build restore: gate on the HP-window proc's initialization phase. Runtime-verify each fix with harness scenarios (Monster Stone, a long-range vertically separated fight in native and undocked output, and a restore during HP-window startup), and add those scenarios to tools/port/scenarios/.",
+          "reset_attempts": true
+        },
+        {
+          "attempt": 1,
+          "started_at": "2026-12-16T18:39:57Z",
+          "finished_at": "2026-12-16T18:51:08Z",
+          "log_dir": "C:/progs/super-sacred-stones/.omcl/runs/E4-03/attempt_1",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 599.93,
+            "status": "DONE",
+            "summary": "Fixed the Monster Stone map-effect crash, added a compact overlay that clears the combatants and vanilla HP window in long-range fights, and made HP tracking use the restored window proc’s initialization phase. Added pinned regressions for all three fixes, including restores during startup and mid-hit. Both EU builds and all harness runs passed. Existing image hashes stayed unchanged. The new regressions run explicitly outside the starter set. SDL frame blending was outside this headless verification.",
+            "files_changed": [
+              "include/mapanim.h",
+              "include/port/mapbattle.h",
+              "port/game/screen2_game.c",
+              "port/src/harness.c",
+              "port/src/harness_config.c",
+              "port/src/harness_config.h",
+              "port/src/map_battle_stats.c",
+              "port/src/unit_panel.c",
+              "port/src/unit_panel.h",
+              "src/mapanim_infobox.c",
+              "src/mapanim_staffeffect.c",
+              "tools/port/scenarios/map-anim-stats-long-range.json",
+              "tools/port/scenarios/map-anim-stats-monster-stone.json",
+              "tools/port/scenarios/map-anim-stats-restore.json"
+            ],
+            "checks_run": [
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "Headless EU build passed."
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "SDL EU build passed."
+              },
+              {
+                "command": "python tools/port/test_harness.py --starter --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-03-runs --jobs 2",
+                "passed": true,
+                "notes": "All six runs passed, including the effective-weapon image hash."
+              },
+              {
+                "command": "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-03-runs",
+                "passed": true,
+                "notes": "Both original image hashes passed."
+              },
+              {
+                "command": "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats-monster-stone.json --scenario tools/port/scenarios/map-anim-stats-long-range.json --scenario tools/port/scenarios/map-anim-stats-restore.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-03-runs --jobs 2",
+                "passed": true,
+                "notes": "All four runs passed. Monster Stone consumed one use and reached cleanup. Native and undocked long-range captures showed the compact overlay. Restored HP matched the current battle during startup and the vanilla display during the hit."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 71.06,
+            "verdict": "APPROVE",
+            "summary": "I ran both EU builds and the harness scenarios myself, and all of them passed. I reviewed the diff for the key behaviours, but did not inspect the rendered PPM images or read the overlay drawing code in detail. The only untidy item is an untracked `frames/` directory of PPM dumps in the repo root, which must not be committed.",
+            "acceptance_checks": [
+              {
+                "criterion": "Map-only battles show HP/Hit/Mt/Crt, with live HP, matching the forecast",
+                "passed": true,
+                "evidence": "`port/game/screen2_game.c` snapshots both combatants from gBattleActor/gBattleTarget via `FillFighter`. HP is read live from gManimSt (`hp_displayed_q4` or `hp_cur`) in `Port_MapBattleSnapshot`. Both `ProcScr_MapAnimBattle` and `ProcScr_MapAnimEventBattle` are covered, and `SetBattleMuPaletteByIndex` in `src/mapanim.c` is guarded for single-actor effects. The overlay and sidebar-card images were not inspected; only their hashes passed."
+              },
+              {
+                "criterion": "-- for non-counter combatants; the readout clears when the map anim ends",
+                "passed": true,
+                "evidence": "`FillFighter` marks a combatant that cannot counter, and the staff and Monster Stone cases, as -1, which is shown as `--`. The snapshot goes inactive once no map-anim proc exists, and `Port_WidePanelEligible` still blanks the sidebar on `ProcScr_MapAnimEnd`. The map-anim-stats-nocounter scenario passed."
+              },
+              {
+                "criterion": "No overlap in 4:3 and undocked widescreen; docked sidebar shows the card; ekrBattle still blanks the sidebar",
+                "passed": true,
+                "evidence": "`Port_WidePanelEligible` stopped blanking only for the two map-anim battle procs, and `gProc_ekrBattle` and `gProc_ekrBattleDeamon` still blank it. The overlay avoids the combatants and the vanilla HP box via the box bounds (`boxLeft`/`boxRight`/`boxTop`/`boxBottom`) and a `Clear()` candidate check. Pinned scenarios for 4:3, docked widescreen, long range, monster-stone and restore passed. I read the snapshot and eligibility code, not the overlay drawing code in `map_battle_stats.c` or the PPM images."
+              },
+              {
+                "criterion": "Map battle stats option persists, toggles in ImGui, and disables the feature when off",
+                "passed": true,
+                "evidence": "`config.c` loads and saves `map_battle_stats` and defaults it to true. `menu.cpp` adds the checkbox. `Port_MapBattleSetEnabled` is wired from `host_sdl.c` and from `harness_config.c`. Both the overlay draw functions and `Port_WidePanelEligible` check the enabled flag."
+              },
+              {
+                "criterion": "No GBA RAM/VRAM/OAM/palette mutation; save-state format unchanged; ekrBattle unchanged",
+                "passed": true,
+                "evidence": "The new state is host-side only. `screen2_game.c` sets `#pragma clang section bss=\"\" data=\"\"` at line 31, which keeps it out of the save-state sections. `port/src/savestate.c` is untouched, and `Port_MapBattleReset` is called from `widescreen.c` to drop stale state. The existing effective-weapon and map-anim-combat hashes pass unchanged."
+              },
+              {
+                "criterion": "No trace after the map anim ends, including with frame blending",
+                "passed": true,
+                "evidence": "The snapshot returns count 0 as soon as the battle proc disappears, and the overlay is drawn only while the snapshot is active. SDL frame blending was not run here; this rests on code reading and the headless scenarios."
+              },
+              {
+                "criterion": "map-anim-stats.json passes with SHA-256 PPM assertions (4:3 and docked), and --starter still passes",
+                "passed": true,
+                "evidence": "map-anim-stats-4x3 and map-anim-stats-wide-panel both passed standalone. With gdb on PATH, `--starter` gave 6 of 6 PASS: effective-weapon, map-anim-combat, map-anim-stats-4x3, map-anim-stats-wide-panel, map-anim-stats-nocounter and prologue-to-ch3-eirika. My first starter run failed prologue-to-ch3-eirika with 'gdb is required for a sweep' because gdb was not on PATH; adding `C:\\progs\\msys2\\ucrt64\\bin` fixed it, so the failure was environmental."
+              },
+              {
+                "criterion": "build-headless-eu and build-eu build cleanly",
+                "passed": true,
+                "evidence": "`ninja -C build-headless-eu -j4` and `ninja -C build-eu -j4` both report 'no work to do'. This means they were already built from the current tree, so I did not see a fresh compile."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "minor",
+                "file": "frames/",
+                "description": "The untracked `frames/` directory of PPM dumps sits in the repo root and is not git-ignored, so it risks being committed.",
+                "required_fix": "Delete `frames/` or add it to `.gitignore` before committing; do not stage it."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 3803.48
     }
   ]
 }

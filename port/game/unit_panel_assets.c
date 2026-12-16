@@ -16,6 +16,7 @@
 #include "port/eu.h"
 #include "port/screen2.h"
 #include "port/unit_panel_assets.h"
+#include "port/mapbattle.h"
 #include "port/widescreen.h"
 #include "../include/port_assets.h"
 
@@ -79,11 +80,15 @@ unsigned char Port_UnitPanelWindowColor(void)
 
 unsigned char Port_WidePanelEligible(void)
 {
+    // Map-only battles keep the sidebar (it shows the live matchup card)
+    // unless the readout is turned off; full battle animations still blank it.
+    const bool8 mapBattle = Proc_Find(ProcScr_MapAnimBattle) || Proc_Find(ProcScr_MapAnimEventBattle);
+    if (mapBattle && !Port_MapBattleEnabled())
+        return FALSE;
     return Port_WidePanelDocked() &&
-        !EventEngineExists() && !BattleEventEngineExists() &&
+        (!EventEngineExists() || Proc_Find(ProcScr_MapAnimEventBattle)) && !BattleEventEngineExists() &&
         !Proc_Find(gProcScr_ChapterIntro) && !Proc_Find(gProcScr_ChapterIntroTitleOnly) &&
         !Proc_Find(gProc_ekrBattle) && !Proc_Find(gProc_ekrBattleDeamon) &&
-        !Proc_Find(ProcScr_MapAnimBattle) && !Proc_Find(ProcScr_MapAnimEventBattle) &&
         !Proc_Find(ProcScr_MapAnimEnd);
 }
 

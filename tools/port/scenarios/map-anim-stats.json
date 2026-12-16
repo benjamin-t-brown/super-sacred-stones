@@ -1,0 +1,161 @@
+﻿{
+  "version": 1,
+  "mode": "scenario",
+  "save": {
+    "source": "new",
+    "slot": 0
+  },
+  "start": {
+    "chapter_id": 2,
+    "animations": false
+  },
+  "limits": {
+    "frames": 4600,
+    "step_frames": 4200,
+    "wall_seconds": 30
+  },
+  "steps": [
+    {
+      "id": "combat-fixture",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "edit_units",
+      "units": [
+        {
+          "op": "edit",
+          "select": {
+            "charId": 1,
+            "faction": "blue"
+          },
+          "x": 2,
+          "y": 2,
+          "ranks": {
+            "sword": 251
+          },
+          "items": [
+            {
+              "itemId": 9
+            }
+          ]
+        },
+        {
+          "op": "edit",
+          "select": {
+            "unitId": 129
+          },
+          "x": 2,
+          "y": 3,
+          "stats": {
+            "maxHp": 40,
+            "hp": 40
+          },
+          "items": [
+            {
+              "itemId": 1
+            }
+          ],
+          "ranks": {
+            "sword": 121
+          }
+        }
+      ]
+    },
+    {
+      "id": "attack-input-1",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "attack-input-2",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "attack-input-3",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "attack-input-4",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "attack-input-5",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "battle-image",
+      "at": {
+        "frame": 4080
+      },
+      "op": "dump_ppm",
+      "name": "map-anim-stats"
+    }
+  ],
+  "assertions": [],
+  "runs": [
+    {
+      "name": "4x3",
+      "display": {
+        "map_battle_stats": true
+      },
+      "assertions": [
+        {
+          "id": "capture",
+          "kind": "ppm",
+          "name": "map-anim-stats",
+          "width": 240,
+          "height": 160,
+          "sha256": "ac1d0dfe4e376557c1921005a6faa28912cb26565f3737bb9436442a7d70e688"
+        }
+      ]
+    },
+    {
+      "name": "wide-panel",
+      "display": {
+        "widescreen": true,
+        "unit_panel": true,
+        "map_battle_stats": true
+      },
+      "assertions": [
+        {
+          "id": "capture",
+          "kind": "ppm",
+          "name": "map-anim-stats",
+          "width": 284,
+          "height": 160,
+          "sha256": "2d151d2959f34df3d8b3d2e1c1d5dc2c7288019f98f60cd04abe31e2e7d5b5de"
+        }
+      ]
+    }
+  ]
+}

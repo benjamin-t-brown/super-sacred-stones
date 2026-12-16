@@ -67,7 +67,11 @@ struct PortS2Fighter {
     int mt, hit, crit, as, def;  /* -1: can't counter */
     int hits;                    /* attacks in the round (x2, x4...) */
     int effective;
+    int icon;                    /* weapon icon id, -1: none (live card only) */
 };
+
+/* PortS2Forecast.valid: 1 for the combat forecast, this for a battle in progress */
+#define PORT_S2_FORECAST_LIVE 2
 
 struct PortS2Forecast {
     int valid;

@@ -872,6 +872,7 @@ void sub_807BB10(u16* arg0, int* arg1, int arg2, int arg3, int arg4);
 void sub_807BB40(u16* tilemap, int arg1, int arg2, int arg3, u16* arg4);
 void EndMapAnimInfoWindow(void);
 void StartMapAnimInfoWindow(int x, int y, struct Proc* parent);
+bool8 MapAnimInfoWindowIsDrawn(const struct Proc* proc);
 void ProcMapInfoBox_OnEnd(void);
 void ProcMapInfoBox_OnDraw(struct MAInfoFrameProc* proc);
 // ??? sub_807BCA8(???);

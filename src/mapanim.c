@@ -316,6 +316,8 @@ void MapAnim_CallBattleQuoteEvents(void)
 
 void SetBattleMuPaletteByIndex(int actorNum)
 {
+    // Single-actor map effects (e.g. Vulnerary) have no second actor
+    if (gManimSt.actorCount >= 2)
     if (UNIT_FACTION(gManimSt.actor[0].unit) == UNIT_FACTION(gManimSt.actor[1].unit))
         if (!BUNIT_IS_OBSTACLE(gManimSt.actor[0].bu) && !BUNIT_IS_OBSTACLE(gManimSt.actor[1].bu))
             return;
@@ -334,7 +336,8 @@ void SetBattleMuPaletteByIndex(int actorNum)
 
     } // switch (gManimSt.actor[actorNum].unit->statusIndex)
 
-    // Check other actor weapon
+    // Check other actor weapon (absent for single-actor map effects)
+    if (gManimSt.actorCount >= 2)
     switch (GetItemIndex(gManimSt.actor[actorNum ^ 1].bu->weaponBefore))
     {
     case ITEM_STAFF_SILENCE:

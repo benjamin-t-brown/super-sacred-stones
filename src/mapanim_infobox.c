@@ -294,12 +294,20 @@ CONST_DATA u8* TsaSet_MapBattleBoxGfx[3][2] = {
     {Tsa_MapBattleBoxGfx3, Tsa_MapBattleBoxGfx2},
 };
 
+enum { INFO_BOX_SHAKE = 4 };
+
 CONST_DATA struct ProcCmd ProcScr_MapBattleInfoBox[] = {
     PROC_SET_END_CB(ProcMapInfoBox_OnEnd),
     PROC_SLEEP(0x1),
     PROC_CALL(MapInfoBox_PrepareForShake),
     PROC_CALL(ProcMapInfoBox_OnDraw),
-    PROC_REPEAT(MapInfoBoxShake),
+    [INFO_BOX_SHAKE] = PROC_REPEAT(MapInfoBoxShake),
     PROC_REPEAT(sub_807BCA8),
     PROC_END
 };
+
+bool8 MapAnimInfoWindowIsDrawn(const struct Proc* proc)
+{
+    // The preceding call initializes both displayed HP and the tile coordinates.
+    return proc && proc->proc_scrCur >= &ProcScr_MapBattleInfoBox[INFO_BOX_SHAKE];
+}

@@ -24,6 +24,8 @@ static struct {
     FILE *trace;
     const char *out;
     char save[4096];
+    uint8_t *state;
+    size_t state_size;
 } sRun;
 
 static unsigned long long Frame(void)
@@ -317,6 +319,27 @@ static void Dispatch(Step *step)
         return;
     case STOP:
         sRun.stop = true;
+        break;
+    case SAVE_STATE:
+        // Keep one same-run checkpoint. Harness timing and steps continue
+        // forward when the game's serialized state is restored.
+        if (!sRun.state) {
+            sRun.state_size = Port_StateSize();
+            sRun.state = malloc(sRun.state_size);
+        }
+        if (sRun.state)
+            Port_StateSave(sRun.state);
+        else
+            Harness_Fail(5, "cannot allocate scenario save state");
+        break;
+    case LOAD_STATE:
+        if (!sRun.state) {
+            Harness_Fail(3, "step \"%s\" requires an earlier save_state", step->id);
+        } else {
+            const PortStateResult result = Port_StateLoad(sRun.state, sRun.state_size);
+            if (result != PORT_STATE_OK)
+                Harness_Fail(3, "step \"%s\" failed to restore state: %s", step->id, Port_StateResultText(result));
+        }
         break;
     }
     if (!sRun.status)
@@ -717,5 +740,6 @@ void Harness_Close(void)
             free(config->steps[i].units);
     free(config->steps);
     free(config->observations);
+    free(sRun.state);
     JsonFree(sRun.json);
 }

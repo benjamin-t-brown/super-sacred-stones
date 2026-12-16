@@ -970,3 +970,6 @@ include/msg_data.h
 
 # Local native build directories (docs/DESKTOP.md)
 /build*/
+
+# Headless frame dumps (fe8_headless --dump-frames default output)
+/frames/

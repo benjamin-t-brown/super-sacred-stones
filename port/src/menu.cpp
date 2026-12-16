@@ -333,6 +333,8 @@ void PageVideo()
     changed |= ImGui::Checkbox("Widescreen unit panel", &cfg.widescreenUnitPanel);
     Hint("Shows unit details on battle maps at 16:9 or wider. Turn it off to use the full width for the map.");
     changed |= ImGui::Checkbox("Threat indicators", &cfg.engageIndicators);
+    changed |= ImGui::Checkbox("Map battle stats", &cfg.mapBattleStats);
+    Hint("Shows HP, Hit, Mt and Crt during map-only fights, whatever the battle animation setting.");
     changed |= ImGui::Checkbox("Vertical sync (VSync)", &cfg.vsync);
     Hint("VSync stops tearing, but can add a little latency.");
 

@@ -101,6 +101,7 @@ typedef struct PortConfig {
     int widescreen; // PORT_WIDE_*
     bool widescreenUnitPanel;
     bool engageIndicators;
+    bool mapBattleStats;
     int secondScreen; // PORT_SCREEN2_* (port_screen2.h): AYN Thor's lower screen, a window on PC
 #ifdef _WIN32
     // [game]
