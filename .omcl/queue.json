@@ -2937,6 +2937,49 @@
         }
       ],
       "total_duration_sec": 3803.48
+    },
+    {
+      "id": "E4-04",
+      "phase": "Phase 4: Engage-Style Combat Indicators",
+      "title": "Redesign map battle overlay as stacked HIT/MT/CRT columns attached to the vanilla HP window",
+      "description": "User design feedback on the E4-03 4:3/undocked overlay (port/src/map_battle_stats.c). The current fixed-width box repeats name, HP and weapon, and clips long names (\"Cutthroat\" renders as \"utthroat\" under the weapon icon, or \"Cutthroc\" with no weapon). Replace it with a minimal design that extends the game's own map-anim HP window, which already shows names and HP bars.\n\nDesign:\n- Show only **HIT**, **MT**, **CRT**. Remove the name, HP, weapon name and weapon icon from the overlay.\n- Stack them vertically, one stat per row (label left, value right-aligned): HIT / MT / CRT.\n- Draw one compact column per combatant, horizontally centered on that combatant's half of the vanilla HP window (the half showing that unit's name and HP bar). Use the vanilla infobox's own side assignment (src/mapanim_infobox.c / gManimSt) to match each column to its half; do not assume actor = left.\n- Attach the columns flush to the vanilla window: directly below it, so they read as dropping down from the names. If there isn't room below, place them directly above it. Never cover the vanilla window or the combatants, and keep the existing never-overlap rule. Columns can have their own small frame in the windowColor/ROM-font style already used, with a per-side accent matching the vanilla half's red/blue tint.\n- Single-actor map effects (Vulnerary, Monster Stone, etc.): show one column under the single vanilla half. `--` values stay as in E4-03.\n- Follow the vanilla window's position and lifetime: appear when it has opened (not during its startup delay) and disappear with it. Keep the E4-03 restore and frame-blend fixes.\n- Leave the docked widescreen sidebar card unchanged. Do confirm that its truncated name/weapon text (\"Cutthroo\", \"on Swo\") is the intended ping-pong marquee scrolling over time, not static clipping; fix it if it's static.\n\nVerification:\n- Update the pinned SHA-256 hashes in the map-anim-stats*.json scenarios for the new look.\n- Add a long-name scenario (e.g. a Cutthroat or the longest EU enemy class name vs Eirika) that captures the overlay in 4:3 and undocked widescreen.\n- Covers the window-at-bottom case (columns above) via the long-range scenario or a new one.\n- Leave full PPM captures in the run output so the facilitator can inspect them visually.",
+      "depends_on": [
+        "E4-03"
+      ],
+      "target_files": [
+        "port/src/map_battle_stats.c",
+        "include/port/mapbattle.h",
+        "port/game/screen2_game.c",
+        "port/src/unit_panel.c",
+        "tools/port/scenarios/"
+      ],
+      "acceptance_criteria": [
+        "In 4:3 and undocked widescreen, the overlay shows only HIT, MT and CRT, stacked vertically, in one column per combatant, horizontally centered on that combatant's half of the vanilla HP window.",
+        "Columns attach directly below the vanilla HP window, or directly above it when there's no room below, and never overlap the vanilla window or the combatants. Single-actor effects show one column.",
+        "No name, HP, weapon text or icon is drawn in the overlay, so long names can't clip; the long-name scenario capture proves it.",
+        "Values, `--` handling, live timing, the restore behavior and the option toggle match E4-03. The docked sidebar card is unchanged, apart from fixing any confirmed static clipping.",
+        "All map-anim-stats* scenarios and all --starter scenarios pass with updated pinned hashes, and both build-headless-eu and build-eu build cleanly."
+      ],
+      "verification_commands": [
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4",
+        "python tools/port/test_harness.py --starter --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs --jobs 2",
+        "python tools/port/test_harness.py --scenario tools/port/scenarios\\map-anim-stats-long-range.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs",
+        "python tools/port/test_harness.py --scenario tools/port/scenarios\\map-anim-stats-monster-stone.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs",
+        "python tools/port/test_harness.py --scenario tools/port/scenarios\\map-anim-stats-nocounter.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs",
+        "python tools/port/test_harness.py --scenario tools/port/scenarios\\map-anim-stats-restore.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs",
+        "python tools/port/test_harness.py --scenario tools/port/scenarios\\map-anim-stats.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-04-runs"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "competent",
+        "rationale": "Bounded host-side overlay layout change on top of E4-03; Sol implements, Sonnet reviews; the facilitator inspects captures visually."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
     }
   ]
 }
