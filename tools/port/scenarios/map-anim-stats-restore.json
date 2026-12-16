@@ -323,7 +323,7 @@
       "name": "mid-hit-before-restore",
       "width": 240,
       "height": 160,
-      "sha256": "b5c329e03755deb1a2abd238e18a49fa3c0665774682d1f0e4fd6ca36684a104"
+      "sha256": "a2be865b0559f3bade5461833fd6993e5af2476d48a833d5a6a8da2d59389110"
     },
     {
       "id": "mid-hit-after-restore-rgb",
@@ -331,7 +331,7 @@
       "name": "mid-hit-after-restore",
       "width": 240,
       "height": 160,
-      "sha256": "b5c329e03755deb1a2abd238e18a49fa3c0665774682d1f0e4fd6ca36684a104"
+      "sha256": "a2be865b0559f3bade5461833fd6993e5af2476d48a833d5a6a8da2d59389110"
     },
     {
       "id": "mid-hit-resumed-rgb",
@@ -339,7 +339,7 @@
       "name": "mid-hit-resumed",
       "width": 240,
       "height": 160,
-      "sha256": "5c0516414f293032545c1ce28adce1340aec42ea95c0a68eba66fb3221d8673a"
+      "sha256": "b650186747df610cb6543052ed04b477085c9937d20cda2082e9d3663b2ccd07"
     },
     {
       "id": "map-after-restore-rgb",

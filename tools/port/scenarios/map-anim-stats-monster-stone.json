@@ -21,7 +21,7 @@
   ],
   "assertions": [
     {"id": "monster-stone-effect-rgb", "kind": "ppm", "name": "monster-stone-effect", "width": 240, "height": 160,
-      "sha256": "aa3dcfce23d493d2a3ccabec7041cee3f32420622c8302bf1520e58668d87019"},
+      "sha256": "76511d94be05989538a7f2c1f3b688a371568f59b096c42792af760eedc5a6ac"},
     {"id": "map-after-monster-stone-rgb", "kind": "ppm", "name": "map-after-monster-stone", "width": 240, "height": 160,
       "sha256": "25c276912d7b87c268bc52b1881673102721a06114161809f300447f698a15be"},
     {"id": "stone-use-committed", "kind": "unit", "at": {"frame": 4500}, "select": {"charId": 1, "faction": "blue"}, "equals": {"items": [{"itemId": 181, "uses": 4}]}}

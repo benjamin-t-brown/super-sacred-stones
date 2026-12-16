@@ -553,7 +553,6 @@ void Port_UnitPanelDrawMapBattleColumn(uint32_t* px, int pitch, int x, int y, co
     Fill(&p, 0, 0, w, h, kDark);
     Fill(&p, 1, 1, w - 2, h - 2, kCream);
     Fill(&p, 2, 2, w - 4, h - 4, fill);
-    Fill(&p, 2, 2, 2, h - 4, FactionColor(f->faction));
 
     // 4 px top padding, 9 px item row, cream rule, three 9 px stat rows and
     // 1 px bottom padding inside the 2 px frame.
