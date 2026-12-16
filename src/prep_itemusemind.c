@@ -129,14 +129,13 @@ void PrepItemUseBooster_OnEnd(struct ProcPrepItemUseBooster * proc)
     LoadHelpBoxGfx(OBJ_VRAM1, -1);
 }
 
-void PrepItemUseJuna_OnDraw(struct ProcPrepItemUseJunaFruit *proc, int x, int y, int msg, int item)
+void PrepItemUseJuna_OnDraw(struct ProcPrepItemUseJunaFruit *proc, int x, int y, int levelsLost, int item)
 {
-    /**
-     * Level lost.[.]
-     *
-     * why hardcoded?
-     */
+#if defined(PLATFORM_PC) && defined(REGION_EU)
+    const char *str = GetStringFromIndex(MSG_ID(0x01F) + levelsLost - 1);
+#else
     const char *str = GetStringFromIndex(MSG_ID(0x01F));
+#endif
     int icon = GetItemIconId(item);
     int width = GetStringTextLen(str);
 

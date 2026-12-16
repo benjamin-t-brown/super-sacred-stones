@@ -7,6 +7,9 @@
 #include "hardware.h"
 #include "icon.h"
 #include "bmitem.h"
+#if defined(PLATFORM_PC) && defined(REGION_EU)
+#include "port/eu.h"
+#endif
 #ifdef FE8_HEADLESS_HARNESS
 #include <stdio.h>
 #include "port_harness.h"
@@ -324,14 +327,24 @@ void NewPopup2_PlanD(ProcPtr parent, int item, int msg0, int msg1)
 
 void NewPopup2_DropItem(ProcPtr parent, int item)
 {
+#if defined(PLATFORM_PC) && defined(REGION_EU)
+    int prefix = EuIsItemFeminine(item) ? 0x02D : 0x017;
+    NewPopup2_PlanD(parent, item, prefix, prefix + 1);
+#else
     NewPopup2_PlanD(parent, item,
         MSG_ID(0x00F),        /* Dropped */
         MSG_ID(0x022));      /* .[.] */
+#endif
 }
 
 void NewPopup2_SendItem(ProcPtr parent, int item)
 {
+#if defined(PLATFORM_PC) && defined(REGION_EU)
+    int prefix = EuIsItemFeminine(item) ? 0x02F : 0x019;
+    NewPopup2_PlanD(parent, item, prefix, prefix + 1);
+#else
     NewPopup2_PlanD(parent, item,
     MSG_ID(0x010),           /* Sent [.] */
     MSG_ID(0x011));          /* .[.] */
+#endif
 }

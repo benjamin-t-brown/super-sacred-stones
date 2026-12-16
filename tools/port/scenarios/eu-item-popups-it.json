@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {"source": "new", "slot": 0},
+  "start": {"chapter_id": 4, "language": "it"},
+  "limits": {"frames": 10000, "step_frames": 9000, "wall_seconds": 30},
+  "steps": [
+    {
+      "id": "place-eirika-with-full-inventory",
+      "at": {"chapter_id": 4, "milestone": "map_ready"},
+      "op": "edit_units",
+      "units": [{
+        "op": "edit", "select": {"charId": 1, "faction": "blue"}, "x": 8, "y": 2,
+        "items": [{"itemId": 1}, {"itemId": 1}, {"itemId": 1}, {"itemId": 1}, {"itemId": 1}]
+      }]
+    },
+    {
+      "id": "visit-iron-axe-village",
+      "at": {"chapter_id": 4, "milestone": "map_ready"},
+      "op": "map_event",
+      "trigger": {"kind": "visit", "actor": {"charId": 1}, "x": 8, "y": 2}
+    },
+    {"id": "stop", "at": {"chapter_id": 4, "milestone": "map_ready"}, "op": "stop"}
+  ],
+  "assertions": [
+    {
+      "id": "feminine-item-reward",
+      "kind": "popup", "chapter_id": 4, "by_frame": 9000,
+      "text": "As. ferro ottenuta.", "msg_ids": [13557, 14384, 13558]
+    },
+    {
+      "id": "feminine-convoy-confirmation",
+      "kind": "popup", "chapter_id": 4, "by_frame": 9000,
+      "text": "As. ferro inviata ai Riforn.", "msg_ids": [13571, 14384, 13572]
+    }
+  ]
+}

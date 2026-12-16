@@ -20,6 +20,25 @@
 #include "constants/characters.h"
 #include "constants/items.h"
 
+#if defined(PLATFORM_PC) && defined(REGION_EU)
+#include "port/eu.h"
+
+enum { POPUP_OP_ITEM_MSG = POPUP_OP_SOUND + 1 };
+#define POPUP_ITEM_MSG(us, masculine, feminine) \
+    {POPUP_OP_ITEM_MSG, (masculine) | ((feminine) << 16)}
+
+// EU item popups have parallel message fragments for both grammatical genders.
+static int PopupMessageId(const struct PopupInstruction *inst, int item)
+{
+    if (inst->opcode != POPUP_OP_ITEM_MSG)
+        return inst->data;
+    return EuIsItemFeminine(item) ? inst->data >> 16 : inst->data & 0xFFFF;
+}
+#else
+#define POPUP_ITEM_MSG(us, masculine, feminine) POPUP_MSG(us)
+#define PopupMessageId(inst, item) ((inst)->data)
+#endif
+
 /* .section(.bss) */
 static struct PopupInstruction gPopupInst[4];
 static struct Unit * gpPopupUnit;
@@ -50,26 +69,30 @@ struct ProcCmd CONST_DATA ProcScr_PopupUpdateIcon[] = {
 struct PopupInstruction CONST_DATA PopupScr_GotItem[] = {
     POPUP_SOUND(0x5A),
     POPUP_COLOR(TEXT_COLOR_SYSTEM_WHITE),
-    POPUP_MSG(MSG_ID(0x008)),                   /* Got */
+    POPUP_ITEM_MSG(0x008, 0x00B, 0x021),        /* Got */
     POPUP_COLOR(TEXT_COLOR_SYSTEM_BLUE),
     POPUP_ITEM_STR,
     POPUP_SPACE(1),
     POPUP_ITEM_ICON,
     POPUP_COLOR(TEXT_COLOR_SYSTEM_WHITE),
     POPUP_SPACE(1),
-    POPUP_MSG(MSG_ID(0x022)),                   /* .[.] */
+    POPUP_ITEM_MSG(0x022, 0x00C, 0x022),        /* .[.] */
     POPUP_END
 };
 
 struct PopupInstruction CONST_DATA PopupScr_ItemWasPilfered[] = {
     POPUP_SOUND(0x5C),
+#if defined(PLATFORM_PC) && defined(REGION_EU)
+    POPUP_COLOR(TEXT_COLOR_SYSTEM_WHITE),
+    POPUP_ITEM_MSG(0, 0x011, 0x027),            /* Hurtado: (Spanish) */
+#endif
     POPUP_COLOR(TEXT_COLOR_SYSTEM_BLUE),
     POPUP_ITEM_STR_CAP,
     POPUP_SPACE(1),
     POPUP_ITEM_ICON,
     POPUP_SPACE(1),
     POPUP_COLOR(TEXT_COLOR_SYSTEM_WHITE),
-    POPUP_MSG(MSG_ID(0x009)),                   /* was pilfered.[.] */
+    POPUP_ITEM_MSG(0x009, 0x012, 0x028),        /* was pilfered.[.] */
     POPUP_END
 };
 
@@ -107,26 +130,30 @@ struct PopupInstruction CONST_DATA PopupScr_GoldWasStole[] = {
 struct PopupInstruction CONST_DATA PopupScr_StoleItem[] = {
     POPUP_SOUND(0x5A),
     POPUP_COLOR(TEXT_COLOR_SYSTEM_WHITE),
-    POPUP_MSG(MSG_ID(0x00A)),                   /* Stole */
+    POPUP_ITEM_MSG(0x00A, 0x00D, 0x023),        /* Stole */
     POPUP_COLOR(TEXT_COLOR_SYSTEM_BLUE),
     POPUP_ITEM_STR,
     POPUP_SPACE(1),
     POPUP_ITEM_ICON,
     POPUP_SPACE(1),
     POPUP_COLOR(TEXT_COLOR_SYSTEM_WHITE),
-    POPUP_MSG(MSG_ID(0x022)),                   /* .[.] */
+    POPUP_ITEM_MSG(0x022, 0x00E, 0x024),        /* .[.] */
     POPUP_END
 };
 
 struct PopupInstruction CONST_DATA PopupScr_ItemStolen[] = {
     POPUP_SOUND(0x5C),
+#if defined(PLATFORM_PC) && defined(REGION_EU)
+    POPUP_COLOR(TEXT_COLOR_SYSTEM_WHITE),
+    POPUP_ITEM_MSG(0, 0x00F, 0x025),            /* Robado: (Spanish) */
+#endif
     POPUP_COLOR(TEXT_COLOR_SYSTEM_BLUE),
     POPUP_ITEM_STR_CAP,
     POPUP_SPACE(1),
     POPUP_ITEM_ICON,
     POPUP_SPACE(1),
     POPUP_COLOR(TEXT_COLOR_SYSTEM_WHITE),
-    POPUP_MSG(MSG_ID(0x00B)),                   /* was stolen.[.] */
+    POPUP_ITEM_MSG(0x00B, 0x010, 0x026),        /* was stolen.[.] */
     POPUP_END
 };
 
@@ -138,7 +165,7 @@ struct PopupInstruction CONST_DATA PopupScr_WpnBroken[] = {
     POPUP_ITEM_ICON,
     POPUP_SPACE(1),
     POPUP_COLOR(TEXT_COLOR_SYSTEM_WHITE),
-    POPUP_MSG(MSG_ID(0x003)),                   /* broke! */
+    POPUP_ITEM_MSG(0x003, 0x006, 0x01C),        /* broke! */
     POPUP_END
 };
 
@@ -158,7 +185,11 @@ struct PopupInstruction CONST_DATA PopupScr_NewAlly[] = {
     POPUP_UNIT_NAME,
     POPUP_COLOR(TEXT_COLOR_SYSTEM_WHITE),
     POPUP_SPACE(1),
+#if defined(PLATFORM_PC) && defined(REGION_EU)
+    POPUP_MSG(0x016),                          /* .[.] or German join text */
+#else
     POPUP_MSG(MSG_ID(0x022)),                   /* .[.] */
+#endif
     POPUP_END
 };
 
@@ -193,8 +224,11 @@ int ParsePopupInstAndGetLen(struct PopupProc * proc)
             break;
 
         case POPUP_OP_MSG:
+#if defined(PLATFORM_PC) && defined(REGION_EU)
+        case POPUP_OP_ITEM_MSG:
+#endif
             len += GetStringTextLen(
-                GetStringFromIndex(inst->data));
+                GetStringFromIndex(PopupMessageId(inst, gPopupItem)));
             break;
 
         case POPUP_OP_STR:
@@ -256,7 +290,10 @@ void GeneratePopupText(const struct PopupInstruction *inst, struct Text th)
             break;
 
         case POPUP_OP_MSG:
-            Text_DrawString(&text, GetStringFromIndex(inst->data));
+#if defined(PLATFORM_PC) && defined(REGION_EU)
+        case POPUP_OP_ITEM_MSG:
+#endif
+            Text_DrawString(&text, GetStringFromIndex(PopupMessageId(inst, gPopupItem)));
             break;
 
         case POPUP_OP_STR:
@@ -358,7 +395,10 @@ static void RecordPopup(const struct PopupInstruction *inst)
         char number[16];
         switch (inst->opcode) {
         case POPUP_OP_MSG:
-            message = inst->data;
+#if defined(PLATFORM_PC) && defined(REGION_EU)
+        case POPUP_OP_ITEM_MSG:
+#endif
+            message = PopupMessageId(inst, gPopupItem);
             text = GetStringFromIndex(message);
             break;
         case POPUP_OP_STR:

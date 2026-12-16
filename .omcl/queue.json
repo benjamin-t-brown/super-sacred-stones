@@ -1917,10 +1917,100 @@
         "rationale": "Diagnosing and fixing vanilla GBA NULL-derefs and EU text/event bugs across the full campaign."
       },
       "max_attempts": 3,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "blocked_reason": null,
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-16T06:33:47Z",
+          "finished_at": "2026-12-16T07:06:18Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\T7-03\\attempt_1",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 1644.29,
+            "status": "DONE",
+            "summary": "Fixed the Chapter 2 animated battle popup crash, restored its EU tilemap, and corrected localized item, weapon, stat-booster, and Juna Fruit messages. Both Normal campaign routes completed cleanly in all five EU languages, covering 24 maps per route through the ending. Coverage is recorded in reports/t7-03-eu-campaign.md.",
+            "files_changed": [
+              "include/port/msg_ids_eu.h",
+              "port/data/eu_fixes/battle.txt",
+              "port/data/rom_symbols_eu.txt",
+              "reports/t7-03-eu-campaign.md",
+              "src/banim-ekrpopup.c",
+              "src/bmusemind.c",
+              "src/popup.c",
+              "src/popup2.c",
+              "src/prep_itemusemind.c",
+              "tools/port/scenarios/eu-battle-popup-it.json",
+              "tools/port/scenarios/eu-item-popups-it.json",
+              "tools/port/scenarios/eu-juna-fruit-popup.json",
+              "tools/port/scenarios/eu-stat-booster-popup.json"
+            ],
+            "checks_run": [
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "Built the Windows EU headless executable."
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "Built the Windows EU SDL executable."
+              },
+              {
+                "command": "python3 tools/port/test_harness.py --campaign --gdb gdb and localized campaign runs via --scenario",
+                "passed": true,
+                "notes": "All ten runs matched the expected chapter and interlude order, reached campaign_end, and exited with status 0."
+              },
+              {
+                "command": "python3 tools/port/test_harness.py --scenario for the four EU popup regressions",
+                "passed": true,
+                "notes": "Replayed the Chapter 2 crash and the Chapter 4 message failures. A captured frame confirmed the animated popup border, icon, and text."
+              },
+              {
+                "command": "python3 tools/port/test_harness.py --starter --gdb gdb",
+                "passed": true,
+                "notes": "The EU and US starter suites passed. A separate US replay also passed the animated weapon-break check."
+              },
+              {
+                "command": "PE header verification and git diff --check",
+                "passed": true,
+                "notes": "Both EU executables retain image base 0x10000000 with dynamic base and high-entropy VA disabled. Harness and debugger processes exited."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 306.82,
+            "verdict": "APPROVE",
+            "summary": "Independent review passed. All EU popup and animated battle-popup crash fixes are minimal and preserve GBA/POSIX/US parity, both EU builds (and US headless build) are green with verified PE headers (ImageBase 0x10000000, ASLR/HIGH_ENTROPY_VA disabled), all four focused EU popup regression scenarios pass, and the full EU campaign sweep passes on both Eirika and Ephraim routes without crashing.",
+            "acceptance_checks": [
+              {
+                "criterion": "Automated EU campaign sweep completes without crashing across all swept chapters and cutscenes.",
+                "evidence": "Independently ran `python3 tools/port/test_harness.py --exe build-headless-eu/fe8_headless.exe --rom <EU ROM> --campaign --jobs 2 --gdb gdb` (2m8s, exit code 0): both `campaign-eirika` and `campaign-ephraim` passed. Verified `reports/t7-03-eu-campaign.md` documents the 24 playable maps per route, 3 interlude visits, all 5 EU languages, and the 4 focused regression scenarios.",
+                "passed": true
+              },
+              {
+                "criterion": "Every discovered crash/NULL-deref fix is minimal, verified by re-running the failing chapter scenario, and keeps both build-headless-eu and build-eu green.",
+                "evidence": "Inspected full `git diff` across `include/port/msg_ids_eu.h`, `port/data/eu_fixes/battle.txt`, `port/data/rom_symbols_eu.txt`, `src/banim-ekrpopup.c`, `src/bmusemind.c`, `src/popup.c`, `src/popup2.c`, and `src/prep_itemusemind.c`: all fixes are minimal, properly guarded with `#ifdef PLATFORM_PC` / `#if defined(PLATFORM_PC) && defined(REGION_EU)` to preserve GBA/POSIX/US parity. Independently ran all four regression scenarios (`eu-battle-popup-it.json`, `eu-item-popups-it.json`, `eu-juna-fruit-popup.json`, `eu-stat-booster-popup.json`) under gdb: all 4 passed. Independently verified `ninja -C build-headless-eu -j4`, `ninja -C build-eu -j4`, and `ninja -C build-headless-dbg -j4` (US build parity) all exit 0. Verified PE headers via `llvm-readobj --file-headers`: both EU executables have `ImageBase: 0x10000000` with `DYNAMIC_BASE` and `HIGH_ENTROPY_VA` disabled (`DllCharacteristics: 0x8100`). Verified `git status --short` has no unintended tracked files.",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 1951.48
     }
   ]
 }

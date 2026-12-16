@@ -11,6 +11,12 @@
 #include "soundwrapper.h"
 #include "ctc.h"
 #include "constants/songs.h"
+#if defined(PLATFORM_PC) && defined(REGION_EU)
+#include "port/eu.h"
+#endif
+#ifdef FE8_HEADLESS_HARNESS
+#include "port_harness.h"
+#endif
 
 EWRAM_OVERLAY(banim) struct ProcEkrPopup *gpProcEkrPopup = NULL;
 EWRAM_OVERLAY(banim) int gEkrPopupEnded = false;
@@ -124,15 +130,12 @@ CONST_DATA struct AnimSpriteData AnimSprite_EkrPopup[] = {
 };
 
 #ifdef PLATFORM_PC
-// The script holds a 32-bit sprite pointer, which is not a constant natively:
-// it is filled in at startup (the game image is loaded below 4 GiB).
-AnimScr AnimScr_EkrPopup[2];
-
-__attribute__((constructor)) static void InitAnimScr_EkrPopup(void)
-{
-    AnimScr_EkrPopup[0] = ANIMSCR_FORCE_SPRITE(AnimSprite_EkrPopup, 1);
-    AnimScr_EkrPopup[1] = ANIMSCR_BLOCKED;
-}
+// A force-sprite instruction would discard the native address's high bits.
+// Keep the script in read-only storage so game RAM initialization cannot clear it.
+static const AnimScr AnimScr_EkrPopup[] = {
+    ANFMT_NOT_FORCESPRITE | ANFMT_INST_TYPE(ANIM_INS_TYPE_WAIT) | 1,
+    ANIMSCR_BLOCKED,
+};
 #else
 CONST_DATA AnimScr AnimScr_EkrPopup[2] = {
     ANIMSCR_FORCE_SPRITE(AnimSprite_EkrPopup, 1),
@@ -144,9 +147,14 @@ void DrawBattlePopup(struct ProcEkrPopup *proc, int type, u32 priv)
 {
     const char *str;
     int width1, width2, width3, width_popupbox, width5, xcursor, tmp, tmpr0;
-
+    int brokeMsg = MSG_ID(0x003);
     struct Text *text;
     struct Anim *anim;
+
+#if defined(PLATFORM_PC) && defined(REGION_EU)
+    if (type == 1 && EuIsItemFeminine(priv))
+        brokeMsg = 0x01C;
+#endif
 
     LZ77UnCompVram(Img_EkrPopup, (void *)BG_VRAM + 0x2000);
     LZ77UnCompWram(Tsa_EkrPopup, (void *)gEkrTsaBuffer);
@@ -169,7 +177,7 @@ void DrawBattlePopup(struct ProcEkrPopup *proc, int type, u32 priv)
         width2 = GetStringTextLen(str) + 0x10;
 
         /* broke! */
-        str = GetStringFromIndex(MSG_ID(0x003));
+        str = GetStringFromIndex(brokeMsg);
         width3 = GetStringTextLen(str) + width2 + 0x04;
     } else {
         width1 = 0;
@@ -208,9 +216,22 @@ void DrawBattlePopup(struct ProcEkrPopup *proc, int type, u32 priv)
         Text_Skip(text, 0x14);
 
         /* broke! */
-        str = GetStringFromIndex(MSG_ID(0x003));
+        str = GetStringFromIndex(brokeMsg);
         Text_SetColor(text, TEXT_COLOR_SYSTEM_WHITE);
         Text_DrawString(text, str);
+#ifdef FE8_HEADLESS_HARNESS
+        if (Harness_Active()) {
+            char line[512];
+            int messages[] = {
+                Port_LocalizeMsg(GetItemData(GetItemIndex(priv))->nameTextId),
+                Port_LocalizeMsg(brokeMsg),
+            };
+            size_t length = Harness_PopupAppend(line, sizeof(line), 0, GetItemNameWithArticle(priv, 1));
+            length = Harness_PopupAppend(line, sizeof(line), length, " ");
+            Harness_PopupAppend(line, sizeof(line), length, GetStringFromIndex(brokeMsg));
+            Harness_Popup(line, messages, 2);
+        }
+#endif
     } else {
         /* You can now use  */
         str = GetStringFromIndex(MSG_ID(0x00D));
@@ -239,6 +260,9 @@ void DrawBattlePopup(struct ProcEkrPopup *proc, int type, u32 priv)
     }
 
     anim = AnimCreate(AnimScr_EkrPopup, 0x96);
+#ifdef PLATFORM_PC
+    anim->pSpriteData = AnimSprite_EkrPopup;
+#endif
     proc->anim = anim;
     anim->oam2Base = OAM2_PAL(0x2) + OAM2_LAYER(0x1) + OAM2_CHR(0x0800 / 0x20);
 

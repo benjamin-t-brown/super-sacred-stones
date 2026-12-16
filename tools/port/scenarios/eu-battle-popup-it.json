@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {"source": "new", "slot": 0},
+  "start": {"chapter_id": 2, "animations": true, "language": "it"},
+  "limits": {"frames": 7500, "step_frames": 4200, "wall_seconds": 30},
+  "steps": [
+    {
+      "id": "equip-last-use-iron-sword",
+      "at": {"chapter_id": 2, "milestone": "map_ready"},
+      "op": "edit_units",
+      "units": [
+        {
+          "op": "edit", "select": {"charId": 1, "faction": "blue"}, "x": 2, "y": 2,
+          "ranks": {"sword": 251}, "items": [{"itemId": 1, "uses": 1}]
+        },
+        {
+          "op": "edit", "select": {"unitId": 129}, "x": 2, "y": 3,
+          "stats": {"hp": 1}, "items": []
+        }
+      ]
+    },
+    {"id": "select-eirika", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "confirm-tile", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "choose-attack", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "choose-iron-sword", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "confirm-target", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20}
+  ],
+  "assertions": [
+    {
+      "id": "localized-animated-weapon-break",
+      "kind": "popup", "chapter_id": 2, "by_frame": 7000,
+      "text": "Sp. ferro si è rotta!", "msg_ids": [14346, 13552]
+    },
+    {
+      "id": "enemy-defeated",
+      "kind": "unit", "at": {"frame": 7200},
+      "select": {"unitId": 129}, "exists": false
+    }
+  ]
+}

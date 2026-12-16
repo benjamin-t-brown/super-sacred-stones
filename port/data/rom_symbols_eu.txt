@@ -7207,7 +7207,7 @@ Pal_LevelUpBoxFrame 08a453d0
 Img_EkrPopup 08a453f0
 gUnknown_08803BD0 08a45490
 Pal_EkrPopup 08a45570
-Tsa_EkrPopup 08efff6c
+Tsa_EkrPopup 08a45590
 gCharacterData 08f00000
 gClassData 08f03400
 gItemData 08f05dac

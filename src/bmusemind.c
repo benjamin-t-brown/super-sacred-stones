@@ -2,6 +2,7 @@
 
 #include "constants/classes.h"
 #include "constants/items.h"
+#include "constants/msg.h"
 
 #include "bmunit.h"
 #include "bmbattle.h"
@@ -681,7 +682,7 @@ int ApplyStatBoostItem(struct Unit* unit, int itemIdx) {
     if (GetItemIndex(item) == ITEM_METISSTOME) {
         unit->state |= US_GROWTH_BOOST;
         UnitUpdateUsedItem(unit, itemIdx);
-        return 0x1D;
+        return MSG_01D;
     }
 
     statBonuses = GetItemStatBonuses(item);
@@ -702,31 +703,31 @@ int ApplyStatBoostItem(struct Unit* unit, int itemIdx) {
 
     switch (GetItemIndex(item)) {
         case ITEM_BOOSTER_SKL:
-            messageId = 0x15;
+            messageId = MSG_015;
             break;
         case ITEM_BOOSTER_LCK:
-            messageId = 0x17;
+            messageId = MSG_017;
             break;
         case ITEM_BOOSTER_HP:
-            messageId = 0x1C;
+            messageId = MSG_01C;
             break;
         case ITEM_BOOSTER_DEF:
-            messageId = 0x18;
+            messageId = MSG_018;
             break;
         case ITEM_BOOSTER_SPD:
-            messageId = 0x16;
+            messageId = MSG_016;
             break;
         case ITEM_BOOSTER_RES:
-            messageId = 0x19;
+            messageId = MSG_019;
             break;
         case ITEM_BOOSTER_MOV:
-            messageId = 0x1A;
+            messageId = MSG_01A;
             break;
         case ITEM_BOOSTER_CON:
-            messageId = 0x1B;
+            messageId = MSG_01B;
             break;
         case ITEM_BOOSTER_POW:
-            messageId = UnitHasMagicRank(unit) ? 0x14 : 0x13;
+            messageId = UnitHasMagicRank(unit) ? MSG_014 : MSG_013;
             break;
     }
 
@@ -802,7 +803,12 @@ void ExecJunaFruitItem(ProcPtr proc) {
 
     PlaySoundEffect(SONG_5A);
 
+#if defined(PLATFORM_PC) && defined(REGION_EU)
+    // The EU table stores the number and plural form together for each result.
+    NewPopup2_PlanA(proc, GetItemIconId(itemId), GetStringFromIndex(MSG_01E + levelCount - 1));
+#else
     NewPopup2_PlanB(proc, GetItemIconId(itemId), 0, levelCount, GetStringFromIndex(MSG_ID(0x01E)));
+#endif
 
     return;
 }

@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {"source": "new", "slot": 0},
+  "start": {"chapter_id": 4, "language": "en"},
+  "limits": {"frames": 5000, "step_frames": 4500, "wall_seconds": 30},
+  "steps": [
+    {
+      "id": "equip-eirika-with-energy-ring",
+      "at": {"chapter_id": 4, "milestone": "map_ready"},
+      "op": "edit_units",
+      "units": [{
+        "op": "edit", "select": {"charId": 1, "faction": "blue"}, "x": 5, "y": 2,
+        "items": [{"itemId": 92}]
+      }]
+    },
+    {"id": "select-eirika", "at": {"chapter_id": 4, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "confirm-tile", "at": {"chapter_id": 4, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "open-items", "at": {"chapter_id": 4, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "select-ring", "at": {"chapter_id": 4, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "use-ring", "at": {"chapter_id": 4, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20}
+  ],
+  "assertions": [
+    {
+      "id": "strength-boost-message",
+      "kind": "popup", "chapter_id": 4, "by_frame": 5000,
+      "text": "Strength increased."
+    }
+  ]
+}

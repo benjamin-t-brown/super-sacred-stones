@@ -77,6 +77,7 @@ Tsa4_EfxLvupBG2              088022f0  # English TsaLut of NewEfxLvupBG2 (EU tab
 Tsa5_EfxLvupBG2              08802894  # English TsaLut of NewEfxLvupBG2 (EU table 0x08999d30)
 Tsa6_EfxLvupBG2              08802e30  # English TsaLut of NewEfxLvupBG2 (EU table 0x08999d30)
 Img_EkrExpBar                08a43804  # entry 0 of the table read by ProcMAExpBar_OnDraw (EU 0x0807c220)
+Tsa_EkrPopup                 08a45590  # same compressed tilemap as US, immediately after Pal_EkrPopup
 gUnknown_089AD498            08a5398c  # literal pool of ProcMAExpBar_OnDraw (EU 0x0807c2bc)
 Img_MapAnimMISS              08a505f0  # entry 0 of the table read by MapAnim_BeginMISSAnim (EU 0x0807cd70)
 Obj_MapAnimMISS              08a50ab0  # entry 0 of the table read by MapAnim_BeginMISSAnim (EU 0x0807cd82)
