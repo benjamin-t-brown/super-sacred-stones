@@ -196,6 +196,35 @@ static const uint32_t* RenderNative(bool overlay)
     return frame;
 }
 
+// Host-drawn borders (sidebar, pillars) sit outside the GBA layers, so the
+// game's whole-screen brightness fades (BLDCNT darken/brighten on every
+// layer and the backdrop) would skip them. Apply the same fade so they fade
+// in and out together with the picture.
+static void FadeLikeScreen(uint32_t* px, int pitch, int x0, int x1)
+{
+    const uint16_t bldcnt = Port_IoRead16(0x50);
+    const int effect = (bldcnt >> 6) & 3;
+    if ((effect != 2 && effect != 3) || (bldcnt & 0x3F) != 0x3F || x1 <= x0)
+        return;
+    int y = Port_IoRead16(0x54) & 31;
+    if (y > 16)
+        y = 16;
+    if (y == 0)
+        return;
+    for (int row = 0; row < GBA_SCREEN_HEIGHT; row++) {
+        uint32_t* p = px + (size_t)row * pitch;
+        for (int x = x0; x < x1; x++) {
+            uint32_t c = p[x], out = 0xFF000000u;
+            for (int sh = 0; sh < 24; sh += 8) {
+                const int v = (c >> sh) & 0xFF;
+                const int f = effect == 3 ? v - v * y / 16 : v + (255 - v) * y / 16;
+                out |= (uint32_t)f << sh;
+            }
+            p[x] = out;
+        }
+    }
+}
+
 const uint32_t* Port_WideRenderFrame(int* width)
 {
     *width = sWidth;
@@ -259,6 +288,7 @@ const uint32_t* Port_WideRenderFrame(int* width)
         sLayout.nativeOrigin = sOrigin;
         sLayout.panelWidth = sWidth - sMapWidth;
         sLayout.mode = Port_UnitPanelDraw(sWide + sMapWidth, sWidth, sLayout.panelWidth, &view);
+        FadeLikeScreen(sWide, sWidth, sMapWidth, sWidth);
         return sWide;
     }
 
@@ -290,6 +320,7 @@ const uint32_t* Port_WideRenderFrame(int* width)
         sLayout.nativeOrigin = pad;
         sLayout.panelWidth = sWidth - sMapWidth;
         sLayout.mode = Port_UnitPanelDraw(sWide + sMapWidth, sWidth, sLayout.panelWidth, &blank);
+        FadeLikeScreen(sWide, sWidth, sMapWidth, sWidth);
         return sWide;
     }
 
@@ -312,6 +343,8 @@ const uint32_t* Port_WideRenderFrame(int* width)
     const int winColor = Port_UnitPanelWindowColor();
     Port_UnitPanelDrawPillar(sWide, sWidth, extra, winColor, true);
     Port_UnitPanelDrawPillar(sWide + extra + GBA_SCREEN_WIDTH, sWidth, sWidth - extra - GBA_SCREEN_WIDTH, winColor, false);
+    FadeLikeScreen(sWide, sWidth, 0, extra);
+    FadeLikeScreen(sWide, sWidth, extra + GBA_SCREEN_WIDTH, sWidth);
     for (int y = 0; y < GBA_SCREEN_HEIGHT; y++) {
         uint32_t* row = sWide + (size_t)y * sWidth;
         memcpy(row + extra, gba + (size_t)y * GBA_SCREEN_WIDTH, GBA_SCREEN_WIDTH * sizeof(uint32_t));
