@@ -1,4 +1,8 @@
 #include "global.h"
+#ifdef FE8_HEADLESS_HARNESS
+#include "port_harness.h"
+#include "worldmap.h"
+#endif
 
 #include "bmunit.h"
 #include "m4a.h"
@@ -256,6 +260,10 @@ bool CanShowUnitStatScreen(struct Unit * unit)
 //! FE8U = 0x0801C940
 void PlayerPhase_MainIdle(ProcPtr proc)
 {
+#ifdef FE8_HEADLESS_HARNESS
+    if (Harness_GameConsumeVictory(proc))
+        return;
+#endif
     HandlePlayerCursorMovement();
 
     if (gKeyStatusPtr->newKeys & L_BUTTON)
@@ -872,6 +880,22 @@ bool EnsureCameraOntoActiveUnitPosition(ProcPtr proc)
     return !EnsureCameraOntoPosition(proc, gActiveUnit->xPos, gActiveUnit->yPos);
 }
 
+#ifdef FE8_HEADLESS_HARNESS
+void Harness_PlayerVictory(void *proc)
+{
+    EndAllMus();
+    RefreshEntityBmMaps();
+    RenderBmMap();
+    RefreshUnitSprites();
+
+    if (GetBattleMapKind() == BATTLEMAP_KIND_SKIRMISH)
+        CallEndEvent();
+    else
+        MaybeCallEndEvent_();
+    Proc_Goto(proc, 8);
+}
+#endif
+
 //! FE8U = 0x0801D344
 void PlayerPhase_FinishAction(ProcPtr proc)
 {
@@ -909,6 +933,9 @@ void PlayerPhase_FinishAction(ProcPtr proc)
 
     if (ShouldCallEndEvent())
     {
+#ifdef FE8_HEADLESS_HARNESS
+        Harness_PlayerVictory(proc);
+#else
         EndAllMus();
 
         RefreshEntityBmMaps();
@@ -918,6 +945,7 @@ void PlayerPhase_FinishAction(ProcPtr proc)
         MaybeCallEndEvent_();
 
         Proc_Goto(proc, 8);
+#endif
 
         return;
     }

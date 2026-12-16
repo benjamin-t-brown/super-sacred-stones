@@ -14,6 +14,9 @@
 #include "bm.h"
 #include "bmsave.h"
 #include "worldmap.h"
+#ifdef FE8_HEADLESS_HARNESS
+#include "port_harness.h"
+#endif
 
 // uninitialized memory in the original build due to changing this call to no longer use __FILE__.
 const u16 gUninitializedMemory[] = {0x4641, 0x464A, 0x4653, 0x465C};
@@ -81,6 +84,10 @@ void AgbMain()
 #endif
     ResetText();
     StartGame();
+#ifdef FE8_HEADLESS_HARNESS
+    if (Harness_Active())
+        Port_HostFrameBoundary();
+#endif
 
     // perform the game loop.
     while (1)

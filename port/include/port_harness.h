@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#ifndef PORT_HARNESS_H
+#define PORT_HARNESS_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+enum {
+    HARNESS_UNSET = -1,
+    HARNESS_STAT_COUNT = 10,
+    HARNESS_RANK_COUNT = 8,
+    HARNESS_ITEM_COUNT = 5,
+};
+
+enum HarnessStat {
+    HARNESS_HP, HARNESS_MAX_HP, HARNESS_POW, HARNESS_SKL, HARNESS_SPD,
+    HARNESS_DEF, HARNESS_RES, HARNESS_LCK, HARNESS_CON, HARNESS_MOV,
+};
+
+enum HarnessEditKind { HARNESS_ADD, HARNESS_EDIT, HARNESS_RECRUIT };
+enum HarnessEventKind { HARNESS_TALK, HARNESS_VISIT, HARNESS_TURN, HARNESS_AREA };
+
+typedef struct {
+    int unit, character, faction, x, y;
+} HarnessSelector;
+
+typedef struct {
+    int id, uses;
+} HarnessItem;
+
+typedef struct {
+    int op;
+    HarnessSelector select;
+    int character, class_id, faction, level, exp, x, y, reserve;
+    int stats[HARNESS_STAT_COUNT], ranks[HARNESS_RANK_COUNT];
+    int item_count;
+    HarnessItem items[HARNESS_ITEM_COUNT];
+} HarnessEdit;
+
+typedef struct {
+    int unit, character, class_id, faction, level, exp, x, y, reserve;
+    int stats[HARNESS_STAT_COUNT], ranks[HARNESS_RANK_COUNT];
+    HarnessItem items[HARNESS_ITEM_COUNT];
+} HarnessUnit;
+
+typedef struct {
+    int kind, x, y, turn, faction, ordinal;
+    HarnessSelector actor, target;
+} HarnessEvent;
+
+typedef struct {
+    int slot, chapter, difficulty, route, gold, turn, animations, language;
+    int seed, sweep_route;
+    _Bool from_file, sweep;
+} HarnessStart;
+
+// Host entry points.
+int Harness_Open(const char *exe, const char *scenario, const char *out, const char *save);
+int Harness_Status(void);
+void Harness_Close(void);
+_Bool Harness_Active(void);
+void Harness_RomAccepted(void);
+void Harness_LoadSave(uint8_t *data, size_t size);
+void Harness_WriteSave(const uint8_t *data, size_t size);
+void Harness_Boundary(void);
+_Bool Harness_Present(const uint32_t *pixels, int width, int height);
+uint16_t Harness_Keys(void);
+
+// Game-to-host notifications.
+void Harness_Fail(int status, const char *format, ...);
+void Harness_ChapterStarted(int chapter, int route, int kind);
+void Harness_InterludeStarted(int chapter);
+void Harness_EndingStarted(void);
+void Harness_EndingFinished(void);
+void Harness_UnitMoved(int character, int before, int after);
+void Harness_Recruitment(int character, const char *result, const char *reason);
+void Harness_EventStarted(unsigned address, int execution);
+void Harness_EventEnded(unsigned address);
+void Harness_Language(int language);
+size_t Harness_PopupAppend(char *line, size_t capacity, size_t length, const char *text);
+void Harness_Popup(const char *line, const int *messages, size_t count);
+void Harness_MapTrigger(int kind, int ordinal, int flag, int actor, int target);
+
+// Headless-only game adapter.
+struct GameCtrlProc;
+struct EventInfo;
+struct Proc;
+extern struct Proc *sHarnessActiveProc;
+void Harness_GameBoot(struct GameCtrlProc *proc);
+const HarnessStart *Harness_Options(void);
+_Bool Harness_GameWarp(void);
+void Harness_GameEnter(int chapter);
+void Harness_GameMapChanged(void);
+_Bool Harness_GameValidate(const HarnessStart *start);
+_Bool Harness_GameIdle(void);
+void Harness_GameTurn(int turn);
+int Harness_GamePhase(void);
+int Harness_GameRoute(void);
+int Harness_GameTurnNumber(void);
+void Harness_GameCursor(int *x, int *y);
+_Bool Harness_GameEventActive(void);
+uint16_t Harness_GamePromptKeys(void);
+_Bool Harness_GameEdit(const HarnessEdit *edits, size_t count);
+int Harness_GameUnit(const HarnessSelector *select, HarnessUnit *result);
+_Bool Harness_GameWin(_Bool recruit, _Bool turn_one);
+_Bool Harness_GameVictoryQueued(void);
+void Harness_GameVerifyRecruits(void);
+_Bool Harness_GameConsumeVictory(void *proc);
+_Bool Harness_GameMapEvent(const HarnessEvent *event);
+_Bool Harness_GameMapEventDone(void);
+void Harness_GameRecordEvent(const struct EventInfo *info);
+void Harness_GameDiagnostic(void);
+void Harness_PlayerVictory(void *proc);
+_Bool Harness_WorldMapInput(void *proc);
+void Harness_MenuInput(void *menu);
+
+#endif

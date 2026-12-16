@@ -1,4 +1,7 @@
 #include "global.h"
+#ifdef FE8_HEADLESS_HARNESS
+#include "port_harness.h"
+#endif
 
 #include "bmlib.h"
 #include "bmsave.h"
@@ -1193,6 +1196,10 @@ void sub_80B97F8(void)
 //! FE8U = 0x080B9804
 void WorldMap_Loop(ProcPtr proc)
 {
+#ifdef FE8_HEADLESS_HARNESS
+    if (Harness_WorldMapInput(proc))
+        return;
+#endif
     WorldMap_LoopExt(proc);
 }
 

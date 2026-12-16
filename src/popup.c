@@ -1,4 +1,7 @@
 #include "global.h"
+#ifdef FE8_HEADLESS_HARNESS
+#include "port_harness.h"
+#endif
 
 #include "proc.h"
 #include "fontgrp.h"
@@ -339,6 +342,64 @@ void PopupIconUpdateProc_Loop(struct PopupIconUpdateProc * proc)
                                proc->unk_4A);
 }
 
+#ifdef FE8_HEADLESS_HARNESS
+static void RecordPopup(const struct PopupInstruction *inst)
+{
+    char line[512];
+    size_t length = 0;
+    int messages[32];
+    size_t count = 0;
+    if (!Harness_Active())
+        return;
+
+    for (; inst->opcode != POPUP_OP_END; ++inst) {
+        int message = -1;
+        const char *text;
+        char number[16];
+        switch (inst->opcode) {
+        case POPUP_OP_MSG:
+            message = inst->data;
+            text = GetStringFromIndex(message);
+            break;
+        case POPUP_OP_STR:
+            text = (const char *)inst->data;
+            break;
+        case POPUP_OP_UNIT_NAME:
+            message = gpPopupUnit->pCharacterData->nameTextId;
+            text = GetStringFromIndex(message);
+            break;
+        case POPUP_OP_ITEM_NAME:
+            message = GetItemData(GetItemIndex(gPopupItem))->nameTextId;
+            text = GetItemName(gPopupItem);
+            break;
+        case POPUP_OP_ITEM_STR_CAP:
+        case POPUP_OP_ITEM_STR:
+            message = GetItemData(GetItemIndex(gPopupItem))->nameTextId;
+            text = GetItemNameWithArticle(gPopupItem, inst->opcode == POPUP_OP_ITEM_STR_CAP);
+            break;
+        case POPUP_OP_NUM:
+            NumberToStringAscii(gPopupNumber, number);
+            text = number;
+            break;
+        case POPUP_OP_SPACE:
+        case POPUP_OP_ITEM_ICON:
+        case POPUP_OP_WTYPE_ICON:
+            text = " ";
+            break;
+        default:
+            continue;
+        }
+        if (message >= 0 && count < sizeof(messages) / sizeof(*messages))
+            messages[count++] = Port_LocalizeMsg(message);
+        length = Harness_PopupAppend(line, sizeof(line), length, text);
+    }
+    if (length && line[length - 1] == ' ')
+        --length;
+    line[length] = 0;
+    Harness_Popup(line, messages, count);
+}
+#endif
+
 void PopupProc_GfxDraw(struct PopupProc * proc)
 {
     struct Text th;
@@ -382,6 +443,9 @@ void PopupProc_GfxDraw(struct PopupProc * proc)
     Text_SetColor(&th, proc->textColorId);
     Text_SetCursor(&th, icon_pos);
     GeneratePopupText(proc->pDefinition, th);
+#ifdef FE8_HEADLESS_HARNESS
+    RecordPopup(proc->pDefinition);
+#endif
 
     if (0xFFFF != proc->iconId)
         LoadIconObjectGraphics(proc->iconId, proc->iconObjTileId);

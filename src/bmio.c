@@ -1,4 +1,7 @@
 #include "global.h"
+#ifdef FE8_HEADLESS_HARNESS
+#include "port_harness.h"
+#endif
 #ifdef PLATFORM_PC
 #include "port/widescreen.h"
 #endif
@@ -982,6 +985,9 @@ void ClearBattleMapState(void) {
 void StartBattleMap(struct GameCtrlProc* gameCtrl) {
     int i;
 
+#ifdef FE8_HEADLESS_HARNESS
+    Harness_GameEnter(gPlaySt.chapterIndex);
+#endif
     SetupBackgrounds(NULL);
 
     SetMainUpdateRoutine(OnMain);

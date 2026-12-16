@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "harness_json.h"
+#include "port_harness.h"
+
+enum { EDIT, MAP_EVENT, PRESS, WIN, DUMP, STOP };
+enum { PENDING, RUNNING, FINISHED };
+
+typedef struct { int frame, chapter, visit; } Checkpoint;
+typedef struct {
+    const char *id, *name;
+    Checkpoint at;
+    int op, state, frames, count;
+    uint16_t keys;
+    bool recruit;
+    HarnessEdit *units;
+    HarnessEvent event;
+    const Json *joins;
+} Step;
+typedef struct {
+    const char *id;
+    Checkpoint at;
+    HarnessSelector select;
+    bool seen;
+} Observation;
+typedef struct {
+    HarnessStart start;
+    Step *steps;
+    Observation *observations;
+    int step_count, observation_count, frames, step_frames;
+    int chapters[128], chapter_count;
+    bool manual, recruit;
+    char fixture[4096];
+} Scenario;
+
+extern const char *const HarnessStats[], *const HarnessRanks[], *const HarnessRoutes[], *const HarnessFactions[];
+extern const char *const HarnessOperations[];
+void Harness_Parse(Scenario *config, const Json *root, const char *path);

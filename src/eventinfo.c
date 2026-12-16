@@ -1,4 +1,7 @@
 #include "global.h"
+#ifdef FE8_HEADLESS_HARNESS
+#include "port_harness.h"
+#endif
 
 #include "event.h"
 #include "bmunit.h"
@@ -73,6 +76,9 @@ void StartEventFromInfo(struct EventInfo * info, u8 execType)
     if (info->script == 0)
         return;
 
+#ifdef FE8_HEADLESS_HARNESS
+    Harness_GameRecordEvent(info);
+#endif
     SetFlag(info->flag);
 
     if ((int)info->script != EVENT_NOSCRIPT)

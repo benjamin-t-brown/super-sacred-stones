@@ -1,4 +1,7 @@
 #include "global.h"
+#ifdef FE8_HEADLESS_HARNESS
+#include "port_harness.h"
+#endif
 
 #include "hardware.h"
 #include "proc.h"
@@ -109,7 +112,16 @@ void EventEngine_OnUpdate(struct EventEngineProc * proc)
             proc->pEventCurrent += ((*proc->pEventCurrent) >> 4)&0xF;
         case EVC_STOP_CONTINUE:
         case EVC_UNK4:
+            break;
         case EVC_ERROR:
+#ifdef FE8_HEADLESS_HARNESS
+            if (Harness_Active()) {
+                Harness_Fail(3, "event %#x rejected command %#x at %#x",
+                             (unsigned)(uintptr_t)proc->pEventStart, (unsigned)*proc->pEventCurrent,
+                             (unsigned)(uintptr_t)proc->pEventCurrent);
+                return;
+            }
+#endif
             break;
         
         case EVC_ADVANCE_YIELD:
@@ -125,6 +137,9 @@ void EventEngine_OnUpdate(struct EventEngineProc * proc)
 }
 
 void EventEngine_OnEnd(struct EventEngineProc* proc) {
+#ifdef FE8_HEADLESS_HARNESS
+    Harness_EventEnded((uintptr_t)proc->pEventStart);
+#endif
     SetTextFont(NULL);
     InitSystemTextFont();
     LoadUiFrameGraphics();
@@ -214,6 +229,9 @@ void CallEvent(const u16* events, u8 execType) {
 }
 
 struct EventEngineProc* EventEngine_Create(const u16* events, u8 execType) {
+#ifdef FE8_HEADLESS_HARNESS
+    Harness_EventStarted((uintptr_t)events, execType);
+#endif
     struct EventEngineProc* proc = Proc_Start(ProcScr_StdEventEngine, PROC_TREE_3);
 
     proc->pCallback      = NULL;

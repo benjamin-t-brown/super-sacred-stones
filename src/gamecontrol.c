@@ -21,6 +21,9 @@
 #include "constants/chapters.h"
 #include "constants/event-flags.h"
 #include "constants/songs.h"
+#ifdef FE8_HEADLESS_HARNESS
+#include "port_harness.h"
+#endif
 #ifdef REGION_EU
 #include "port/eu.h"
 #endif
@@ -65,6 +68,9 @@ struct ProcCmd CONST_DATA gProcScr_GameControl[] =
 
     PROC_15,
     PROC_CALL(GameControl_CallEraseSaveEventWithKeyCombo),
+#ifdef FE8_HEADLESS_HARNESS
+    PROC_CALL(Harness_GameBoot),
+#endif
 #if defined(PLATFORM_PC) && defined(_WIN32)
     PROC_CALL(GameControl_TrySkipStartup),
 #endif
@@ -590,6 +596,14 @@ void GameControl_PostChapterSwitch(struct GameCtrlProc* proc) {
 }
 
 void GameCtrl_CheckNewGameAndBranch(struct GameCtrlProc* proc) {
+#ifdef FE8_HEADLESS_HARNESS
+    if (Harness_Active()) {
+        if (Harness_GameWarp()) {
+            Proc_Goto(proc, LGAMECTRL_EXEC_BM_EXT);
+            return;
+        }
+    } else
+#endif
 #ifdef PLATFORM_PC
     {
         // Testing aid (FE8_WARP): start the first chapter of the session elsewhere,
@@ -711,6 +725,9 @@ void sub_8009E54(ProcPtr proc)
 }
 
 void CallGameEndingEvent(ProcPtr proc) {
+#ifdef FE8_HEADLESS_HARNESS
+    Harness_EndingStarted();
+#endif
     StartBattleMap(proc);
 
     sub_80141B0();
@@ -743,6 +760,14 @@ void GameControl_RestoreChapterId(struct GameCtrlProc * proc)
 void _SetGameEndFlag(ProcPtr proc)
 {
     SetGameEndFlag();
+#ifdef FE8_HEADLESS_HARNESS
+    if (Harness_Active()) {
+        if (CheckGameEndFlag())
+            Harness_EndingFinished();
+        else
+            Harness_Fail(5, "could not persist the game-end flag");
+    }
+#endif
 }
 
 void StartGame(void)

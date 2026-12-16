@@ -1,5 +1,8 @@
 
 #include "global.h"
+#ifdef FE8_HEADLESS_HARNESS
+#include "port_harness.h"
+#endif
 
 #include "ctc.h"
 #include "proc.h"
@@ -887,6 +890,11 @@ void StartFaceFadeIn(struct FaceProc* proc) {
 
 //! FE8U = 0x08005F38
 void StartFaceFadeOut(struct FaceProc* proc) {
+#ifdef FE8_HEADLESS_HARNESS
+    // A dialogue script can clear a portrait slot that is already empty.
+    if (proc == NULL && Harness_Active())
+        return;
+#endif
 
     // unused
     const struct FaceData* info = GetPortraitData(proc->faceId);
@@ -1274,6 +1282,11 @@ void sub_80063C4(struct FaceBlinkProc* proc) {
 void SetFaceBlinkControl(struct FaceProc* proc, int blinkControl) {
     struct FaceBlinkProc* blinkProc;
 
+#ifdef FE8_HEADLESS_HARNESS
+    // Ending dialogue can issue a blink command after its portrait is cleared.
+    if (!proc && Harness_Active())
+        return;
+#endif
     if (blinkControl == 0) {
         blinkControl = proc->pFaceInfo->blinkKind;
     }

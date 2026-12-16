@@ -1,4 +1,7 @@
 #include "global.h"
+#ifdef FE8_HEADLESS_HARNESS
+#include "port_harness.h"
+#endif
 
 #include "bmunit.h"
 #include "mu.h"
@@ -223,6 +226,17 @@ void GenUnitDefinitionFinalPosition(const struct UnitDefinition * def, s8 * xOut
         pos.x = reda->x;
         pos.y = reda->y;
 
+#ifdef FE8_HEADLESS_HARNESS
+        // A generated dungeon enemy can need terrain costs before deployment.
+        struct Unit pending;
+        if (flags && Harness_Active() && !UNIT_IS_VALID(unit)) {
+            const struct CharacterData *character = GetCharacterData(def->charIndex);
+            int classId = def->classIndex ? def->classIndex : character->defaultClass;
+            pending = (struct Unit){.pCharacterData = character, .pClassData = GetClassData(classId),
+                                   .xPos = pos.x, .yPos = pos.y};
+            unit = &pending;
+        }
+#endif
         AdjustNewUnitPosition(unit, &pos, flags);
         *xOut = pos.x;
         *yOut = pos.y;
@@ -498,6 +512,10 @@ void AdjustNewUnitPosition(struct Unit * unit, struct Vec2 * pos, u16 flags)
                 if ((ix == 0) && (iy == 0))
                     continue;
 
+#ifdef FE8_HEADLESS_HARNESS
+                if (Harness_Active() && (xCur < 0 || yCur < 0 || xCur >= gBmMapSize.x || yCur >= gBmMapSize.y))
+                    continue;
+#endif
                 if (gBmMapUnit[yCur][xCur] != 0)
                     continue;
 

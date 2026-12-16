@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "mode": "sweep",
+  "save": {"source": "new", "slot": 0},
+  "start": {"chapter_id": 0, "difficulty": "normal"},
+  "limits": {"frames": 450000, "step_frames": 100000, "wall_seconds": 480},
+  "sweep": {
+    "routes": ["eirika", "ephraim"],
+    "recruitment": "auto",
+    "expected_chapters": {
+      "eirika": [0, 1, 2, 3, 4, 6, 5, 7, 8, 9, 10, 11, 61, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22],
+      "ephraim": [0, 1, 2, 3, 4, 6, 5, 7, 8, 9, 23, 24, 62, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35]
+    }
+  },
+  "assertions": [
+    {"id": "eirika-ending", "kind": "campaign_end", "route": "eirika", "by_frame": 450000},
+    {"id": "ephraim-ending", "kind": "campaign_end", "route": "ephraim", "by_frame": 450000}
+  ]
+}

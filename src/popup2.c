@@ -7,6 +7,10 @@
 #include "hardware.h"
 #include "icon.h"
 #include "bmitem.h"
+#ifdef FE8_HEADLESS_HARNESS
+#include <stdio.h>
+#include "port_harness.h"
+#endif
 
 /**
  * It's like a popup but for some reason it's not
@@ -87,6 +91,13 @@ void NewPopup2_PlanA(ProcPtr parent, int IconIndex, char *str)
 
     ResetTextFont();
     PutDrawText(NULL, TILEMAP_LOCATED(gBG0TilemapBuffer, x + 1, 9), TEXT_COLOR_SYSTEM_WHITE, 0, 0x14, str);
+#ifdef FE8_HEADLESS_HARNESS
+    if (Harness_Active()) {
+        char line[512];
+        Harness_PopupAppend(line, sizeof(line), 0, str);
+        Harness_Popup(line, NULL, 0);
+    }
+#endif
     Proc_StartBlocking(ProcScr_Popup2, parent);
 }
 
@@ -159,6 +170,17 @@ void NewPopup2_PlanB(ProcPtr proc, int icon_index, char *str0, int num, char *st
     }
 
     PutText(&th, TILEMAP_LOCATED(gBG0TilemapBuffer, x + 1, 9));
+#ifdef FE8_HEADLESS_HARNESS
+    if (Harness_Active()) {
+        char line[512], number[32];
+        size_t length = Harness_PopupAppend(line, sizeof(line), 0, str0 ? str0 : "");
+        snprintf(number, sizeof(number), "%s%d%s", str0 ? " " : "", num, str1 ? " " : "");
+        length = Harness_PopupAppend(line, sizeof(line), length, number);
+        if (str1)
+            Harness_PopupAppend(line, sizeof(line), length, str1);
+        Harness_Popup(line, NULL, 0);
+    }
+#endif
     Proc_StartBlocking(ProcScr_Popup2, proc);
 }
 
@@ -196,6 +218,16 @@ void NewPopup2_PlanC(ProcPtr parent, int item, int msg)
     );
 
     PutText(&th, TILEMAP_LOCATED(gBG0TilemapBuffer, x + 3, 9));
+#ifdef FE8_HEADLESS_HARNESS
+    if (Harness_Active()) {
+        char line[512];
+        int ids[] = {Port_LocalizeMsg(GetItemData(GetItemIndex(item))->nameTextId), Port_LocalizeMsg(msg)};
+        size_t length = Harness_PopupAppend(line, sizeof(line), 0, GetItemName(item));
+        length = Harness_PopupAppend(line, sizeof(line), length, " ");
+        Harness_PopupAppend(line, sizeof(line), length, GetStringFromIndex(msg));
+        Harness_Popup(line, ids, 2);
+    }
+#endif
     Proc_StartBlocking(ProcScr_Popup2, parent);
 
 }
@@ -267,6 +299,26 @@ void NewPopup2_PlanD(ProcPtr parent, int item, int msg0, int msg1)
         GetItemIconId(item),
         TILEREF(0, 0x4)
     );
+#ifdef FE8_HEADLESS_HARNESS
+    if (Harness_Active()) {
+        char line[512];
+        int ids[3], count = 0;
+        size_t length = 0;
+        if (msg0) {
+            ids[count++] = Port_LocalizeMsg(msg0);
+            length = Harness_PopupAppend(line, sizeof(line), 0, GetStringFromIndex(msg0));
+            length = Harness_PopupAppend(line, sizeof(line), length, " ");
+        }
+        ids[count++] = Port_LocalizeMsg(GetItemData(GetItemIndex(item))->nameTextId);
+        length = Harness_PopupAppend(line, sizeof(line), length, GetItemNameWithArticle(item, !msg0));
+        if (msg1) {
+            ids[count++] = Port_LocalizeMsg(msg1);
+            length = Harness_PopupAppend(line, sizeof(line), length, " ");
+            Harness_PopupAppend(line, sizeof(line), length, GetStringFromIndex(msg1));
+        }
+        Harness_Popup(line, ids, count);
+    }
+#endif
     Proc_StartBlocking(ProcScr_Popup2, parent);
 }
 

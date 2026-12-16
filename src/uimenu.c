@@ -1,4 +1,7 @@
 #include "global.h"
+#ifdef FE8_HEADLESS_HARNESS
+#include "port_harness.h"
+#endif
 
 #include "hardware.h"
 #include "m4a.h"
@@ -49,6 +52,12 @@ struct ProcCmd sProc_MenuItem[] =
 };
 
 static void Menu_AutoHelpBox_OnInit(struct MenuProc* proc);
+#ifdef FE8_HEADLESS_HARNESS
+_Bool Harness_MenuActive(void)
+{
+    return Proc_Find(sProc_Menu) != NULL;
+}
+#endif
 static void Menu_AutoHelpBox_OnLoop(struct MenuProc* proc);
 
 static CONST_DATA
@@ -378,6 +387,9 @@ void DrawMenuItemHover(struct MenuProc* proc, int item, s8 boolHover)
 
 void Menu_OnIdle(struct MenuProc* proc)
 {
+#ifdef FE8_HEADLESS_HARNESS
+    Harness_MenuInput(proc);
+#endif
     int x, y, actions;
 
     if (proc->state & MENU_STATE_FROZEN)

@@ -1,0 +1,721 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "port.h"
+#include "port_assets.h"
+#include "port_game.h"
+#include "harness_config.h"
+
+#include <errno.h>
+#include <stdarg.h>
+#include <stdlib.h>
+#ifdef _WIN32
+#include <direct.h>
+#else
+#include <sys/stat.h>
+#endif
+
+static struct {
+    Scenario config;
+    Json *json;
+    bool active, booted, stop, complete, ready, won, ending, save_owned, scripted;
+    int status, chapter, phase, route, language, progress, visits[128];
+    uint64_t sequence, boundary, transition, action_start, press_end;
+    uint16_t press_keys;
+    Step *action;
+    FILE *trace;
+    const char *out;
+    char save[4096];
+} sRun;
+
+static unsigned long long Frame(void)
+{
+    return (unsigned long long)Port_FrameCount();
+}
+
+static const char *const sLanguages[] = {"en", "de", "fr", "es", "it"};
+
+static void Trace(const char *type)
+{
+    fprintf(sRun.trace, "{\"type\":\"%s\",\"version\":1,\"seq\":%llu,\"frame\":%llu,\"chapter_id\":",
+            type, (unsigned long long)++sRun.sequence, Frame());
+    if (sRun.chapter < 0)
+        fputs("null,\"visit\":null", sRun.trace);
+    else
+        fprintf(sRun.trace, "%d,\"visit\":%d", sRun.chapter, sRun.visits[sRun.chapter]);
+    fputs(",\"route\":", sRun.trace);
+    if (sRun.route >= 1 && sRun.route <= 3)
+        JsonWriteString(sRun.trace, HarnessRoutes[sRun.route - 1]);
+    else
+        fputs("null", sRun.trace);
+}
+
+static void RecordEnd(void)
+{
+    fputs("}\n", sRun.trace);
+    if ((fflush(sRun.trace) || ferror(sRun.trace)) && !sRun.status) {
+        sRun.status = 5;
+        Port_Log("cannot write scenario trace");
+    }
+}
+
+// A stable breakpoint for bounded diagnostic replay of logical failures.
+__attribute__((noinline)) void Harness_DiagnosticFailure(void)
+{
+    if (sRun.booted)
+        Harness_GameDiagnostic();
+}
+
+void Harness_Fail(int status, const char *format, ...)
+{
+    if (sRun.status)
+        return;
+
+    char message[1024];
+    va_list arguments;
+    va_start(arguments, format);
+    vsnprintf(message, sizeof(message), format, arguments);
+    va_end(arguments);
+
+    sRun.status = status;
+    Port_Log("harness frame %llu chapter %d: %s", Frame(), sRun.chapter, message);
+    if (sRun.trace) {
+        Trace("error");
+        fprintf(sRun.trace, ",\"status\":%d,\"message\":", status);
+        JsonWriteString(sRun.trace, message);
+        RecordEnd();
+    }
+    if (status == 3 || status == 4)
+        Harness_DiagnosticFailure();
+}
+
+bool Harness_Active(void) { return sRun.active; }
+int Harness_Status(void) { return sRun.status; }
+const HarnessStart *Harness_Options(void) { return sRun.active ? &sRun.config.start : NULL; }
+
+static FILE *OpenOutput(const char *name, const char *suffix)
+{
+    char path[4096];
+    int n = snprintf(path, sizeof(path), "%s/%s%s", sRun.out, name, suffix);
+    return n >= 0 && (size_t)n < sizeof(path) ? fopen(path, "wbx") : NULL;
+}
+
+int Harness_Open(const char *exe, const char *scenario, const char *out, const char *save)
+{
+    sRun.active = true;
+    sRun.chapter = sRun.phase = -1;
+    sRun.out = out;
+    sRun.json = JsonLoad(scenario);
+    if (sRun.json)
+        Harness_Parse(&sRun.config, sRun.json, scenario);
+    if (sRun.status)
+        return sRun.status;
+
+    const char *name = "run.sav";
+    if (save) {
+        size_t prefix = strlen(out);
+        name = !strncmp(save, out, prefix) ? save + prefix : "";
+        if (*name == '/' || *name == '\\')
+            ++name;
+        else
+            name = "";
+        if (!*name || strpbrk(name, "/\\:") || !strcmp(name, ".") || !strcmp(name, "..")) {
+            Harness_Fail(2, "--save must name a file directly inside --out");
+            return sRun.status;
+        }
+    }
+    int n = snprintf(sRun.save, sizeof(sRun.save), "%s/%s", out, name);
+    if (n < 0 || (size_t)n >= sizeof(sRun.save)) {
+        Harness_Fail(2, "save path is too long");
+        return sRun.status;
+    }
+
+#ifdef _WIN32
+    int created = _mkdir(out);
+#else
+    int created = mkdir(out, 0755);
+#endif
+    if (created && errno != EEXIST) {
+        Harness_Fail(5, "cannot create run directory %s", out);
+        return sRun.status;
+    }
+    FILE *existing = fopen(sRun.save, "rb");
+    if (existing) {
+        fclose(existing);
+        Harness_Fail(2, "save destination already exists: %s", sRun.save);
+        return sRun.status;
+    }
+    sRun.trace = OpenOutput("trace", ".jsonl");
+    if (!sRun.trace) {
+        Harness_Fail(5, "cannot create a fresh trace.jsonl in %s", out);
+        return sRun.status;
+    }
+    Trace("run_start");
+    fprintf(sRun.trace, ",\"seed\":%d,\"mode\":\"%s\"", sRun.config.start.seed,
+            sRun.config.start.sweep ? "sweep" : "scenario");
+    fputs(",\"exe\":", sRun.trace);
+    JsonWriteString(sRun.trace, exe);
+    fputs(",\"scenario\":", sRun.trace);
+    JsonWriteString(sRun.trace, scenario);
+    RecordEnd();
+    return sRun.status;
+}
+
+void Harness_RomAccepted(void)
+{
+    Trace("rom_accepted");
+    fprintf(sRun.trace, ",\"sha1\":\"%s\",\"region\":\"%s\"",
+            Port_RomExpectedSha1(), Port_RomRegionName());
+    RecordEnd();
+    Harness_GameValidate(&sRun.config.start);
+    for (int i = 0; i < sRun.config.chapter_count && !sRun.status; ++i) {
+        HarnessStart check = {.chapter = sRun.config.chapters[i], .route = -1, .language = -1};
+        Harness_GameValidate(&check);
+    }
+}
+
+void Harness_LoadSave(uint8_t *data, size_t size)
+{
+    if (sRun.status)
+        return;
+    if (sRun.config.start.from_file) {
+        FILE *input = fopen(sRun.config.fixture, "rb");
+        if (!input) {
+            Harness_Fail(5, "cannot read source SRAM %s", sRun.config.fixture);
+            return;
+        }
+        bool exact = fread(data, 1, size, input) == size && fgetc(input) == EOF && !ferror(input);
+        fclose(input);
+        if (!exact) {
+            Harness_Fail(2, "$.save.path must contain exactly %zu bytes", size);
+            return;
+        }
+    }
+    Harness_WriteSave(data, size);
+    sRun.booted = !sRun.status;
+}
+
+void Harness_WriteSave(const uint8_t *data, size_t size)
+{
+    if (sRun.status)
+        return;
+    FILE *file = fopen(sRun.save, sRun.save_owned ? "wb" : "wbx");
+    if (!file) {
+        Harness_Fail(errno == EEXIST ? 2 : 5, "cannot write isolated SRAM %s", sRun.save);
+        return;
+    }
+    sRun.save_owned = true;
+    bool ok = fwrite(data, 1, size, file) == size;
+    ok = fclose(file) == 0 && ok;
+    if (ok) {
+        file = fopen(sRun.save, "rb");
+        ok = file != NULL;
+        if (file) {
+            uint8_t chunk[4096];
+            for (size_t offset = 0; ok && offset < size; offset += sizeof(chunk)) {
+                size_t length = size - offset < sizeof(chunk) ? size - offset : sizeof(chunk);
+                ok = fread(chunk, 1, length, file) == length && !memcmp(chunk, data + offset, length);
+            }
+            ok = ok && fgetc(file) == EOF && !ferror(file);
+            fclose(file);
+        }
+    }
+    if (!ok)
+        Harness_Fail(5, "could not verify isolated SRAM %s", sRun.save);
+}
+
+static void StepRecord(const Step *step, const char *result)
+{
+    Trace("step");
+    fputs(",\"id\":", sRun.trace);
+    JsonWriteString(sRun.trace, step->id);
+    fprintf(sRun.trace, ",\"op\":\"%s\",\"result\":\"%s\"", HarnessOperations[step->op], result);
+    RecordEnd();
+}
+
+static void Finished(Step *step)
+{
+    step->state = FINISHED;
+    StepRecord(step, "ok");
+}
+
+static bool Due(Checkpoint at)
+{
+    if (Port_FrameCount() > (unsigned)sRun.config.frames)
+        return false;
+    return at.frame >= 0 ? (uint64_t)at.frame == Port_FrameCount() :
+           sRun.ready && sRun.chapter == at.chapter && sRun.visits[sRun.chapter] == at.visit;
+}
+
+static void Observe(Observation *obs)
+{
+    HarnessUnit unit;
+    int matches = Harness_GameUnit(&obs->select, &unit);
+    obs->seen = true;
+    Trace("unit");
+    fputs(",\"id\":", sRun.trace);
+    JsonWriteString(sRun.trace, obs->id);
+    fprintf(sRun.trace, ",\"matches\":%d", matches);
+    if (matches == 1) {
+        fprintf(sRun.trace, ",\"unit\":{\"unitId\":%d,\"charId\":%d,\"classId\":%d,\"faction\":\"%s\","
+                "\"level\":%d,\"exp\":", unit.unit, unit.character, unit.class_id,
+                HarnessFactions[unit.faction / 64], unit.level);
+        if (unit.exp == 255)
+            fputs("\"disabled\"", sRun.trace);
+        else
+            fprintf(sRun.trace, "%d", unit.exp);
+        fprintf(sRun.trace, ",\"x\":%d,\"y\":%d,\"deployment\":\"%s\",\"stats\":{",
+                unit.x, unit.y, unit.reserve ? "reserve" : "map");
+        for (int i = 0; i < HARNESS_STAT_COUNT; ++i)
+            fprintf(sRun.trace, "%s\"%s\":%d", i ? "," : "", HarnessStats[i], unit.stats[i]);
+        fputs("},\"ranks\":{", sRun.trace);
+        for (int i = 0; i < HARNESS_RANK_COUNT; ++i)
+            fprintf(sRun.trace, "%s\"%s\":%d", i ? "," : "", HarnessRanks[i], unit.ranks[i]);
+        fputs("},\"items\":[", sRun.trace);
+        for (int i = 0; i < HARNESS_ITEM_COUNT && unit.items[i].id; ++i)
+            fprintf(sRun.trace, "%s{\"itemId\":%d,\"uses\":%d}", i ? "," : "", unit.items[i].id, unit.items[i].uses);
+        fputs("]}", sRun.trace);
+    }
+    RecordEnd();
+}
+
+static void Win(bool recruit, bool turn_one)
+{
+    if (sRun.won) {
+        Harness_Fail(3, "victory already requested for this chapter visit");
+        return;
+    }
+    if (!Harness_GameWin(recruit, turn_one))
+        return;
+    sRun.won = true;
+    sRun.transition = Port_FrameCount();
+    Trace("victory");
+    fprintf(sRun.trace, ",\"turn\":%d", Harness_GameTurnNumber());
+    RecordEnd();
+}
+
+static void Dispatch(Step *step)
+{
+    step->state = RUNNING;
+    StepRecord(step, "start");
+    switch (step->op) {
+    case EDIT:
+        Harness_GameEdit(step->units, step->count);
+        break;
+    case MAP_EVENT:
+        if (!Harness_GameMapEvent(&step->event))
+            Harness_Fail(3, "step \"%s\" could not dispatch the selected map event", step->id);
+        sRun.action = step;
+        sRun.action_start = Port_FrameCount();
+        return;
+    case PRESS:
+        sRun.press_keys = step->keys;
+        sRun.press_end = Port_FrameCount() + step->frames;
+        return;
+    case WIN:
+        Win(step->recruit, false);
+        break;
+    case DUMP:
+        return;
+    case STOP:
+        sRun.stop = true;
+        break;
+    }
+    if (!sRun.status)
+        Finished(step);
+}
+
+static bool Busy(void)
+{
+    return sRun.action || (sRun.press_end && Port_FrameCount() <= sRun.press_end);
+}
+
+static bool CapturePending(void)
+{
+    for (int i = 0; i < sRun.config.step_count; ++i)
+        if (sRun.config.steps[i].op == DUMP && sRun.config.steps[i].state == RUNNING)
+            return true;
+    return false;
+}
+
+static void FinishAction(void)
+{
+    Step *action = sRun.action;
+    if (!action)
+        return;
+    if (Harness_GameMapEventDone()) {
+        for (const Json *pid = action->joins ? action->joins->child : NULL; pid; pid = pid->next) {
+            HarnessSelector select = {-1, pid->integer, 0, -1, -1};
+            if (Harness_GameUnit(&select, NULL) != 1) {
+                Harness_Fail(3, "step \"%s\" expected living blue PID %d", action->id, pid->integer);
+                break;
+            }
+        }
+        if (!sRun.status)
+            Finished(action);
+        sRun.action = NULL;
+    } else if (Port_FrameCount() - sRun.action_start >= (unsigned)sRun.config.step_frames) {
+        Harness_Fail(4, "step \"%s\" exceeded its frame deadline", action->id);
+    }
+}
+
+static void Ready(void)
+{
+    Scenario *config = &sRun.config;
+    sRun.ready = true;
+    sRun.transition = Port_FrameCount();
+    if (!sRun.progress)
+        Harness_GameTurn(config->start.turn);
+    int x, y;
+    Harness_GameCursor(&x, &y);
+    Trace("map_ready");
+    fprintf(sRun.trace, ",\"turn\":%d,\"cursor_x\":%d,\"cursor_y\":%d",
+            Harness_GameTurnNumber(), x, y);
+    RecordEnd();
+    if (config->start.sweep) {
+        Harness_GameVerifyRecruits();
+        int expected = sRun.progress < config->chapter_count ? config->chapters[sRun.progress] : -1;
+        if (sRun.chapter != expected)
+            Harness_Fail(3, "sweep expected chapter %d at position %d, reached %d",
+                         expected, sRun.progress, sRun.chapter);
+    }
+    ++sRun.progress;
+}
+
+void Harness_Boundary(void)
+{
+    if (sRun.status || sRun.complete) {
+        Port_ExitToMain();
+    }
+    Scenario *config = &sRun.config;
+    uint64_t frame = Port_FrameCount();
+    sRun.boundary = frame;
+    bool idle = Harness_GameIdle();
+    int phase = Harness_GamePhase();
+    int route = Harness_GameRoute();
+    if (sRun.chapter >= 0 && phase != sRun.phase) {
+        sRun.phase = phase;
+        Trace("phase");
+        fprintf(sRun.trace, ",\"faction\":%d,\"turn\":%d", phase, Harness_GameTurnNumber());
+        RecordEnd();
+    }
+    if (route != sRun.route && route >= 1 && route <= 3) {
+        sRun.route = route;
+        Trace("route");
+        RecordEnd();
+    }
+    if (!sRun.ready && sRun.chapter >= 0 && idle && !sRun.ending)
+        Ready();
+
+    // Input is polled during presentation and consumed by the following update.
+    if (sRun.press_end && frame > sRun.press_end) {
+        for (int i = 0; i < config->step_count; ++i)
+            if (config->steps[i].op == PRESS && config->steps[i].state == RUNNING)
+                Finished(&config->steps[i]);
+        sRun.press_end = 0;
+    }
+    FinishAction();
+    idle = Harness_GameIdle();
+    bool milestone_blocked = false;
+    for (int i = 0; i < config->step_count && !sRun.status; ++i) {
+        Step *step = &config->steps[i];
+        if (step->state != PENDING || !Due(step->at))
+            continue;
+        bool needs_idle = step->op == EDIT || step->op == MAP_EVENT || step->op == WIN;
+        if (step->at.frame < 0 && milestone_blocked)
+            continue;
+        if (Busy() || (needs_idle && !idle)) {
+            if (step->at.frame >= 0)
+                Harness_Fail(3, "step \"%s\" has an unsafe or conflicting exact-frame checkpoint", step->id);
+            else
+                milestone_blocked = true;
+            continue;
+        }
+        Dispatch(step);
+        if (step->op == WIN || step->op == MAP_EVENT)
+            idle = false;
+    }
+    for (int i = 0; i < config->observation_count && !sRun.status; ++i) {
+        Observation *obs = &config->observations[i];
+        if (obs->seen || !Due(obs->at))
+            continue;
+        // The map-ready checkpoint can include input that opens movement
+        // selection. Read-only observations are safe after those steps drain.
+        if (!Busy() && (obs->at.frame >= 0 ? idle || sRun.won : !milestone_blocked))
+            Observe(obs);
+        else if (obs->at.frame >= 0)
+            Harness_Fail(3, "unit assertion \"%s\" has an unsafe exact-frame checkpoint", obs->id);
+    }
+
+    if (config->start.sweep && idle && sRun.ready && !sRun.won && !Busy() && !milestone_blocked &&
+        !CapturePending() && !sRun.status)
+        Win(config->recruit, true);
+    if ((!sRun.ready || sRun.won) && frame - sRun.transition >= (unsigned)config->step_frames)
+        Harness_Fail(4, "chapter transition exceeded its frame deadline");
+    if (milestone_blocked && frame - sRun.transition >= (unsigned)config->step_frames)
+        Harness_Fail(4, "map-ready step could not run before its frame deadline");
+
+    if (frame >= (unsigned)config->frames) {
+        if (config->start.sweep)
+            Harness_Fail(4, "sweep reached its frame limit");
+        sRun.stop = true;
+    }
+    if ((sRun.stop && !CapturePending() && !Busy() && !Harness_GameVictoryQueued() &&
+         (!sRun.won || !Harness_GameEventActive())) || sRun.status)
+        Port_ExitToMain();
+}
+
+static void Capture(Step *step, const uint32_t *pixels, int width, int height)
+{
+    FILE *file = OpenOutput(step->name, ".ppm");
+    if (!file) {
+        Harness_Fail(5, "cannot create capture %s.ppm", step->name);
+        return;
+    }
+    bool ok = fprintf(file, "P6\n%d %d\n255\n", width, height) > 0;
+    uint8_t row[PORT_MAX_SCREEN_WIDTH * 3];
+    for (int y = 0; ok && y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            uint32_t pixel = pixels[y * width + x];
+            row[x * 3] = pixel;
+            row[x * 3 + 1] = pixel >> 8;
+            row[x * 3 + 2] = pixel >> 16;
+        }
+        ok = fwrite(row, 3, width, file) == (size_t)width;
+    }
+    ok = fclose(file) == 0 && ok;
+    if (!ok) {
+        Harness_Fail(5, "failed writing capture %s.ppm", step->name);
+        return;
+    }
+    Trace("ppm");
+    fprintf(sRun.trace, ",\"name\":\"%s\",\"width\":%d,\"height\":%d", step->name, width, height);
+    RecordEnd();
+    Finished(step);
+}
+
+bool Harness_Present(const uint32_t *pixels, int width, int height)
+{
+    if (sRun.status || sRun.complete)
+        return false;
+    if (Frame() % 600 == 0) {
+        Trace("heartbeat");
+        fprintf(sRun.trace, ",\"last_boundary\":%llu,\"phase\":%d,\"turn\":%d",
+                (unsigned long long)sRun.boundary, sRun.phase, Harness_GameTurnNumber());
+        RecordEnd();
+    }
+    for (int i = 0; i < sRun.config.step_count; ++i) {
+        Step *step = &sRun.config.steps[i];
+        if (step->op == DUMP && step->state == RUNNING)
+            Capture(step, pixels, width, height);
+    }
+    if (Frame() > (unsigned)sRun.config.frames)
+        Harness_Fail(4, "frame limit reached inside engine update");
+    return !sRun.status;
+}
+
+bool Harness_AutoAdvance(void)
+{
+    return sRun.active && !sRun.config.manual && !sRun.scripted && !sRun.status;
+}
+
+uint16_t Harness_AutoKeys(uint16_t keys)
+{
+    return (Frame() & 1) ? keys : 0;
+}
+
+uint16_t Harness_Keys(void)
+{
+    sRun.scripted = sRun.press_end > Port_FrameCount();
+    if (sRun.scripted)
+        return sRun.press_keys;
+    return Harness_AutoAdvance() ? Harness_AutoKeys(Harness_GamePromptKeys()) : 0;
+}
+
+void Harness_ChapterStarted(int chapter, int route, int kind)
+{
+    if (!sRun.active || sRun.ending || sRun.status)
+        return;
+    if (chapter < 0 || chapter >= (int)(sizeof(sRun.visits) / sizeof(*sRun.visits))) {
+        Harness_Fail(3, "unexpected map ID %d", chapter);
+        return;
+    }
+    Scenario *config = &sRun.config;
+    if (config->start.sweep && sRun.progress == config->chapter_count && sRun.won) {
+        int last = config->chapters[config->chapter_count - 1];
+        if (last == 0x16 || last == 0x23 || last == chapter) {
+            Harness_Fail(3, "unexpected chapter %d after final expected chapter %d", chapter, last);
+            return;
+        }
+        Trace("sweep_end");
+        fprintf(sRun.trace, ",\"next_chapter\":%d,\"chapters\":%d", chapter, sRun.progress);
+        RecordEnd();
+        sRun.complete = true;
+        return;
+    }
+    if (config->start.sweep && sRun.chapter >= 0 && !sRun.won) {
+        Harness_Fail(3, "sweep left chapter %d before turn-one victory", sRun.chapter);
+        return;
+    }
+    sRun.chapter = chapter;
+    sRun.route = route;
+    sRun.ready = sRun.won = false;
+    sRun.phase = -1;
+    sRun.transition = Port_FrameCount();
+    ++sRun.visits[chapter];
+    Trace("chapter_entry");
+    fprintf(sRun.trace, ",\"map_kind\":%d", kind);
+    RecordEnd();
+}
+
+void Harness_InterludeStarted(int chapter)
+{
+    if (!sRun.status) {
+        sRun.transition = Port_FrameCount();
+        Trace("interlude");
+        fprintf(sRun.trace, ",\"map_id\":%d", chapter);
+        RecordEnd();
+    }
+}
+
+void Harness_EndingStarted(void)
+{
+    if (!sRun.active || sRun.status)
+        return;
+    sRun.ending = true;
+    sRun.transition = Port_FrameCount();
+    Trace("ending_start");
+    RecordEnd();
+}
+
+void Harness_EndingFinished(void)
+{
+    if (!sRun.active || sRun.status)
+        return;
+    if (sRun.config.start.sweep && (!sRun.ending || sRun.progress != sRun.config.chapter_count ||
+                                   sRun.route != sRun.config.start.sweep_route)) {
+        Harness_Fail(3, "campaign ended after %d of %d expected maps on route %d",
+                     sRun.progress, sRun.config.chapter_count, sRun.route);
+        return;
+    }
+    Trace("campaign_end");
+    RecordEnd();
+    sRun.complete = true;
+}
+
+void Harness_UnitMoved(int character, int before, int after)
+{
+    Trace("unit_transfer");
+    fprintf(sRun.trace, ",\"charId\":%d,\"old_unitId\":%d,\"new_unitId\":%d", character, before, after);
+    RecordEnd();
+}
+
+void Harness_Recruitment(int character, const char *result, const char *reason)
+{
+    Trace("recruitment");
+    fprintf(sRun.trace, ",\"charId\":%d,\"result\":\"%s\",\"reason\":", character, result);
+    JsonWriteString(sRun.trace, reason);
+    RecordEnd();
+}
+
+void Harness_EventStarted(unsigned address, int execution)
+{
+    if (!sRun.active || !sRun.trace)
+        return;
+    Trace("event_start");
+    fprintf(sRun.trace, ",\"event\":%u,\"execution\":%d", address, execution);
+    RecordEnd();
+}
+
+void Harness_EventEnded(unsigned address)
+{
+    if (!sRun.active || !sRun.trace)
+        return;
+    Trace("event_end");
+    fprintf(sRun.trace, ",\"event\":%u", address);
+    RecordEnd();
+}
+
+void Harness_Language(int language)
+{
+    if (language < 0 || language >= (int)(sizeof(sLanguages) / sizeof(*sLanguages))) {
+        Harness_Fail(3, "invalid game language %d", language);
+        return;
+    }
+    sRun.language = language;
+    Trace("language");
+    fprintf(sRun.trace, ",\"language\":\"%s\"", sLanguages[language]);
+    RecordEnd();
+}
+
+size_t Harness_PopupAppend(char *line, size_t capacity, size_t length, const char *text)
+{
+    for (const unsigned char *character = (const unsigned char *)text;
+         *character && length + 2 < capacity; ++character) {
+        unsigned c = *character;
+        if (c >= 0xc0) {
+            line[length++] = 0xc0 | (c >> 6);
+            line[length++] = 0x80 | (c & 63);
+        } else if (c > ' ' && c < 0x7f) {
+            if (c == '.' && length && line[length - 1] == ' ')
+                --length;
+            line[length++] = c;
+        } else if (length && line[length - 1] != ' ') {
+            line[length++] = ' ';
+        }
+    }
+    line[length] = 0;
+    return length;
+}
+
+void Harness_Popup(const char *line, const int *messages, size_t count)
+{
+    if (!sRun.active || !sRun.trace)
+        return;
+    Trace("popup");
+    fprintf(sRun.trace, ",\"language\":\"%s\",\"text\":", sLanguages[sRun.language]);
+    JsonWriteString(sRun.trace, line);
+    fputs(",\"msg_ids\":[", sRun.trace);
+    for (size_t i = 0; i < count; ++i)
+        fprintf(sRun.trace, "%s%d", i ? "," : "", messages[i]);
+    fputc(']', sRun.trace);
+    RecordEnd();
+}
+
+void Harness_MapTrigger(int kind, int ordinal, int flag, int actor, int target)
+{
+    Trace("map_trigger");
+    fprintf(sRun.trace, ",\"kind\":%d,\"ordinal\":%d,\"flag\":%d,\"actor\":%d,\"target\":%d",
+            kind, ordinal, flag, actor, target);
+    RecordEnd();
+}
+
+void Harness_Close(void)
+{
+    if (!sRun.active)
+        return;
+    Scenario *config = &sRun.config;
+    if (sRun.trace) {
+        if (!sRun.status && !sRun.booted)
+            Harness_Fail(5, "game did not boot with an accepted ROM and isolated SRAM");
+        if (!sRun.status && config->start.sweep && !sRun.complete)
+            Harness_Fail(4, "sweep ended before the expected chapter sequence completed");
+        for (int i = 0; i < config->step_count && !sRun.status; ++i)
+            if (config->steps[i].state != FINISHED)
+                Harness_Fail(3, "step \"%s\" did not complete", config->steps[i].id);
+        for (int i = 0; i < config->observation_count && !sRun.status; ++i)
+            if (!config->observations[i].seen)
+                Harness_Fail(3, "unit observation \"%s\" was not reached", config->observations[i].id);
+
+        Trace("run_end");
+        fprintf(sRun.trace, ",\"status\":%d,\"chapters\":%d", sRun.status, sRun.progress);
+        RecordEnd();
+        if (fclose(sRun.trace) && !sRun.status)
+            sRun.status = 5;
+        sRun.trace = NULL;
+    }
+    if (config->steps)
+        for (int i = 0; i < config->step_count; ++i)
+            free(config->steps[i].units);
+    free(config->steps);
+    free(config->observations);
+    JsonFree(sRun.json);
+}

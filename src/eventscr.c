@@ -1,4 +1,7 @@
 #include "global.h"
+#ifdef FE8_HEADLESS_HARNESS
+#include "port_harness.h"
+#endif
 #include "proc.h"
 #include "rng.h"
 #include "hardware.h"
@@ -1917,6 +1920,9 @@ u8 Event25_ChangeMap(struct EventEngineProc * proc)
     gPlaySt.chapterIndex = chIndex;
 
     RestartBattleMap();
+#ifdef FE8_HEADLESS_HARNESS
+    Harness_GameMapChanged();
+#endif
 
     gBmSt.camera.x = GetCameraCenteredX(x * 16);
     gBmSt.camera.y = GetCameraCenteredY(y * 16);

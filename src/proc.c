@@ -1,6 +1,9 @@
 
 #include "global.h"
 #include "proc.h"
+#ifdef FE8_HEADLESS_HARNESS
+#include "port_harness.h"
+#endif
 
 enum
 {
@@ -217,10 +220,17 @@ static void RunProcessRecursive(struct Proc* proc)
     // Run this process
     if (proc->proc_lockCnt == 0 && !(proc->proc_flags & PROC_FLAG_STARTING))
     {
+#ifdef FE8_HEADLESS_HARNESS
+        struct Proc *previous = sHarnessActiveProc;
+        sHarnessActiveProc = proc;
+#endif
         if (proc->proc_idleCb == NULL)
             RunProcessScript(proc);
         if (proc->proc_idleCb != NULL)
             proc->proc_idleCb(proc);
+#ifdef FE8_HEADLESS_HARNESS
+        sHarnessActiveProc = previous;
+#endif
         if (proc->proc_flags & PROC_FLAG_ENDED)
             return;
     }

@@ -38,6 +38,7 @@ file(GLOB FE8_GAME_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.c")
 # ROM's own text (gMsgTable is a ROM symbol).
 list(FILTER FE8_GAME_SOURCES EXCLUDE REGEX "/src/msg_data\\.c$")
 file(GLOB FE8_PORT_GAME_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/port/game/*.c")
+list(FILTER FE8_PORT_GAME_SOURCES EXCLUDE REGEX "/harness_game\\.c$")
 
 # Absolute symbols: the ROM data the game reads in place, the RAM variables
 # that stay at their GBA address, and the GBA memory regions.
@@ -199,8 +200,14 @@ if(FE8_HOST STREQUAL "headless")
     if(WIN32)
         enable_language(CXX)
     endif()
-    add_executable(fe8_headless port/src/host_headless.c)
-    target_compile_options(fe8_headless PRIVATE -std=gnu11 -Wall -Wextra ${FE8_CODE_MODEL_FLAGS})
+    target_sources(fe8_game PRIVATE port/game/harness_game.c)
+    target_include_directories(fe8_game PRIVATE port/include)
+    target_compile_definitions(fe8_game PRIVATE FE8_HEADLESS_HARNESS)
+    target_compile_options(fe8_game PRIVATE $<$<COMPILE_LANGUAGE:C>:-g>)
+    target_compile_options(fe8_port PRIVATE $<$<COMPILE_LANGUAGE:C>:-g>)
+    add_executable(fe8_headless port/src/host_headless.c
+        port/src/harness.c port/src/harness_config.c port/src/harness_json.c)
+    target_compile_options(fe8_headless PRIVATE -std=gnu11 -Wall -Wextra -g ${FE8_CODE_MODEL_FLAGS})
     target_link_libraries(fe8_headless PRIVATE fe8_port fe8_game fe8_port)
     fe8_low_image(fe8_headless)
     # Frame pacing / sound rate control test (no ROM needed).

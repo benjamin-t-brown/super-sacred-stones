@@ -1681,10 +1681,214 @@
         "rationale": "Headless engine hooks for chapter victory, world-map progression, and unit/inventory mutation need careful GBA-state handling."
       },
       "max_attempts": 3,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "blocked_reason": null,
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-16T04:28:19Z",
+          "finished_at": "2026-12-16T04:58:19Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\T7-02\\attempt_1",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 124,
+            "duration_sec": 1800.21,
+            "status": "ERROR",
+            "summary": "",
+            "files_changed": [],
+            "checks_run": [],
+            "blocked_reason": null,
+            "error": "implementor timed out after 1800s"
+          },
+          "reviewer": null
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-16T04:58:19Z",
+          "finished_at": "2026-12-16T05:14:28Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\T7-02\\attempt_2",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 1,
+            "duration_sec": 968.83,
+            "status": "ERROR",
+            "summary": "",
+            "files_changed": [],
+            "checks_run": [],
+            "blocked_reason": null,
+            "error": "codex exited with code 1 and no valid JSON result (see C:\\progs\\super-sacred-stones\\.omcl\\runs\\T7-02\\attempt_2\\implementor_stderr.log)."
+          },
+          "reviewer": null
+        },
+        {
+          "attempt": 3,
+          "started_at": "2026-12-16T05:14:28Z",
+          "finished_at": "2026-12-16T05:14:32Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\T7-02\\attempt_3",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 1,
+            "duration_sec": 4.04,
+            "status": "ERROR",
+            "summary": "",
+            "files_changed": [],
+            "checks_run": [],
+            "blocked_reason": null,
+            "error": "codex exited with code 1 and no valid JSON result (see C:\\progs\\super-sacred-stones\\.omcl\\runs\\T7-02\\attempt_3\\implementor_stderr.log)."
+          },
+          "reviewer": null
+        },
+        {
+          "event": "facilitator_unblock",
+          "timestamp": "2026-12-16T06:09:44Z",
+          "note": "Codex usage window reset; launching with SEM_NOGPFAULTERRORBOX inherited",
+          "reset_attempts": true
+        },
+        {
+          "attempt": 1,
+          "started_at": "2026-12-16T06:09:44Z",
+          "finished_at": "2026-12-16T06:33:46Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\T7-02\\attempt_1",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 1303.3,
+            "status": "DONE",
+            "summary": "Implemented headless JSON scenarios with chapter warps, party editing, scripted input, PPM capture, and assertions. Added turn-one victory, recruitment, and a Python runner with automatic GDB diagnostics. All starter scenarios passed on EU and US ROMs. Both campaign routes completed all 24 maps and verified the native game-end flag in both regions. The SDL build passed and contains no harness symbols.",
+            "files_changed": [
+              "CMakeLists.txt",
+              "port/game/harness_game.c",
+              "port/include/port_harness.h",
+              "port/src/harness.c",
+              "port/src/harness_config.c",
+              "port/src/harness_config.h",
+              "port/src/harness_json.c",
+              "port/src/harness_json.h",
+              "port/src/host_headless.c",
+              "src/bmio.c",
+              "src/bmunit.c",
+              "src/event.c",
+              "src/eventinfo.c",
+              "src/eventscr.c",
+              "src/eventscr_gmap.c",
+              "src/face.c",
+              "src/gamecontrol.c",
+              "src/gamerankings.c",
+              "src/main.c",
+              "src/muctrl.c",
+              "src/playerphase.c",
+              "src/popup.c",
+              "src/popup2.c",
+              "src/proc.c",
+              "src/uimenu.c",
+              "src/worldmap_main.c",
+              "tools/port/scenarios/campaign.json",
+              "tools/port/scenarios/effective-weapon.json",
+              "tools/port/scenarios/map-anim-combat.json",
+              "tools/port/scenarios/prologue-to-ch3.json",
+              "tools/port/test_harness.py"
+            ],
+            "checks_run": [
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "EU headless build completed without warnings."
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "EU SDL build completed without warnings."
+              },
+              {
+                "command": "python tools/port/test_harness.py --help",
+                "passed": true,
+                "notes": "CLI help exited successfully."
+              },
+              {
+                "command": "ninja -C build-headless-eu/us -j4",
+                "passed": true,
+                "notes": "US headless build completed without warnings."
+              },
+              {
+                "command": "python tools/port/test_harness.py --starter --exe <regional headless executable> --rom <matching ROM> --out <ignored run directory>",
+                "passed": true,
+                "notes": "All three scenarios passed in both regions, including the effective-weapon image, map combat, and recruitment carried into Chapter 3."
+              },
+              {
+                "command": "python tools/port/test_harness.py --campaign --jobs 2 --exe <regional headless executable> --rom <matching ROM> --out <ignored run directory>",
+                "passed": true,
+                "notes": "All four runs recorded 24 turn-one victories followed by the native ending. The bundled campaign deadline accommodates the character epilogues."
+              },
+              {
+                "command": "python build-headless-eu/t702/final_warps.py",
+                "passed": true,
+                "notes": "All 59 playable EU maps reached map_ready. Four nonplayable IDs were rejected."
+              },
+              {
+                "command": "python build-headless-eu/t702/input_checks.py",
+                "passed": true,
+                "notes": "Verified custom roster edits, copied SRAM, invalid saves, duplicate selectors, occupied tiles, faction capacity, and unsafe exact-frame edits."
+              },
+              {
+                "command": "python tools/port/test_harness.py --scenario <targeted verification plan>",
+                "passed": true,
+                "notes": "Verified natural Talk, Turn, Visit, and Area events, continuations on both routes, and localized popup assertions in all five EU languages. Controlled crash and stall probes produced the expected GDB backtraces. No harness or debugger processes remained."
+              },
+              {
+                "command": "python build-headless-eu/t702/legacy.py; python build-headless-eu/t702/check_isolation.py",
+                "passed": true,
+                "notes": "Legacy save states round-tripped. Confirmed the fixed Windows image base, the GBA memory symbols, and that harness state is outside save-state capture."
+              },
+              {
+                "command": "git -c core.safecrlf=false diff --check",
+                "passed": true,
+                "notes": "No whitespace errors."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 138.28,
+            "verdict": "APPROVE",
+            "summary": "Independent review verified all T7-02 acceptance criteria. Headless JSON scenario loading, chapter warping, batch unit/party editing, turn-1 auto-win, chapter recruitment, and the stdlib Python test runner with GDB/MI2 crash diagnostics all work and pass on the EU headless build. All game-side hooks are strictly guarded by FE8_HEADLESS_HARNESS, harness state is excluded from GBA RAM save-state sections, the SDL build compiles cleanly with zero harness symbols and preserved Windows PE image base (0x10000000, ASLR disabled), and POSIX paths remain intact.",
+            "acceptance_checks": [
+              {
+                "criterion": "fe8_headless.exe supports loading a JSON scenario to warp into any chapter with custom party stats/items/positions and executing turn-1 auto-win + chapter recruitment.",
+                "evidence": "Inspected port/src/host_headless.c, port/src/harness.c, and port/game/harness_game.c; ran effective-weapon.json (Ch2 warp, unit class/stats/ranks/items/position edits, exact 284x160 PPM SHA-256 match), map-anim-combat.json (Ch2 warp, unit edits, scripted inputs, enemy defeat assertion, 240x160 PPM), and prologue-to-ch3.json (4 chapters Prologue->Ch3 with turn-1 victories, simulated/natural recruitment of Franz/Gilliam/Ross/Garcia/Neimi/Colm, and Ross/Garcia verified carried forward into Ch3).",
+                "passed": true
+              },
+              {
+                "criterion": "tools/port/test_harness.py runs starter scenarios and a multi-chapter sweep (Prologue through at least Chapter 3) with automatic gdb crash reporting.",
+                "evidence": "Verified python tools/port/test_harness.py --help exits 0 and uses only stdlib modules; inspected GDB/MI2 driver (run_debugger) with automatic thread/backtrace/register/proc snapshots on native crash, Harness_DiagnosticFailure breakpoint, and wall timeout, plus WindowsJob / POSIX killpg process cleanup. Executed python tools/port/test_harness.py --starter --exe build-headless-eu/fe8_headless.exe --rom <EU ROM> --out build-headless-eu/review-runs --jobs 2 under gdb.exe: all 3 runs (effective-weapon, map-anim-combat, prologue-to-ch3-eirika) passed in 19s with exit_status 0 and expected trace/PPM artifacts, then removed the temporary output directory.",
+                "passed": true
+              },
+              {
+                "criterion": "SDL build (build-eu/fe8.exe) builds cleanly with zero harness overhead or save-state changes.",
+                "evidence": "Verified ninja -C build-headless-eu -j4 and ninja -C build-eu -j4 succeed cleanly; CMakeLists.txt excludes harness_game.c from non-headless targets and defines FE8_HEADLESS_HARNESS only under if(FE8_HOST STREQUAL \"headless\"); every src/*.c hook is guarded by #ifdef FE8_HEADLESS_HARNESS; harness_game.c resets #pragma clang section bss=\"\" data=\"\" so adapter state stays outside GBA RAM/savestate capture; llvm-nm build-eu/fe8.exe found 0 Harness_ symbols; llvm-readobj confirmed ImageBase 0x10000000 with DllCharacteristics 0x8100 (no DYNAMIC_BASE or HIGH_ENTROPY_VA) on both build-eu/fe8.exe and build-headless-eu/fe8_headless.exe; git diff --check and git status confirmed clean POSIX parity and no tracked ROMs or build artifacts.",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 4215.03
     },
     {
       "id": "T7-03",

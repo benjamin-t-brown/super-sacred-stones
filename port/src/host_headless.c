@@ -7,6 +7,7 @@
 //                [--state-save FRAME:FILE] [--state-load FRAME:FILE] [--dump-mem FRAME:FILE]
 //                [--screen2 MODE] [--touch2 FRAME:X:Y[:LEN] ...] [--width W]
 //                [--unit-panel on|off] [--threat-indicators on|off]
+//   fe8_headless --rom FILE --scenario FILE --out DIR [--save DIR/FILE]
 //
 // Frames are written as PPM images (no dependencies). KEYS is a combination
 // of the letters A B s(elect) S(tart) R(ight) L(eft) U(p) D(own) r l.
@@ -20,6 +21,7 @@
 // --unit-panel on|off shows unit details at widths of at least 284 (default off).
 // --skip-intro boots directly into the save menu on Windows.
 #include "port.h"
+#include "port_harness.h"
 #include "port_screen2.h"
 #include "../../include/port/screen2.h"
 
@@ -28,6 +30,7 @@
 #include <stdlib.h>
 #ifdef _WIN32
 #include <direct.h>
+#include <windows.h>
 #else
 #include <sys/stat.h>
 #endif
@@ -98,6 +101,54 @@ static uint16_t ParseKeys(const char* s)
 
 bool Port_HostInit(const PortHostConfig* cfg)
 {
+    const char *scenario = NULL;
+    for (int i = 1; i < cfg->argc; ++i)
+        if (strcmp(cfg->argv[i], "--scenario") == 0)
+            scenario = i + 1 < cfg->argc ? cfg->argv[i + 1] : "";
+
+    if (scenario) {
+#ifdef _WIN32
+        // Let the supervisor observe fatal SEH status instead of a WER dialog.
+        SetErrorMode(GetErrorMode() | SEM_NOGPFAULTERRORBOX);
+#endif
+        const char *save = NULL;
+        const char *out = NULL;
+        const char *rom = NULL;
+        scenario = NULL;
+        for (int i = 1; i < cfg->argc; i += 2) {
+            const char *option = cfg->argv[i];
+            const char *value = i + 1 < cfg->argc ? cfg->argv[i + 1] : "";
+            if (!*value || strncmp(value, "--", 2) == 0) {
+                Harness_Fail(2, "%s requires a value in scenario mode", option);
+                return false;
+            }
+            const char **destination;
+            if (strcmp(option, "--out") == 0)
+                destination = &out;
+            else if (strcmp(option, "--save") == 0)
+                destination = &save;
+            else if (strcmp(option, "--rom") == 0)
+                destination = &rom;
+            else if (strcmp(option, "--scenario") == 0)
+                destination = &scenario;
+            else {
+                Harness_Fail(2, "%s conflicts with --scenario", option);
+                return false;
+            }
+            if (*destination) {
+                Harness_Fail(2, "%s can only be supplied once", option);
+                return false;
+            }
+            *destination = value;
+        }
+        if (!out || !rom) {
+            Harness_Fail(2, "--scenario requires --rom and --out");
+            return false;
+        }
+        sRomPath = rom;
+        return Harness_Open(cfg->argv[0], scenario, out, save) == 0;
+    }
+
     for (int i = 1; i < cfg->argc; i++) {
         const char* a = cfg->argv[i];
         const char* v = (i + 1 < cfg->argc) ? cfg->argv[i + 1] : NULL;
@@ -235,6 +286,8 @@ static void FinishWav(void)
 
 void Port_HostShutdown(void)
 {
+    if (Harness_Active())
+        Harness_Close();
     if (sWav)
         FinishWav();
     Port_Log("headless: stopped after %llu frames", (unsigned long long)Port_FrameCount());
@@ -261,6 +314,8 @@ static void WritePpm(const uint32_t* abgr, int width, int height, uint64_t frame
 
 bool Port_HostPresent(const uint32_t* abgr, int width, int height)
 {
+    if (Harness_Active())
+        return Harness_Present(abgr, width, height);
     const uint64_t frame = Port_FrameCount();
 
     for (int i = 0; i < sMemDumpCount; i++) {
@@ -315,6 +370,8 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
 
 uint16_t Port_HostPollKeys(void)
 {
+    if (Harness_Active())
+        return Harness_Keys();
     const uint64_t frame = Port_FrameCount() + 1;
     uint16_t keys = 0;
 
@@ -349,6 +406,10 @@ void Port_HostRumble(float low, float high, float pulse, int pulseMs)
 
 void Port_HostFrameBoundary(void)
 {
+    if (Harness_Active()) {
+        Harness_Boundary();
+        return;
+    }
     for (int i = 0; i < sStateOpCount; i++) {
         const StateOp* op = &sStateOps[i];
         if (op->frame != Port_FrameCount())
@@ -405,10 +466,16 @@ void Port_HostRomAccepted(const uint8_t* rom, size_t size)
 {
     (void)rom;
     (void)size;
+    if (Harness_Active())
+        Harness_RomAccepted();
 }
 
 void Port_HostLoadSave(uint8_t* data, size_t size)
 {
+    if (Harness_Active()) {
+        Harness_LoadSave(data, size);
+        return;
+    }
     FILE* f = fopen(sSavePath, "rb");
     if (!f)
         return;
@@ -419,6 +486,10 @@ void Port_HostLoadSave(uint8_t* data, size_t size)
 
 void Port_HostWriteSave(const uint8_t* data, size_t size)
 {
+    if (Harness_Active()) {
+        Harness_WriteSave(data, size);
+        return;
+    }
     FILE* f = fopen(sSavePath, "wb");
     if (!f)
         return;
@@ -428,5 +499,6 @@ void Port_HostWriteSave(const uint8_t* data, size_t size)
 
 int main(int argc, char** argv)
 {
-    return Port_Main(argc, argv);
+    int status = Port_Main(argc, argv);
+    return Harness_Status() ? Harness_Status() : status;
 }
