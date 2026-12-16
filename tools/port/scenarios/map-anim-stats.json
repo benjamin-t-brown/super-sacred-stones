@@ -135,7 +135,7 @@
           "name": "map-anim-stats",
           "width": 240,
           "height": 160,
-          "sha256": "33d188bb303ce522ec613f0b9b6661e0f4e36a6fbfab9e9e9632c85ce27def66"
+          "sha256": "a5ad125e615d2a46de2a50fb82423cbc937963b51a7dd7d43f91644b02bf029b"
         }
       ]
     },
@@ -153,7 +153,7 @@
           "name": "map-anim-stats",
           "width": 284,
           "height": 160,
-          "sha256": "ec237c16af3338814cf23fb6e313a2f519334236ea41a850bd2835c60f752f97"
+          "sha256": "f88446ee63b15988683603687e013b3317281828e362e16723db58900165d91a"
         }
       ]
     }

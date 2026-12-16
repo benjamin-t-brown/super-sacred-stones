@@ -531,7 +531,7 @@ static void StatRow(const struct Panel* p, int y, const char* label, int value)
         memcpy(buf, "--", 3);
     else
         snprintf(buf, sizeof(buf), "%d", value);
-    const int left = 6, right = PORT_MAP_BATTLE_COLUMN_W - 4;
+    const int left = 2, right = PORT_MAP_BATTLE_COLUMN_W - 2;
     const int vx = right - TextWidth(buf);
     if (left + TextWidth(label) < vx)
         TextFit(p, left, y, vx, label, kGold, 8);
@@ -542,7 +542,6 @@ void Port_UnitPanelDrawMapBattleColumn(uint32_t* px, int pitch, int x, int y, co
                                        unsigned short fill555)
 {
     const int w = PORT_MAP_BATTLE_COLUMN_W, h = PORT_MAP_BATTLE_COLUMN_H;
-    const int left = 6, right = w - 4;
     const struct Panel p = { px + (size_t)y * pitch + x, pitch, w, 0, w, false, 0, h };
     static const uint32_t kMapBattleBlue = RGB(66, 74, 140);
     // Same 5-to-8-bit expansion as the PPU, so the fill matches the window.
@@ -550,16 +549,11 @@ void Port_UnitPanelDrawMapBattleColumn(uint32_t* px, int pitch, int x, int y, co
         ? RGB((fill555 & 31) << 3, ((fill555 >> 5) & 31) << 3, ((fill555 >> 10) & 31) << 3)
         : kMapBattleBlue;
 
+    // Compact readout: a 1 px dark outline around the faction fill and three
+    // 9 px stat rows (the HP window beside it already names the fighter).
     Fill(&p, 0, 0, w, h, kDark);
-    Fill(&p, 1, 1, w - 2, h - 2, kCream);
-    Fill(&p, 2, 2, w - 4, h - 4, fill);
-
-    // 4 px top padding, 9 px item row, cream rule, three 9 px stat rows and
-    // 1 px bottom padding inside the 2 px frame.
-    const char* item = f->weapon[0] ? f->weapon : "-";
-    TextFit(&p, left, 6, right, item, kCream, 8);
-    Fill(&p, 2, 15, w - 4, 1, kCream);
-    StatRow(&p, 16, "HIT", f->hit);
-    StatRow(&p, 25, "MT", f->mt);
-    StatRow(&p, 34, "CRT", f->crit);
+    Fill(&p, 1, 1, w - 2, h - 2, fill);
+    StatRow(&p, 1, "HIT", f->hit);
+    StatRow(&p, 10, "MT", f->mt);
+    StatRow(&p, 19, "CRT", f->crit);
 }
