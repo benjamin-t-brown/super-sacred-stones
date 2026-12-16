@@ -81,11 +81,11 @@
       "aliases": [],
       "tiers": {
         "smart": {
-          "model": "opencode-go/deepseek-v4-pro",
+          "model": "opencode-go/deepseek-v4-pro#high",
           "alternatives": []
         },
         "competent": {
-          "model": "opencode-go/deepseek-v4.1-flash",
+          "model": "opencode-go/deepseek-v4.1-flash#high",
           "alternatives": ["opencode-go/deepseek-v4.1-flash-fast"]
         }
       },
