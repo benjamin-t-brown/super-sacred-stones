@@ -72,7 +72,8 @@ typedef enum Mode1BlendEffect {
  * Per-frame render threading (virtuappu_mode1_render_frame is OpenMP-parallel
  * over scanlines):
  *   TLS (VPPU_TLS, per render thread): io_thread_override, obj_semitrans,
- *       obj_window. Each thread owns a whole scanline; these must NOT be shared.
+ *       obj_window, mode1_tracked_obj. Each thread owns a whole scanline,
+ *       including its output row in obj_highlights->visible.
  *       IO regs are read via virtuappu_mode1_io_read16/32, which honour the
  *       per-thread override snapshot — never read mode1_memory.io_mem directly
  *       in render code or you get the wrong scanline's registers.
@@ -372,6 +373,9 @@ VPPU_TLS uint8_t virtuappu_mode1_obj_semitrans[MODE1_GBA_WIDTH];
  * with obj_semitrans. */
 VPPU_TLS uint8_t virtuappu_mode1_obj_window[MODE1_GBA_WIDTH];
 
+VirtuaPPUMode1ObjHighlights* virtuappu_mode1_obj_highlights;
+static VPPU_TLS uint8_t mode1_tracked_obj[MODE1_GBA_WIDTH];
+
 /* Per-pixel vertical OBJ clip (PC port "swamp sink"): the port marks which OAM
  * entries to clip (one byte per OAM index) and a waterline scanline; a marked
  * entry's pixels at line >= waterline are dropped, leaving everything else
@@ -406,6 +410,7 @@ uint32_t virtuappu_mode1_io_read32(uint16_t offset) {
  * Byte-exact: LUT[i] == rgb555_to_abgr(palette[i]) by construction. */
 static uint32_t mode1_bg_abgr_lut[MODE1_PALETTE_COLORS];
 static uint32_t mode1_obj_abgr_lut[MODE1_PALETTE_COLORS];
+static uint32_t mode1_tinted_obj_lut[MODE1_PALETTE_COLORS];
 
 uint32_t virtuappu_mode1_rgb555_to_abgr8888(uint16_t color) {
     uint8_t r = (uint8_t)((color & 0x1Fu) << 3u);
@@ -423,6 +428,16 @@ static void virtuappu_mode1_publish_palette_luts(void) {
     for (i = 0; i < MODE1_PALETTE_COLORS; ++i) {
         mode1_bg_abgr_lut[i] = virtuappu_mode1_rgb555_to_abgr8888(mode1_memory.bg_palette[i]);
         mode1_obj_abgr_lut[i] = virtuappu_mode1_rgb555_to_abgr8888(mode1_memory.obj_palette[i]);
+    }
+    if (virtuappu_mode1_obj_highlights) {
+        for (i = 0; i < MODE1_PALETTE_COLORS; ++i) {
+            const uint32_t color = mode1_obj_abgr_lut[i];
+            // Blend a fifth of (255, 48, 40) into the display color only.
+            const uint32_t r = (4 * (color & 255u) + 255u) / 5;
+            const uint32_t g = (4 * ((color >> 8) & 255u) + 48u) / 5;
+            const uint32_t b = (4 * ((color >> 16) & 255u) + 40u) / 5;
+            mode1_tinted_obj_lut[i] = 0xFF000000u | (b << 16) | (g << 8) | r;
+        }
     }
 }
 
@@ -651,6 +666,7 @@ void virtuappu_mode1_render_obj_line(int line, bool obj_1d, uint32_t* line_buffe
     const uint16_t mosaic_reg = virtuappu_mode1_io_read16(0x4Cu);
     const int mosaic_h = (int)((mosaic_reg >> 8u) & 0x0Fu) + 1;
     const int mosaic_v = (int)((mosaic_reg >> 12u) & 0x0Fu) + 1;
+    const VirtuaPPUMode1ObjHighlights* highlights = virtuappu_mode1_obj_highlights;
     int i;
 
     memset(virtuappu_mode1_obj_semitrans, 0, (size_t)mode1_frame_width);
@@ -690,6 +706,8 @@ void virtuappu_mode1_render_obj_line(int line, bool obj_1d, uint32_t* line_buffe
         int ws_clip_r = 0;
         bool ws_alt = false;
         int ws_alt_x = 0;
+        const uint32_t* palette = highlights && highlights->tinted[i] ? mode1_tinted_obj_lut : mode1_obj_abgr_lut;
+        const uint8_t tracked = highlights && highlights->tracked[i] ? i + 1 : 0;
 
         attr.attr0 = mode1_memory.oam_mem[i * 4];
         attr.attr1 = mode1_memory.oam_mem[i * 4 + 1];
@@ -911,7 +929,9 @@ void virtuappu_mode1_render_obj_line(int line, bool obj_1d, uint32_t* line_buffe
             }
 
             size_t pal_idx = bpp8 ? (size_t)color_index : ((size_t)mode1_oam_palette(attr) * 16u + color_index);
-            line_buffer[screen_x] = mode1_obj_abgr_lut[pal_idx];
+            line_buffer[screen_x] = palette[pal_idx];
+            if (highlights)
+                mode1_tracked_obj[screen_x] = tracked;
             priority_buffer[screen_x] = priority;
             virtuappu_mode1_obj_semitrans[screen_x] = (mode1_oam_mode(attr) == 1u) ? 1u : 0u;
         }
@@ -995,6 +1015,7 @@ void virtuappu_mode1_composite_line(int line, uint32_t bg_layers[MODE1_GBA_BG_CO
     int x;
     const int frame_width = mode1_frame_width;
     uint32_t* const out_row = &virtuappu_frame_buffer[(size_t)line * (size_t)mode1_frame_pitch];
+    uint8_t* const tracked_row = virtuappu_mode1_obj_highlights ? virtuappu_mode1_obj_highlights->visible[line] : NULL;
 
     (void)bg_priority;
 
@@ -1154,6 +1175,9 @@ void virtuappu_mode1_composite_line(int line, uint32_t bg_layers[MODE1_GBA_BG_CO
             }
 #undef MODE1_CONSIDER
         }
+
+        if (tracked_row)
+            tracked_row[x] = top_layer == 4 ? mode1_tracked_obj[x] : 0;
 
         if (allow_sfx) {
             if (top_layer == 4 && virtuappu_mode1_obj_semitrans[x]) {

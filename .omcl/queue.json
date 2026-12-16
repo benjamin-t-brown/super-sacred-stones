@@ -1461,10 +1461,103 @@
         "rationale": "Needs accurate FE8 weapon-effectiveness/usability checks and clean sprite-tinting integration in the PPU/widescreen pipeline."
       },
       "max_attempts": 3,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "blocked_reason": null,
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-16T01:30:34Z",
+          "finished_at": "2026-12-16T01:44:11Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\E4-02\\attempt_1",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 700.21,
+            "status": "DONE",
+            "summary": "Added a bobbing 5×9 danger badge and a subtle red sprite tint for visible enemies carrying a usable weapon effective against the selected unit. Both warnings honor the existing Threat indicators option and clear as soon as movement is cancelled or confirmed. The existing reach arrows remain available, and the tint leaves GBA palette RAM and save states intact.",
+            "files_changed": [
+              "include/port/threat.h",
+              "include/port/widescreen.h",
+              "port/game/threat_game.c",
+              "port/game/widescreen_game.c",
+              "port/include/port.h",
+              "port/ppu/include/cpu/mode1.h",
+              "port/ppu/src/mode1.c",
+              "port/src/threat_indicators.c",
+              "port/src/widescreen.c",
+              "src/bmudisp.c",
+              "src/playerphase.c"
+            ],
+            "checks_run": [
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "Built without warnings."
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "Built without warnings."
+              },
+              {
+                "command": "Scripted EU headless gameplay replays",
+                "passed": true,
+                "notes": "Verified equipped and held effective weapons, rank and weapon locks, hidden enemies, simultaneous warnings, the 1 px bob, immediate clearing, and the option toggle. Compared 4:3 and widescreen frames, confirmed the Unit sidebar stayed clear, and verified byte-identical palette RAM and save states with the option on and off."
+              },
+              {
+                "command": "600-frame EU headless smoke test",
+                "passed": true,
+                "notes": "The EU ROM passed validation and the run completed."
+              },
+              {
+                "command": "git -c core.safecrlf=false diff --check -- include port src",
+                "passed": true,
+                "notes": "No whitespace errors."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 116.39,
+            "verdict": "APPROVE",
+            "summary": "Independent review of E4-02 passed all acceptance criteria with no defects found. The implementation cleanly tags visible enemy map sprites via host-side OAM tags, checks both equipped and held usable inventory weapons for effectiveness against gActiveUnit using CanUnitUseWeapon and IsItemEffectiveAgainst, applies a subtle non-destructive red sprite tint via a host PPU display LUT without mutating GBA palette RAM or save-state sections, and renders a 5x9 bobbing gold/red `!` badge clipped to the map viewport in both 4:3 and widescreen modes (never overlapping the docked Unit sidebar). Both build-headless-eu and build-eu build cleanly with locked PE image base 0x10000000 preserved.",
+            "acceptance_checks": [
+              {
+                "criterion": "Selecting a unit to move displays a gently bobbing gold/red `!` danger badge above and a subtle red tinge on every visible enemy that has an equipped or held usable weapon effective against that unit (e.g., Bow vs flier, Horseslayer/Halberd vs cavalry, Armorslayer vs knight, Rapier vs cavalry/armor).",
+                "evidence": "Verified in src/playerphase.c (Port_PlayerPhaseSelectingMove), src/bmudisp.c (PutUnitSpritesOam tagging via Port_ThreatUnitSpriteTag), port/game/threat_game.c (SnapshotEffectiveSprites and HasEffectiveWeapon checking GetUnitEquippedWeapon and slots 0..UNIT_ITEM_COUNT-1 with CanUnitUseWeapon, GetItemUses, and IsItemEffectiveAgainst against gActiveUnit while filtering hidden/fogged/unavailable units), port/ppu/src/mode1.c (host-side mode1_tinted_obj_lut 20% red blend and per-pixel visible OBJ tracking), and port/src/threat_indicators.c (DrawDangerBadges 5x9 gold/red `!` badge with dark outline and 1 px vertical bob via (Port_FrameCount() / 20) % 2, gated by sEnabled from Port_ThreatSetEnabled).",
+                "passed": true
+              },
+              {
+                "criterion": "Enemies without effective weapons against the selected unit show neither the `!` badge nor the red tinge, and both clear immediately when movement selection ends.",
+                "evidence": "Verified in port/game/threat_game.c and port/src/threat_indicators.c: only enemies where HasEffectiveWeapon returns TRUE receive PORT_THREAT_OBJ_EFFECTIVE (which sets sObjects.tinted[i] for PPU tinting and badge placement); non-effective enemies receive PORT_THREAT_OBJ_ENEMY and are neither tinted nor badged. Port_ThreatPrepare() clears virtuappu_mode1_obj_highlights each frame and re-snapshots via Port_ThreatSnapshot(), returning empty immediately when Port_PlayerPhaseSelectingMove() becomes false upon move cancellation or completion.",
+                "passed": true
+              },
+              {
+                "criterion": "Works cleanly in both 4:3 and widescreen (never overlapping the Unit sidebar) without corrupting GBA palettes or save states.",
+                "evidence": "Verified in port/src/widescreen.c (RenderWide treats Port_WideOamIsEnemy tags like PORT_WIDE_OAM_WORLD; both RenderWide and RenderNative invoke Port_ThreatPrepare and Port_ThreatDraw strictly on the map viewport buffer of width sMapWidth before copying into sWide and drawing the docked Unit sidebar), port/ppu/src/mode1.c (tint uses a separate host LUT mode1_tinted_obj_lut without mutating mode1_memory.obj_palette), and port/game/threat_game.c + port/game/widescreen_game.c (all game-side helper state is in `#pragma clang section bss = \"\" data = \"\"`, and Port_WideResetLayout resets OAM tags via Port_WideResetOamTags on state loads).",
+                "passed": true
+              },
+              {
+                "criterion": "Both build-headless-eu and build-eu build cleanly.",
+                "evidence": "Ran `ninja -C build-headless-eu -j4` and `ninja -C build-eu -j4` directly (both exited 0 cleanly), verified PE headers of build-headless-eu/fe8_headless.exe and build-eu/fe8.exe have ImageBase 0x10000000 without ASLR/DYNAMIC_BASE/HIGH_ENTROPY, verified `git -c core.safecrlf=false diff --check -- include port src` passed with no whitespace errors, and confirmed no unintended files are tracked and POSIX/non-Windows paths remain intact.",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 817.25
     }
   ]
 }

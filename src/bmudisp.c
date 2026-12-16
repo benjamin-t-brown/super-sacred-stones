@@ -1,5 +1,6 @@
 #include "global.h"
 #ifdef PLATFORM_PC
+#include "port/threat.h"
 #include "port/widescreen.h"
 #endif
 
@@ -977,6 +978,9 @@ void PutUnitSpritesOam(void)
         if (it->config & 0x40)
             r3 = GetGameClock() & 2;
 
+#ifdef PLATFORM_PC
+        gPortWideOamTag = Port_ThreatUnitSpriteTag(it);
+#endif
         switch ((it->config & 0xf)) {
         case 0:
             CallARM_PushToSecondaryOAM(OAM1_X(x+r3+0x200), OAM0_Y(0x100+y), gObject_16x16, it->oam2Base + OAM2_LAYER(2));

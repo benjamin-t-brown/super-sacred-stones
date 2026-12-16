@@ -119,6 +119,15 @@ extern int virtuappu_mode1_ws_active;
 extern int virtuappu_mode1_ws_origin;
 extern VirtuaPPUMode1WsObj virtuappu_mode1_ws_obj[128];
 
+/* Optional host-side OBJ tint and visibility for the current frame. Each
+ * visible pixel records its top tracked OBJ's OAM index plus one (0 = none). */
+typedef struct VirtuaPPUMode1ObjHighlights {
+    bool tracked[MODE1_GBA_OAM_COUNT];
+    bool tinted[MODE1_GBA_OAM_COUNT];
+    uint8_t visible[MODE1_GBA_HEIGHT][MODE1_GBA_WIDTH];
+} VirtuaPPUMode1ObjHighlights;
+extern VirtuaPPUMode1ObjHighlights* virtuappu_mode1_obj_highlights;
+
 /* fire-emblem-ss-recomp: per-BG source for the columns outside the GBA screen.
  * The game's tilemaps are rings that only hold what the 240 px screen needs,
  * so the port hands the PPU the whole map instead (screen entries, w x h

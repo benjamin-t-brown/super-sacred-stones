@@ -22,7 +22,14 @@ enum {
     PORT_WIDE_OAM_SCREEN, /* drawn like on the GBA, clipped to its screen */
     PORT_WIDE_OAM_WORLD,  /* a map object: visible in the extra columns too */
     PORT_WIDE_OAM_WEATHER, /* weather that wraps every 256 px: fills the frame */
+    PORT_WIDE_OAM_ENEMY_FIRST = 0x81, /* enemy map sprites carry their unit ID */
+    PORT_WIDE_OAM_ENEMY_LAST = 0xBF,
 };
+
+static inline int Port_WideOamIsEnemy(unsigned char tag)
+{
+    return tag >= PORT_WIDE_OAM_ENEMY_FIRST && tag <= PORT_WIDE_OAM_ENEMY_LAST;
+}
 
 struct PortWideBg {
     const unsigned short* map; /* NULL: this BG stays on the GBA screen */
@@ -58,6 +65,8 @@ unsigned char Port_WidePanelEligible(void);
 extern int gPortWideOamTag;
 void Port_WideTagOam(const void* entry, int count);
 void Port_WideOamSynced(const void* buffer, int count);
+const unsigned char* Port_WideOamTags(void);
+void Port_WideResetOamTags(void);
 
 #ifdef __cplusplus
 }

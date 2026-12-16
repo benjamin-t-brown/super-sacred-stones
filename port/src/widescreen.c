@@ -76,6 +76,8 @@ void Port_WideResetLayout(void)
     sOrigin = -1;
     sFrameSet = false;
     sHasLastDetail = false;
+    // Restored OAM has no matching host tags until the game syncs it again.
+    Port_WideResetOamTags();
     sLayout = (PortWideLayout){ .resetSerial = sLayout.resetSerial + 1 };
 }
 
@@ -139,7 +141,7 @@ static const uint32_t* RenderWide(int w)
         VirtuaPPUMode1WsObj* o = &virtuappu_mode1_ws_obj[i];
         o->shift = (int16_t)origin;
         o->repeat = 0;
-        if (sFrame.oamTags[i] == PORT_WIDE_OAM_WORLD) {
+        if (sFrame.oamTags[i] == PORT_WIDE_OAM_WORLD || Port_WideOamIsEnemy(sFrame.oamTags[i])) {
             o->wrap = (int16_t)(w - origin);
             o->clip_l = (int16_t)visL;
             o->clip_r = (int16_t)visR;
@@ -155,6 +157,7 @@ static const uint32_t* RenderWide(int w)
         }
     }
 
+    Port_ThreatPrepare();
     uint32_t* frame = (uint32_t*)Port_PpuRenderFrame(w);
     virtuappu_mode1_ws_active = 0;
     virtuappu_mode1_ws_bg_clip = 0;
@@ -177,6 +180,7 @@ static const uint32_t* RenderWide(int w)
 
 static const uint32_t* RenderNative(void)
 {
+    Port_ThreatPrepare();
     uint32_t* frame = (uint32_t*)Port_PpuRenderFrame(GBA_SCREEN_WIDTH);
     Port_ThreatDraw(frame, GBA_SCREEN_WIDTH, 0);
     return frame;

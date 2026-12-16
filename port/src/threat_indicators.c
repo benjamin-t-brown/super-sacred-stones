@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "port.h"
 #include "../../include/port/threat.h"
+#include "../ppu/include/cpu/mode1.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -19,6 +20,12 @@ static const uint32_t sColors[] = {
 
 static bool sEnabled = true;
 static uint8_t sStroke[PORT_MAX_SCREEN_WIDTH * GBA_SCREEN_HEIGHT];
+static struct PortThreatState sState;
+static VirtuaPPUMode1ObjHighlights sObjects;
+
+_Static_assert(PORT_THREAT_OAM_COUNT == MODE1_GBA_OAM_COUNT, "OBJ counts must match");
+_Static_assert(PORT_MAX_SCREEN_WIDTH <= MODE1_GBA_WIDTH && GBA_SCREEN_HEIGHT == MODE1_GBA_HEIGHT,
+               "The OBJ visibility buffer must cover the viewport");
 
 struct Overlay {
     uint32_t *frame;
@@ -33,6 +40,23 @@ struct Point {
 void Port_ThreatSetEnabled(bool enabled)
 {
     sEnabled = enabled;
+}
+
+void Port_ThreatPrepare(void)
+{
+    virtuappu_mode1_obj_highlights = NULL;
+    if (!sEnabled)
+        return;
+
+    Port_ThreatSnapshot(&sState);
+    if (!sState.count && !sState.effectiveCount)
+        return;
+
+    for (int i = 0; i < PORT_THREAT_OAM_COUNT; i++) {
+        sObjects.tracked[i] = sState.objects[i] != PORT_THREAT_OBJ_NONE;
+        sObjects.tinted[i] = sState.objects[i] == PORT_THREAT_OBJ_EFFECTIVE;
+    }
+    virtuappu_mode1_obj_highlights = &sObjects;
 }
 
 static bool Inside(const struct Overlay *o, int x, int y)
@@ -137,7 +161,9 @@ static void Highlight(const struct Overlay *o, struct Point center)
 {
     for (int y = -8; y < 8; y++) {
         for (int x = -8; x < 8; x++) {
-            if (Inside(o, center.x + x, center.y + y)) {
+            // The reach indicator colors the tile. Only the effectiveness
+            // warning tints the unit's actual sprite.
+            if (Inside(o, center.x + x, center.y + y) && !sObjects.visible[center.y + y][center.x + x]) {
                 uint32_t *pixel = &o->frame[(center.y + y) * o->width + center.x + x];
                 const bool border = x == -8 || x == 7 || y == -8 || y == 7;
                 *pixel = Tint(*pixel, border ? 148 : 52);
@@ -156,40 +182,97 @@ static void Reticle(const struct Overlay *o, struct Point center)
     }
 }
 
+static void DrawDangerBadges(const struct Overlay *o)
+{
+    static const char badge[9][6] = {
+        ".###.",
+        "#GGG#",
+        "#GYG#",
+        "#GYG#",
+        ".#R#.",
+        ".#R#.",
+        ".###.",
+        ".#G#.",
+        ".###.",
+    };
+    static const uint32_t colors[128] = {
+        ['#'] = 0xFF17203Bu,
+        ['G'] = 0xFF2FBAFFu,
+        ['Y'] = 0xFF89ECFFu,
+        ['R'] = 0xFF324AF0u,
+    };
+    struct HeadRow { int y, left, right; } heads[PORT_THREAT_OAM_COUNT] = { 0 };
+    for (int y = o->top; y < o->bottom; y++) {
+        for (int x = o->left; x < o->right; x++) {
+            const int index = sObjects.visible[y][x] - 1;
+            if (index < 0 || !sObjects.tinted[index])
+                continue;
+            // Use the highest visible row of actual sprite pixels. Standing
+            // sprites can have several transparent rows above their heads.
+            struct HeadRow *head = &heads[index];
+            if (!head->right) {
+                head->y = y;
+                head->left = x;
+            }
+            if (head->y == y)
+                head->right = x + 1;
+        }
+    }
+
+    const int bob = (Port_FrameCount() / 20) % 2;
+    for (int i = 0; i < PORT_THREAT_OAM_COUNT; i++) {
+        const struct HeadRow *head = &heads[i];
+        if (!head->right)
+            continue;
+
+        const int left = (head->left + head->right - 1) / 2 - 2;
+        const int top = head->y - 10 - bob;
+        for (int y = 0; y < 9; y++) {
+            for (int x = 0; x < 5; x++) {
+                const uint32_t color = colors[(unsigned char)badge[y][x]];
+                if (color && Inside(o, left + x, top + y))
+                    o->frame[(top + y) * o->width + left + x] = color;
+            }
+        }
+    }
+}
+
 void Port_ThreatDraw(uint32_t* frame, int width, int origin)
 {
-    struct PortThreatState state;
-    if (!sEnabled)
+    if (!virtuappu_mode1_obj_highlights)
         return;
-    Port_ThreatSnapshot(&state);
-    if (!state.count)
-        return;
+    virtuappu_mode1_obj_highlights = NULL;
 
-    const int offsetX = origin - state.cameraX, offsetY = -state.cameraY;
+    const int offsetX = origin - sState.cameraX, offsetY = -sState.cameraY;
     const struct Overlay overlay = {
         .frame = frame, .width = width,
         .left = offsetX > 0 ? offsetX : 0,
         .top = offsetY > 0 ? offsetY : 0,
-        .right = offsetX + state.mapWidth < width ? offsetX + state.mapWidth : width,
-        .bottom = offsetY + state.mapHeight < GBA_SCREEN_HEIGHT ? offsetY + state.mapHeight : GBA_SCREEN_HEIGHT,
+        .right = offsetX + sState.mapWidth < width ? offsetX + sState.mapWidth : width,
+        .bottom = offsetY + sState.mapHeight < GBA_SCREEN_HEIGHT ? offsetY + sState.mapHeight : GBA_SCREEN_HEIGHT,
     };
-    const struct Point target = { state.destination.x * 16 + 8 + offsetX, state.destination.y * 16 + 8 + offsetY };
-    const int tick = (int)(Port_FrameCount() % PULSE_SPACING);
-    const int phase = ((PULSE_SPACING - tick) % PULSE_SPACING) * SUBPIXELS;
+    if (sState.count) {
+        const struct Point target = { sState.destination.x * 16 + 8 + offsetX, sState.destination.y * 16 + 8 + offsetY };
+        const int tick = (int)(Port_FrameCount() % PULSE_SPACING);
+        const int phase = ((PULSE_SPACING - tick) % PULSE_SPACING) * SUBPIXELS;
 
-    memset(sStroke, 0, width * GBA_SCREEN_HEIGHT);
-    for (int i = 0; i < state.count; i++) {
-        const struct Point enemy = { state.enemies[i].x * 16 + 8 + offsetX, state.enemies[i].y * 16 + 8 + offsetY };
-        Highlight(&overlay, enemy);
-        DrawArc(&overlay, enemy, target, phase);
-    }
-    Reticle(&overlay, target);
+        memset(sStroke, 0, width * GBA_SCREEN_HEIGHT);
+        for (int i = 0; i < sState.count; i++) {
+            const struct Point enemy = { sState.enemies[i].x * 16 + 8 + offsetX, sState.enemies[i].y * 16 + 8 + offsetY };
+            Highlight(&overlay, enemy);
+            DrawArc(&overlay, enemy, target, phase);
+        }
+        Reticle(&overlay, target);
 
-    for (int y = overlay.top; y < overlay.bottom; y++) {
-        for (int x = overlay.left; x < overlay.right; x++) {
-            const int pixel = y * width + x;
-            if (sStroke[pixel])
-                frame[pixel] = sColors[sStroke[pixel]];
+        for (int y = overlay.top; y < overlay.bottom; y++) {
+            for (int x = overlay.left; x < overlay.right; x++) {
+                const int pixel = y * width + x;
+                if (sStroke[pixel])
+                    frame[pixel] = sColors[sStroke[pixel]];
+            }
         }
     }
+
+    if (sState.effectiveCount)
+        DrawDangerBadges(&overlay);
 }

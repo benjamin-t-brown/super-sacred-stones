@@ -7,9 +7,11 @@
 #include "bmphase.h"
 #include "bmunit.h"
 #include "cp_common.h"
+#include "playerphase.h"
 #include "constants/items.h"
 #include "constants/terrains.h"
 #include "port/threat.h"
+#include "port/widescreen.h"
 
 #pragma clang section bss = "" data = ""
 
@@ -132,15 +134,72 @@ static bool8 CanThreaten(struct Unit *unit, struct PortThreatTile target)
     return FALSE;
 }
 
+int Port_ThreatUnitSpriteTag(const struct SMSHandle *sprite)
+{
+    const int x = sprite->xDisplay / 16, y = sprite->yDisplay / 16;
+    if (!gBmMapUnit || x < 0 || y < 0 || x >= gBmMapSize.x || y >= gBmMapSize.y)
+        return PORT_WIDE_OAM_WORLD;
+
+    const u8 id = gBmMapUnit[y][x];
+    if (Port_WideOamIsEnemy(id)) {
+        const struct Unit *unit = GetUnit(id);
+        if (UNIT_IS_VALID(unit) && unit->pMapSpriteHandle == sprite)
+            return id;
+    }
+
+    return PORT_WIDE_OAM_WORLD;
+}
+
+static bool8 HasEffectiveWeapon(struct Unit *enemy)
+{
+    // The equipped weapon is the first usable inventory item.
+    const u16 equipped = GetUnitEquippedWeapon(enemy);
+    if (equipped && GetItemUses(equipped) && IsItemEffectiveAgainst(equipped, gActiveUnit))
+        return TRUE;
+
+    for (int i = 0; i < UNIT_ITEM_COUNT; i++) {
+        const u16 item = enemy->items[i];
+        if (item != equipped && CanUnitUseWeapon(enemy, item) &&
+            GetItemUses(item) && IsItemEffectiveAgainst(item, gActiveUnit))
+            return TRUE;
+    }
+    return FALSE;
+}
+
+static void SnapshotEffectiveSprites(struct PortThreatState *state)
+{
+    const u8 *tags = Port_WideOamTags();
+    for (int i = 0; i < PORT_THREAT_OAM_COUNT; i++) {
+        const u8 id = tags[i];
+        if (!Port_WideOamIsEnemy(id))
+            continue;
+
+        state->objects[i] = PORT_THREAT_OBJ_ENEMY;
+        struct Unit *unit = GetUnit(id);
+        if (!UNIT_IS_VALID(unit) || !unit->pClassData || unit->curHP <= 0 ||
+            (unit->state & (US_UNAVAILABLE | US_HIDDEN | US_RESCUED | US_BIT9)) ||
+            unit->xPos < 0 || unit->xPos >= gBmMapSize.x || unit->yPos < 0 || unit->yPos >= gBmMapSize.y ||
+            (gPlaySt.chapterVisionRange && !gBmMapFog[unit->yPos][unit->xPos]))
+            continue;
+
+        if (HasEffectiveWeapon(unit)) {
+            state->objects[i] = PORT_THREAT_OBJ_EFFECTIVE;
+            state->effectiveCount++;
+        }
+    }
+}
+
 void Port_ThreatSnapshot(struct PortThreatState *state)
 {
     const unsigned dispcnt = REG_DISPCNT;
     state->count = 0;
+    state->effectiveCount = 0;
+    memset(state->objects, PORT_THREAT_OBJ_NONE, sizeof(state->objects));
 
     if ((dispcnt & (7 | DISPCNT_FORCED_BLANK)) || !(dispcnt & DISPCNT_BG3_ON) ||
-        !gBmMapUnit || !gBmMapMovement || !gBmMapTerrain || !gBmMapHidden || !gBmMapFog ||
+        !gBmMapUnit || !gBmMapFog ||
         gBmMapSize.x <= 0 || gBmMapSize.x > MAP_MAX || gBmMapSize.y <= 0 || gBmMapSize.y > MAP_MAX ||
-        !Port_PlayerPhaseMoveDestination(&state->destination))
+        !Port_PlayerPhaseSelectingMove())
         return;
 
     state->cameraX = gBmSt.camera.x;
@@ -148,6 +207,14 @@ void Port_ThreatSnapshot(struct PortThreatState *state)
     state->mapWidth = gBmMapSize.x * 16;
     state->mapHeight = gBmMapSize.y * 16;
 
+    SnapshotEffectiveSprites(state);
+
+    const int x = gBmSt.playerCursor.x, y = gBmSt.playerCursor.y;
+    if (!gBmMapMovement || !gBmMapTerrain || !gBmMapHidden ||
+        x < 0 || y < 0 || x >= gBmMapSize.x || y >= gBmMapSize.y || !CanMoveActiveUnitTo(x, y))
+        return;
+
+    state->destination = (struct PortThreatTile){ x, y };
     for (int id = FACTION_RED + 1; id < FACTION_PURPLE; id++) {
         struct Unit *unit = GetUnit(id);
         if (!UNIT_IS_VALID(unit) || !unit->pClassData || unit->curHP <= 0 ||

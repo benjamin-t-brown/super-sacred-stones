@@ -1075,22 +1075,17 @@ bool CanMoveActiveUnitTo(int x, int y)
 }
 
 #ifdef PLATFORM_PC
-int Port_PlayerPhaseMoveDestination(struct PortThreatTile *tile)
+int Port_PlayerPhaseSelectingMove(void)
 {
     struct Proc *phase = Proc_Find(gProcScr_PlayerPhase);
-    int x = gBmSt.playerCursor.x, y = gBmSt.playerCursor.y;
 
     // RangeDisplayIdle also handles inspecting other units' ranges.
-    if (!phase || phase->proc_lockCnt || phase->proc_idleCb != (ProcFunc)PlayerPhase_RangeDisplayIdle ||
-        !(gBmSt.gameStateBits & BM_FLAG_1) || (gBmSt.gameStateBits & BM_FLAG_PREPSCREEN) ||
-        !UNIT_IS_VALID(gActiveUnit) || !gActiveUnit->pClassData ||
-        gPlaySt.faction != FACTION_BLUE || UNIT_FACTION(gActiveUnit) != FACTION_BLUE ||
-        x < 0 || y < 0 || x >= gBmMapSize.x || y >= gBmMapSize.y ||
-        !CanMoveActiveUnitTo(x, y))
-        return FALSE;
-
-    *tile = (struct PortThreatTile){ x, y };
-    return TRUE;
+    return phase && !phase->proc_lockCnt &&
+        (phase->proc_idleCb == (ProcFunc)PlayerPhase_RangeDisplayIdle ||
+         phase->proc_idleCb == (ProcFunc)PlayerPhase_RangeDisplayIdle_ForceAPress) &&
+        (gBmSt.gameStateBits & BM_FLAG_1) && !(gBmSt.gameStateBits & BM_FLAG_PREPSCREEN) &&
+        UNIT_IS_VALID(gActiveUnit) && gActiveUnit->pClassData &&
+        gPlaySt.faction == FACTION_BLUE && UNIT_FACTION(gActiveUnit) == FACTION_BLUE;
 }
 #endif
 

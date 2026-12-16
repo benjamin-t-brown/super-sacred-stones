@@ -109,6 +109,7 @@ const uint32_t* Port_WideRenderFrame(int* width);
 
 // Movement-selection overlay. The buffer covers the map viewport only.
 void Port_ThreatSetEnabled(bool enabled);
+void Port_ThreatPrepare(void);
 void Port_ThreatDraw(uint32_t* frame, int width, int origin);
 
 // One GBA frame: VBlank IRQ, scanline render with HBlank/VCount IRQs,

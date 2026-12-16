@@ -32,6 +32,17 @@ static u16 sRange[MAX_TILES * MAX_TILES];
 static u8 sBufTags[128]; // the OAM buffer being filled
 static u8 sTags[128];    // the OAM being shown
 
+const unsigned char *Port_WideOamTags(void)
+{
+    return sTags;
+}
+
+void Port_WideResetOamTags(void)
+{
+    memset(sBufTags, 0, sizeof(sBufTags));
+    memset(sTags, 0, sizeof(sTags));
+}
+
 void Port_WideTagOam(const void *entry, int count)
 {
     int i = ((const u8 *)entry - (const u8 *)gOam) / 8;
