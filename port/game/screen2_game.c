@@ -529,6 +529,12 @@ static struct PortMapBattle sMapBattle;
 static ProcPtr sMapBattleProc;
 static bool8 sMapBattleActive;
 
+u16 *GetBattleInfoPalByFaction(struct Unit *unit);
+
+// Pal_MapBattleInfo* entries 8..13 are the window half's solid band, bright
+// to dark; 12 is dark enough for the column's gold and white text.
+#define MAP_BATTLE_FILL_SHADE 12
+
 static void CaptureMapBattle(struct PortMapBattle *mb)
 {
     struct SnapshotText *text = &(struct SnapshotText){ .sidebar = TRUE };
@@ -540,6 +546,8 @@ static void CaptureMapBattle(struct PortMapBattle *mb)
     for (int i = 0; i < mb->count; i++) {
         FillFighter(text, &mb->fighter[i], units[i], units[1 - i], 0, 0);
         mb->icon[i] = units[i]->weaponBefore ? GetItemIconId(units[i]->weaponBefore) : -1;
+        const u16 *pal = GetBattleInfoPalByFaction(&units[i]->unit);
+        mb->fill[i] = pal ? pal[MAP_BATTLE_FILL_SHADE] : 0;
     }
 }
 

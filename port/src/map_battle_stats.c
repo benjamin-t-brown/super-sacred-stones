@@ -141,6 +141,6 @@ bool Port_MapBattleDraw(uint32_t* frame, int pitch, int origin)
         return false;
     for (int i = 0; i < mb.count; i++)
         if (placed & (1u << i))
-            Port_UnitPanelDrawMapBattleColumn(frame, pitch, origin + boxes[i].x, boxes[i].y, &mb.fighter[i]);
+            Port_UnitPanelDrawMapBattleColumn(frame, pitch, origin + boxes[i].x, boxes[i].y, &mb.fighter[i], mb.fill[i]);
     return true;
 }

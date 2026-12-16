@@ -30,6 +30,11 @@ struct PortMapBattle {
     int halfLeft[2], halfRight[2];
     int hidden;                    /* a battle quote is up: draw nothing */
     unsigned char windowColor;
+    /* Column fill per fighter (GBA BGR555): the dark band shade of the same
+     * faction palette that colors that fighter's half of the vanilla window,
+     * so enemies read red, players blue and allies green regardless of the
+     * player's window color setting. 0: fall back to the default blue. */
+    unsigned short fill[2];
 };
 
 /* Game side, once per drawn frame: the stats are taken when the map battle

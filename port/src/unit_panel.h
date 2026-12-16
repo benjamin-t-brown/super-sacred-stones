@@ -10,6 +10,7 @@ enum {
     PORT_MAP_BATTLE_COLUMN_H = 46,
 };
 struct PortS2Fighter;
-void Port_UnitPanelDrawMapBattleColumn(uint32_t* px, int pitch, int x, int y, const struct PortS2Fighter* f);
+void Port_UnitPanelDrawMapBattleColumn(uint32_t* px, int pitch, int x, int y, const struct PortS2Fighter* f,
+                                       unsigned short fill555);
 
 #endif

@@ -538,16 +538,21 @@ static void StatRow(const struct Panel* p, int y, const char* label, int value)
     TextFit(p, vx, y, right, buf, kWhite, 8);
 }
 
-void Port_UnitPanelDrawMapBattleColumn(uint32_t* px, int pitch, int x, int y, const struct PortS2Fighter* f)
+void Port_UnitPanelDrawMapBattleColumn(uint32_t* px, int pitch, int x, int y, const struct PortS2Fighter* f,
+                                       unsigned short fill555)
 {
     const int w = PORT_MAP_BATTLE_COLUMN_W, h = PORT_MAP_BATTLE_COLUMN_H;
     const int left = 6, right = w - 4;
     const struct Panel p = { px + (size_t)y * pitch + x, pitch, w, 0, w, false, 0, h };
     static const uint32_t kMapBattleBlue = RGB(66, 74, 140);
+    // Same 5-to-8-bit expansion as the PPU, so the fill matches the window.
+    const uint32_t fill = fill555
+        ? RGB((fill555 & 31) << 3, ((fill555 >> 5) & 31) << 3, ((fill555 >> 10) & 31) << 3)
+        : kMapBattleBlue;
 
     Fill(&p, 0, 0, w, h, kDark);
     Fill(&p, 1, 1, w - 2, h - 2, kCream);
-    Fill(&p, 2, 2, w - 4, h - 4, kMapBattleBlue);
+    Fill(&p, 2, 2, w - 4, h - 4, fill);
     Fill(&p, 2, 2, 2, h - 4, FactionColor(f->faction));
 
     // 4 px top padding, 9 px item row, cream rule, three 9 px stat rows and
