@@ -331,6 +331,11 @@ int GetTrueTerrainAt(int x, int y) {
 }
 
 void DisplayBmTile(u16* bg, int xTileMap, int yTileMap, int xBmMap, int yBmMap) {
+    if (!gBmMapBaseTiles || !gBmMapFog || xBmMap < 0 || yBmMap < 0 ||
+        xBmMap >= gBmMapSize.x || yBmMap >= gBmMapSize.y ||
+        !gBmMapBaseTiles[yBmMap] || !gBmMapFog[yBmMap])
+        return;
+
     u16* out = bg + yTileMap * 0x40 + xTileMap * 2; // TODO: BG_LOCATED_TILE?
     u16* tile = sTilesetConfig + gBmMapBaseTiles[yBmMap][xBmMap];
 

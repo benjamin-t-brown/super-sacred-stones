@@ -256,7 +256,7 @@ void AiStartStealAction(struct CpPerformProc* proc) {
 
 struct PopupInstruction CONST_DATA PopupScr_085A80A4[] = {
     POPUP_SOUND(0x5C),
-    POPUP_MSG(0x12), // TODO: msgid "The village was destroyed."
+    POPUP_MSG(MSG_ID(0x012)), // TODO: msgid "The village was destroyed."
     POPUP_END
 };
 

@@ -411,7 +411,12 @@ static struct Unit *CollectDetails(struct PortS2State *s, struct SnapshotText *t
     s->forecast.valid = 0;
     s->terrain[0] = 0;
 
-    if (x >= 0 && x < gBmMapSize.x && y >= 0 && y < gBmMapSize.y) {
+    if (text->sidebar && gPlaySt.faction != FACTION_BLUE) {
+        if (gActiveUnit && SidebarUnitVisible(gActiveUnit, FALSE)) {
+            unit = gActiveUnit;
+            FillDetail(text, &s->detail, unit);
+        }
+    } else if (x >= 0 && x < gBmMapSize.x && y >= 0 && y < gBmMapSize.y) {
         const int id = gBmMapUnit[y][x];
         const bool8 acting = !id && Proc_Find(gProcScr_PlayerPhase) && !IdlePlayerPhase();
         unit = id ? GetUnit(id) : acting ? gActiveUnit : NULL;

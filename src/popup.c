@@ -47,14 +47,14 @@ struct ProcCmd CONST_DATA ProcScr_PopupUpdateIcon[] = {
 struct PopupInstruction CONST_DATA PopupScr_GotItem[] = {
     POPUP_SOUND(0x5A),
     POPUP_COLOR(TEXT_COLOR_SYSTEM_WHITE),
-    POPUP_MSG(0x008),                   /* Got */
+    POPUP_MSG(MSG_ID(0x008)),                   /* Got */
     POPUP_COLOR(TEXT_COLOR_SYSTEM_BLUE),
     POPUP_ITEM_STR,
     POPUP_SPACE(1),
     POPUP_ITEM_ICON,
     POPUP_COLOR(TEXT_COLOR_SYSTEM_WHITE),
     POPUP_SPACE(1),
-    POPUP_MSG(0x022),                   /* .[.] */
+    POPUP_MSG(MSG_ID(0x022)),                   /* .[.] */
     POPUP_END
 };
 
@@ -66,7 +66,7 @@ struct PopupInstruction CONST_DATA PopupScr_ItemWasPilfered[] = {
     POPUP_ITEM_ICON,
     POPUP_SPACE(1),
     POPUP_COLOR(TEXT_COLOR_SYSTEM_WHITE),
-    POPUP_MSG(0x009),                   /* was pilfered.[.] */
+    POPUP_MSG(MSG_ID(0x009)),                   /* was pilfered.[.] */
     POPUP_END
 };
 
@@ -82,12 +82,12 @@ struct ProcCmd CONST_DATA ProcScr_GotItem[] = {
 struct PopupInstruction CONST_DATA PopupScr_GotGold[] = {
     POPUP_SOUND(0x5A),
     POPUP_COLOR(TEXT_COLOR_SYSTEM_WHITE),
-    POPUP_MSG(0x005),                   /* Got */
+    POPUP_MSG(MSG_ID(0x005)),                   /* Got */
     POPUP_COLOR(TEXT_COLOR_SYSTEM_BLUE),
     POPUP_NUM,
     POPUP_SPACE(3),
     POPUP_COLOR(TEXT_COLOR_SYSTEM_WHITE),
-    POPUP_MSG(0x006),                   /* gold.[.] */
+    POPUP_MSG(MSG_ID(0x006)),                   /* gold.[.] */
     POPUP_END
 };
 
@@ -97,21 +97,21 @@ struct PopupInstruction CONST_DATA PopupScr_GoldWasStole[] = {
     POPUP_NUM,
     POPUP_SPACE(3),
     POPUP_COLOR(TEXT_COLOR_SYSTEM_WHITE),
-    POPUP_MSG(0x007),                   /* gold was stolen. */
+    POPUP_MSG(MSG_ID(0x007)),                   /* gold was stolen. */
     POPUP_END
 };
 
 struct PopupInstruction CONST_DATA PopupScr_StoleItem[] = {
     POPUP_SOUND(0x5A),
     POPUP_COLOR(TEXT_COLOR_SYSTEM_WHITE),
-    POPUP_MSG(0x00A),                   /* Stole */
+    POPUP_MSG(MSG_ID(0x00A)),                   /* Stole */
     POPUP_COLOR(TEXT_COLOR_SYSTEM_BLUE),
     POPUP_ITEM_STR,
     POPUP_SPACE(1),
     POPUP_ITEM_ICON,
     POPUP_SPACE(1),
     POPUP_COLOR(TEXT_COLOR_SYSTEM_WHITE),
-    POPUP_MSG(0x022),                   /* .[.] */
+    POPUP_MSG(MSG_ID(0x022)),                   /* .[.] */
     POPUP_END
 };
 
@@ -123,7 +123,7 @@ struct PopupInstruction CONST_DATA PopupScr_ItemStolen[] = {
     POPUP_ITEM_ICON,
     POPUP_SPACE(1),
     POPUP_COLOR(TEXT_COLOR_SYSTEM_WHITE),
-    POPUP_MSG(0x00B),                   /* was stolen.[.] */
+    POPUP_MSG(MSG_ID(0x00B)),                   /* was stolen.[.] */
     POPUP_END
 };
 
@@ -135,27 +135,27 @@ struct PopupInstruction CONST_DATA PopupScr_WpnBroken[] = {
     POPUP_ITEM_ICON,
     POPUP_SPACE(1),
     POPUP_COLOR(TEXT_COLOR_SYSTEM_WHITE),
-    POPUP_MSG(0x003),                   /* broke! */
+    POPUP_MSG(MSG_ID(0x003)),                   /* broke! */
     POPUP_END
 };
 
 struct PopupInstruction CONST_DATA PopupScr_WRankUp[] = {
     POPUP_SOUND(0x5A),
-    POPUP_MSG(0x001),                   /*  [.] */
+    POPUP_MSG(MSG_ID(0x001)),                   /*  [.] */
     POPUP_WTYPE_ICON,
-    POPUP_MSG(0x002),                   /* Weapon Level increased.[.] */
+    POPUP_MSG(MSG_ID(0x002)),                   /* Weapon Level increased.[.] */
     POPUP_END
 };
 
 struct PopupInstruction CONST_DATA PopupScr_NewAlly[] = {
     POPUP_SOUND(0x5A),
     POPUP_COLOR(TEXT_COLOR_SYSTEM_WHITE),
-    POPUP_MSG(0x00E),                   /* You can now use */
+    POPUP_MSG(MSG_ID(0x00E)),                   /* You can now use */
     POPUP_COLOR(TEXT_COLOR_SYSTEM_BLUE),
     POPUP_UNIT_NAME,
     POPUP_COLOR(TEXT_COLOR_SYSTEM_WHITE),
     POPUP_SPACE(1),
-    POPUP_MSG(0x022),                   /* .[.] */
+    POPUP_MSG(MSG_ID(0x022)),                   /* .[.] */
     POPUP_END
 };
 

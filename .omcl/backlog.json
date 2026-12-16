@@ -4,6 +4,39 @@
   "notes": "Future phases held in backlog until promoted into queue.json via `omcl promote`.",
   "tasks": [
     {
+      "id": "E4-03",
+      "phase": "Phase 4: Engage-Style Combat Indicators",
+      "title": "Show Hit/Mt/Crt combat stats UI during map animations when battle animations are disabled",
+      "description": "When battle animations are disabled (map-only combat via `ProcScr_MapAnimBattle` / `gManimSt`), display an informative GBA-styled combat stats UI showing both combatants' **Hit**, **Mt (Dmg)**, and **Crt** alongside HP (inspired by the FE8 Minimal/Expanded Map Battle Box mod, and/or shown cleanly in the right-hand widescreen sidebar when docked).\n\nDetails:\n- Read live combatant stats from `gBattleActor` and `gBattleTarget` (`battleAttack`, `battleEffectiveHitRate`, `battleEffectiveCritRate`, `battleDefense`, weapon name, HP) during `ProcScr_MapAnimBattle` / `ProcScr_MapAnimEventBattle`.\n- Render a compact, diegetic FE8-styled Hit / Mt / Crt readout (works in both 4:3 and widescreen; when the widescreen Unit sidebar is active, also show the live battle matchup card cleanly in the sidebar instead of blanking it out during map-only combat!).\n- Keep all overlay state strictly outside save-state sections and leave full battle animations untouched.",
+      "depends_on": [],
+      "target_files": [
+        "port/game/screen2_game.c",
+        "port/game/unit_panel_assets.c",
+        "port/src/unit_panel.c",
+        "port/src/widescreen.c",
+        "port/src/threat_indicators.c"
+      ],
+      "acceptance_criteria": [
+        "During map-only combat (animations OFF), Hit, Mt (Dmg), and Crt are clearly displayed for the active combatants without overlapping or corrupting GBA map battle animations.",
+        "Works cleanly in both 4:3 and widescreen modes without mutating GBA RAM or breaking save states.",
+        "Both build-headless-eu and build-eu build cleanly."
+      ],
+      "verification_commands": [
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "smart",
+        "rationale": "Requires accurate FE8 map-anim battle stat extraction and clean diegetic overlay/sidebar composition."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
       "id": "V5-01",
       "phase": "Phase 5: PlayStation Vita Port",
       "title": "Design PS Vita port architecture and memory-map strategy",

@@ -51,6 +51,11 @@ unsigned char Port_WidePanelDocked(void)
         !Proc_Find(ProcScr_WorldMapMain);
 }
 
+unsigned char Port_WidePanelInCombat(void)
+{
+    return Proc_Find(gProc_ekrBattle) != NULL || Proc_Find(gProc_ekrBattleDeamon) != NULL;
+}
+
 unsigned char Port_UnitPanelWindowColor(void)
 {
     return gPlaySt.config.windowColor & 3;
@@ -58,7 +63,7 @@ unsigned char Port_UnitPanelWindowColor(void)
 
 unsigned char Port_WidePanelEligible(void)
 {
-    return Port_WidePanelDocked() && gPlaySt.faction == FACTION_BLUE &&
+    return Port_WidePanelDocked() &&
         !EventEngineExists() && !BattleEventEngineExists() &&
         !Proc_Find(gProcScr_ChapterIntro) && !Proc_Find(gProcScr_ChapterIntroTitleOnly) &&
         !Proc_Find(gProc_ekrBattle) && !Proc_Find(gProc_ekrBattleDeamon) &&

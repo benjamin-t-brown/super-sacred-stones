@@ -241,10 +241,11 @@ const uint32_t* Port_WideRenderFrame(int* width)
         return sWide;
     }
 
-    if (keepDocked) {
+    if (keepDocked && Port_WidePanelInCombat()) {
         sHasLastDetail = false;
-        // Cutscenes, combat animations, and phase transitions inside a chapter:
-        // keep the viewport anchored on the left and show a blank sidebar on the right.
+        // Full combat animations inside a chapter: keep the viewport anchored on
+        // the left and show a blank sidebar on the right. Non-map scenes (castle
+        // cutscenes, chapter titles, world map, menus) fall through and center.
         sMapWidth = Clamp(sWidth - 44, GBA_SCREEN_WIDTH, 248);
         sOrigin = -1;
         const uint32_t* gba = RenderNative();
