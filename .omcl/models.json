@@ -81,12 +81,12 @@
       "aliases": [],
       "tiers": {
         "smart": {
-          "model": "openrouter/deepseek/deepseek-v4-pro",
-          "alternatives": ["opencode-go/deepseek-v4-pro"]
+          "model": "opencode-go/deepseek-v4-pro",
+          "alternatives": []
         },
         "competent": {
-          "model": "openrouter/deepseek/deepseek-v4.1-flash-1214",
-          "alternatives": ["openrouter/deepseek/deepseek-v4.1-flash", "opencode-go/deepseek-v4.1-flash"]
+          "model": "opencode-go/deepseek-v4.1-flash",
+          "alternatives": ["opencode-go/deepseek-v4.1-flash-fast"]
         }
       },
       "extra_args": ["--archived"],
