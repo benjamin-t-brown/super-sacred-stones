@@ -75,6 +75,23 @@
       "implementor_sandbox": "workspace-write",
       "reviewer_sandbox": "workspace-write",
       "extra_args": []
+    },
+    "opencode": {
+      "executable": "opencode",
+      "aliases": [],
+      "tiers": {
+        "smart": {
+          "model": "openrouter/deepseek/deepseek-v4-pro",
+          "alternatives": ["opencode-go/deepseek-v4-pro"]
+        },
+        "competent": {
+          "model": "openrouter/deepseek/deepseek-v4.1-flash-1214",
+          "alternatives": ["openrouter/deepseek/deepseek-v4.1-flash", "opencode-go/deepseek-v4.1-flash"]
+        }
+      },
+      "extra_args": ["--archived"],
+      "implementor_extra_args": ["--auto"],
+      "reviewer_extra_args": []
     }
   },
   "mixed_defaults": {
