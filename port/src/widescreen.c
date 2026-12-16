@@ -76,6 +76,7 @@ void Port_WideResetLayout(void)
     sOrigin = -1;
     sFrameSet = false;
     sHasLastDetail = false;
+    Port_WidePanelReset();
     // Restored OAM has no matching host tags until the game syncs it again.
     Port_WideResetOamTags();
     sLayout = (PortWideLayout){ .resetSerial = sLayout.resetSerial + 1 };
@@ -241,11 +242,11 @@ const uint32_t* Port_WideRenderFrame(int* width)
         return sWide;
     }
 
-    if (keepDocked && Port_WidePanelInCombat()) {
+    if (keepDocked) {
         sHasLastDetail = false;
-        // Full combat animations inside a chapter: keep the viewport anchored on
-        // the left and show a blank sidebar on the right. Non-map scenes (castle
-        // cutscenes, chapter titles, world map, menus) fall through and center.
+        // Once player control has started in a chapter, keep the viewport
+        // anchored on the left with a blank sidebar during combat animations,
+        // phase banners, and brief fades so it never pops in and out.
         sMapWidth = Clamp(sWidth - 44, GBA_SCREEN_WIDTH, 248);
         sOrigin = -1;
         const uint32_t* gba = RenderNative();

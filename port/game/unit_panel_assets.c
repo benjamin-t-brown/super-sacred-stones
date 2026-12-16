@@ -43,17 +43,33 @@ static u32 sIcons[224][16 * 16];
 static bool8 sIconReady[ARRAY_COUNT(sIcons)];
 
 extern struct ProcCmd gProc_BMapMain[];
+extern struct ProcCmd gProcScr_PlayerPhase[];
+
+static bool8 sChapterControlActive;
+static int sChapterControlIndex = -1;
+
+void Port_WidePanelReset(void)
+{
+    sChapterControlActive = FALSE;
+    sChapterControlIndex = -1;
+}
 
 unsigned char Port_WidePanelDocked(void)
 {
-    return Proc_Find(gProc_BMapMain) != NULL &&
+    if (Proc_Find(gProc_BMapMain) == NULL) {
+        sChapterControlActive = FALSE;
+        sChapterControlIndex = -1;
+        return 0;
+    }
+    if (gPlaySt.chapterIndex != sChapterControlIndex) {
+        sChapterControlActive = FALSE;
+        sChapterControlIndex = gPlaySt.chapterIndex;
+    }
+    if (Proc_Find(gProcScr_PlayerPhase) != NULL)
+        sChapterControlActive = TRUE;
+    return sChapterControlActive &&
         !Proc_Find(gProcScr_StatScreen) && !Proc_Find(ProcScr_PrepMenu) &&
         !Proc_Find(ProcScr_WorldMapMain);
-}
-
-unsigned char Port_WidePanelInCombat(void)
-{
-    return Proc_Find(gProc_ekrBattle) != NULL || Proc_Find(gProc_ekrBattleDeamon) != NULL;
 }
 
 unsigned char Port_UnitPanelWindowColor(void)

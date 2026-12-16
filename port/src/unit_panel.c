@@ -111,8 +111,8 @@ static int GlyphWidth(unsigned char c)
     return glyph ? glyph->width : 4;
 }
 
-static void DrawGlyph(const struct Panel* p, int x, int y, const struct PortPanelGlyph* glyph, uint32_t color,
-                      int height)
+static void DrawGlyphClipped(const struct Panel* p, int x, int y, const struct PortPanelGlyph* glyph, uint32_t color,
+                             int height, int clipLeft, int clipRight)
 {
     if (!glyph)
         return;
@@ -127,12 +127,33 @@ static void DrawGlyph(const struct Panel* p, int x, int y, const struct PortPane
         const uint32_t row = glyph->rows[sy];
         const uint32_t next = height == 16 ? 0 : glyph->rows[sy + 1];
         for (int dx = 0; dx < glyph->width; dx++) {
+            const int px = x + dx;
+            if (px < clipLeft || px >= clipRight)
+                continue;
             const unsigned first = (row >> (dx * 2)) & 3, second = (next >> (dx * 2)) & 3;
             const unsigned shade = second == 2 || first == 0 ? second : first;
             if (shade)
-                Fill(p, x + dx, y + dy, 1, 1, palette[shade]);
+                Fill(p, px, y + dy, 1, 1, palette[shade]);
         }
     }
+}
+
+static int MarqueeOffset(int overflow)
+{
+    if (overflow <= 0)
+        return 0;
+    const uint64_t pause = 45;
+    const uint64_t stepFrames = 4;
+    const uint64_t travel = (uint64_t)overflow * stepFrames;
+    const uint64_t period = 2 * (pause + travel);
+    const uint64_t t = Port_FrameCount() % period;
+    if (t < pause)
+        return 0;
+    if (t < pause + travel)
+        return (int)((t - pause) / stepFrames);
+    if (t < 2 * pause + travel)
+        return overflow;
+    return overflow - (int)((t - (2 * pause + travel)) / stepFrames);
 }
 
 static void TextRun(const struct Panel* p, int x, int y, int right, const char* text, uint32_t color, int height)
@@ -140,17 +161,17 @@ static void TextRun(const struct Panel* p, int x, int y, int right, const char* 
     int total = 0;
     for (const char* s = text; *s; s++)
         total += GlyphWidth(*s);
-    const bool clipped = total > right - x;
-    const int end = clipped ? right - GlyphWidth('.') : right;
+    const int avail = right - x;
+    if (avail <= 0)
+        return;
+    const int scroll = total > avail ? MarqueeOffset(total - avail) : 0;
+    int gx = x - scroll;
     for (; *text; text++) {
         const int w = GlyphWidth(*text);
-        if (x + w > end)
-            break;
-        DrawGlyph(p, x, y, Glyph(*text), color, height);
-        x += w;
+        if (gx + w > x && gx < right)
+            DrawGlyphClipped(p, gx, y, Glyph(*text), color, height, x, right);
+        gx += w;
     }
-    if (clipped && x + GlyphWidth('.') <= right)
-        DrawGlyph(p, x, y, Glyph('.'), color, height);
 }
 
 static void Text(const struct Panel* p, int x, int y, int right, const char* text, uint32_t color)

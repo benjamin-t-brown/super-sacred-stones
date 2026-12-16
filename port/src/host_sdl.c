@@ -22,6 +22,7 @@
 #include "port_menu.h"
 #include "port_pacing.h"
 #include "port_screen2.h"
+#include "../../include/port/unit_panel_assets.h"
 
 #include <SDL3/SDL.h>
 #ifdef _WIN32
@@ -1939,8 +1940,32 @@ uint8_t* Port_HostLoadRom(size_t* size, const char* error)
     }
 }
 
+static void ApplyFimbulvetrWindowIcon(void)
+{
+    if (!sWindow)
+        return;
+    // ITEM_ANIMA_FIMBULVETR iconId = 0x3A (decoded directly from the player's ROM).
+    const uint32_t* src = Port_UnitPanelIcon(0x3A);
+    if (!src)
+        return;
+    enum { SCALE = 4, SIZE = 16 * SCALE };
+    static uint32_t sIconPx[SIZE * SIZE];
+    for (int y = 0; y < SIZE; y++) {
+        const uint32_t* srow = src + (y / SCALE) * 16;
+        uint32_t* drow = sIconPx + y * SIZE;
+        for (int x = 0; x < SIZE; x++)
+            drow[x] = srow[x / SCALE];
+    }
+    SDL_Surface* surf = SDL_CreateSurfaceFrom(SIZE, SIZE, SDL_PIXELFORMAT_ABGR8888, sIconPx, SIZE * 4);
+    if (surf) {
+        SDL_SetWindowIcon(sWindow, surf);
+        SDL_DestroySurface(surf);
+    }
+}
+
 void Port_HostRomAccepted(const uint8_t* rom, size_t size)
 {
+    ApplyFimbulvetrWindowIcon();
     // Keep a private copy so the player only picks the file once (on Android
     // the picked content:// URI is not readable after a restart).
     size_t len = 0;
