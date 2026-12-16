@@ -6,6 +6,7 @@
     "memory_model": "GBA regions must stay mapped at exact fixed hardware addresses (EWRAM 0x02000000, IWRAM 0x03000000, IO 0x04000000, palette 0x05000000, VRAM 0x06000000, OAM 0x07000000, ROM 0x08000000, SRAM 0x0E000000) and the x86_64 executable image base must stay below 4 GiB at FE8_IMAGE_BASE=0x10000000 with ASLR/dynamicbase/high-entropy-va disabled, because game code truncates/stores pointers in 32-bit fields.",
     "toolchain": "Windows 11 AMD64 with MSYS2 ucrt64 toolchain (C:\\progs\\msys2\\ucrt64\\bin): clang, clang++, lld, cmake, ninja, python3.",
     "eu_rom_path": "C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba (SHA-1: 51b166dcca231369d7f98000766746dd4b98839c). Never commit ROM files or build outputs.",
+    "us_rom_path": "C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (USA, Australia).gba (SHA-1: c25b145e37456171ada4b0d440bf88a19f4d509f). Never commit ROM files or build outputs.",
     "platform_parity": "All existing Linux/macOS/Android POSIX paths and ELF linker flags must remain intact and unchanged. Guard Windows-specific logic with #ifdef _WIN32 (C/C++/asm) and if(WIN32) (CMake).",
     "handoff_doc": "HANDOFF-WINDOWS-PORT.md documents the full port background and Definition of Done."
   },
@@ -1558,6 +1559,101 @@
         }
       ],
       "total_duration_sec": 817.25
+    },
+    {
+      "id": "T7-01",
+      "phase": "Phase 7: Automated Campaign & Scenario Test Harness",
+      "title": "Design scriptable headless scenario, party-editor, and campaign cutscene-sweep test harness",
+      "description": "Write docs/DESIGN-TEST-HARNESS.md specifying a fully customizable headless test harness built on `fe8_headless` (`port/src/host_headless.c`) + a Python orchestration runner (`tools/port/test_harness.py`) so we can rapidly test any map, party/item interaction, and full-campaign cutscene progression without manual playtesting.\n\nCapabilities to design:\n1. **Scenario & Save Setup (`--scenario <file.json>`)**:\n   - Generate or load a clean `.sav` and warp directly into any chapter (`chapter_id`, difficulty, route, gold, turn, animations on/off, widescreen/panel/threat-indicator flags).\n   - Declarative **unit/party editor** applied at chapter start (or frame N): add/recruit any character (`charId`, `classId`, `level`, `exp`, `hp/pow/skl/spd/def/res/lck/con/mov`, weapon ranks, up to 5 items with custom uses, `(x, y)` coordinates, faction) and edit existing map units/enemies (e.g., equip an enemy with a Horseslayer or Longbow to test effective-weapon indicators, or set boss HP=1).\n2. **Turn-1 Auto-Win & Campaign Cutscene Sweep**:\n   - Programmatically trigger chapter victory cleanly (via FE8's chapter-end / victory event hook) and fast-forward through opening cutscenes, world map transitions, chapter intros, popups, and ending cutscenes to catch NULL-deref segfaults, broken EU `MSG_ID` popups, and proc hangs across all chapters.\n   - **Map-trigger recruitment accounting**: explicitly handle characters normally recruited via map events (Talk, Visit, Turn, Area triggers — e.g., Ross, Garcia, Neimi, Colm, Lute, Artur, Joshua, etc.) by supporting both (a) invoking/exercising map recruit/village events when desired and (b) auto-recruiting chapter-eligible characters into the blue army before victory so downstream cutscenes/supports/chapters have a realistic roster.\n3. **Diagnostics & Regression Assertions**:\n   - On crash or timeout, report exact chapter, frame, active proc stack, and `gdb`/symbolized backtrace.\n   - Support scripted assertions (reach chapter X, no crash over N frames, unit exists/stats/items match, popup text capture, PPM frame dump).\n4. Keep all harness code cleanly isolated from normal SDL gameplay and outside save-state sections.",
+      "depends_on": [],
+      "target_files": [
+        "docs/DESIGN-TEST-HARNESS.md"
+      ],
+      "acceptance_criteria": [
+        "docs/DESIGN-TEST-HARNESS.md defines the JSON scenario schema, headless CLI/hook protocol, turn-1 auto-win + world-map/cutscene progression flow, map-trigger recruitment handling, unit/party/item editor hooks, and crash/assertion reporting.",
+        "No gameplay source files modified yet (design-first gate)."
+      ],
+      "verification_commands": [
+        "git diff --stat docs/DESIGN-TEST-HARNESS.md"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "smart",
+        "rationale": "Cleanly hooking FE8's chapter victory, world map, unit roster, and recruitment events without corrupting game state requires careful design."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "T7-02",
+      "phase": "Phase 7: Automated Campaign & Scenario Test Harness",
+      "title": "Implement headless scenario/party editor, turn-1 auto-win hooks, and Python test runner",
+      "description": "Implement the harness designed in docs/DESIGN-TEST-HARNESS.md:\n- Add headless-only scenario/party/unit-editing and turn-1 auto-win / chapter-recruitment hooks in `port/src/host_headless.c` and a headless-only `port/game/harness_game.c` (compiled only into `fe8_headless`, zero impact on SDL `fe8.exe` or save states).\n- Add `tools/port/test_harness.py` (stdlib Python) supporting:\n  - Running individual JSON scenarios (custom chapter, custom party/stats/items/positions, scripted inputs, PPM dumps, assertions).\n  - Running a full multi-chapter campaign sweep (auto-winning on turn 1, fast-forwarding cutscenes & world map, recruiting chapter characters, capturing `gdb` backtrace automatically on any crash).\n- Include starter scenario configs (e.g. effective-weapon indicator test, map-anim combat test, Prologue→Ch3 cutscene sweep) in `tools/port/scenarios/`.",
+      "depends_on": [
+        "T7-01"
+      ],
+      "target_files": [
+        "port/src/host_headless.c",
+        "port/game/harness_game.c",
+        "CMakeLists.txt",
+        "tools/port/test_harness.py",
+        "tools/port/scenarios/"
+      ],
+      "acceptance_criteria": [
+        "fe8_headless.exe supports loading a JSON scenario to warp into any chapter with custom party stats/items/positions and executing turn-1 auto-win + chapter recruitment.",
+        "tools/port/test_harness.py runs starter scenarios and a multi-chapter sweep (Prologue through at least Chapter 3) with automatic gdb crash reporting.",
+        "SDL build (build-eu/fe8.exe) builds cleanly with zero harness overhead or save-state changes."
+      ],
+      "verification_commands": [
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4",
+        "python tools/port/test_harness.py --help"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "smart",
+        "rationale": "Headless engine hooks for chapter victory, world-map progression, and unit/inventory mutation need careful GBA-state handling."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "T7-03",
+      "phase": "Phase 7: Automated Campaign & Scenario Test Harness",
+      "title": "Run full-campaign EU cutscene/chapter sweep and fix all discovered segfaults and EU popup bugs",
+      "description": "Use `tools/port/test_harness.py` to sweep the full EU campaign (Prologue through Endgame, both routes where reachable), automatically catching any vanilla GBA NULL-dereferences, out-of-bounds map/proc accesses, or missing EU `MSG_ID` mappings in cutscenes, world map transitions, chapter intros, and popups.\n\nFix every discovered crash/bug cleanly (preserving GBA/POSIX parity), re-run the campaign sweep until it completes cleanly, and record the verified chapter coverage in a short report.",
+      "depends_on": [
+        "T7-02"
+      ],
+      "target_files": [
+        "src/",
+        "port/game/",
+        "tools/port/test_harness.py"
+      ],
+      "acceptance_criteria": [
+        "Automated EU campaign sweep completes without crashing across all swept chapters and cutscenes.",
+        "Every discovered crash/NULL-deref fix is minimal, verified by re-running the failing chapter scenario, and keeps both build-headless-eu and build-eu green."
+      ],
+      "verification_commands": [
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "smart",
+        "rationale": "Diagnosing and fixing vanilla GBA NULL-derefs and EU text/event bugs across the full campaign."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
     }
   ]
 }
