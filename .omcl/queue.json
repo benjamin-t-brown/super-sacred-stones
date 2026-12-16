@@ -2011,6 +2011,53 @@
         }
       ],
       "total_duration_sec": 1951.48
+    },
+    {
+      "id": "E4-03",
+      "phase": "Phase 4: Engage-Style Combat Indicators",
+      "title": "Show Hit/Mt/Crt combat stats UI during map animations when battle animations are disabled",
+      "description": "When battle animations are disabled, FE8 resolves combat with map-only animations (`ProcScr_MapAnimBattle`, and `ProcScr_MapAnimEventBattle` for scripted fights). During these, show a compact FE8-styled readout of each combatant's **HP**, **Hit**, **Mt** (damage dealt), and **Crt**, similar to the FE8 Minimal/Expanded Map Battle Box mod.\n\nData:\n- Take the stats once per battle, at map-anim start, from `gBattleActor` and `gBattleTarget` (include/bmbattle.h): Hit = `battleEffectiveHitRate`, Crt = `battleEffectiveCritRate`, and Mt = max(0, own `battleAttack` - opponent `battleDefense`), which matches the vanilla combat forecast. Also show the weapon name and icon when available.\n- Show `--` for Hit, Mt, and Crt when a combatant cannot counterattack (unarmed, out of range, or a staff or other non-attack battle), following the vanilla forecast.\n- HP must track the live map-anim HP display (`gManimSt` / the map-anim HP state), so it goes down as each hit lands instead of showing the pre-battle value.\n\nPresentation:\n- 4:3, and widescreen with the Unit panel undocked: draw a host-side overlay box on the map viewport. Place it on the screen half away from the combatants, like the vanilla map battle HP box. Any vanilla map-anim HP window must stay readable and must not be overlapped or corrupted.\n- Widescreen with the Unit panel docked: show a live attacker-vs-defender matchup card in the right sidebar, reusing the existing unit_panel styling (windowColor frame, ROM font). Currently `Port_WidePanelEligible()` (port/game/unit_panel_assets.c) blanks the sidebar during map anims; it should stop blanking for `ProcScr_MapAnimBattle`/`ProcScr_MapAnimEventBattle` only. Full `ekrBattle` animations must keep their current behavior.\n- Add a `Map battle stats` option, on by default, persisted in settings.ini and toggleable in the ImGui options menu. Follow the existing Threat indicators option pattern in port/src/config.c and port/src/menu.cpp.\n- Remove the overlay/card on the frame the map anim ends (`ProcScr_MapAnimEnd` done); nothing may linger into the next phase or menu.\n\nConstraints:\n- Render on the host only. Do not mutate GBA RAM, VRAM, OAM, or palettes. Keep game-side helper state outside save-state sections (`#pragma clang section bss=\"\" data=\"\"`, as in port/game/threat_game.c). Leave full battle animations (`animations: true`) pixel-identical.\n\nVerification via T7 harness:\n- Add `tools/port/scenarios/map-anim-stats.json`, modeled on map-anim-combat.json, with a non-lethal exchange so both sides attack and HP drops visibly. Include PPM dumps mid-combat in two runs, 4:3 (240x160) and widescreen with `unit_panel: true` (284x160), and add SHA-256 assertions for both images once they look correct.\n- Add a variant where the defender cannot counter, to show `--`.\n- Register the new scenario in `--starter`, unless that pushes the starter set past its wall budget; in that case document running it explicitly.",
+      "depends_on": [
+        "T7-02"
+      ],
+      "target_files": [
+        "port/game/unit_panel_assets.c",
+        "port/game/screen2_game.c",
+        "port/src/unit_panel.c",
+        "port/src/unit_panel.h",
+        "port/src/widescreen.c",
+        "port/src/config.c",
+        "port/src/menu.cpp",
+        "port/game/",
+        "port/src/",
+        "tools/port/scenarios/map-anim-stats.json",
+        "tools/port/test_harness.py"
+      ],
+      "acceptance_criteria": [
+        "With animations OFF, every map-only battle (player-initiated, enemy-phase, and event battles) displays HP, Hit, Mt, and Crt for both combatants. Values match the vanilla combat forecast for the same matchup, and HP updates live as each hit lands.",
+        "Combatants that cannot counter show `--` for Hit, Mt, and Crt; the overlay/sidebar card disappears as soon as the map anim ends.",
+        "In 4:3 and in undocked widescreen, the overlay does not overlap the combatants or any vanilla map-anim HP window. With the panel docked, the sidebar shows the live matchup card instead of blanking, and stays blank during full ekrBattle animations as before.",
+        "The `Map battle stats` option persists in settings.ini, toggles from the ImGui menu, and disables the feature completely when off.",
+        "No GBA RAM, VRAM, OAM, or palette mutation, and no save-state layout change: legacy save states still load. With animations ON, output is unchanged.",
+        "tools/port/scenarios/map-anim-stats.json passes with SHA-256 PPM assertions for the 4:3 and docked-widescreen captures, and all existing --starter scenarios still pass, including the effective-weapon.json image hash.",
+        "Both build-headless-eu and build-eu build cleanly."
+      ],
+      "verification_commands": [
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4",
+        "python tools/port/test_harness.py --starter --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-03-runs --jobs 2",
+        "python tools/port/test_harness.py --scenario tools/port/scenarios/map-anim-stats.json --exe build-headless-eu/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (Europe) (En,Fr,De,Es,It).gba\" --out build-headless-eu/e4-03-runs"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "smart",
+        "rationale": "Needs correct FE8 battle-forecast math, live map-anim HP tracking, and clean host-side overlay/sidebar composition across 4:3 and widescreen without touching GBA state."
+      },
+      "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
     }
   ]
 }
