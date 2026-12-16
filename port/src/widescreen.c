@@ -39,6 +39,8 @@ static struct PortWideFrame sFrame;
 static int sOrigin = -1;
 static int sMapWidth = GBA_SCREEN_WIDTH;
 static PortWideLayout sLayout;
+static struct PortS2Detail sLastDetail;
+static bool sHasLastDetail;
 
 static uint32_t sWide[PORT_MAX_SCREEN_WIDTH * GBA_SCREEN_HEIGHT];
 
@@ -73,6 +75,7 @@ void Port_WideResetLayout(void)
 {
     sOrigin = -1;
     sFrameSet = false;
+    sHasLastDetail = false;
     sLayout = (PortWideLayout){ .resetSerial = sLayout.resetSerial + 1 };
 }
 
@@ -185,6 +188,8 @@ const uint32_t* Port_WideRenderFrame(int* width)
     sFrameSet = false;
     Port_WideGameFrame();
     const bool keepDocked = sUnitPanel && sWidth >= 284 && Port_WidePanelDocked();
+    if (!keepDocked)
+        sHasLastDetail = false;
     if (sFrameSet) {
         if (!keepDocked) {
             sMapWidth = sWidth;
@@ -194,12 +199,22 @@ const uint32_t* Port_WideRenderFrame(int* width)
         }
 
         const struct PortS2State* panel = NULL;
-        struct PortS2State blank = { 0 };
+        struct PortS2State view = { 0 };
         if (sFrame.panelEligible)
             panel = Port_S2UnitSnapshot();
-        if (!panel || !panel->onMap) {
-            blank.windowColor = Port_UnitPanelWindowColor();
-            panel = &blank;
+        else
+            sHasLastDetail = false;
+
+        if (panel && panel->onMap) {
+            view = *panel;
+            if (view.detail.valid) {
+                sLastDetail = view.detail;
+                sHasLastDetail = true;
+            } else if (!view.forecast.valid && sHasLastDetail) {
+                view.detail = sLastDetail;
+            }
+        } else {
+            view.windowColor = Port_UnitPanelWindowColor();
         }
 
         sMapWidth = Clamp(sWidth - 44, GBA_SCREEN_WIDTH, 248);
@@ -210,11 +225,12 @@ const uint32_t* Port_WideRenderFrame(int* width)
             memcpy(sWide + y * sWidth, map + y * sMapWidth, sMapWidth * sizeof(*map));
         sLayout.nativeOrigin = sOrigin;
         sLayout.panelWidth = sWidth - sMapWidth;
-        sLayout.mode = Port_UnitPanelDraw(sWide + sMapWidth, sWidth, sLayout.panelWidth, panel);
+        sLayout.mode = Port_UnitPanelDraw(sWide + sMapWidth, sWidth, sLayout.panelWidth, &view);
         return sWide;
     }
 
     if (keepDocked) {
+        sHasLastDetail = false;
         // Cutscenes, combat animations, and phase transitions inside a chapter:
         // keep the viewport anchored on the left and show a blank sidebar on the right.
         sMapWidth = Clamp(sWidth - 44, GBA_SCREEN_WIDTH, 248);
