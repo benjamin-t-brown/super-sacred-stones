@@ -297,6 +297,18 @@ const uint32_t* Port_WideRenderFrame(int* width)
     sOrigin = -1;
     const uint32_t* gba = RenderNative(false);
     const int extra = (sWidth - GBA_SCREEN_WIDTH) / 2;
+
+    // A fully black picture is a fade or forced blank, often between map
+    // frames (e.g. skipping a chapter intro toggles BG3 for a few frames).
+    // Keep it all black rather than flashing the pillars in and out.
+    bool black = true;
+    for (int i = 0; i < GBA_SCREEN_WIDTH * GBA_SCREEN_HEIGHT && black; i++)
+        black = (gba[i] & 0xFFFFFFu) == 0;
+    if (black) {
+        for (int i = 0; i < sWidth * GBA_SCREEN_HEIGHT; i++)
+            sWide[i] = 0xFF000000u;
+        return sWide;
+    }
     const int winColor = Port_UnitPanelWindowColor();
     Port_UnitPanelDrawPillar(sWide, sWidth, extra, winColor, true);
     Port_UnitPanelDrawPillar(sWide + extra + GBA_SCREEN_WIDTH, sWidth, sWidth - extra - GBA_SCREEN_WIDTH, winColor, false);
