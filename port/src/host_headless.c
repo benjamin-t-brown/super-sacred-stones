@@ -106,11 +106,13 @@ bool Port_HostInit(const PortHostConfig* cfg)
         if (strcmp(cfg->argv[i], "--scenario") == 0)
             scenario = i + 1 < cfg->argc ? cfg->argv[i + 1] : "";
 
-    if (scenario) {
 #ifdef _WIN32
-        // Let the supervisor observe fatal SEH status instead of a WER dialog.
-        SetErrorMode(GetErrorMode() | SEM_NOGPFAULTERRORBOX);
+    // Headless runs are always supervised (harness, agents, scripts): let the
+    // caller observe fatal SEH status instead of a modal WER dialog, even when
+    // the parent did not pass SEM_NOGPFAULTERRORBOX down.
+    SetErrorMode(GetErrorMode() | SEM_NOGPFAULTERRORBOX | SEM_FAILCRITICALERRORS);
 #endif
+    if (scenario) {
         const char *save = NULL;
         const char *out = NULL;
         const char *rom = NULL;
