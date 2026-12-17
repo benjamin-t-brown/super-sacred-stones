@@ -23,35 +23,15 @@ u8 gMPlayMemAccArea[0x10];
 
 #ifdef PLATFORM_PC
 // The native music players, in gMPlayTable order (sound/music_player_table.s).
-static const struct
-{
-    struct MusicPlayerInfo *info;
-    struct MusicPlayerTrack *track;
-} sNativeMPlayTable[NUM_MUSIC_PLAYERS] =
-{
-    { &gMPlayInfo_BGM1, gMPlayTrack_BGM1 },
-    { &gMPlayInfo_BGM2, gMPlayTrack_BGM2 },
-    { &gMPlayInfo_SE1_SYS1, gMPlayTrack_SE1_SYS1 },
-    { &gMPlayInfo_SE2_SYS2, gMPlayTrack_SE2_SYS2 },
-    { &gMPlayInfo_SE3_BMP1, gMPlayTrack_SE3_BMP1 },
-    { &gMPlayInfo_SE4_BMP2, gMPlayTrack_SE4_BMP2 },
-    { &gMPlayInfo_SE5_BMP3, gMPlayTrack_SE5_BMP3 },
-    { &gMPlayInfo_SE6_BMP4, gMPlayTrack_SE6_BMP4 },
-    { &gMPlayInfo_SE7_EVT, gMPlayTrack_SE7_EVT },
-};
-
 struct MusicPlayerInfo *Port_M4aMPlayInfo(u32 index)
 {
-    if (index < NUM_MUSIC_PLAYERS)
-        return sNativeMPlayTable[index].info;
-    // Not a player of the table: the ROM's address as is.
+    // The ROM's music_player_table holds GBA addresses (IWRAM on the GBA);
+    // translate them rather than keeping parallel native pointers.
     return M4A_GET(struct MusicPlayerInfo *, gMPlayTable[index].info);
 }
 
 struct MusicPlayerTrack *Port_M4aMPlayTrack(u32 index)
 {
-    if (index < NUM_MUSIC_PLAYERS)
-        return sNativeMPlayTable[index].track;
     return M4A_GET(struct MusicPlayerTrack *, gMPlayTable[index].track);
 }
 
@@ -129,6 +109,10 @@ void m4aSoundInit(void)
         MPlayOpen(mplayInfo, M4A_MPLAY_TRACK(i), gMPlayTable[i].unk_8);
         mplayInfo->unk_B = gMPlayTable[i].unk_A;
         mplayInfo->memAccArea = M4A_SET(gMPlayMemAccArea);
+#if defined(FE8_VITA)
+        Port_Log("diag m4aInit %d info=%p tracksRaw=%08x count=%d",
+            (int)i, (void *)mplayInfo, (unsigned)mplayInfo->tracks, (int)mplayInfo->trackCount);
+#endif
     }
 }
 
@@ -260,6 +244,10 @@ void m4aMPlayImmInit(struct MusicPlayerInfo *mplayInfo)
 {
     s32 trackCount = mplayInfo->trackCount;
     struct MusicPlayerTrack *track = TRACKS(mplayInfo);
+#if defined(FE8_VITA)
+    Port_Log("diag m4aImmInit info=%p count=%d raw=%08x native=%p",
+        (void *)mplayInfo, (int)trackCount, (unsigned)mplayInfo->tracks, (void *)track);
+#endif
 
     while (trackCount > 0)
     {

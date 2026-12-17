@@ -43,13 +43,15 @@ static uint16_t sLastKeys;
 static uint64_t sHostFrames;
 static bool sPresentLogged;
 #ifdef FE8_VITA_TEST
-#define VITA_INPUT_SEGMENTS 128
+#define VITA_INPUT_SEGMENTS 512
 #define VITA_INPUT_MAX_BYTES 16384
 typedef struct VitaInputSeg { uint64_t start, end; uint16_t keys; } VitaInputSeg;
 static VitaInputSeg sInputSegs[VITA_INPUT_SEGMENTS];
 static int sInputSegCount;
 static bool sInputScript;
 static int sDumpCount;
+static bool sSnapSet;
+static uint64_t sSnapStart, sSnapEnd, sSnapStep;
 static unsigned sAudioPeak;
 static unsigned long long sAudioAbsSum;
 static unsigned long long sAudioSampleCount;
@@ -254,7 +256,7 @@ static void LoadInputScript(void)
         while (e > p && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r'))
             *--e = 0;
         if (*p) {
-            char* tok[4];
+            char* tok[5];
             int ntok = 0;
             bool tooMany = false;
             char* q = p;
@@ -263,7 +265,7 @@ static void LoadInputScript(void)
                     q++;
                 if (!*q)
                     break;
-                if (ntok < 4)
+                if (ntok < 5)
                     tok[ntok++] = q;
                 else
                     tooMany = true;
@@ -303,6 +305,20 @@ static void LoadInputScript(void)
                     sInputSegCount++;
                     cur += frames;
                 }
+            } else if (strcmp(tok[0], "snapshot") == 0) {
+                uint64_t start_frame = 0, end_frame = 0, step = 0;
+                if (ntok != 4 || !ParseU64(tok[1], &start_frame) ||
+                    !ParseU64(tok[2], &end_frame) || !ParseU64(tok[3], &step) ||
+                    start_frame > end_frame || step == 0)
+                    why = "expected snapshot <start> <end> <step>";
+                else if (sSnapSet)
+                    why = "duplicate snapshot range";
+                else {
+                    sSnapSet = true;
+                    sSnapStart = start_frame;
+                    sSnapEnd = end_frame;
+                    sSnapStep = step;
+                }
             } else {
                 why = "unknown command";
             }
@@ -322,6 +338,10 @@ static void LoadInputScript(void)
         Port_Log("input script: %d additional malformed lines not shown", malformed - 8);
     Port_Log("input script: %d segments (%llu frames), %d malformed lines",
         sInputSegCount, (unsigned long long)cur, malformed);
+    if (sSnapSet)
+        Port_Log("input snapshot: frames %llu..%llu every %llu",
+            (unsigned long long)sSnapStart, (unsigned long long)sSnapEnd,
+            (unsigned long long)sSnapStep);
     free(buf);
 }
 
@@ -523,7 +543,9 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
     if (!sFb || !abgr || width <= 0)
         return true;
 #ifdef FE8_VITA_TEST
-    if (sInputScript && (sHostFrames == 0 || (sHostFrames % 600) == 0 || sHostFrames == 2400 || sHostFrames == 3000)) {
+    if (sInputScript && (sHostFrames == 0 || (sHostFrames % 600) == 0 || sHostFrames == 2400 || sHostFrames == 3000 ||
+            (sSnapSet && sHostFrames >= sSnapStart && sHostFrames <= sSnapEnd &&
+                ((sHostFrames - sSnapStart) % sSnapStep) == 0))) {
         DumpFrame(abgr, width, height);
     }
 #endif

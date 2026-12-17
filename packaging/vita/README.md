@@ -41,8 +41,11 @@ In a `FE8_VITA_TEST=ON` build, ignored VitaFS files under
 - `input.txt` holds scripted controller steps (`wait N`, `press KEYS [N]`,
   `tap KEYS [N]`, `#` comments) injected through the same `Port_HostPollKeys`
   path as SceCtrl, with up to 96 automated frame dumps
-  (`frame_<region>_NNN.ppm`). Malformed lines, files over 16 KiB, and scripts
-  over 128 segments are reported in the log instead of silently truncating.
+  (`frame_<region>_NNN.ppm`). An optional `snapshot START END STEP` line
+  schedules additional dumps at frames in that inclusive range (step-aligned,
+  sharing the 96-dump limit) without consuming a controller segment. Malformed
+  lines, files over 16 KiB, and scripts over 128 segments are reported in the
+  log instead of silently truncating.
 - `warp.txt` holds a chapter number and provides the same chapter warp as
   desktop `FE8_WARP`; malformed or truncated contents are logged and ignored.
 
