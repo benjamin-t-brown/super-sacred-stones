@@ -4559,9 +4559,114 @@
         "rationale": "DeepSeek V4.1 Flash implements; Sonnet reviews."
       },
       "max_attempts": 2,
-      "status": "pending",
-      "attempts": 0,
-      "history": []
+      "status": "done",
+      "attempts": 1,
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T02:15:03Z",
+          "finished_at": "2026-12-17T03:09:38Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\V5-09\\attempt_1",
+          "implementor": {
+            "runner": "opencode",
+            "model": "opencode-go/deepseek-v4.1-flash#high",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 3251.36,
+            "status": "DONE",
+            "summary": "Implemented the V5-09 Vita suspend/resume fixes. In src/opinfo.c, ClassIntro_Init now translates the ROM gfx table entry from gUnknown_08A2F2C0 through the existing GBA_GET helper before Decompress/GetDataSize, fixing the raw 0x08xxxxxx ROM pointer fault (e.g. 0x08A378BC) without skipping the class intro. In src/bmsave.c, FE8_VITA-guarded changes serialize ActionData.scriptedBattleHits as a GBA EWRAM address (0x0200001C for the inline hit script) instead of a native pointer, translate it back at load and rebind to the live gActionData.script_hits, zero empty SuspendSavePackedUnit slots on encode, and ClearUnit on decoding pid==0 so no stale gBuffer bytes/garbage pClassData/state/HP are restored. Desktop paths remain unchanged (no Windows/POSIX behavior changes). Root causes diagnosed: previously stored native hit-script pointer and stale empty-slot bytes/garbled unit table led to invalid units/HP (CountAvailableBlueUnits()==0 -> GameOver) and garbage unit positions causing MapAddInRange to index outside the map row-pointer table (fault at data address 0x01010107; historical crash PC 0x810ac478 maps to src/bmidoten.c:531 via arm-vita-eabi-addr2line, inlined call into MapAddInRange at 0x810abb64). Map row pointers/size are rebuilt on resume by InitChapterMap; the desktop fe8_headless.sav uses x86_64 layout (suspend block offset 0x00d8/size 0x1f82 due to 8-byte ActionData pointer) vs Vita GBA layout (offset 0x00d4/size 0x1f7a), so loading that desktop save on Vita remains incompatible and shifts the unit table by 8 bytes (secondary outcome, not blocking). Primary Vita verification on the final FE8_VITA_TEST=ON VPK: script build-vita-eu/script_v509_prologue_suspend3.txt with warp.txt=256 starts New Game into Prologue, skips opening events with Start, moves cursor R/L, opens map menu and Suspend (save slot 3/4 valid, active blue units Eirika 16/16 and Seth 13/30 restored); fresh-process script build-vita-eu/script_v509_resume.txt selects Resume Chapter, resumes the same map with same unit positions/HP, moves cursor to Peak, opens Start menu and selects a unit (Unit list shows Eirika/Seth), with no GAME OVER and no crash. Before-suspend screenshots: build-vita-eu/v5x9_final_suspend.log.frames/frame_eu_007.png; after-resume: build-vita-eu/v5x9_final_resume.log.frames/frame_eu_006.png, frame_eu_007.png, frame_eu_008.png, frame_eu_009.png. All spawned Vita3K processes were terminated.",
+            "files_changed": [
+              "src/bmsave.c",
+              "src/opinfo.c"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-vita-test-eu",
+                "passed": true,
+                "notes": "Built FE8_VITA_TEST=ON EU VPK after final bmsave.c/opinfo.c changes."
+              },
+              {
+                "command": "cmake --build build-vita-eu",
+                "passed": true,
+                "notes": "Built release Vita EU VPK after final bmsave.c/opinfo.c changes."
+              },
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "Windows headless build linked successfully after changes."
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "Windows SDL build linked successfully after changes."
+              },
+              {
+                "command": "python3 build-vita-eu/v509_run.py build-vita-test-eu/fe8.vpk build-vita-eu/script_v509_prologue_suspend3.txt 95 build-vita-eu/v5x9_final_suspend.log - 256",
+                "passed": true,
+                "notes": "Vita3K: New Game -> Prologue player phase, cursor moves, Start menu Suspend; valid suspend blocks 3/4 written, ActionData hit pointer stored as 0x0200001C GBA address, active blue units valid, empty slots zeroed."
+              },
+              {
+                "command": "python3 build-vita-eu/v509_run.py build-vita-test-eu/fe8.vpk build-vita-eu/script_v509_resume.txt 100 build-vita-eu/v5x9_final_resume.log build-vita-eu/v5x9_final_suspend.log.sav",
+                "passed": true,
+                "notes": "Fresh Vita3K process: Resume Chapter loaded same Prologue map/unit positions/HP (Eirika 16/16, Seth 13/30), cursor moved to Peak, Start menu opened, Unit list opened showing Eirika/Seth; no GAME OVER, no exceptions/access violations."
+              },
+              {
+                "command": "arm-vita-eabi-addr2line -f -C -e build-vita-eu/fe8_vita 0x810ac478 0x810abb64",
+                "passed": true,
+                "notes": "Historical crash PC 0x810ac478 -> src/bmidoten.c:531 (MapAddInBoundedRange inline call); MapAddInRange entry 0x810abb64 -> src/bmidoten.c:403. ClassIntro fault data address 0x08A378BC was a raw ROM table literal handled by GBA_GET in opinfo.c:338."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 24.08,
+            "verdict": "APPROVE",
+            "summary": "The diff is small and correct. In opinfo.c the ClassIntro ROM table entry now goes through GBA_GET, which is a no-op on desktop. In bmsave.c the FE8_VITA-guarded changes store scriptedBattleHits as a GBA address, rebind it on load, and zero empty unit slots so a stale buffer can't produce garbage units. The headless, SDL and Vita builds all succeed. The before-suspend and after-resume screenshots show the same Prologue map and unit positions, with Eirika at 16/16 and no GAME OVER. I did not re-run Vita3K myself; I relied on the implementor's logs and frames.",
+            "acceptance_checks": [
+              {
+                "criterion": "Primary suspend/resume on Vita test VPK, no GAME OVER",
+                "passed": true,
+                "evidence": "Frames v5x9_final_suspend.log.frames/frame_eu_007.png and v5x9_final_resume.log.frames/frame_eu_006.png show the same map, same unit positions and Eirika 16/16. The implementor's report lists the script used, and the resume frames show player control (cursor moved, Start menu, Unit list)."
+              },
+              {
+                "criterion": "ClassIntro/GetDataSize ROM table fault fixed at source",
+                "passed": true,
+                "evidence": "opinfo.c:338 now wraps the table entry in GBA_GET, so the raw pointer is translated before Decompress/GetDataSize. The class intro is not skipped."
+              },
+              {
+                "criterion": "Secondary: desktop fe8_headless.sav on Vita",
+                "passed": true,
+                "evidence": "The outcome is stated in the report: the desktop save has an x86_64 layout (suspend block offset 0x00d8, size 0x1f82) versus Vita's GBA layout (0x00d4, size 0x1f7a), so it does not load on Vita. The task said to report this, not block on it."
+              },
+              {
+                "criterion": "Windows headless and SDL builds compile; desktop behaviour unchanged",
+                "passed": true,
+                "evidence": "ninja -C build-headless-eu and ninja -C build-eu both report no work to do (up to date). Every bmsave.c change is under FE8_VITA, and GBA_GET is an identity macro on non-Vita."
+              },
+              {
+                "criterion": "cmake --build build-vita-eu",
+                "passed": true,
+                "evidence": "The build completed and produced fe8.vpk."
+              },
+              {
+                "criterion": "Crash PCs mapped to source lines",
+                "passed": true,
+                "evidence": "The report maps PC 0x810ac478 to bmidoten.c:531 and MapAddInRange 0x810abb64 to bmidoten.c:403 via addr2line. I did not re-run addr2line."
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "blocked_reason": null,
+      "total_duration_sec": 3275.52
     },
     {
       "id": "V5-10",

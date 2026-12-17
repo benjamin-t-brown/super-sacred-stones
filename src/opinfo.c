@@ -335,7 +335,7 @@ void ClassIntro_Init(struct OpInfoEnterProc * proc)
 
     while (*str != '\0')
     {
-        Decompress((gUnknown_08A2F2C0[*str] != NULL) ? gUnknown_08A2F2C0[*str] : gUnknown_08A2F2C0['X'], gGenericBuffer);
+        Decompress(GBA_GET(u8 *, (gUnknown_08A2F2C0[*str] != NULL) ? gUnknown_08A2F2C0[*str] : gUnknown_08A2F2C0['X']), gGenericBuffer);
         Copy2dChr(gGenericBuffer, OBJ_CHR_ADDR(0x0) + ptr, 2, 4);
 
         str++;

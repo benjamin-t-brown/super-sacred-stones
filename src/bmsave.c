@@ -518,7 +518,32 @@ void WriteSuspendSave(int slot)
     gPlaySt.time_saved = GetGameClock();
     WriteAndVerifySramFast(&gPlaySt, &dest->playSt, sizeof(gPlaySt));
     StoreRNStateToActionStruct();
+#ifdef FE8_VITA
+    // Pointer fields in the save data use GBA bus addresses on the GBA. The
+    // inline script-hit buffer lives outside the translated GBA regions on
+    // Vita, so convert through the port helpers instead of storing whatever
+    // native pointer the current process happened to use.
+    {
+        struct ActionData action = gActionData;
+        if (action.scriptedBattleHits == gActionData.script_hits)
+        {
+            // The inline hit script is only used inside gActionData; save it
+            // as a GBA EWRAM address. ReadSuspendSave rebinds it to the live
+            // gActionData.script_hits array (its host address is outside the
+            // translated GBA regions).
+            action.scriptedBattleHits = (struct BattleHit *)(uintptr_t)
+                (0x02000000u + (unsigned int)offsetof(struct ActionData, script_hits));
+        }
+        else if (action.scriptedBattleHits)
+        {
+            action.scriptedBattleHits = (struct BattleHit *)(uintptr_t)
+                Port_NativeToGba(action.scriptedBattleHits);
+        }
+        WriteAndVerifySramFast(&action, &dest->action, sizeof(action));
+    }
+#else
     WriteAndVerifySramFast(&gActionData, &dest->action, sizeof(struct ActionData));
+#endif
 
     buf = (struct SuspendSavePackedUnit *)gGenericBuffer;
     for (i = 0; i < UNIT_SAVE_AMOUNT_BLUE; i++)
@@ -578,7 +603,19 @@ void ReadSuspendSave(int slot)
     SetGameTime(gPlaySt.time_saved);
 
     ReadSramFast(&src->action, &gActionData, sizeof(struct ActionData));
-#ifdef PLATFORM_PC
+#ifdef FE8_VITA
+    // Translate the saved scripted-battle pointer back to native storage.
+    // The only inline hit script on the GBA is gActionData.script_hits, so
+    // fall back to it when an older save kept a raw native address.
+    if (gActionData.scriptedBattleHits)
+    {
+        struct BattleHit *hits = Port_GbaToNative(
+            (unsigned int)(uintptr_t)gActionData.scriptedBattleHits);
+        if (hits != gActionData.script_hits)
+            hits = gActionData.script_hits;
+        gActionData.scriptedBattleHits = hits;
+    }
+#elif defined(PLATFORM_PC)
     // Suspend saves carry the inline hit script with its old native address.
     if (gActionData.scriptedBattleHits)
         gActionData.scriptedBattleHits = gActionData.script_hits;
@@ -651,6 +688,10 @@ void EncodeSuspendSavePackedUnit(struct Unit *unit, void *buf)
     struct SuspendSavePackedUnit *unit_su = buf;
 
     if (NULL == unit->pCharacterData) {
+#ifdef FE8_VITA
+        // Do not leave stale gGenericBuffer bytes in an empty slot.
+        CpuFill16(0, unit_su, sizeof(*unit_su));
+#endif
         unit_su->pid = 0;
         return;
     }
@@ -715,6 +756,13 @@ void ReadSuspendSavePackedUnit(const void *sram_src, struct Unit *unit)
 
     ReadSramFast(sram_src, &unit_su, sizeof(unit_su));
 
+#ifdef FE8_VITA
+    if (unit_su.pid == 0)
+    {
+        ClearUnit(unit);
+        return;
+    }
+#endif
     unit->pCharacterData = GetCharacterData(unit_su.pid);
     unit->pClassData = GetClassData(unit_su.jid);
     unit->level = unit_su.level;
