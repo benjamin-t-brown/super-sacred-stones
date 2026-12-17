@@ -153,7 +153,13 @@ const uint32_t* Port_PpuRenderFrame(int width)
     }
     }
 
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+    const uint64_t perfStart = Port_HostPerfNowNs();
+#endif
     virtuappu_mode1_render_frame(&sPpu);
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+    Port_HostPerfAdd(PORT_PERFSUB_PPU, Port_HostPerfNowNs() - perfStart);
+#endif
     return virtuappu_frame_buffer;
 }
 
@@ -175,6 +181,9 @@ void Port_RunFrame(void)
         return;
     }
     sInFrame = true;
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+    Port_HostPerfMark(PORT_PERF_START);
+#endif
 
     // 1. VBlank (line 160).
     HBlank(GBA_SCREEN_HEIGHT - 1);
@@ -200,15 +209,28 @@ void Port_RunFrame(void)
 #endif
     frame = Port_WideRenderFrame(&width);
 
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+    Port_HostPerfMark(PORT_PERF_RENDERED);
+#endif
+
     // 3. Sound.
     Port_ApuRunFrame();
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+    Port_HostPerfMark(PORT_PERF_AUDIO);
+#endif
 
     // 4. Rumble, then present + input + pacing.
     Port_RumbleFrame();
     if (!Port_HostPresent(frame, width, GBA_SCREEN_HEIGHT))
         Port_RequestQuit();
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+    Port_HostPerfMark(PORT_PERF_PRESENTED);
+#endif
     UpdateKeys();
     Port_FlushSave();
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+    Port_HostPerfMark(PORT_PERF_INPUT);
+#endif
     Port_HostWaitFrame();
 
     sFrameCount++;

@@ -17,6 +17,7 @@
 #include <psp2/io/fcntl.h>
 #include <psp2/io/stat.h>
 #include <psp2/kernel/clib.h>
+#include <psp2/kernel/threadmgr.h>
 #endif
 
 static jmp_buf sExitJump;
@@ -95,7 +96,23 @@ int Port_NewGameChapter(void)
 
 #ifdef FE8_VITA
 #define VITA_LOG_MAX_BYTES (128u * 1024u)
-static void Port_VitaLog(const char* line)
+// Appends `len` bytes (plus a newline when `newline`) to the region log,
+// rotating it to .old when it would pass VITA_LOG_MAX_BYTES.
+static SceUID sLogFileMutex = -1;
+static void VitaLogWriteLocked(const char* data, size_t len, bool newline);
+
+static void VitaLogWrite(const char* data, size_t len, bool newline)
+{
+    if (sLogFileMutex < 0)
+        sLogFileMutex = sceKernelCreateMutex("fe8_log_file", 0, 0, NULL);
+    if (sLogFileMutex >= 0)
+        sceKernelLockMutex(sLogFileMutex, 1, NULL);
+    VitaLogWriteLocked(data, len, newline);
+    if (sLogFileMutex >= 0)
+        sceKernelUnlockMutex(sLogFileMutex, 1);
+}
+
+static void VitaLogWriteLocked(const char* data, size_t len, bool newline)
 {
     static bool sDirReady;
     static bool sSizeKnown;
@@ -104,7 +121,6 @@ static void Port_VitaLog(const char* line)
         sceIoMkdir("ux0:data/super-sacred-stones", 0777);
         sDirReady = true;
     }
-    sceClibPrintf("%s\n", line);
     const char* region = Port_RomRegionName();
     char path[96];
     char lower[4] = { 0, 0, 0, 0 };
@@ -115,7 +131,6 @@ static void Port_VitaLog(const char* line)
         }
     }
     snprintf(path, sizeof(path), "ux0:data/super-sacred-stones/fe8_%s.log", lower[0] ? lower : "vita");
-    const size_t len = strlen(line);
     if (!sSizeKnown) {
         SceIoStat st;
         memset(&st, 0, sizeof(st));
@@ -128,7 +143,7 @@ static void Port_VitaLog(const char* line)
         sSizeKnown = true;
     }
     bool truncate = false;
-    if (sLogBytes + len + 1 > VITA_LOG_MAX_BYTES) {
+    if (sLogBytes + len + (newline ? 1 : 0) > VITA_LOG_MAX_BYTES) {
         char oldPath[112];
         snprintf(oldPath, sizeof(oldPath), "%s.old", path);
         sceIoRemove(oldPath);
@@ -143,12 +158,106 @@ static void Port_VitaLog(const char* line)
         truncate ? (SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC)
                  : (SCE_O_WRONLY | SCE_O_CREAT | SCE_O_APPEND), 0666);
     if (fd >= 0) {
-        sceIoWrite(fd, line, (SceSize)len);
-        sceIoWrite(fd, "\n", 1);
+        sceIoWrite(fd, data, (SceSize)len);
+        if (newline)
+            sceIoWrite(fd, "\n", 1);
         sceIoClose(fd);
-        sLogBytes += (unsigned)len + 1;
+        sLogBytes += (unsigned)len + (newline ? 1u : 0u);
     }
 }
+
+// Log lines are queued and written by a low-priority thread: opening,
+// appending to and closing a file on the memory card takes ~45 ms, which is
+// three frames of stall (and an audio underrun) for every line the game logs.
+enum { VITA_LOG_QUEUE_BYTES = 32 * 1024 };
+static char sLogQueue[VITA_LOG_QUEUE_BYTES];
+static unsigned sLogQueued;
+static unsigned sLogLost;
+static SceUID sLogQueueMutex = -1;
+static SceUID sLogWake = -1;
+static int sLogThreadState; /* 0 = not started, 1 = running, -1 = synchronous */
+
+// Writes whatever is queued (the caller may be the log thread or a flusher).
+static void VitaLogDrain(void)
+{
+    static char batch[VITA_LOG_QUEUE_BYTES + 65];
+    unsigned len;
+
+    sceKernelLockMutex(sLogQueueMutex, 1, NULL);
+    len = sLogQueued;
+    memcpy(batch, sLogQueue, len);
+    sLogQueued = 0;
+    if (sLogLost) {
+        len += (unsigned)snprintf(batch + len, 64, "log: %u lines dropped\n", sLogLost);
+        sLogLost = 0;
+    }
+    sceKernelUnlockMutex(sLogQueueMutex, 1);
+    if (len) {
+        batch[len] = '\0';
+        sceClibPrintf("%s", batch);
+        VitaLogWrite(batch, len, false);
+    }
+}
+
+static int VitaLogThread(SceSize args, void* argp)
+{
+    (void)args;
+    (void)argp;
+    for (;;) {
+        if (sceKernelWaitSema(sLogWake, 1, NULL) < 0)
+            break;
+        VitaLogDrain();
+    }
+    return 0;
+}
+
+static bool VitaLogStart(void)
+{
+    sLogQueueMutex = sceKernelCreateMutex("fe8_log_queue", 0, 0, NULL);
+    sLogWake = sceKernelCreateSema("fe8_log_wake", 0, 0, 1, NULL);
+    if (sLogQueueMutex < 0 || sLogWake < 0)
+        return false;
+    const SceUID thread = sceKernelCreateThread("fe8_log", VitaLogThread, 191, 32 * 1024, 0, 0, NULL);
+    return thread >= 0 && sceKernelStartThread(thread, 0, NULL) >= 0;
+}
+
+void Port_VitaLogFlush(void)
+{
+    if (sLogThreadState == 1)
+        VitaLogDrain();
+}
+
+static void Port_VitaLog(const char* line)
+{
+    if (sLogThreadState == 0)
+        sLogThreadState = VitaLogStart() ? 1 : -1;
+    if (sLogThreadState < 0) {
+        sceClibPrintf("%s\n", line);
+        VitaLogWrite(line, strlen(line), true);
+        return;
+    }
+    const unsigned len = (unsigned)strlen(line);
+    sceKernelLockMutex(sLogQueueMutex, 1, NULL);
+    if (sLogQueued + len + 1 <= VITA_LOG_QUEUE_BYTES) {
+        memcpy(sLogQueue + sLogQueued, line, len);
+        sLogQueue[sLogQueued + len] = '\n';
+        sLogQueued += len + 1;
+    } else {
+        sLogLost++;
+    }
+    sceKernelUnlockMutex(sLogQueueMutex, 1);
+    sceKernelSignalSema(sLogWake, 1);
+}
+
+#ifdef FE8_VITA_TEST
+// One write for a block of text that already ends in newlines (the hardware
+// perf windows: a log line per window would stall the frames being timed).
+void Port_VitaLogBlock(const char* text, size_t len)
+{
+    Port_VitaLogFlush();
+    VitaLogWrite(text, len, false);
+}
+#endif
 #endif
 
 void Port_Log(const char* fmt, ...)
@@ -179,6 +288,7 @@ _Noreturn void Port_Fatal(const char* fmt, ...)
     vsnprintf(line, sizeof(line), fmt, ap);
     Port_VitaLog("FATAL: ");
     Port_VitaLog(line);
+    Port_VitaLogFlush();
 #else
     fputs("FATAL: ", stderr);
     vfprintf(stderr, fmt, ap);

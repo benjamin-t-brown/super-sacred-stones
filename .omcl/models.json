@@ -64,12 +64,12 @@
         "smart": {
           "model": "gpt-6.2-sol",
           "alternatives": ["gpt-6.2-sol", "o3"],
-          "config_overrides": ["model_reasoning_effort=\"medium\""]
+          "config_overrides": ["model_reasoning_effort=\"medium\"", "sandbox_workspace_write.network_access=true"]
         },
         "competent": {
           "model": "gpt-6.2-sol",
           "alternatives": ["gpt-6.2-sol"],
-          "config_overrides": ["model_reasoning_effort=\"medium\""]
+          "config_overrides": ["model_reasoning_effort=\"medium\"", "sandbox_workspace_write.network_access=true"]
         }
       },
       "implementor_sandbox": "workspace-write",

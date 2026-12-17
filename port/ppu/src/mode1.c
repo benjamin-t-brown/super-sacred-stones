@@ -585,6 +585,70 @@ void virtuappu_mode1_render_text_bg_line(int bg_index, int line, uint32_t* line_
         const int x_end = on_gba_only ? (ws_origin + MODE1_GBA_BG_CLIP_X < render_max_x ? ws_origin + MODE1_GBA_BG_CLIP_X
                                                                                          : render_max_x)
                                       : render_max_x;
+#ifndef TMC_N64
+        /* Whole-tile spans for the common case (no mosaic): the tile entry,
+         * row address, flip and palette bank are fetched once per 8 pixels
+         * instead of being re-derived per pixel. Columns that sample the
+         * widescreen shadow keep the per-pixel path. */
+        if (mosaic_h == 1) {
+            const int map_mask = map_width_tiles * 8 - 1;
+            x = x_start;
+            while (x < x_end) {
+                if (ws_shadow_active && x >= MODE1_GBA_BG_CLIP_X) {
+                    MODE1_BG_PIXEL(x - ws_origin);
+                    ++x;
+                    continue;
+                }
+                const int src_x = ((x - ws_origin) + scroll_x) & map_mask;
+                const int tile_col = src_x >> 3;
+                const int first_px = src_x & 7;
+                int span_end = x + (8 - first_px);
+                if (span_end > x_end)
+                    span_end = x_end;
+                if (ws_shadow_active && x < MODE1_GBA_BG_CLIP_X && span_end > MODE1_GBA_BG_CLIP_X)
+                    span_end = MODE1_GBA_BG_CLIP_X;
+                const uint32_t map_addr = screen_base + (uint32_t)((tile_col >> 5) + screen_block_y * blocks_per_row) * 0x800u +
+                                          (uint32_t)(local_row * 32 + (tile_col & 31)) * 2u;
+                Mode1TilemapEntry entry;
+                entry.raw = (uint16_t)mode1_memory.vram[map_addr] | ((uint16_t)mode1_memory.vram[map_addr + 1u] << 8u);
+                const bool hflip = mode1_tile_hflip(entry);
+                const int tpy = mode1_tile_vflip(entry) ? (7 - pixel_y) : pixel_y;
+                uint8_t row[8];
+                bool any = false;
+                if (bpp8) {
+                    const uint32_t base = char_base + (uint32_t)mode1_tile_index(entry) * 64u + (uint32_t)tpy * 8u;
+                    if (base + 8u <= MODE1_VRAM_SIZE) {
+                        memcpy(row, &mode1_memory.vram[base], 8);
+                        any = true;
+                    }
+                } else {
+                    const uint32_t base = char_base + (uint32_t)mode1_tile_index(entry) * 32u + (uint32_t)tpy * 4u;
+                    if (base + 4u <= MODE1_VRAM_SIZE) {
+                        const uint8_t* src = &mode1_memory.vram[base];
+                        for (int i = 0; i < 4; ++i) {
+                            row[i * 2] = (uint8_t)(src[i] & 0x0Fu);
+                            row[i * 2 + 1] = (uint8_t)(src[i] >> 4u);
+                        }
+                        any = true;
+                    }
+                }
+                if (any) {
+                    const size_t bank = bpp8 ? 0u : (size_t)mode1_tile_palette(entry) * 16u;
+                    const int n = span_end - x;
+                    for (int i = 0; i < n; ++i) {
+                        const int px = hflip ? (7 - (first_px + i)) : (first_px + i);
+                        const uint8_t ci = row[px];
+                        if (ci != 0u) {
+                            line_buffer[x + i] = mode1_bg_abgr_lut[bank + ci];
+                            if (priority_buffer != NULL)
+                                priority_buffer[x + i] = priority;
+                        }
+                    }
+                }
+                x = span_end;
+            }
+        } else
+#endif
         for (x = x_start; x < x_end; ++x) {
             MODE1_BG_PIXEL(x - ws_origin);
         }
@@ -1018,6 +1082,11 @@ void virtuappu_mode1_composite_line(int line, uint32_t bg_layers[MODE1_GBA_BG_CO
     uint8_t* const tracked_row = virtuappu_mode1_obj_highlights ? virtuappu_mode1_obj_highlights->visible[line] : NULL;
 
     (void)bg_priority;
+    /* Thread-local arrays resolved once per line: __thread accesses are a call
+     * each on some targets (the Vita), which is too much inside the pixel loop. */
+    const uint8_t* const obj_window_row = virtuappu_mode1_obj_window;
+    const uint8_t* const obj_semitrans_row = virtuappu_mode1_obj_semitrans;
+    const uint8_t* const obj_tracked_row = mode1_tracked_obj;
 
     if (eva > 16) {
         eva = 16;
@@ -1106,7 +1175,7 @@ void virtuappu_mode1_composite_line(int line, uint32_t bg_layers[MODE1_GBA_BG_CO
             /* Window priority is WIN0 > WIN1 > OBJ-window > outside, so OBJ
              * window sits below WIN1/WIN0 (applied after this) and above the
              * plain outside control. */
-            if (objwin_on && virtuappu_mode1_obj_window[x]) {
+            if (objwin_on && obj_window_row[x]) {
                 win_ctrl = objwin_ctrl;
             }
             if (win1_v_active) {
@@ -1143,12 +1212,19 @@ void virtuappu_mode1_composite_line(int line, uint32_t bg_layers[MODE1_GBA_BG_CO
             bool obj_emitted = false;
             int order_index;
 
-#define MODE1_CONSIDER(_color, _layer) \
-    do {                               \
-        if (!found_top) {              \
-            top_color = (_color);      \
-            top_layer = (_layer);      \
-            found_top = true;          \
+            /* The layer below the top one is only used by an alpha blend (top
+             * is a first target) or a semi-transparent OBJ; otherwise the walk
+             * ends at the first opaque layer. */
+#define MODE1_CONSIDER(_color, _layer)                                                                                 \
+    do {                                                                                                               \
+        if (!found_top) {                                                                                              \
+            top_color = (_color);                                                                                      \
+            top_layer = (_layer);                                                                                      \
+            found_top = true;                                                                                          \
+            if (!((_layer) == 4 && obj_semitrans_row[x]) &&                                                \
+                !(effect == MODE1_BLEND_ALPHA && mode1_is_first_target(bldcnt, (_layer)))) {                           \
+                found_bottom = true;                                                                                   \
+            }                                                                                                          \
         } else {                       \
             bottom_color = (_color);   \
             bottom_layer = (_layer);   \
@@ -1177,10 +1253,10 @@ void virtuappu_mode1_composite_line(int line, uint32_t bg_layers[MODE1_GBA_BG_CO
         }
 
         if (tracked_row)
-            tracked_row[x] = top_layer == 4 ? mode1_tracked_obj[x] : 0;
+            tracked_row[x] = top_layer == 4 ? obj_tracked_row[x] : 0;
 
         if (allow_sfx) {
-            if (top_layer == 4 && virtuappu_mode1_obj_semitrans[x]) {
+            if (top_layer == 4 && obj_semitrans_row[x]) {
                 /* Semi-transparent OBJ (attr0 mode 1): GBA forces it to be an
                  * alpha-blend 1st target regardless of BLDCNT's effect mode and
                  * 1st-target bits. It blends with the layer directly below when
@@ -1572,6 +1648,216 @@ int virtuappu_mode1_prepare_frame(const PPUMemory* ppu, uint8_t* io_per_line, ui
     return (dispcnt & MODE1_DISP_FORCED_BLANK) != 0u;
 }
 
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+#include <psp2/kernel/processmgr.h>
+/* Hardware frame-time breakdown (port/src/host_sdl.c prints it): microseconds
+ * spent in the BG, OBJ and composite passes of the last window. */
+uint32_t virtuappu_vita_prof_us[4];
+uint8_t virtuappu_vita_paced; /* set by the host in real-time runs */
+uint32_t virtuappu_vita_prof_mismatch; /* threaded frames that differed from a serial render */
+#define VPPU_PROF_START() uint32_t prof_t = sceKernelGetProcessTimeLow()
+#define VPPU_PROF_LAP(i) do { uint32_t n_ = sceKernelGetProcessTimeLow(); __atomic_fetch_add(&virtuappu_vita_prof_us[i], n_ - prof_t, __ATOMIC_RELAXED); prof_t = n_; } while (0)
+#else
+#define VPPU_PROF_START() (void)0
+#define VPPU_PROF_LAP(i) (void)0
+#endif
+
+typedef struct Mode1LineCtx {
+    bool affine;
+    bool per_line_io;
+    uint16_t dispcnt;
+    int frame_width;
+    const uint16_t* per_line_dispcnt;
+    uint8_t (*io_snapshots)[MODE1_IO_MEM_SIZE];
+    const int32_t* aff_ref_x;
+    const int32_t* aff_ref_y;
+} Mode1LineCtx;
+
+/* One scanline: BG, OBJ and composite. Independent of every other line (they
+ * share only read-only inputs), so lines may run on different threads. */
+static void mode1_render_scanline(const Mode1LineCtx* ctx, int line) {
+    const bool affine = ctx->affine;
+    const bool per_line_io = ctx->per_line_io;
+    const uint16_t dispcnt = ctx->dispcnt;
+    const int frame_width = ctx->frame_width;
+    const uint16_t* const per_line_dispcnt = ctx->per_line_dispcnt;
+    uint8_t (*const io_snapshots)[MODE1_IO_MEM_SIZE] = ctx->io_snapshots;
+    const int32_t* const aff_ref_x = ctx->aff_ref_x;
+    const int32_t* const aff_ref_y = ctx->aff_ref_y;
+        /* Affine (mode 2) renders every scanline against the frame-start DISPCNT
+         * (GBA latches BGMODE once per frame; matches the former mode2.c). The
+         * tiled path honours per-line DISPCNT for HBlank-DMA changes. */
+        uint16_t line_dispcnt = affine ? dispcnt : per_line_dispcnt[line];
+        uint32_t bg_layers[MODE1_GBA_BG_COUNT][MODE1_GBA_WIDTH];
+        uint32_t obj_layer[MODE1_GBA_WIDTH];
+        uint8_t obj_priority[MODE1_GBA_WIDTH];
+        bool obj_1d = (line_dispcnt & MODE1_DISP_OBJ_1D) != 0u;
+        const uint8_t* prev_override = virtuappu_mode1_io_thread_override;
+        VPPU_PROF_START();
+
+        virtuappu_mode1_io_thread_override = per_line_io ? io_snapshots[line] : mode1_memory.io_mem;
+
+        memset(obj_layer, 0, (size_t)mode1_frame_width * sizeof(uint32_t));
+        memset(obj_priority, 0xFF, (size_t)mode1_frame_width);
+
+        /* Clear + render only ENABLED BGs: composite reads bg_layers[b][x] only
+         * where bg_enabled[b] (same line_dispcnt), so a disabled BG's buffer is
+         * never touched — clearing all four every line was wasted bandwidth.
+         * BG priority buffers stay NULL (composite resolves order from BGCNT). */
+        if ((line_dispcnt & MODE1_DISP_BG0_ON) != 0u) {
+            memset(bg_layers[0], 0, (size_t)mode1_frame_width * sizeof(uint32_t));
+            virtuappu_mode1_render_text_bg_line(0, line, bg_layers[0], NULL);
+        }
+        if ((line_dispcnt & MODE1_DISP_BG1_ON) != 0u) {
+            memset(bg_layers[1], 0, (size_t)mode1_frame_width * sizeof(uint32_t));
+            virtuappu_mode1_render_text_bg_line(1, line, bg_layers[1], NULL);
+        }
+        if ((line_dispcnt & MODE1_DISP_BG2_ON) != 0u) {
+            memset(bg_layers[2], 0, (size_t)mode1_frame_width * sizeof(uint32_t));
+            if (affine) {
+                mode1_render_affine_bg2_line(frame_width, aff_ref_x[line], aff_ref_y[line], bg_layers[2], NULL);
+            } else {
+                virtuappu_mode1_render_text_bg_line(2, line, bg_layers[2], NULL);
+            }
+        }
+        if ((line_dispcnt & MODE1_DISP_BG3_ON) != 0u) {
+            /* Mode 2 (affine) has no BG3 tile render, but if DISPCNT enables it
+             * the composite still reads bg_layers[3]; keep it cleared to 0 so it
+             * contributes nothing — exactly as the old unconditional memset did. */
+            memset(bg_layers[3], 0, (size_t)mode1_frame_width * sizeof(uint32_t));
+            if (!affine) {
+                virtuappu_mode1_render_text_bg_line(3, line, bg_layers[3], NULL);
+            }
+        }
+        VPPU_PROF_LAP(0);
+        if ((line_dispcnt & MODE1_DISP_OBJ_ON) != 0u) {
+            virtuappu_mode1_render_obj_line(line, obj_1d, obj_layer, obj_priority);
+        } else {
+            /* render_obj_line clears the per-thread obj_window / obj_semitrans
+             * masks at line start; when DISPCNT.12 (OBJ) is off they'd retain
+             * whatever scanline this WORKER THREAD rendered last — composite
+             * still reads them when OBJWIN (DISPCNT.15) is on, consuming a
+             * stale mask. Hardware: no OBJ rendering pass -> empty OBJ window. */
+            memset(virtuappu_mode1_obj_window, 0, (size_t)mode1_frame_width);
+            memset(virtuappu_mode1_obj_semitrans, 0, (size_t)mode1_frame_width);
+        }
+
+        VPPU_PROF_LAP(1);
+        virtuappu_mode1_composite_line(line, bg_layers, NULL, obj_layer, obj_priority, line_dispcnt);
+        VPPU_PROF_LAP(2);
+
+        virtuappu_mode1_io_thread_override = prev_override;
+}
+
+#ifdef __vita__
+/* The Vita toolchain has no OpenMP: a small worker pool (the app owns three
+ * Cortex-A9 cores) takes chunks of scanlines, the calling thread helping.
+ * Every scanline is independent, exactly as with the OpenMP loop. Thread-local
+ * scratch (__thread) is per worker. */
+#include <psp2/kernel/threadmgr.h>
+
+#define VITA_PPU_WORKERS 2
+#define VITA_PPU_CHUNK 4
+
+static const Mode1LineCtx* vita_ppu_ctx;
+static int vita_ppu_next_line;
+static SceUID vita_ppu_wake[VITA_PPU_WORKERS];
+static SceUID vita_ppu_done;
+static int vita_ppu_state; /* 0 = untried, 1 = running, -1 = unavailable */
+
+static void vita_ppu_drain(void) {
+    for (;;) {
+        const int first = __atomic_fetch_add(&vita_ppu_next_line, VITA_PPU_CHUNK, __ATOMIC_RELAXED);
+        if (first >= MODE1_GBA_HEIGHT) {
+            break;
+        }
+        for (int line = first; line < first + VITA_PPU_CHUNK && line < MODE1_GBA_HEIGHT; ++line) {
+            mode1_render_scanline(vita_ppu_ctx, line);
+        }
+    }
+}
+
+static int vita_ppu_worker(SceSize args, void* argp) {
+    const int index = *(const int*)argp;
+    (void)args;
+    for (;;) {
+        if (sceKernelWaitSema(vita_ppu_wake[index], 1, NULL) < 0) {
+            break;
+        }
+        vita_ppu_drain();
+        sceKernelSignalSema(vita_ppu_done, 1);
+    }
+    return 0;
+}
+
+static bool vita_ppu_start(void) {
+    static int indices[VITA_PPU_WORKERS];
+    static const int cpu_masks[VITA_PPU_WORKERS] = { SCE_KERNEL_CPU_MASK_USER_1, SCE_KERNEL_CPU_MASK_USER_2 };
+    vita_ppu_done = sceKernelCreateSema("fe8_ppu_done", 0, 0, VITA_PPU_WORKERS, NULL);
+    if (vita_ppu_done < 0) {
+        return false;
+    }
+    for (int i = 0; i < VITA_PPU_WORKERS; ++i) {
+        indices[i] = i;
+        vita_ppu_wake[i] = sceKernelCreateSema("fe8_ppu_wake", 0, 0, 1, NULL);
+        const SceUID thread = sceKernelCreateThread("fe8_ppu", vita_ppu_worker, sceKernelGetThreadCurrentPriority(),
+                                                    256 * 1024, 0, cpu_masks[i], NULL);
+        if (vita_ppu_wake[i] < 0 || thread < 0 || sceKernelStartThread(thread, sizeof(int), &indices[i]) < 0) {
+            return false; /* workers started so far stay parked on their semaphores */
+        }
+    }
+    return true;
+}
+
+static void mode1_render_lines_threaded(const Mode1LineCtx* ctx) {
+    vita_ppu_ctx = ctx;
+    __atomic_store_n(&vita_ppu_next_line, 0, __ATOMIC_SEQ_CST);
+    for (int i = 0; i < VITA_PPU_WORKERS; ++i) {
+        sceKernelSignalSema(vita_ppu_wake[i], 1);
+    }
+    vita_ppu_drain();
+    for (int i = 0; i < VITA_PPU_WORKERS; ++i) {
+        sceKernelWaitSema(vita_ppu_done, 1, NULL);
+    }
+}
+
+static void mode1_render_lines(const Mode1LineCtx* ctx) {
+    if (vita_ppu_state == 0) {
+        vita_ppu_state = vita_ppu_start() ? 1 : -1;
+    }
+    if (vita_ppu_state < 0) {
+        for (int line = 0; line < MODE1_GBA_HEIGHT; ++line) {
+            mode1_render_scanline(ctx, line);
+        }
+        return;
+    }
+    mode1_render_lines_threaded(ctx);
+#ifdef FE8_VITA_TEST
+    /* Self-check: every 16th render, render serially and compare. Skipped in
+     * paced hardware runs, where the extra frame would be a hitch. */
+    static unsigned frame_counter;
+    if (!virtuappu_vita_paced && (++frame_counter % 16u) == 0u) {
+        static uint32_t threaded[VIRTUAPPU_FRAME_BUFFER_SIZE];
+        memcpy(threaded, virtuappu_frame_buffer, sizeof(threaded));
+        for (int line = 0; line < MODE1_GBA_HEIGHT; ++line) {
+            mode1_render_scanline(ctx, line);
+        }
+        if (memcmp(threaded, virtuappu_frame_buffer, sizeof(threaded)) != 0) {
+            virtuappu_vita_prof_mismatch++;
+        }
+    }
+#endif
+}
+#else
+static void mode1_render_lines(const Mode1LineCtx* ctx) {
+    int line;
+#pragma omp parallel for schedule(static)
+    for (line = 0; line < MODE1_GBA_HEIGHT; ++line) {
+        mode1_render_scanline(ctx, line);
+    }
+}
+#endif
+
 void virtuappu_mode1_render_frame(const PPUMemory* ppu) {
     uint16_t dispcnt;
     int line;
@@ -1662,66 +1948,16 @@ void virtuappu_mode1_render_frame(const PPUMemory* ppu) {
      * load instead of the rgb555->ABGR math. */
     virtuappu_mode1_publish_palette_luts();
 
-#pragma omp parallel for schedule(static)
-    for (line = 0; line < MODE1_GBA_HEIGHT; ++line) {
-        /* Affine (mode 2) renders every scanline against the frame-start DISPCNT
-         * (GBA latches BGMODE once per frame; matches the former mode2.c). The
-         * tiled path honours per-line DISPCNT for HBlank-DMA changes. */
-        uint16_t line_dispcnt = affine ? dispcnt : per_line_dispcnt[line];
-        uint32_t bg_layers[MODE1_GBA_BG_COUNT][MODE1_GBA_WIDTH];
-        uint32_t obj_layer[MODE1_GBA_WIDTH];
-        uint8_t obj_priority[MODE1_GBA_WIDTH];
-        bool obj_1d = (line_dispcnt & MODE1_DISP_OBJ_1D) != 0u;
-        const uint8_t* prev_override = virtuappu_mode1_io_thread_override;
-
-        virtuappu_mode1_io_thread_override = per_line_io ? io_snapshots[line] : mode1_memory.io_mem;
-
-        memset(obj_layer, 0, (size_t)mode1_frame_width * sizeof(uint32_t));
-        memset(obj_priority, 0xFF, (size_t)mode1_frame_width);
-
-        /* Clear + render only ENABLED BGs: composite reads bg_layers[b][x] only
-         * where bg_enabled[b] (same line_dispcnt), so a disabled BG's buffer is
-         * never touched — clearing all four every line was wasted bandwidth.
-         * BG priority buffers stay NULL (composite resolves order from BGCNT). */
-        if ((line_dispcnt & MODE1_DISP_BG0_ON) != 0u) {
-            memset(bg_layers[0], 0, (size_t)mode1_frame_width * sizeof(uint32_t));
-            virtuappu_mode1_render_text_bg_line(0, line, bg_layers[0], NULL);
-        }
-        if ((line_dispcnt & MODE1_DISP_BG1_ON) != 0u) {
-            memset(bg_layers[1], 0, (size_t)mode1_frame_width * sizeof(uint32_t));
-            virtuappu_mode1_render_text_bg_line(1, line, bg_layers[1], NULL);
-        }
-        if ((line_dispcnt & MODE1_DISP_BG2_ON) != 0u) {
-            memset(bg_layers[2], 0, (size_t)mode1_frame_width * sizeof(uint32_t));
-            if (affine) {
-                mode1_render_affine_bg2_line(frame_width, aff_ref_x[line], aff_ref_y[line], bg_layers[2], NULL);
-            } else {
-                virtuappu_mode1_render_text_bg_line(2, line, bg_layers[2], NULL);
-            }
-        }
-        if ((line_dispcnt & MODE1_DISP_BG3_ON) != 0u) {
-            /* Mode 2 (affine) has no BG3 tile render, but if DISPCNT enables it
-             * the composite still reads bg_layers[3]; keep it cleared to 0 so it
-             * contributes nothing — exactly as the old unconditional memset did. */
-            memset(bg_layers[3], 0, (size_t)mode1_frame_width * sizeof(uint32_t));
-            if (!affine) {
-                virtuappu_mode1_render_text_bg_line(3, line, bg_layers[3], NULL);
-            }
-        }
-        if ((line_dispcnt & MODE1_DISP_OBJ_ON) != 0u) {
-            virtuappu_mode1_render_obj_line(line, obj_1d, obj_layer, obj_priority);
-        } else {
-            /* render_obj_line clears the per-thread obj_window / obj_semitrans
-             * masks at line start; when DISPCNT.12 (OBJ) is off they'd retain
-             * whatever scanline this WORKER THREAD rendered last — composite
-             * still reads them when OBJWIN (DISPCNT.15) is on, consuming a
-             * stale mask. Hardware: no OBJ rendering pass -> empty OBJ window. */
-            memset(virtuappu_mode1_obj_window, 0, (size_t)mode1_frame_width);
-            memset(virtuappu_mode1_obj_semitrans, 0, (size_t)mode1_frame_width);
-        }
-
-        virtuappu_mode1_composite_line(line, bg_layers, NULL, obj_layer, obj_priority, line_dispcnt);
-
-        virtuappu_mode1_io_thread_override = prev_override;
+    {
+        Mode1LineCtx ctx;
+        ctx.affine = affine;
+        ctx.per_line_io = per_line_io;
+        ctx.dispcnt = dispcnt;
+        ctx.frame_width = frame_width;
+        ctx.per_line_dispcnt = per_line_dispcnt;
+        ctx.io_snapshots = io_snapshots;
+        ctx.aff_ref_x = aff_ref_x;
+        ctx.aff_ref_y = aff_ref_y;
+        mode1_render_lines(&ctx);
     }
 }

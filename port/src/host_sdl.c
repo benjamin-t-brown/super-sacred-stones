@@ -42,6 +42,8 @@
 #include <psp2/kernel/clib.h>
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/sysmem.h>
+#include <psp2/kernel/threadmgr.h>
+#include <psp2/power.h>
 #include <psp2/types.h>
 #endif
 
@@ -74,10 +76,19 @@ static unsigned sAudioPeak;
 static unsigned long long sAudioAbsSum;
 static unsigned long long sAudioSampleCount;
 static bool sPaceScenarios;
-static unsigned long long sPerfFrames, sPerfStartFrame;
+static unsigned long long sPerfFrames, sPerfStartFrame, sPerfLastFrame;
 static uint64_t sPerfTotalNs, sPerfWorstNs, sPerfPrevNs;
 static unsigned long long sPerfSlowFrames;
 static unsigned sVitaAudioDry, sVitaAudioDropped;
+// Per-stage frame timing (ns summed over the window) and audio queue depth.
+enum { PS_GAME, PS_RENDER, PS_APU, PS_PRESENT, PS_INPUT, PS_WAIT, PS_PUMP, PS_UPLOAD, PS_DRAW, PS_FLIP, PS_PPU, PS_HARNESS, PS_COPY, PS_SCREEN2, PS_COUNT };
+extern uint32_t virtuappu_vita_prof_us[4];
+extern uint32_t virtuappu_vita_prof_mismatch;
+extern uint8_t virtuappu_vita_paced;
+static uint64_t sStageNs[PS_COUNT], sStageMarkNs, sStageWaitEndNs, sStageWaitInPresentNs;
+#define STAGE_BEGIN() const uint64_t stageT0 = SDL_GetTicksNS()
+#define STAGE_END(id) (sStageNs[id] += SDL_GetTicksNS() - stageT0)
+static unsigned long long sStageFrames, sStageQueuedSum, sStageQueuedMax;
 #endif
 
 static SDL_Window* sWindow;
@@ -1683,6 +1694,14 @@ bool Port_HostInit(const PortHostConfig* cfg)
 {
 #ifdef __vita__
     LogVitaMemory("startup");
+    // Apps start at the power-saving 333 MHz; the software PPU needs the full
+    // clocks to hold 60 fps. Same values the system's own games run at.
+    scePowerSetArmClockFrequency(444);
+    scePowerSetBusClockFrequency(222);
+    scePowerSetGpuClockFrequency(222);
+    scePowerSetGpuXbarClockFrequency(166);
+    Port_Log("clocks: arm=%d bus=%d gpu=%d xbar=%d MHz", scePowerGetArmClockFrequency(), scePowerGetBusClockFrequency(),
+             scePowerGetGpuClockFrequency(), scePowerGetGpuXbarClockFrequency());
 #endif
     const char* noAudio = SDL_getenv("FE8_NO_AUDIO");
     sNoAudio = noAudio && *noAudio && SDL_strcmp(noAudio, "0") != 0;
@@ -1850,6 +1869,20 @@ bool Port_HostInit(const PortHostConfig* cfg)
     sVitaStartNs = sNextFrameNs;
     Port_Log("host init: region=%s save=%s", sVitaRegion, sSavePath);
 #endif
+#ifdef FE8_VITA_TEST
+    // Hardware performance runs may pace scenario runs in real time by staging
+    // this file (the default scenario mode skips pacing). Decided before the
+    // harness opens its trace so it can buffer it.
+    {
+        SceIoStat status;
+        memset(&status, 0, sizeof(status));
+        sPaceScenarios = sceIoGetstat(VITA_TEST_DIR "/realtime.txt", &status) >= 0;
+        if (sPaceScenarios) {
+            virtuappu_vita_paced = 1;
+            Port_Log("scenario realtime pacing enabled");
+        }
+    }
+#endif
 #ifdef FE8_TEST_HARNESS
     if (scenarioPath) {
         if (Harness_Open(cfg->argv[0], scenarioPath, scenarioOut, scenarioSave) != 0)
@@ -1863,15 +1896,6 @@ bool Port_HostInit(const PortHostConfig* cfg)
 #ifdef FE8_VITA_TEST
     if (!Harness_Active())
         LoadInputScript();
-    // Hardware performance runs may pace scenario runs in real time by staging
-    // this file (the default scenario mode skips pacing).
-    {
-        SceIoStat status;
-        memset(&status, 0, sizeof(status));
-        sPaceScenarios = sceIoGetstat(VITA_TEST_DIR "/realtime.txt", &status) >= 0;
-        if (sPaceScenarios)
-            Port_Log("scenario realtime pacing enabled");
-    }
 #endif
     return true;
 }
@@ -1885,6 +1909,9 @@ bool Port_HostScenarioPaced(void)
 
 void Port_HostShutdown(void)
 {
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+    Port_HostPerfWrite();
+#endif
 #ifdef FE8_TEST_HARNESS
     if (Harness_Active())
         Harness_Close();
@@ -2214,11 +2241,55 @@ static void CheckRefreshRate(uint64_t now)
     }
 }
 
+#ifdef __vita__
+static void WaitTick(uint64_t frameNs);
+static bool sVitaTickWaited; // this frame's tick wait already ran, before the flip
+
+// On the Vita the GBA-clock wait runs just before the flip instead of after
+// it. Waiting after left the present time at the mercy of the frame's work
+// (a 4 ms game update moved the flip 4 ms later), so frames came out as
+// 13/20 ms pairs; waiting before puts every flip on the 59.73 Hz tick.
+static bool VitaTickBeforeFlip(void)
+{
+#ifdef FE8_TEST_HARNESS
+    if (Harness_Active()) {
+#ifdef FE8_VITA_TEST
+        if (!sPaceScenarios)
+            return false;
+#else
+        return false;
+#endif
+    }
+#endif
+    return !(sSyncDivisor && !FastForwarding()) && !sBlendActive;
+}
+#endif
+
 // SDL_RenderPresent, watching whether it waited for the refresh. `start` is
 // when drawing this frame began.
 static bool Present(uint64_t start)
 {
+#ifdef __vita__
+    if (!sVitaTickWaited && VitaTickBeforeFlip()) {
+#ifdef FE8_VITA_TEST
+        const uint64_t waitStart = SDL_GetTicksNS();
+#endif
+        sVitaTickWaited = true;
+        WaitTick(FastForwarding() ? GBA_FRAME_NS / (uint64_t)sConfig.fastForwardSpeed : GBA_FRAME_NS);
+        start = SDL_GetTicksNS();
+#ifdef FE8_VITA_TEST
+        sStageNs[PS_WAIT] += start - waitStart;
+        sStageWaitInPresentNs += start - waitStart;
+#endif
+    }
+#endif
+#ifdef FE8_VITA_TEST
+    STAGE_BEGIN();
+#endif
     SDL_RenderPresent(sRenderer);
+#ifdef FE8_VITA_TEST
+    STAGE_END(PS_FLIP);
+#endif
     const uint64_t now = SDL_GetTicksNS();
     const bool waited = now - start >= sRefreshNs / 4;
     sVsyncScore += ((waited ? 1.0f : 0.0f) - sVsyncScore) * 0.1f;
@@ -2356,17 +2427,102 @@ static bool ReadRendererOutput(uint32_t** pixels, int* width, int* height)
 #endif
 
 #ifdef FE8_VITA_TEST
+void Port_HostPerfMark(int stage)
+{
+    const uint64_t now = SDL_GetTicksNS();
+    switch (stage) {
+    case PORT_PERF_START:
+        sStageWaitInPresentNs = 0;
+        if (sStageWaitEndNs)
+            sStageNs[PS_GAME] += now - sStageWaitEndNs;
+        sStageFrames++;
+        break;
+    case PORT_PERF_RENDERED:
+        sStageNs[PS_RENDER] += now - sStageMarkNs;
+        break;
+    case PORT_PERF_AUDIO:
+        sStageNs[PS_APU] += now - sStageMarkNs;
+        break;
+    case PORT_PERF_PRESENTED:
+        sStageNs[PS_PRESENT] += now - sStageMarkNs - sStageWaitInPresentNs;
+        break;
+    case PORT_PERF_INPUT:
+        sStageNs[PS_INPUT] += now - sStageMarkNs;
+        break;
+    }
+    sStageMarkNs = now;
+}
+
+uint64_t Port_HostPerfNowNs(void)
+{
+    return SDL_GetTicksNS();
+}
+
+void Port_HostPerfAdd(int sub, uint64_t ns)
+{
+    if (sub == PORT_PERFSUB_PPU)
+        sStageNs[PS_PPU] += ns;
+
+}
+
+static void StageWaitDone(uint64_t waitStart)
+{
+    sStageWaitEndNs = SDL_GetTicksNS();
+    sStageNs[PS_WAIT] += sStageWaitEndNs - waitStart;
+}
+
+// One closed frame-time window. Windows are kept in memory and written to the
+// log in one block at the end of the run: a log line costs ~30 ms on the Vita
+// (open/append/close on the memory card), which would itself stall the frames
+// and drain the audio queue being measured.
+typedef struct PerfWindow {
+    unsigned long long start, end, frames, slow;
+    uint64_t totalNs, worstNs;
+    unsigned dry, dropped;
+    unsigned long long stageFrames, queuedSum, queuedMax;
+    uint64_t stageNs[PS_COUNT];
+    uint32_t profUs[3];
+} PerfWindow;
+typedef struct SlowFrame {
+    unsigned long long index;
+    uint32_t deltaUs, stageUs[PS_COUNT];
+} SlowFrame;
+static SlowFrame sSlowFrames[96];
+static int sSlowFrameCount;
+static uint64_t sSlowPrevStage[PS_COUNT];
+
+enum { PERF_MAX_WINDOWS = 1024, PERF_STAGE_EVERY = 8 };
+static PerfWindow sPerfWindows[PERF_MAX_WINDOWS];
+static int sPerfWindowCount;
+static unsigned sPerfWindowsLost;
+
 void Port_HostPerfFlush(void)
 {
-    const unsigned long long end = (unsigned long long)Port_FrameCount();
     if (sPerfFrames) {
-        const double avgMs = (double)sPerfTotalNs / 1e6 / (double)sPerfFrames;
-        Port_Log("perf window: start=%llu end=%llu frames=%llu avg_frame_ms=%.2f worst_frame_ms=%.2f slow_frames=%llu dry=%u dropped=%u",
-            sPerfStartFrame, end, sPerfFrames, avgMs,
-            (double)sPerfWorstNs / 1e6, sPerfSlowFrames,
-            sVitaAudioDry, sVitaAudioDropped);
+        if (sPerfWindowCount < PERF_MAX_WINDOWS) {
+            PerfWindow* w = &sPerfWindows[sPerfWindowCount++];
+            w->start = sPerfStartFrame;
+            w->end = sPerfLastFrame + 1;
+            w->frames = sPerfFrames;
+            w->slow = sPerfSlowFrames;
+            w->totalNs = sPerfTotalNs;
+            w->worstNs = sPerfWorstNs;
+            w->dry = sVitaAudioDry;
+            w->dropped = sVitaAudioDropped;
+            w->stageFrames = sStageFrames;
+            w->queuedSum = sStageQueuedSum;
+            w->queuedMax = sStageQueuedMax;
+            memcpy(w->stageNs, sStageNs, sizeof(sStageNs));
+            for (int i = 0; i < 3; i++)
+                w->profUs[i] = virtuappu_vita_prof_us[i];
+        } else {
+            sPerfWindowsLost++;
+        }
     }
-    sPerfStartFrame = end;
+    memset(virtuappu_vita_prof_us, 0, sizeof(virtuappu_vita_prof_us));
+    memset(sStageNs, 0, sizeof(sStageNs));
+    memset(sSlowPrevStage, 0, sizeof(sSlowPrevStage));
+    sStageFrames = sStageQueuedSum = sStageQueuedMax = 0;
     sPerfFrames = 0;
     sPerfTotalNs = 0;
     sPerfWorstNs = 0;
@@ -2374,35 +2530,124 @@ void Port_HostPerfFlush(void)
     sVitaAudioDry = 0;
     sVitaAudioDropped = 0;
 }
+
+// Writes every closed window to the log (one block) and starts over.
+void Port_HostPerfWrite(void)
+{
+    static char text[PERF_MAX_WINDOWS * 170 + PERF_MAX_WINDOWS / PERF_STAGE_EVERY * 480 + 96 * 150 + 256];
+    size_t len = 0;
+    PerfWindow sum;
+    int summed = 0;
+
+    Port_HostPerfFlush();
+    memset(&sum, 0, sizeof(sum));
+    for (int i = 0; i < sPerfWindowCount; i++) {
+        const PerfWindow* w = &sPerfWindows[i];
+        len += (size_t)snprintf(text + len, sizeof(text) - len,
+            "perf window: start=%llu end=%llu frames=%llu avg_frame_ms=%.2f worst_frame_ms=%.2f slow_frames=%llu dry=%u dropped=%u total_ms=%.3f\n",
+            w->start, w->end, w->frames, (double)w->totalNs / 1e6 / (double)w->frames,
+            (double)w->worstNs / 1e6, w->slow, w->dry, w->dropped, (double)w->totalNs / 1e6);
+        sum.stageFrames += w->stageFrames;
+        sum.queuedSum += w->queuedSum;
+        if (w->queuedMax > sum.queuedMax)
+            sum.queuedMax = w->queuedMax;
+        for (int k = 0; k < PS_COUNT; k++)
+            sum.stageNs[k] += w->stageNs[k];
+        for (int k = 0; k < 3; k++)
+            sum.profUs[k] += w->profUs[k];
+        if (++summed == PERF_STAGE_EVERY || i == sPerfWindowCount - 1) {
+            if (sum.stageFrames) {
+                const double n = (double)sum.stageFrames * 1e6;
+                len += (size_t)snprintf(text + len, sizeof(text) - len,
+                    "perf stages: frames=%llu game=%.2f render=%.2f (ppu=%.2f bg=%.2f obj=%.2f composite=%.2f cpu-ms summed over threads) apu=%.2f present=%.2f (pump=%.2f upload=%.2f draw=%.2f flip=%.2f harness=%.2f copy=%.2f screen2=%.2f) input=%.2f wait=%.2f audio_queue_ms avg=%.1f max=%.1f mismatches=%u\n",
+                    sum.stageFrames, sum.stageNs[PS_GAME] / n, sum.stageNs[PS_RENDER] / n, sum.stageNs[PS_PPU] / n,
+                    sum.profUs[0] / (n / 1e3), sum.profUs[1] / (n / 1e3), sum.profUs[2] / (n / 1e3),
+                    sum.stageNs[PS_APU] / n, sum.stageNs[PS_PRESENT] / n, sum.stageNs[PS_PUMP] / n,
+                    sum.stageNs[PS_UPLOAD] / n, sum.stageNs[PS_DRAW] / n, sum.stageNs[PS_FLIP] / n,
+                    sum.stageNs[PS_HARNESS] / n, sum.stageNs[PS_COPY] / n, sum.stageNs[PS_SCREEN2] / n,
+                    sum.stageNs[PS_INPUT] / n, sum.stageNs[PS_WAIT] / n,
+                    sum.queuedSum / (double)sum.stageFrames / 4.0 * 1000.0 / PORT_AUDIO_RATE,
+                    sum.queuedMax / 4.0 * 1000.0 / PORT_AUDIO_RATE, virtuappu_vita_prof_mismatch);
+            }
+            memset(&sum, 0, sizeof(sum));
+            summed = 0;
+        }
+    }
+    for (int i = 0; i < sSlowFrameCount; i++) {
+        const SlowFrame* f = &sSlowFrames[i];
+        len += (size_t)snprintf(text + len, sizeof(text) - len,
+            "perf slow frame: index=%llu delta_ms=%.2f game=%.2f render=%.2f apu=%.2f present=%.2f input=%.2f wait=%.2f\n",
+            f->index, f->deltaUs / 1e3, f->stageUs[PS_GAME] / 1e3, f->stageUs[PS_RENDER] / 1e3,
+            f->stageUs[PS_APU] / 1e3, f->stageUs[PS_PRESENT] / 1e3, f->stageUs[PS_INPUT] / 1e3,
+            f->stageUs[PS_WAIT] / 1e3);
+    }
+    sSlowFrameCount = 0;
+    if (sPerfWindowsLost)
+        len += (size_t)snprintf(text + len, sizeof(text) - len, "perf windows lost: %u\n", sPerfWindowsLost);
+    sPerfWindowCount = 0;
+    sPerfWindowsLost = 0;
+    if (len)
+        Port_VitaLogBlock(text, len);
+}
+#endif
+
+#ifdef FE8_VITA_TEST
+// One frame-time sample per game frame, indexed by Port_FrameCount() when the
+// frame was presented: time since the previous frame was presented. A window holds the samples with
+// start <= index < end, so windows closed on a trace event at frame E end at E.
+static void PerfSample(void)
+{
+    const uint64_t now = SDL_GetTicksNS();
+    const unsigned long long index = (unsigned long long)Port_FrameCount();
+
+    if (sPerfPrevNs) {
+        const uint64_t delta = now - sPerfPrevNs;
+        if (delta > 20000000ull && sSlowFrameCount < (int)SDL_arraysize(sSlowFrames)) {
+            SlowFrame* f = &sSlowFrames[sSlowFrameCount++];
+            f->index = index;
+            f->deltaUs = (uint32_t)(delta / 1000);
+            for (int i = 0; i < PS_COUNT; i++)
+                f->stageUs[i] = (uint32_t)((sStageNs[i] - sSlowPrevStage[i]) / 1000);
+        }
+        if (!sPerfFrames)
+            sPerfStartFrame = index;
+        sPerfTotalNs += delta;
+        if (delta > sPerfWorstNs)
+            sPerfWorstNs = delta;
+        if (delta > 20000000ull)
+            sPerfSlowFrames++;
+        sPerfFrames++;
+        sPerfLastFrame = index;
+    }
+    sPerfPrevNs = now;
+    memcpy(sSlowPrevStage, sStageNs, sizeof(sSlowPrevStage));
+    if (sPerfFrames >= 15)
+        Port_HostPerfFlush();
+}
 #endif
 
 bool Port_HostPresent(const uint32_t* abgr, int width, int height)
 {
     const PortWideLayout layout = Port_WideLastLayout();
 #ifdef FE8_VITA_TEST
-    {
-        const uint64_t now = SDL_GetTicksNS();
-        if (sPerfPrevNs) {
-            const uint64_t delta = now - sPerfPrevNs;
-            sPerfTotalNs += delta;
-            if (delta > sPerfWorstNs)
-                sPerfWorstNs = delta;
-            if (delta > 17500000ull)
-                sPerfSlowFrames++;
-            sPerfFrames++;
-        }
-        sPerfPrevNs = now;
-        if (sPerfFrames >= 15)
-            Port_HostPerfFlush();
-    }
+    uint64_t stagePump = SDL_GetTicksNS();
 #endif
     if (!PumpEvents())
         return false;
+#ifdef FE8_VITA_TEST
+    sStageNs[PS_PUMP] += SDL_GetTicksNS() - stagePump;
+#endif
 #ifdef FE8_TEST_HARNESS
     if (Harness_Active()) {
         const bool capture = Harness_CapturePending();
+#ifdef FE8_VITA_TEST
+        const uint64_t stageHarness = SDL_GetTicksNS();
+#endif
         if (!Harness_Present(abgr, width, height))
             return false;
+#ifdef FE8_VITA_TEST
+        sStageNs[PS_HARNESS] += SDL_GetTicksNS() - stageHarness;
+#endif
         const bool screenCapture = Harness_ScreenCapturePending();
 #if defined(__vita__) && defined(FE8_VITA_TEST)
         // Real-time hardware runs present every frame so the GPU path is timed.
@@ -2412,15 +2657,28 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
         if ((Port_FrameCount() % 4) != 0 && !capture && !screenCapture)
             return true;
 #endif
+#ifdef FE8_VITA_TEST
+        const uint64_t stageCopy = SDL_GetTicksNS();
+#endif
         if (!SetFrameWidth(width))
             return false;
         memcpy(sLastFrame, abgr, (size_t)width * GBA_SCREEN_HEIGHT * sizeof(uint32_t));
         sLastLayout = layout;
         sBlendActive = false;
         sPrevValid = false;
+#ifdef FE8_VITA_TEST
+        sStageNs[PS_COPY] += SDL_GetTicksNS() - stageCopy;
+        const uint64_t stageUp = SDL_GetTicksNS();
+#endif
         SDL_UpdateTexture(sTexture, NULL, abgr, width * (int)sizeof(uint32_t));
         sFrameShownNs = SDL_GetTicksNS();
+#ifdef FE8_VITA_TEST
+        sStageNs[PS_UPLOAD] += sFrameShownNs - stageUp;
+#endif
         DrawScene(true, 1.0f);
+#ifdef FE8_VITA_TEST
+        sStageNs[PS_DRAW] += SDL_GetTicksNS() - sFrameShownNs;
+#endif
 #ifdef FE8_TEST_HARNESS
         if (Harness_Active() && PortMenu_IsOpen()) {
             PortMenu_SetTestKeys(Harness_Keys());
@@ -2455,7 +2713,14 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
         }
         if (!presented)
             Present(sFrameShownNs);
+#ifdef FE8_VITA_TEST
+        const uint64_t stageS2 = SDL_GetTicksNS();
+#endif
         Screen2Present();
+#ifdef FE8_VITA_TEST
+        sStageNs[PS_SCREEN2] += SDL_GetTicksNS() - stageS2;
+        PerfSample();
+#endif
         return !Harness_Status();
     }
 #endif
@@ -2485,7 +2750,13 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
     }
     memcpy(sLastFrame, abgr, (size_t)width * GBA_SCREEN_HEIGHT * sizeof(uint32_t));
     sLastLayout = layout;
+#ifdef FE8_VITA_TEST
+    const uint64_t stageUp2 = SDL_GetTicksNS();
+#endif
     SDL_UpdateTexture(sTexture, NULL, abgr, width * (int)sizeof(uint32_t));
+#ifdef FE8_VITA_TEST
+    sStageNs[PS_UPLOAD] += SDL_GetTicksNS() - stageUp2;
+#endif
     (void)height;
     // "auto" widescreen follows the window (the next frame uses it).
 #ifdef FE8_TEST_HARNESS
@@ -2497,8 +2768,14 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
     sFrameShownNs = SDL_GetTicksNS();
     DrawScene(true, sBlendActive ? PortPacing_BlendAlpha(sFrameShownNs + sRefreshNs, sFrameShownNs, GBA_FRAME_NS)
                                  : 1.0f);
+#ifdef FE8_VITA_TEST
+    sStageNs[PS_DRAW] += SDL_GetTicksNS() - sFrameShownNs;
+#endif
     Present(sFrameShownNs);
     Screen2Present();
+#ifdef FE8_VITA_TEST
+    PerfSample();
+#endif
     return true;
 }
 
@@ -2633,7 +2910,28 @@ void Port_HostQueueAudio(const int16_t* samples, int frames)
 
     if (!sAudio || frames <= 0)
         return;
+#ifdef __vita__
+    {
+        // The device drains the stream in whole buffers, and the Vita's frames
+        // take a large share of the 16.7 ms budget, so a frame that runs a
+        // little late would find the queue empty and click. Start with a few
+        // frames of silence so the queue always holds a cushion.
+        static bool sPrimed;
+        if (!sPrimed) {
+            sPrimed = true;
+            static const int16_t silence[2 * 800 * 3];
+            SDL_PutAudioStreamData(sAudio, silence, (int)sizeof(silence));
+        }
+    }
+#endif
     const int queuedBefore = SDL_GetAudioStreamQueued(sAudio);
+#ifdef FE8_VITA_TEST
+    if (queuedBefore > 0) {
+        sStageQueuedSum += (unsigned long long)queuedBefore;
+        if ((unsigned long long)queuedBefore > sStageQueuedMax)
+            sStageQueuedMax = (unsigned long long)queuedBefore;
+    }
+#endif
     if (sSyncLog) {
         sAudioDry += queuedBefore == 0;
         sAudioDropped += queuedBefore > maxQueued;
@@ -2681,7 +2979,18 @@ static void WaitTick(uint64_t frameNs)
 
     sNextFrameNs += frameNs;
     if (sNextFrameNs > now) {
+#ifdef __vita__
+        // SDL_DelayPrecise overshoots by 3+ ms here (the kernel sleeps in
+        // coarse steps), which turned one frame in fifteen into 20 ms. Sleep
+        // until ~4 ms before the tick and spin the rest.
+        const uint64_t slackNs = 4000000ull;
+        if (sNextFrameNs - now > slackNs + 1000000ull)
+            sceKernelDelayThread((SceUInt32)((sNextFrameNs - now - slackNs) / 1000ull));
+        while (SDL_GetTicksNS() < sNextFrameNs) {
+        }
+#else
         SDL_DelayPrecise(sNextFrameNs - now);
+#endif
     } else if (now - sNextFrameNs > 4 * GBA_FRAME_NS) {
         sNextFrameNs = now; // fell far behind (debugger, app suspended): resync
     }
@@ -2734,7 +3043,7 @@ static void VitaAfterFrame(void)
 }
 #endif
 
-void Port_HostWaitFrame(void)
+static void WaitFrameBody(void)
 {
 #ifdef FE8_TEST_HARNESS
     if (Harness_Active()) {
@@ -2744,6 +3053,16 @@ void Port_HostWaitFrame(void)
 #else
         return;
 #endif
+    }
+#endif
+#ifdef __vita__
+    if (sVitaTickWaited) {
+        // The tick wait already ran before the flip.
+        sVitaTickWaited = false;
+        if (sSyncLog)
+            LogSyncStats();
+        VitaAfterFrame();
+        return;
     }
 #endif
     const bool fast = FastForwarding();
@@ -2769,6 +3088,17 @@ void Port_HostWaitFrame(void)
     WaitTick(frameNs);
 #ifdef __vita__
     VitaAfterFrame();
+#endif
+}
+
+void Port_HostWaitFrame(void)
+{
+#ifdef FE8_VITA_TEST
+    const uint64_t waitStart = SDL_GetTicksNS();
+    WaitFrameBody();
+    StageWaitDone(waitStart);
+#else
+    WaitFrameBody();
 #endif
 }
 
@@ -3165,6 +3495,9 @@ void Port_HostWriteSave(const uint8_t* data, size_t size)
 static int HostMain(int argc, char** argv)
 {
     int status = Port_Main(argc, argv);
+#ifdef __vita__
+    Port_VitaLogFlush();
+#endif
 #ifdef FE8_TEST_HARNESS
     if (Harness_Status())
         status = Harness_Status();

@@ -413,7 +413,7 @@ elseif(FE8_HOST STREQUAL "vita")
         LINK_DEPENDS "${CMAKE_SOURCE_DIR}/packaging/vita/fe8_vita.ld")
     target_link_libraries(fe8_vita PRIVATE
         SceDisplay_stub SceCtrl_stub SceAudio_stub SceIofilemgr_stub
-        SceSysmem_stub SceLibKernel_stub)
+        SceSysmem_stub SceLibKernel_stub ScePower_stub)
     if(FE8_TEST_HARNESS)
         target_link_libraries(fe8_vita PRIVATE SceGxm_stub)
     endif()

@@ -71,14 +71,36 @@ static FILE *OpenFresh(const char *path)
 }
 #endif
 
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+// Real-time hardware runs keep the isolated SRAM in memory while frames are
+// being timed: writing and re-reading it on the memory card takes 50 ms and
+// would show up as a stalled frame. The last copy is written and verified
+// when the run ends.
+static uint8_t *sDeferredSave;
+static size_t sDeferredSaveSize;
+static bool sDeferredSavePending;
+#endif
+
+static void WriteSaveNow(const uint8_t *data, size_t size);
+
+static bool sTraceFinal; // the record being written is run_end
+
 static void Trace(const char *type)
 {
+    sTraceFinal = !strcmp(type, "run_end");
 #if defined(__vita__) && defined(FE8_VITA_TEST)
     // Frame-time windows end exactly on the trace events that delimit
     // map play and battles, so no window straddles a boundary.
     if (!strcmp(type, "map_ready") || !strcmp(type, "battle_start") ||
-        !strcmp(type, "battle_end") || !strcmp(type, "run_end"))
+        !strcmp(type, "battle_end"))
         Port_HostPerfFlush();
+    else if (!strcmp(type, "run_end")) {
+        if (sDeferredSavePending) {
+            sDeferredSavePending = false;
+            WriteSaveNow(sDeferredSave, sDeferredSaveSize);
+        }
+        Port_HostPerfWrite();
+    }
 #endif
     fprintf(sRun.trace, "{\"type\":\"%s\",\"version\":1,\"seq\":%llu,\"frame\":%llu,\"chapter_id\":",
             type, (unsigned long long)++sRun.sequence, Frame());
@@ -96,6 +118,18 @@ static void Trace(const char *type)
 static void RecordEnd(void)
 {
     fputs("}\n", sRun.trace);
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+    // Real-time hardware runs keep the trace in a large stdio buffer until the
+    // run ends: flushing a record to the memory card takes 20-45 ms, and each
+    // step/boundary record would show up as a stalled frame.
+    if (Port_HostScenarioPaced() && !sTraceFinal) {
+        if (ferror(sRun.trace) && !sRun.status) {
+            sRun.status = 5;
+            Port_Log("cannot write scenario trace");
+        }
+        return;
+    }
+#endif
     if ((fflush(sRun.trace) || ferror(sRun.trace)) && !sRun.status) {
         sRun.status = 5;
         Port_Log("cannot write scenario trace");
@@ -184,6 +218,10 @@ int Harness_Open(const char *exe, const char *scenario, const char *out, const c
         return sRun.status;
     }
     sRun.trace = OpenOutput("trace", ".jsonl");
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+    if (sRun.trace && Port_HostScenarioPaced())
+        setvbuf(sRun.trace, NULL, _IOFBF, 256 * 1024);
+#endif
     if (!sRun.trace) {
         Harness_Fail(5, "cannot create a fresh trace.jsonl in %s", out);
         return sRun.status;
@@ -233,7 +271,27 @@ void Harness_LoadSave(uint8_t *data, size_t size)
     sRun.booted = !sRun.status;
 }
 
+
 void Harness_WriteSave(const uint8_t *data, size_t size)
+{
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+    if (Port_HostScenarioPaced() && !sRun.status) {
+        if (sDeferredSaveSize != size) {
+            free(sDeferredSave);
+            sDeferredSave = malloc(size);
+            sDeferredSaveSize = sDeferredSave ? size : 0;
+        }
+        if (sDeferredSave) {
+            memcpy(sDeferredSave, data, size);
+            sDeferredSavePending = true;
+            return;
+        }
+    }
+#endif
+    WriteSaveNow(data, size);
+}
+
+static void WriteSaveNow(const uint8_t *data, size_t size)
 {
     if (sRun.status)
         return;

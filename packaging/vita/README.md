@@ -329,11 +329,13 @@ Safety and timing rules of the runner:
 
 - The fast `eboot.bin` redeploy first reads the VPK's `sce_sys/param.sfo` and
   refuses to touch the installed app unless `TITLE_ID` is `FE8GMEU01`.
-- Polling takes an absolute deadline: connect, login, every command and every
-  data transfer use the time that is left, a watchdog shuts the sockets at the
-  deadline, the session is dropped without QUIT after a timeout, and a
-  `run_end` retrieved after the deadline is never accepted. Artifact retrieval
-  and the final quit afterwards have their own normal timeouts.
+- Polling takes an absolute deadline: connect, login, every command, the
+  passive data connection (its connect timeout is refreshed right before it is
+  opened) and every chunk of a transfer use the time that is left, all on the
+  calling thread (no watchdog thread touches ftplib objects). The session is
+  dropped without QUIT after a timeout, and a `run_end` retrieved after the
+  deadline is never accepted. Artifact retrieval and the final quit afterwards
+  have their own normal timeouts.
 - **A fast redeploy does not change the app's memory budget.** The budget a
   `vita-make-fself` flag such as `-m` asks for is applied when the app is
   promoted, so after changing SELF flags (or whenever the startup log looks
@@ -346,12 +348,20 @@ whole V5-10 suite well inside its `wall_seconds`. `--vita-realtime` paces the
 frame is rendered and presented through the GXM renderer at 59.73 Hz. The
 `FE8_VITA_TEST` build logs `perf window:` lines (`start`/`end` frame, average
 and worst frame time, slow frames, audio queue dry/drop counts) to
-`fe8_eu.log`; a window closes after 15 frames and also exactly on every
-`map_ready`, `battle_start`, `battle_end` and `run_end` trace event, so none
-straddles a boundary. The runner takes only the lines appended by the current
-run, requires the windows of each segment to be unique and contiguous with one
-timed frame per game frame (otherwise the scenario fails), and attributes
-them to trace events: map play runs from `map_ready` to the first
+`fe8_eu.log`; a window holds the frame samples `start <= index < end` (one per
+presented game frame, indexed by the frame count) and closes after 15 frames
+and also exactly on every `map_ready`, `battle_start`, `battle_end` and
+`run_end` trace event, so none straddles a boundary. The windows are kept in
+memory and written in one block at `run_end`, with a `perf stages:` line every
+8 windows and a `perf slow frame:` line per frame over 20 ms (see below). The
+runner takes only the lines appended by the current run: the pulled log must
+extend the pre-run baseline (or, after one rotation, the rotated `.old` must),
+otherwise the scenario fails instead of guessing. Each segment must be covered
+by windows that are contiguous and unique with `frames == end - start` exactly
+(no gap, no duplicate, no missing sample), and the scenario fails unless every
+paced segment averages 16.0-17.5 ms per frame, has at most 1% of frames over
+20 ms and no audio underruns after the first second. Segments are attributed
+to trace events: map play runs from `map_ready` to the first
 `battle_start`; each battle runs from a `battle_start` (which carries the
 number of combat rounds the engine generated) to its `battle_end`. It prints
 `PERF <scenario> map|battle N: frames=... seconds=... avg_frame_ms=...
@@ -367,6 +377,30 @@ python tools/port/test_harness.py --target vita-hw --vita-realtime --rom ... \
   --scenario tools/port/scenarios/vita-perf-battle-anim.json \
   --scenario tools/port/scenarios/vita-perf-battle-map.json --out build-vita-test-eu/hw-perf
 ```
+
+### Real-time pacing on hardware: what cost 30-45 ms per frame
+
+V5-16's paced runs averaged 25-33 fps with thousands of audio underruns, while
+the same scenes ran unpaced at 4-8 ms. The `FE8_VITA_TEST` build now times each
+stage of every frame (`perf stages:`; `game` = engine update, `render` = vblank
++ software PPU, `apu`, `present` = texture upload/draw/flip, `input`, `wait`),
+and the numbers named the causes (battle scene, per frame, before -> after):
+
+| cause | before | after |
+|---|---|---|
+| ARM clock never raised (Vita apps start at 333 MHz) | PPU 34 ms | 444 MHz (`scePowerSetArmClockFrequency` etc. at startup) |
+| software PPU on one core (no OpenMP in the Vita toolchain) | 34 ms | scanlines on 3 threads, ~11 ms |
+| generic per-pixel BG loop and composite | BG 16 ms, composite 11 ms (CPU) | whole-tile BG spans; composite stops at the first opaque layer |
+| one log line (open/append/close on the memory card + console print) | ~45 ms stall each | queued to a background thread |
+| perf windows logged every 15 frames, trace records flushed per event, isolated-SRAM write + verify | 50-90 ms hitches | kept in memory and written at `run_end` |
+| `SDL_DelayPrecise` oversleeping 3+ ms and waiting *after* the flip | 20 ms frames, jittery flips | kernel sleep to 4 ms before the tick, then spin; the wait runs just before the flip |
+| audio queue empty at every push (device drains whole buffers) | thousands of underruns | 3 frames of silence primed at start |
+
+Desktop, Android and headless pacing, audio and PPU output are unchanged (the
+BG/composite changes were checked byte-for-byte against the previous renderer on
+the headless scenario dumps, and the threaded Vita render against a serial one
+every 16th render in unpaced test runs: `mismatches=0`). None of the
+timing/logging deferral exists in the release build.
 
 ### Rendering on hardware: GXM, and what had broken it
 

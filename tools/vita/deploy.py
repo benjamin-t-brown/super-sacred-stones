@@ -28,7 +28,6 @@ import struct
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import zipfile
 
@@ -177,11 +176,53 @@ class VitaUnreachable(Exception):
 
 
 class _CappedFTP(ftplib.FTP):
-    """ftplib.FTP that remembers its sockets so they can be shut down at once."""
+    """ftplib.FTP whose every network step is bounded by an absolute deadline.
+
+    `deadline` (a time.monotonic() value, or None) is re-read before each
+    blocking call: the control-socket reads and writes, the passive data
+    connection's connect, and every chunk of a transfer.  Nothing runs on
+    another thread, so ftplib's state is only ever touched by the caller; a
+    step that cannot finish raises socket.timeout and the caller drops the
+    session with abort_sockets().
+    """
 
     def __init__(self):
         super().__init__()
         self.conns: list[socket.socket] = []
+        self.deadline: float | None = None
+
+    def _left(self) -> float:
+        """Seconds the next blocking step may take."""
+        if self.deadline is None:
+            return TRANSFER_TIMEOUT
+        left = self.deadline - time.monotonic()
+        if left <= 0:
+            raise socket.timeout("deadline reached")
+        return min(left, TRANSFER_TIMEOUT)
+
+    def connect(self, host="", port=0, timeout=-999, source_address=None):
+        # The caller passes the time that remains; the welcome line is read
+        # under the same timeout (ftplib sets it on the socket).
+        return super().connect(host, port, min(timeout, self._left()) if timeout != -999 else self._left(),
+                               source_address)
+
+    def putline(self, line):
+        if self.sock is not None:
+            self.sock.settimeout(self._left())
+        return super().putline(line)
+
+    def getresp(self):
+        if self.sock is not None:
+            self.sock.settimeout(self._left())
+        return super().getresp()
+
+    def makepasv(self):
+        result = super().makepasv()
+        # ftplib opens the data connection right after this returns, using
+        # self.timeout: give it the time that remains now, not the time that
+        # remained when the previous command was issued.
+        self.timeout = self._left()
+        return result
 
     def ntransfercmd(self, cmd, rest=None):
         conn, size = super().ntransfercmd(cmd, rest)
@@ -189,7 +230,51 @@ class _CappedFTP(ftplib.FTP):
         self.conns.append(conn)
         return conn, size
 
+    def retrbinary(self, cmd, callback, blocksize=8192, rest=None):
+        self.voidcmd("TYPE I")
+        with self.transfercmd(cmd, rest) as conn:
+            while True:
+                conn.settimeout(self._left())
+                data = conn.recv(blocksize)
+                if not data:
+                    break
+                callback(data)
+        return self.voidresp()
+
+    def storbinary(self, cmd, fp, blocksize=8192, callback=None, rest=None):
+        self.voidcmd("TYPE I")
+        with self.transfercmd(cmd, rest) as conn:
+            while True:
+                buf = fp.read(blocksize)
+                if not buf:
+                    break
+                conn.settimeout(self._left())
+                conn.sendall(buf)
+                if callback:
+                    callback(buf)
+        return self.voidresp()
+
+    def retrlines(self, cmd, callback=None):
+        if callback is None:
+            callback = ftplib.print_line
+        self.sendcmd("TYPE A")
+        with self.transfercmd(cmd) as conn, conn.makefile("r", encoding=self.encoding) as fp:
+            while True:
+                conn.settimeout(self._left())
+                line = fp.readline(self.maxline + 1)
+                if len(line) > self.maxline:
+                    raise ftplib.Error(f"got more than {self.maxline} bytes")
+                if not line:
+                    break
+                if line[-2:] == "\r\n":
+                    line = line[:-2]
+                elif line[-1:] == "\n":
+                    line = line[:-1]
+                callback(line)
+        return self.voidresp()
+
     def abort_sockets(self) -> None:
+        """Close every socket now (no QUIT); called by the thread that owns us."""
         for sock in [self.sock, *self.conns]:
             if sock is None:
                 continue
@@ -275,36 +360,31 @@ class Vita:
         return remaining
 
     def open_ftp(self) -> None:
-        """Connect/login if needed and arm the socket timeouts for one FTP
-        operation.  Inside capped() every step uses the time that remains."""
+        """Connect/login if needed and point the session at the active
+        deadline.  Inside capped() every step uses the time that remains."""
         if self.ftp is None:
-            timeout = min(self._remaining(), TRANSFER_TIMEOUT)
             ftp = _CappedFTP()
+            ftp.deadline = self._deadline
             self.ftp = ftp
             try:
-                ftp.connect(self.ip, FTP_PORT, timeout=timeout)
-                ftp.sock.settimeout(min(self._remaining(), TRANSFER_TIMEOUT))
+                ftp.connect(self.ip, FTP_PORT, timeout=self._remaining())
                 ftp.login("anonymous", "")
                 ftp.set_pasv(True)
             except BaseException:
                 self.abort_ftp()
                 raise
-        timeout = min(self._remaining(), TRANSFER_TIMEOUT)
-        self.ftp.timeout = timeout
-        if self.ftp.sock is not None:
-            self.ftp.sock.settimeout(timeout)
+        self.ftp.deadline = self._deadline
 
     @contextlib.contextmanager
     def capped(self, deadline: float):
         """Bound everything inside the block to the absolute time.monotonic()
-        `deadline`: connect, login, commands and data transfers all use the
-        remaining time, and a watchdog shuts the sockets at the deadline.  A
+        `deadline`: connect, login, commands, passive data connections and
+        every transfer chunk use the time that remains (see _CappedFTP).  A
         failed or timed-out session is closed without QUIT so the next call
         reconnects instead of reusing a half-finished transfer."""
         self._deadline = deadline
-        watchdog = threading.Timer(max(0.0, deadline - time.monotonic()), self.abort_ftp)
-        watchdog.daemon = True
-        watchdog.start()
+        if self.ftp is not None:
+            self.ftp.deadline = deadline
         try:
             self._remaining()
             yield
@@ -314,8 +394,9 @@ class Vita:
             self.abort_ftp()
             raise
         finally:
-            watchdog.cancel()
             self._deadline = None
+            if self.ftp is not None:
+                self.ftp.deadline = None
 
     def abort_ftp(self) -> None:
         """Drop the FTP session immediately (no QUIT round trip)."""

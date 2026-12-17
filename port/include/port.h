@@ -148,6 +148,18 @@ void Port_HostWaitFrame(void);
 bool Port_HostScenarioPaced(void);
 // Close the current frame-time window (called at trace boundaries).
 void Port_HostPerfFlush(void);
+// Write all closed windows (and per-stage timings) to the log in one block.
+void Port_HostPerfWrite(void);
+// Append a block of text to the Vita log with a single write.
+void Port_VitaLogBlock(const char* text, size_t len);
+// Per-stage frame timing marks (port/src/frame.c): start of the frame,
+// PPU render done, APU done, present done, input/save done.
+enum { PORT_PERF_START, PORT_PERF_RENDERED, PORT_PERF_AUDIO, PORT_PERF_PRESENTED, PORT_PERF_INPUT };
+void Port_HostPerfMark(int stage);
+// Sub-stage of the PPU render: virtuappu_mode1_render_frame only.
+enum { PORT_PERFSUB_PPU };
+uint64_t Port_HostPerfNowNs(void);
+void Port_HostPerfAdd(int sub, uint64_t ns);
 #endif
 // Rumble for this frame (port/src/rumble.c). low/high: strength 0..1 of the
 // low / high frequency motors of a gamepad, sent every frame. pulse > 0: a
@@ -205,6 +217,10 @@ PortStateResult Port_StateLoad(const uint8_t* buf, size_t size);
 const char* Port_StateResultText(PortStateResult result);
 
 void Port_Log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+#ifdef FE8_VITA
+// Write the queued log lines now (the Vita logs from a background thread).
+void Port_VitaLogFlush(void);
+#endif
 _Noreturn void Port_Fatal(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 
 #endif // PORT_H
