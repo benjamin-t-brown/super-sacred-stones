@@ -604,7 +604,7 @@ void UnitListScreenSprites_Init(struct UnitListScreenSpritesProc * proc)
     proc->unk_48 = 4;
     proc->unk_46 = 4;
 
-    Decompress(gImg_UiSpinningArrow_Horizontal, (void *)0x06010280);
+    Decompress(gImg_UiSpinningArrow_Horizontal, (void *)PORT_VRAM_ADDR(0x06010280));
 
     return;
 }
@@ -960,14 +960,14 @@ void sub_8090D80(struct UnitListScreenProc * proc)
     LoadIconPalettes(4);
     LoadUiFrameGraphics();
 
-    Decompress(Img_08A1CD68, (void *)0x06014800);
+    Decompress(Img_08A1CD68, (void *)PORT_VRAM_ADDR(0x06014800));
 #ifdef REGION_EU
     // EU 0x0809141e: in the player's language.
     Decompress(
         EU_ROM_PTR(proc->page != 0 ? gEuImgTable_UnitListBanners : gEuImgTable_UnitListBanner_Animation, GetLang()),
-        (void *)0x06015800);
+        (void *)PORT_VRAM_ADDR(0x06015800));
 #else
-    Decompress(proc->page != 0 ? Img_UnitListBanners : Img_UnitListBanner_Animation, (void *)0x06015800);
+    Decompress(proc->page != 0 ? Img_UnitListBanners : Img_UnitListBanner_Animation, (void *)PORT_VRAM_ADDR(0x06015800));
 #endif
 
     ApplyPalettes(Pal_SysBrownBox, 0x19, 2);

@@ -55,7 +55,7 @@ ProcPtr StartMuralBackground(ProcPtr parent, void* vram, int pal) {
 
     Decompress(Img_CommGameBgScreen, vram);
 
-    tileref = ((((uintptr_t)(vram - GetBackgroundTileDataOffset(3))) / CHR_SIZE) & 0xFFF) + OAM2_PAL(pal);
+    tileref = (((PORT_VRAM_PTR_OFFSET(vram) - (uintptr_t)GetBackgroundTileDataOffset(3)) / CHR_SIZE) & 0xFFF) + OAM2_PAL(pal);
 
     for (i = 0; i < 0x280; i++) {
         *tm++ = i + tileref;
@@ -87,7 +87,7 @@ ProcPtr StartMuralBackgroundAlt(ProcPtr parent, void * vram, int pal, u8 flag)
 
     Decompress(Img_CommGameBgScreen, vram);
 
-    tileref = ((((uintptr_t)(vram - GetBackgroundTileDataOffset(3))) / CHR_SIZE) & 0xFFF) + OAM2_PAL(pal);
+    tileref = (((PORT_VRAM_PTR_OFFSET(vram) - (uintptr_t)GetBackgroundTileDataOffset(3)) / CHR_SIZE) & 0xFFF) + OAM2_PAL(pal);
 
     for (i = 0; i < 0x280; i++) {
         *tm++ = i + tileref;
@@ -111,19 +111,19 @@ ProcPtr StartMuralBackgroundExt(ProcPtr parent, void* vram, int a, int b, int pa
 
     Decompress(Img_CommGameBgScreen, vram);
 
-    tileref = ((((uintptr_t)(vram - GetBackgroundTileDataOffset(3))) / CHR_SIZE) & 0xFFF) + OAM2_PAL(0xe);
+    tileref = (((PORT_VRAM_PTR_OFFSET(vram) - (uintptr_t)GetBackgroundTileDataOffset(3)) / CHR_SIZE) & 0xFFF) + OAM2_PAL(0xe);
 
     for (i = 0; i < a * 0x20; i++) {
         *tm++ = i + tileref;
     }
 
-    tileref = ((((uintptr_t)(vram - GetBackgroundTileDataOffset(3))) / CHR_SIZE) & 0xFFF) + OAM2_PAL(0xf);
+    tileref = (((PORT_VRAM_PTR_OFFSET(vram) - (uintptr_t)GetBackgroundTileDataOffset(3)) / CHR_SIZE) & 0xFFF) + OAM2_PAL(0xf);
 
     for (; i < (a + b) * 0x20; i++) {
         *tm++ = i + tileref;
     }
 
-    tileref = ((((uintptr_t)(vram - GetBackgroundTileDataOffset(3))) / CHR_SIZE) & 0xFFF) + OAM2_PAL(0xe);
+    tileref = (((PORT_VRAM_PTR_OFFSET(vram) - (uintptr_t)GetBackgroundTileDataOffset(3)) / CHR_SIZE) & 0xFFF) + OAM2_PAL(0xe);
 
     for (; i < 0x280; i++) {
         *tm++ = i + tileref;

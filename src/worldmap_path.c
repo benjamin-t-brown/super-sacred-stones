@@ -969,7 +969,7 @@ extern struct MenuRect gMenuRect_WMGeneralMenuRect;
 struct MenuProc * StartWMGeneralMenu(ProcPtr parent)
 {
     gGMData.sprite_disp = 0;
-    InitTextFont(&gFont_0201AFC0, (void *)0x06001000, 0x80, 0);
+    InitTextFont(&gFont_0201AFC0, (void *)PORT_VRAM_ADDR(0x06001000), 0x80, 0);
     return StartMenuAt(&gMenu_WMGeneralMenu, gMenuRect_WMGeneralMenuRect, parent);
 }
 
@@ -1135,7 +1135,7 @@ struct MenuProc * StartWMNodeMenu(struct WorldMapMainProc * parent)
 
     gGMData.sprite_disp = 0;
 
-    InitTextFont(&gFont_0201AFC0, (void *)0x06001000, 0x80, 0);
+    InitTextFont(&gFont_0201AFC0, (void *)PORT_VRAM_ADDR(0x06001000), 0x80, 0);
 
     if ((gGMData.ix >> 8) - gGMData.xCamera < 152)
     {

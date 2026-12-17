@@ -63,14 +63,14 @@ void sub_80B04BC(struct Proc8A21568* proc) {
 void sub_80B04F8(void) {
     ApplyPalettes(Pal_CommGameBgScreenInShop, 0, 2);
     ApplyPalette(Pal_08A295B4, 2);
-    Decompress(Img_CommGameBgScreen, (void*)0x06001000);
+    Decompress(Img_CommGameBgScreen, (void*)PORT_VRAM_ADDR(0x06001000));
     CallARM_FillTileRect(gBG0TilemapBuffer, Tsa_CommGameBgScreenInShop, 0x80);
 
     BG_EnableSyncByMask(1);
 
     ApplyPalettes(gUnknown_08A2C11C, 0x11, 8);
-    Decompress(gUnknown_08A29A88, (void*)0x06010800);
-    Decompress(gUnknown_08A2B1E4, (void*)0x06014000);
+    Decompress(gUnknown_08A29A88, (void*)PORT_VRAM_ADDR(0x06010800));
+    Decompress(gUnknown_08A2B1E4, (void*)PORT_VRAM_ADDR(0x06014000));
 
     SetPrimaryHBlankHandler(sub_80B0458);
 

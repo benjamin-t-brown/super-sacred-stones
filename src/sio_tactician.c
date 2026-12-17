@@ -698,9 +698,9 @@ void Tactician_InitScreen(struct ProcTactician * proc)
     StartMuralBackgroundExt(proc, 0, 0, 0, 0);
 #ifdef REGION_EU
     // EU 0x080449d0: the graphics of the player's language.
-    Decompress(EU_ROM_PTR(gEuImgTable_TacticianSelObj, GetLang()), (void *)0x06014800);
+    Decompress(EU_ROM_PTR(gEuImgTable_TacticianSelObj, GetLang()), (void *)PORT_VRAM_ADDR(0x06014800));
 #else
-    Decompress(Img_TacticianSelObj, (void *)0x06014800);
+    Decompress(Img_TacticianSelObj, (void *)PORT_VRAM_ADDR(0x06014800));
 #endif
     ApplyPalette(Pal_TacticianSelObj, 0x13);
     ApplyPalette(Pal_085ADE68, 0x14);

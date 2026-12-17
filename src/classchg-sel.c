@@ -526,7 +526,7 @@ void sub_80CD408(u32 a, s16 b, s16 c) {
     gUnknown_0201FADC.chr_r = 0xf0 << 2;
     gUnknown_0201FADC.distance = 0;
     gUnknown_0201FADC.unk0E = -1;
-    gUnknown_0201FADC.unk1C = (void *)0x06010000;
+    gUnknown_0201FADC.unk1C = (void *)PORT_VRAM_ADDR(0x06010000);
     gUnknown_0201FADC.unk20 = gUnk_Banim_020145C8;
     sub_805AA68(&gUnknown_0201FADC);
 

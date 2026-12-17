@@ -376,7 +376,7 @@ void sub_80C45E0(struct CreditsMainProc * proc)
     {
         if (proc->unk_48 < 10)
         {
-            Decompress(proc->cg->img[proc->unk_48], (void *)(0x06008000 + proc->unk_48 * 0x800));
+            Decompress(proc->cg->img[proc->unk_48], (void *)(PORT_VRAM_ADDR(0x06008000) + proc->unk_48 * 0x800));
         }
         else
         {

@@ -123,8 +123,8 @@ void OnMain_SioError(void) {
 
     {
         u32 s = gLCDControlBuffer.mosaic & 0x10000; // any 16-bit variable for producing zero
-        CpuFastFill(s, (void*)0x06000000, 0x20);
-        CpuFastFill(s, (void*)0x06008000, 0x20);
+        CpuFastFill(s, (void*)PORT_VRAM_ADDR(0x06000000), 0x20);
+        CpuFastFill(s, (void*)PORT_VRAM_ADDR(0x06008000), 0x20);
     }
 
     PutSioErrorMessage();

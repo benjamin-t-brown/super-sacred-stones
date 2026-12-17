@@ -43,7 +43,7 @@ void EfxDracoZombiePrepareImg(struct ProcEkrDragon * proc)
     EfxTmFill(0);
     BG_Fill(gBG3TilemapBuffer, 0);
     BG_EnableSyncByMask(BG3_SYNC_BIT);
-    LZ77UnCompVram(Img_EfxDracoZombie, (void *)0x06008000);
+    LZ77UnCompVram(Img_EfxDracoZombie, (void *)PORT_VRAM_ADDR(0x06008000));
 
     gLCDControlBuffer.bg0cnt.priority = 0;
     gLCDControlBuffer.bg1cnt.priority = 1;

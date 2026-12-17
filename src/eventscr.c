@@ -313,6 +313,8 @@ u8 Event0A_Call(struct EventEngineProc * proc)
     if (dst < 0)
         dst = gEventSlots[2];
 
+    dst = (int)(uintptr_t)GBA_GET(const void *, (u32)dst);
+
     for (i = 7; i > 0; i--)
     {
         gEventActiveQueue[i].evt1 = gEventActiveQueue[i - 1].evt1;
@@ -339,6 +341,7 @@ u8 Event0B_EnqueueCall(struct EventEngineProc * proc)
 
     if (ptr != 0)
     {
+        ptr = (uintptr_t)GBA_GET(const void *, (u32)ptr);
         switch (sub_cmd) {
         case 0:
             CallEvent((const u16 *)ptr, proc->execType);
@@ -2509,7 +2512,7 @@ u8 Event2C_LoadUnits(struct EventEngineProc * proc)
 {
     u8 subcode = EVT_SUB_CMD(proc->pEventCurrent);
     u8 argument = EVT_CMD_ARGV(proc->pEventCurrent)[0];
-    const struct UnitDefinition * ud = (const struct UnitDefinition *)EVT_CMD_ARG32_LE(proc->pEventCurrent);
+    u32 rawUd = EVT_CMD_ARG32_LE(proc->pEventCurrent);
 
     u16 count = proc->unitLoadCount;
 
@@ -2519,21 +2522,22 @@ u8 Event2C_LoadUnits(struct EventEngineProc * proc)
 
     case 0:
     case 2:
-        if ((int)(ud) < 0)
-            ud = (const struct UnitDefinition *)(gEventSlots[2]);
+        if ((int)(rawUd) < 0)
+            rawUd = gEventSlots[2];
 
         break;
 
     case 3:
-        ud = GetChapterEnemyUnitDefinitions();
+        rawUd = (u32)(uintptr_t)GetChapterEnemyUnitDefinitions();
 
         break;
     } // switch (subcode)
 
     if (count == 0)
-        count = GetLoadUnitsAmount(ud);
+        count = GetLoadUnitsAmount(GBA_GET(const struct UnitDefinition *, rawUd));
 
-    ud = GetUnitDefinitionFromEventScr((void *)ud, count, proc->chance, subcode == 2, proc->diable_REDA);
+    const struct UnitDefinition * ud =
+        GetUnitDefinitionFromEventScr(GBA_GET(void *, rawUd), count, proc->chance, subcode == 2, proc->diable_REDA);
 
     BmMapFill(gBmMapOther, 0);
 

@@ -65,7 +65,7 @@ void sub_809D278(int idx, ProcPtr proc)
 void StoreConvoyWeaponIconGraphics(int vramOffset, int pal) {
     ApplyPalette(gUnknown_08A1A3FC, pal);
     Decompress(gUnknown_08A1A0A4, (void*)(VRAM + vramOffset));
-    Decompress(gUnknown_08A1A23C, (void*)(0x6000200 + vramOffset));
+    Decompress(gUnknown_08A1A23C, (void*)(PORT_VRAM_ADDR(0x6000200) + vramOffset));
     return;
 }
 
@@ -206,7 +206,7 @@ void PrepItemSupply_Init(struct PrepItemSupplyProc * proc)
 //! FE8U = 0x0809D608
 void sub_809D608(void)
 {
-    InitSpriteTextFont(&PrepItemSuppyTexts.font, (void*)0x06011000, 0xb);
+    InitSpriteTextFont(&PrepItemSuppyTexts.font, (void*)PORT_VRAM_ADDR(0x06011000), 0xb);
     ApplyPalette(Pal_Text, 0x1B);
     InitSpriteText(&PrepItemSuppyTexts.th[0xf]);
     SetTextFont(NULL);
@@ -354,7 +354,7 @@ void sub_809D914(struct PrepItemSupplyProc * proc)
     BG_SetPosition(1, 0, 0);
     BG_SetPosition(2, 0, proc->yOffsetPerPage[proc->currentPage] - 0x28);
 
-    LoadHelpBoxGfx((void*)0x06013000, -1);
+    LoadHelpBoxGfx((void*)PORT_VRAM_ADDR(0x06013000), -1);
     LoadIconPalettes(4);
     RestartMuralBackground();
     BG_EnableSyncByMask(8);
@@ -439,7 +439,7 @@ void PrepItemSupply_InitGfx(struct PrepItemSupplyProc * proc)
     StoreConvoyWeaponIconGraphics(0x4000, 6);
     sub_809D8D4(gBG0TilemapBuffer + 0x6F, 0x4000, 6);
 
-    Decompress(gUnknown_08A19CCC, (void*)0x06015000);
+    Decompress(gUnknown_08A19CCC, (void*)PORT_VRAM_ADDR(0x06015000));
     ApplyPalette(Pal_SpinningArrow, 0x14);
 
     StartMenuScrollBarExt(proc, 0xe1, 0x2f, 0x5800, 9);

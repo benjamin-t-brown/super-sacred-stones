@@ -42,10 +42,22 @@ EWRAM_OVERLAY(banim) struct ProcEkrBattle * gpProcEkrBattle = NULL;
 EWRAM_OVERLAY(banim) struct ProcEkrGauge * gpProcEkrGauge = NULL;
 EWRAM_OVERLAY(banim) struct ProcEkrDispUP * gpProcEkrDispUP = NULL;
 EWRAM_OVERLAY(banim) u8 gUnk_Banim_20000700[0x18] = {0};
+#ifdef FE8_VITA
+// The four 0x1000-byte scratch buffers form one contiguous 0x4000-byte
+// image-sheet transfer area: each LZ77 sheet can grow into its paired
+// scratch buffer and RegisterDataMove copies the whole 0x4000 bytes to
+// VRAM. GCC -fdata-sections reorders ordinary globals, so keep them in
+// explicit sections that packaging/vita/fe8_vita.ld places in order.
+EWRAM_OVERLAY(banim) __attribute__((section(".fe8_banim_sheet_a"))) u8 gBanimLeftImgSheetBuf[0x1000] = {0};
+EWRAM_OVERLAY(banim) __attribute__((section(".fe8_banim_sheet_b"))) u8 gEkrKakudaiSomeBufLeft[0x1000] = {0};
+EWRAM_OVERLAY(banim) __attribute__((section(".fe8_banim_sheet_c"))) u8 gBanimRightImgSheetBuf[0x1000] = {0};
+EWRAM_OVERLAY(banim) __attribute__((section(".fe8_banim_sheet_d"))) u8 gEkrKakudaiSomeBufRight[0x1000] = {0};
+#else
 EWRAM_OVERLAY(banim) u8 gBanimLeftImgSheetBuf[0x1000] = {0};
 EWRAM_OVERLAY(banim) u8 gEkrKakudaiSomeBufLeft[0x1000] = {0};
 EWRAM_OVERLAY(banim) u8 gBanimRightImgSheetBuf[0x1000] = {0};
 EWRAM_OVERLAY(banim) u8 gEkrKakudaiSomeBufRight[0x1000] = {0};
+#endif
 EWRAM_OVERLAY(banim) u16 gBanimPaletteLeft[0x50] = {0};
 EWRAM_OVERLAY(banim) u16 gBanimPaletteRight[0x50] = {0};
 EWRAM_OVERLAY(banim) u32 gBanimOaml[0x1600] = {0};
@@ -704,9 +716,9 @@ void ekrBattleExecExpGain(struct ProcEkrBattle * proc)
 
 #ifdef REGION_EU
     // EU 0x080509a8: the bar's labels in the player's language (table declared in eu_battle.h).
-    RegisterDataMove(EU_ROM_PTR(gEuImgTable_EkrExpBar, GetLang()), (void *)0x6002000, 0x300);
+    RegisterDataMove(EU_ROM_PTR(gEuImgTable_EkrExpBar, GetLang()), (void *)PORT_VRAM_ADDR(0x6002000), 0x300);
 #else
-    RegisterDataMove(Img_EkrExpBar, (void *)0x6002000, 0x300);
+    RegisterDataMove(Img_EkrExpBar, (void *)PORT_VRAM_ADDR(0x6002000), 0x300);
 #endif
     EfxTmCpyBG(Tsa_EkrExpBar, TILEMAP_LOCATED(gBG1TilemapBuffer, 6, 17), 18, 3, 1, 0x100);
     CpuFastCopy(Pal_ExpBar, PAL_BG(1), 0x20);
@@ -753,7 +765,7 @@ void ekrBattleExecExpGain(struct ProcEkrBattle * proc)
 
     CpuFastCopy(&Img_BarNumfx[val2 * 0x10], &buf0[0xD0], 0x20);
     CpuFastCopy(&Img_BarNumfx[val3 * 0x10], &buf0[0xE0], 0x20);
-    RegisterDataMove(buf0, (void *)0x60021A0, 0x1E0);
+    RegisterDataMove(buf0, (void *)PORT_VRAM_ADDR(0x60021A0), 0x1E0);
 
     proc->timer = 0;
     proc->proc_idleCb = (ProcFunc)ekrBattle_80508F0;
@@ -810,7 +822,7 @@ void ekrBattleWaitExpBarIdle(struct ProcEkrBattle *proc)
 
     CpuFastSet(&Img_BarNumfx[val2 * 0x10], &buf0[0xD0], 8);
     CpuFastSet(&Img_BarNumfx[val3 * 0x10], &buf0[0xE0], 8);
-    RegisterDataMove(buf0, (void *)0x60021A0, 0x1E0);
+    RegisterDataMove(buf0, (void *)PORT_VRAM_ADDR(0x60021A0), 0x1E0);
 
     if (++proc->timer > proc->end) {
         proc->timer = 0;

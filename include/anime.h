@@ -159,10 +159,17 @@ enum anim_inst_type {
 
 #define ANINS_IS_NOT_FORCESPRITE(instruction) ((instruction) & ANFMT_NOT_FORCESPRITE)
 #define ANINS_IS_PTRINS(instruction) ((instruction) & ANFMT_PTRINS)
+#ifdef FE8_VITA
+#define ANINS_FORCESPRITE_GET_ADDRESS(instruction) GBA_GET(void *, ((instruction) &~ 0xF0000003))
+#define ANINS_PTRINS_GET_ADDRESS(instruction) GBA_GET(void *, ((instruction) &~ 0xF0000000))
+#define ANINS_PTRINS_GET_RAW_ADDRESS(instruction) ((void*) ((instruction) &~ 0xF0000000))
+#else
 #define ANINS_FORCESPRITE_GET_ADDRESS(instruction) ((void*) ((instruction) &~ 0xF0000003))
+#define ANINS_PTRINS_GET_ADDRESS(instruction) ((void*) ((instruction) &~ 0xF0000000))
+#define ANINS_PTRINS_GET_RAW_ADDRESS(instruction) ((void*) ((instruction) &~ 0xF0000000))
+#endif
 #define ANINS_FORCESPRITE_GET_DELAY(instruction) ((((instruction) >> 26) & 0x1C) + ((instruction) & 3))
 #define ANINS_PTRINS_GET_TYPE(instruction) (0x3 & ((instruction) >> 28))
-#define ANINS_PTRINS_GET_ADDRESS(instruction) ((void*) ((instruction) &~ 0xF0000000))
 #define ANINS_GET_TYPE(instruction) (0x3F & ((instruction) >> 24))
 #define ANINS_WAIT_GET_DELAY(instruction) ((instruction) & 0xFFFF)
 #define ANINS_MOVE_GET_XOFF(instruction) (((int) ((instruction) << 24)) >> 24)

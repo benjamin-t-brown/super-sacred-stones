@@ -130,7 +130,7 @@ void PrepItemList_InitGfx(struct PrepItemListProc * proc)
     BG_SetPosition(1, 0, 0);
     BG_SetPosition(2, 0, proc->yOffsetPerPage[proc->currentPage] - 40);
 
-    LoadHelpBoxGfx((void*)0x06012000, -1);
+    LoadHelpBoxGfx((void*)PORT_VRAM_ADDR(0x06012000), -1);
     LoadIconPalettes(4);
 
     RestartMuralBackground();
@@ -189,7 +189,7 @@ void PrepItemList_InitGfx(struct PrepItemListProc * proc)
 
     sub_809D8D4(gBG0TilemapBuffer + 0x6F, 0x4000, 6);
 
-    Decompress(gUnknown_08A19CCC, (void*)0x06015000);
+    Decompress(gUnknown_08A19CCC, (void*)PORT_VRAM_ADDR(0x06015000));
     ApplyPalette(Pal_SpinningArrow, 0x14);
 
     StartMenuScrollBarExt(proc, 225, 47, 0x5800, 9);

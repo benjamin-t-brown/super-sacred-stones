@@ -1,7 +1,11 @@
 #ifndef GUARD_GBA_FLASH_INTERNAL_H
 #define GUARD_GBA_FLASH_INTERNAL_H
 
+#ifdef FE8_VITA
+#define FLASH_BASE ((u8 *)(uintptr_t)gPortSram)
+#else
 #define FLASH_BASE ((u8 *)0xE000000)
+#endif
 
 #define FLASH_WRITE(addr, data) ((*(vu8 *)(FLASH_BASE + (addr))) = (data))
 

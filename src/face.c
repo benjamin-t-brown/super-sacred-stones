@@ -329,7 +329,7 @@ int FindFreeFaceSlot(void) {
 
 //! FE8U = 0x08005594
 void Face_OnInit(struct FaceProc* proc) {
-    Decompress(proc->pFaceInfo->img, (void *)(sFaceConfig[proc->faceSlot].tileOffset + 0x06010000));
+    Decompress(proc->pFaceInfo->img, (void *)(sFaceConfig[proc->faceSlot].tileOffset + PORT_VRAM_ADDR(0x06010000)));
     return;
 }
 
@@ -577,7 +577,7 @@ void PutFaceTm(u16 * tm, u8* data, int tileref, s8 isFlipped) {
 //! FE8U = 0x08005924
 void UnpackFaceChibiGraphics(int fid, int chr, int pal) {
     if (fid >= FID_FACTION_CHIBI) {
-        RegisterDataMove(sub_8005F6C(fid), (void *)(((chr * CHR_SIZE + VRAM) & 0x1FFFF) + VRAM), 0x200);
+        RegisterDataMove(sub_8005F6C(fid), (void *)(VRAM + ((chr * CHR_SIZE) & 0x1FFFF)), 0x200);
         sub_8005F9C(fid, pal);
     } else {
         const struct FaceData* info = GetPortraitData(fid);
@@ -605,10 +605,10 @@ void UnpackFaceChibiSprGraphics(int fid, int chr, int pal) {
     chr += 0x800;
 
     if (fid >= FID_FACTION_CHIBI) {
-        RegisterDataMove(sub_8005F6C(fid) + 0x00, (void *)(((chr + 0x00) * 0x20 & 0x1FFFF) + VRAM), 0x80);
-        RegisterDataMove(sub_8005F6C(fid) + 0x80, (void *)(((chr + 0x20) * 0x20 & 0x1FFFF) + VRAM), 0x80);
-        RegisterDataMove(sub_8005F6C(fid) + 0x100, (void *)(((chr + 0x04) * 0x20 & 0x1FFFF) + VRAM), 0x80);
-        RegisterDataMove(sub_8005F6C(fid) + 0x180, (void *)(((chr + 0x24) * 0x20 & 0x1FFFF) + VRAM), 0x80);
+        RegisterDataMove(sub_8005F6C(fid) + 0x00, (void *)(VRAM + (((chr + 0x00) * 0x20) & 0x1FFFF)), 0x80);
+        RegisterDataMove(sub_8005F6C(fid) + 0x80, (void *)(VRAM + (((chr + 0x20) * 0x20) & 0x1FFFF)), 0x80);
+        RegisterDataMove(sub_8005F6C(fid) + 0x100, (void *)(VRAM + (((chr + 0x04) * 0x20) & 0x1FFFF)), 0x80);
+        RegisterDataMove(sub_8005F6C(fid) + 0x180, (void *)(VRAM + (((chr + 0x24) * 0x20) & 0x1FFFF)), 0x80);
 
         sub_8005F9C(fid, pal + 0x10);
     } else {
@@ -967,7 +967,7 @@ void sub_8005FE0(struct FaceBlinkProc* proc) {
 
         Register2dChrMove(
             proc->pFaceProc->pFaceInfo->imgMouth + offsetA * 0x20,
-            (void*)(((proc->pFaceProc->oam2 + 28) & 0x3FF) * 0x20 + 0x06010000),
+            (void*)(((proc->pFaceProc->oam2 + 28) & 0x3FF) * 0x20 + PORT_VRAM_ADDR(0x06010000)),
             4,
             2
         );
@@ -999,7 +999,7 @@ void sub_8005FE0(struct FaceBlinkProc* proc) {
 
             Register2dChrMove(
                 proc->pFaceProc->pFaceInfo->imgMouth + offsetB * 0x20,
-                (void*)(((proc->pFaceProc->oam2 + 28) & 0x3FF) * 0x20 + 0x06010000),
+                (void*)(((proc->pFaceProc->oam2 + 28) & 0x3FF) * 0x20 + PORT_VRAM_ADDR(0x06010000)),
                 4,
                 2
             );
@@ -1438,7 +1438,7 @@ void sub_8006650(struct UnkFaceProc* proc) {
 
     proc->pFaceInfo = GetPortraitData(proc->faceId);
 
-    Decompress(proc->pFaceInfo->img, (void*)(sFaceConfig[proc->pFaceProc->faceSlot].tileOffset + 0x06010000));
+    Decompress(proc->pFaceInfo->img, (void*)(sFaceConfig[proc->pFaceProc->faceSlot].tileOffset + PORT_VRAM_ADDR(0x06010000)));
 
     ApplyPalette(proc->pFaceInfo->pal, sFaceConfig[proc->pFaceProc->faceSlot].paletteId + 0x10);
 

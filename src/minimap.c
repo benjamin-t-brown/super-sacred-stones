@@ -623,7 +623,7 @@ void DrawMinimapInternal(u16* vram, int palId) {
         vram = (void*)(BG_VRAM + 0x20);
     }
 
-    chr = ((u32)vram << 15) >> 20;
+    chr = ((u32)PORT_VRAM_PTR_OFFSET(vram) << 15) >> 20;
 
     if (palId < 0) {
         palId = 3;

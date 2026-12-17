@@ -422,7 +422,7 @@ void InitSoundRoomVolumeGraph(void)
         gSoundRoomVolumeGraphBuffer[1][i] = 0;
     }
 
-    Decompress(Img_SoundRoomVolumeGraph, (void *)0x06010800);
+    Decompress(Img_SoundRoomVolumeGraph, (void *)PORT_VRAM_ADDR(0x06010800));
     ApplyPalettes(Pal_SoundRoomVolumeGraph, 0x1D, 3);
 
     return;
@@ -670,7 +670,7 @@ void SoundRoomUi_Init(struct SoundRoomProc * proc)
     StartMenuScrollBarExt(proc, 216, 72, 0x1000, 3);
     sub_80AF338(proc);
 
-    Decompress(gUnknown_08A2C908, (void *)0x06004000);
+    Decompress(gUnknown_08A2C908, (void *)PORT_VRAM_ADDR(0x06004000));
     ApplyPalette(gUnknown_08A01EE4, 4);
     ApplyPalette(gUnknown_08A01F04, 5);
     CallARM_FillTileRect(TILEMAP_LOCATED(gBG1TilemapBuffer, 1, 7), gUnknown_08A2C4C8, 0x1000);
@@ -680,9 +680,9 @@ void SoundRoomUi_Init(struct SoundRoomProc * proc)
 
 #ifdef REGION_EU
     // EU 0x080affc4: the sprites in the player's language.
-    Decompress(EU_ROM_PTR(gEuImgTable_PlayStatusSprites, GetLang()), (void *)0x06016000);
+    Decompress(EU_ROM_PTR(gEuImgTable_PlayStatusSprites, GetLang()), (void *)PORT_VRAM_ADDR(0x06016000));
 #else
-    Decompress(Img_PlayStatusSprites, (void *)0x06016000);
+    Decompress(Img_PlayStatusSprites, (void *)PORT_VRAM_ADDR(0x06016000));
 #endif
     ApplyPalette(Pal_PlayStatusSprites, 0x1C);
 
@@ -697,9 +697,9 @@ void SoundRoomUi_Init(struct SoundRoomProc * proc)
 
 #ifdef REGION_EU
     // EU 0x080b0058
-    Decompress(EU_ROM_PTR(gEuImgTable_SoundRoomUiElements, GetLang()), (void *)0x06012000);
+    Decompress(EU_ROM_PTR(gEuImgTable_SoundRoomUiElements, GetLang()), (void *)PORT_VRAM_ADDR(0x06012000));
 #else
-    Decompress(Img_SoundRoomUiElements, (void *)0x06012000);
+    Decompress(Img_SoundRoomUiElements, (void *)PORT_VRAM_ADDR(0x06012000));
 #endif
     ApplyPalettes(Pal_SoundRoomUiElements, 0x13, 3);
 
@@ -1248,7 +1248,7 @@ void sub_80AFF30(void)
 {
     int i;
 
-    u32 vram = 0x06014000;
+    u32 vram = (u32)PORT_VRAM_ADDR(0x06014000);
 
     InitSpriteTextFont(&gUnk_SoundRoom_0201F148.font, (void *)vram, 5);
 
@@ -1268,7 +1268,7 @@ void sub_80AFF30(void)
 
     SetTextFont(NULL);
 
-    gUnk_SoundRoom_0201F148.unk_50 = (((0x1FFFF & vram) >> 5) & 0x3FF) + 0xa000;
+    gUnk_SoundRoom_0201F148.unk_50 = (((0x1FFFF & (u32)PORT_VRAM_PTR_OFFSET((void *)(uintptr_t)vram)) >> 5) & 0x3FF) + 0xa000;
 
     SetTextFont(NULL);
     SetTextFontGlyphs(0);

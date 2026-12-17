@@ -208,7 +208,7 @@ void Title_SetupMainGraphics(struct TitleScreenProc * proc)
         break;
 
     case 1:
-        Decompress(gGfx_TitleMainBackground_2, (void*)0x06003000);
+        Decompress(gGfx_TitleMainBackground_2, (void*)PORT_VRAM_ADDR(0x06003000));
         Decompress(gTsa_TitleMainBackground, gBG1TilemapBuffer);
         ApplyPalette(gPal_TitleMainBackground, 0xE);
 
@@ -223,7 +223,7 @@ void Title_SetupMainGraphics(struct TitleScreenProc * proc)
         break;
 
     case 2:
-        Decompress(gGfx_TitleDragonForeground, (void*)0x06005000);
+        Decompress(gGfx_TitleDragonForeground, (void*)PORT_VRAM_ADDR(0x06005000));
         Decompress(gTsa_TitleDragonForeground, gBG0TilemapBuffer);
         ApplyPalette(gPal_TitleDragonForeground, 0xF);
 
@@ -234,15 +234,15 @@ void Title_SetupMainGraphics(struct TitleScreenProc * proc)
         break;
 
     case 3:
-        Decompress(gGfx_FireEmblemLogo, (void*)0x06010000);
+        Decompress(gGfx_FireEmblemLogo, (void*)PORT_VRAM_ADDR(0x06010000));
         break;
 
     case 4:
 #ifdef REGION_EU
         // EU 0x080c6160: "Press Start" in the player's language.
-        Decompress(EU_ROM_PTR(gEuGfxTable_TitlePressStart, GetLang()), (void*)0x06013000);
+        Decompress(EU_ROM_PTR(gEuGfxTable_TitlePressStart, GetLang()), (void*)PORT_VRAM_ADDR(0x06013000));
 #else
-        Decompress(gGfx_SubtitlePressStart, (void*)0x06013000);
+        Decompress(gGfx_SubtitlePressStart, (void*)PORT_VRAM_ADDR(0x06013000));
 #endif
         ApplyPalettes(gPal_PressStart, 0x10, 4);
         proc->timer = 0;
@@ -289,8 +289,8 @@ void Title_SetupSpecialEffectGraphics(struct TitleScreenProc* proc) {
             SetBackgroundTileDataOffset(0, 0xc000);
             SetBackgroundMapDataOffset(0, 0x7800);
 
-            Decompress(gGfx_08AAFD14, (void*)0x06008000);
-            Decompress(gTsa_08AAFF10, (void*)0x0600B000);
+            Decompress(gGfx_08AAFD14, (void*)PORT_VRAM_ADDR(0x06008000));
+            Decompress(gTsa_08AAFF10, (void*)PORT_VRAM_ADDR(0x0600B000));
             ApplyPalette(gPal_08AB0114, 0);
             gPaletteBuffer[PAL_BACKDROP_OFFSET] = 0x7FFF; // White
 
@@ -298,7 +298,7 @@ void Title_SetupSpecialEffectGraphics(struct TitleScreenProc* proc) {
             break;
 
         case 1:
-            Decompress(gGfx_08AADC08, (void*)0x0600C000);
+            Decompress(gGfx_08AADC08, (void*)PORT_VRAM_ADDR(0x0600C000));
             Decompress(gTsa_08AAE61C, gBG0TilemapBuffer);
             ApplyPalette(gPal_08AAE8CC, 1);
 
@@ -312,7 +312,7 @@ void Title_SetupSpecialEffectGraphics(struct TitleScreenProc* proc) {
             break;
 
         case 2:
-            Decompress(gGfx_08AAE8EC, (void*)0x0600D000);
+            Decompress(gGfx_08AAE8EC, (void*)PORT_VRAM_ADDR(0x0600D000));
             Decompress(gTsa_08AAF928, gBG0TilemapBuffer);
             ApplyPalette(gPal_08AAFCF4, 2);
 
@@ -324,9 +324,9 @@ void Title_SetupSpecialEffectGraphics(struct TitleScreenProc* proc) {
             break;
 
         case 3:
-            Decompress(gGfx_TitleLargeGlowingOrb, (void*)0x06014400);
+            Decompress(gGfx_TitleLargeGlowingOrb, (void*)PORT_VRAM_ADDR(0x06014400));
             ApplyPalettes(gPal_TitleLargeGlowingOrb, 0x14, 3);
-            Decompress(gGfx_TitleSmallLightBubbles, (void*)0x06015400);
+            Decompress(gGfx_TitleSmallLightBubbles, (void*)PORT_VRAM_ADDR(0x06015400));
             ApplyPalette(gPal_TitleSmallLightBubbles, 0x17);
 
             // fallthrough
@@ -559,7 +559,7 @@ void Title_Loop_FlashFxExpand(struct TitleScreenProc* proc) {
 void Title_LoadDemonKingOnBg2(void) {
     int i;
 
-    Decompress(gGfx_TitleDemonKing, (void*)0x06008000);
+    Decompress(gGfx_TitleDemonKing, (void*)PORT_VRAM_ADDR(0x06008000));
     Decompress(gTsa_TitleDemonKing, gBG2TilemapBuffer);
 
     ApplyPalette(gPal_TitleDemonKing, 3);
@@ -610,7 +610,7 @@ void Title_PrepareMainLogoZoom(void) {
 
     sub_80C5548(0x40);
 
-    Decompress(gGfx_08AB0134, (void*)0x06008000);
+    Decompress(gGfx_08AB0134, (void*)PORT_VRAM_ADDR(0x06008000));
     Decompress(gTsa_08AB0A20, gBG2TilemapBuffer);
 
     ApplyPalette(gPal_08AB0B24, 0);

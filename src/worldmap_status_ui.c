@@ -135,7 +135,7 @@ struct HelpBoxInfo CONST_DATA gHelpInfo_WorldmapStatus[] =
 //! FE8U = 0x080C09EC
 void StartWorldmapStatusHelpBox(ProcPtr proc)
 {
-    LoadHelpBoxGfx((void *)0x06013000, 9);
+    LoadHelpBoxGfx((void *)PORT_VRAM_ADDR(0x06013000), 9);
     StartMovingHelpBox(gHelpInfo_WorldmapStatus, proc);
     return;
 }
@@ -345,13 +345,13 @@ void WorldmapStatus_InitGfx(void)
 
     ReadGameSaveCoreGfx();
     ApplyUnitSpritePalettes();
-    StartMuralBackground(NULL, (void *)0x0600B000, -1);
+    StartMuralBackground(NULL, (void *)PORT_VRAM_ADDR(0x0600B000), -1);
 
 #ifdef REGION_EU
     // EU 0x080c161c: the labels in the player's language.
-    Decompress(EU_ROM_PTR(gEuImgTable_WorldmapStatus, GetLang()), (void *)0x06003000);
+    Decompress(EU_ROM_PTR(gEuImgTable_WorldmapStatus, GetLang()), (void *)PORT_VRAM_ADDR(0x06003000));
 #else
-    Decompress(gUnknown_08A986C0, (void *)0x06003000);
+    Decompress(gUnknown_08A986C0, (void *)PORT_VRAM_ADDR(0x06003000));
 #endif
     ApplyPalettes(gUnknown_08A98DCC, 6, 3);
 

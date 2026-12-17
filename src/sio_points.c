@@ -196,9 +196,9 @@ void LAPointsBox_LoadBoxes(struct LAPointsBoxProc * proc)
 
 #ifdef REGION_EU
     // EU 0x08048c04: the graphics of the player's language.
-    Decompress(EU_ROM_PTR(gEuImgTable_085AD80C, GetLang()), (void *)(0x06002800));
+    Decompress(EU_ROM_PTR(gEuImgTable_085AD80C, GetLang()), (void *)(PORT_VRAM_ADDR(0x06002800)));
 #else
-    Decompress(gUnknown_085AD80C, (void *)(0x06002800));
+    Decompress(gUnknown_085AD80C, (void *)(PORT_VRAM_ADDR(0x06002800)));
 #endif
     ApplyPalettes(Pal_TacticianSelObj, 2, 4);
 
@@ -618,7 +618,7 @@ s8 sub_80490EC(int x, int y, const char * str, u8 flag, ProcPtr parent)
 
     ApplyPalette(Pal_Text, 0x19);
 
-    InitSpriteTextFont(&Font_Sio_02000C60, (void *)(0x06016800), 3);
+    InitSpriteTextFont(&Font_Sio_02000C60, (void *)(PORT_VRAM_ADDR(0x06016800)), 3);
 
     SetTextFontGlyphs(TEXT_GLYPHS_SYSTEM);
     ResetTextFont();

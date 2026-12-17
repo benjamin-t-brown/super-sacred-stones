@@ -440,9 +440,9 @@ void StartWorldMapMinimapCore(struct Proc * proc)
 
 #ifdef REGION_EU
     // EU 0x080c4720: the minimap in the player's language.
-    Decompress(EU_ROM_PTR(gEuImgTable_WorldmapMinimap, GetLang()), (void *)0x06003C00);
+    Decompress(EU_ROM_PTR(gEuImgTable_WorldmapMinimap, GetLang()), (void *)PORT_VRAM_ADDR(0x06003C00));
 #else
-    Decompress(Img_WorldmapMinimap, (void *)0x06003C00);
+    Decompress(Img_WorldmapMinimap, (void *)PORT_VRAM_ADDR(0x06003C00));
 #endif
 
     ApplyPalette(Pal_WorldmapMinimap, 7);

@@ -105,7 +105,7 @@ void GmapLineFade_Init(struct GmapLineFadeProc * proc)
     }
 #endif
 
-    sub_80C1DD8(0, 0x04000054);
+    sub_80C1DD8(0, PORT_IO_ADDR(0x04000054));
     sub_80C1DE8(0);
 
     SetBlendConfig(BLEND_EFFECT_DARKEN, 16, 16, 16);

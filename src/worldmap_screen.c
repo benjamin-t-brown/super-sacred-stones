@@ -57,7 +57,7 @@ void sub_80BA490(struct GmScreenProc * proc)
 
     for (i = 0; i < 0x20; i++)
     {
-        CpuFastCopy(proc->unk_3c + (i * 0x780), (void*)(0x06008000 + (i * 0x400)), 0x400);
+        CpuFastCopy(proc->unk_3c + (i * 0x780), (void*)(PORT_VRAM_ADDR(0x06008000) + (i * 0x400)), 0x400);
     }
 
     sub_80BA458();
@@ -160,7 +160,7 @@ void GMScreenVSync_Loop(struct GMapScreenVSyncProc * proc)
 
         for (j = 0; j < ptr->unk_05; j++)
         {
-            void * vram = (void *)0x06008000 + (unk_02 * 0x20);
+            void * vram = (void *)PORT_VRAM_ADDR(0x06008000) + (unk_02 * 0x20);
             int unk_03 = (ptr->unk_03 + j) & 0x1f;
             int unk_01 = (ptr->unk_01 + j);
 

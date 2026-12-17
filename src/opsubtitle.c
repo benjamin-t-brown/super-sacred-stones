@@ -125,7 +125,7 @@ void sub_80C488C(int bg) {
 
     Decompress(Img_CommGameBgScreen, (void*)(offset + VRAM));
 
-    CpuFastFill(0, (void*)(offset + 0x06005000), 0x20);
+    CpuFastFill(0, (void*)(offset + PORT_VRAM_ADDR(0x06005000)), 0x20);
 
     BG_EnableSyncByMask(1 << bg);
 
@@ -332,7 +332,7 @@ void OpSubtitle_AwaitTimer2a(struct OpSubtitleProc* proc) {
 //! FE8U = 0x080C4C60
 void sub_80C4C60(struct OpSubtitleProc* proc) {
 
-    Decompress(OP_SUBTITLE_GFX(proc->index), (void*)0x06001000);
+    Decompress(OP_SUBTITLE_GFX(proc->index), (void*)PORT_VRAM_ADDR(0x06001000));
 
     Decompress(OP_SUBTITLE_TSA(proc->index), gGenericBuffer);
 
@@ -350,7 +350,7 @@ void sub_80C4C60(struct OpSubtitleProc* proc) {
 //! FE8U = 0x080C4CD0
 void sub_80C4CD0(struct OpSubtitleProc* proc) {
 
-    Decompress(OP_SUBTITLE_GFX(proc->index), (void*)0x06001000);
+    Decompress(OP_SUBTITLE_GFX(proc->index), (void*)PORT_VRAM_ADDR(0x06001000));
 
     Decompress(OP_SUBTITLE_TSA(proc->index), gGenericBuffer);
 
@@ -369,7 +369,7 @@ void sub_80C4CD0(struct OpSubtitleProc* proc) {
 //! FE8U = 0x080C4D54
 void sub_80C4D54(int index) {
 
-    Decompress(OP_SUBTITLE_GFX(index), (void*)0x06005000);
+    Decompress(OP_SUBTITLE_GFX(index), (void*)PORT_VRAM_ADDR(0x06005000));
 
     Decompress(OP_SUBTITLE_TSA(index), gGenericBuffer);
 
@@ -562,7 +562,7 @@ void sub_80C50A0(struct OpSubtitleProc* proc) {
 
     BG_EnableSyncByMask(BG1_SYNC_BIT);
 
-    CpuFastFill(0, (void*)0x06005000, 0x1000);
+    CpuFastFill(0, (void*)PORT_VRAM_ADDR(0x06005000), 0x1000);
 
     BG_Fill(gBG0TilemapBuffer, 0x280);
 

@@ -242,25 +242,25 @@ void SioPostBattle_Init(struct SioPostBattleProc * proc)
 
 #ifdef REGION_EU
     // EU 0x080457e4: the graphics of the player's language.
-    Decompress(EU_ROM_PTR(gEuImgTable_TacticianSelObj, GetLang()), (void *)(0x06014800));
+    Decompress(EU_ROM_PTR(gEuImgTable_TacticianSelObj, GetLang()), (void *)(PORT_VRAM_ADDR(0x06014800)));
 #else
-    Decompress(Img_TacticianSelObj, (void *)(0x06014800));
+    Decompress(Img_TacticianSelObj, (void *)(PORT_VRAM_ADDR(0x06014800)));
 #endif
 #ifdef REGION_EU
-    Decompress(EU_ROM_PTR(gEuImgTable_LinkArenaPlayerBanners, GetLang()), (void *)(0x06016000));
+    Decompress(EU_ROM_PTR(gEuImgTable_LinkArenaPlayerBanners, GetLang()), (void *)(PORT_VRAM_ADDR(0x06016000)));
 #else
-    Decompress(Img_LinkArenaPlayerBanners, (void *)(0x06016000));
+    Decompress(Img_LinkArenaPlayerBanners, (void *)(PORT_VRAM_ADDR(0x06016000)));
 #endif
 #ifdef REGION_EU
-    Decompress(EU_ROM_PTR(gEuImgTable_LinkArenaPlacementRanks, GetLang()), (void *)(0x06016800));
+    Decompress(EU_ROM_PTR(gEuImgTable_LinkArenaPlacementRanks, GetLang()), (void *)(PORT_VRAM_ADDR(0x06016800)));
 #else
-    Decompress(Img_LinkArenaPlacementRanks, (void *)(0x06016800));
+    Decompress(Img_LinkArenaPlacementRanks, (void *)(PORT_VRAM_ADDR(0x06016800)));
 #endif
 
     ApplyPalettes(Pal_TacticianSelObj, 0x13, 4);
     ApplyPalette(Pal_LinkArenaPlacementRanks, 0x17);
 
-    Decompress(Img_LinkArenaActiveBannerFx, (void *)(0x06000F00));
+    Decompress(Img_LinkArenaActiveBannerFx, (void *)(PORT_VRAM_ADDR(0x06000F00)));
     ApplyPalette(Pal_LinkArenaActiveBannerFx, 2);
 
     Decompress(Img_LinkArenaPostBattleBg, (void *)(VRAM + GetBackgroundTileDataOffset(3)));
@@ -268,7 +268,7 @@ void SioPostBattle_Init(struct SioPostBattleProc * proc)
     Decompress(Tsa_LinkArenaPostBattleBg, gGenericBuffer);
     CallARM_FillTileRect(gBG3TilemapBuffer, gGenericBuffer, 0xa000);
 
-    InitSpriteTextFont(&Font_Sio_02000C60, (void *)(0x06012000), 0xe);
+    InitSpriteTextFont(&Font_Sio_02000C60, (void *)(PORT_VRAM_ADDR(0x06012000)), 0xe);
     ApplyPalette(Pal_Text, 0x1E);
     SetTextFontGlyphs(TEXT_GLYPHS_SYSTEM);
     ResetTextFont();

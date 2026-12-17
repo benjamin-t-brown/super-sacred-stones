@@ -7,7 +7,11 @@
 // (port/data/hardware_symbols.txt).
 #include "port.h"
 
-#ifdef _WIN32
+#ifdef FE8_VITA
+/* Vita uses ordinary virtual memory: each GBA region has aligned backing
+ * storage in its own ELF section (gen/abs_symbols.S) and the game symbols are
+ * linker-relative aliases into it. */
+#elif defined(_WIN32)
 #include <windows.h>
 #else
 #include <errno.h>
@@ -19,6 +23,7 @@
 #endif
 #endif
 
+#ifndef FE8_VITA
 typedef struct Region {
     const char* name;
     uintptr_t address;
@@ -37,12 +42,77 @@ static const Region sRegions[] = {
     { "ROM", 0x08000000, 32 * 0x400 * 0x400 },
     { "SRAM", 0x0E000000, 64 * 0x400 },
 };
+#endif
 
 void* gPortSoundInfoPtr;
 unsigned short gPortIntrCheck;
 void* gPortIntrVector;
 
-#ifdef _WIN32
+#ifdef FE8_VITA
+bool Port_MapGbaMemory(void)
+{
+    Port_Log("GBA regions: EWRAM=%p IWRAM=%p IO=%p PAL=%p VRAM=%p OAM=%p ROM=%p SRAM=%p",
+        (void*)gPortEwram, (void*)gPortIwram, (void*)gPortIo, (void*)gPortPalram,
+        (void*)gPortVram, (void*)gPortOam, (void*)gPortRom, (void*)gPortSram);
+    return true;
+}
+
+// The ROM region is ordinary writable Vita memory; there is no hardware
+// protection to apply.
+void Port_ProtectRom(bool readOnly)
+{
+    (void)readOnly;
+}
+
+void* Port_GbaTranslate(uint32_t addr)
+{
+    if (addr >= 0x02000000 && addr < 0x02000000 + sizeof(gPortEwram))
+        return gPortEwram + (addr - 0x02000000);
+    if (addr >= 0x03000000 && addr < 0x03000000 + sizeof(gPortIwram))
+        return gPortIwram + (addr - 0x03000000);
+    if (addr >= 0x04000000 && addr < 0x04000000 + sizeof(gPortIo))
+        return gPortIo + (addr - 0x04000000);
+    if (addr >= 0x05000000 && addr < 0x05000000 + sizeof(gPortPalram))
+        return gPortPalram + (addr - 0x05000000);
+    if (addr >= 0x06000000 && addr < 0x06000000 + sizeof(gPortVram))
+        return gPortVram + (addr - 0x06000000);
+    if (addr >= 0x07000000 && addr < 0x07000000 + sizeof(gPortOam))
+        return gPortOam + (addr - 0x07000000);
+    if (addr >= 0x08000000 && addr < 0x08000000 + sizeof(gPortRom))
+        return gPortRom + (addr - 0x08000000);
+    if (addr >= 0x0E000000 && addr < 0x0E000000 + sizeof(gPortSram))
+        return gPortSram + (addr - 0x0E000000);
+    return (void*)(uintptr_t)addr;
+}
+
+void* Port_GbaToNative(unsigned int addr)
+{
+    return Port_GbaTranslate(addr);
+}
+
+unsigned int Port_NativeToGba(const void* ptr)
+{
+    uintptr_t p = (uintptr_t)ptr;
+    uintptr_t base;
+    base = (uintptr_t)gPortEwram;
+    if (p >= base && p < base + sizeof(gPortEwram)) return (unsigned int)(0x02000000u + (p - base));
+    base = (uintptr_t)gPortIwram;
+    if (p >= base && p < base + sizeof(gPortIwram)) return (unsigned int)(0x03000000u + (p - base));
+    base = (uintptr_t)gPortIo;
+    if (p >= base && p < base + sizeof(gPortIo)) return (unsigned int)(0x04000000u + (p - base));
+    base = (uintptr_t)gPortPalram;
+    if (p >= base && p < base + sizeof(gPortPalram)) return (unsigned int)(0x05000000u + (p - base));
+    base = (uintptr_t)gPortVram;
+    if (p >= base && p < base + sizeof(gPortVram)) return (unsigned int)(0x06000000u + (p - base));
+    base = (uintptr_t)gPortOam;
+    if (p >= base && p < base + sizeof(gPortOam)) return (unsigned int)(0x07000000u + (p - base));
+    base = (uintptr_t)gPortRom;
+    if (p >= base && p < base + sizeof(gPortRom)) return (unsigned int)(0x08000000u + (p - base));
+    base = (uintptr_t)gPortSram;
+    if (p >= base && p < base + sizeof(gPortSram)) return (unsigned int)(0x0E000000u + (p - base));
+    return (unsigned int)p;
+}
+#elif defined(_WIN32)
 static size_t PageRound(size_t size)
 {
     SYSTEM_INFO si;

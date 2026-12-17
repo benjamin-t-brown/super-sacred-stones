@@ -140,7 +140,7 @@ void ekrTogiInit_Init(ProcPtr proc)
 //! FE8U = 0x0805B18C
 void ekrTogiInit_LoadGfx(struct ProcEkrTogi * proc)
 {
-    LZ77UnCompVram(Img_ArenaBattleBg, (void *)0x06008000);
+    LZ77UnCompVram(Img_ArenaBattleBg, (void *)PORT_VRAM_ADDR(0x06008000));
     LZ77UnCompWram(Tsa_ArenaBattleBg, gEkrTsaBuffer);
     EfxTmCpyExt(gEkrTsaBuffer, -1, gTmB_Banim, 66, 46, 20, 6, 0);
     sub_805B034(0);

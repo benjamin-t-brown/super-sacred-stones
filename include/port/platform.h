@@ -28,6 +28,37 @@ extern unsigned char gPortOam[0x400];
 extern unsigned char gPortRom[32 * 0x400 * 0x400];
 extern unsigned char gPortSram[64 * 0x400];
 
+#ifdef FE8_VITA
+/* The Vita port keeps the GBA regions in section-relative storage: translate
+ * original GBA bus addresses (and their hardware offsets) to native storage,
+ * and native storage pointers back for the engine's 32-bit pointer fields. */
+void *Port_GbaToNative(unsigned int addr);
+unsigned int Port_NativeToGba(const void *ptr);
+#define PORT_EWRAM_ADDR(a) ((uintptr_t)gPortEwram + ((uintptr_t)(a) - 0x02000000u))
+#define PORT_IWRAM_ADDR(a) ((uintptr_t)gPortIwram + ((uintptr_t)(a) - 0x03000000u))
+#define PORT_IO_ADDR(a)    ((uintptr_t)gPortIo + ((uintptr_t)(a) - 0x04000000u))
+#define PORT_PAL_ADDR(a)   ((uintptr_t)gPortPalram + ((uintptr_t)(a) - 0x05000000u))
+#define PORT_VRAM_ADDR(a)  ((uintptr_t)gPortVram + ((uintptr_t)(a) - 0x06000000u))
+#define PORT_OAM_ADDR(a)   ((uintptr_t)gPortOam + ((uintptr_t)(a) - 0x07000000u))
+#define PORT_ROM_ADDR(a)   ((uintptr_t)gPortRom + ((uintptr_t)(a) - 0x08000000u))
+#define PORT_SRAM_ADDR(a)  ((uintptr_t)gPortSram + ((uintptr_t)(a) - 0x0e000000u))
+#define PORT_VRAM_PTR_OFFSET(p) ((uintptr_t)(p) - (uintptr_t)gPortVram)
+#else
+#define PORT_EWRAM_ADDR(a) (a)
+#define PORT_IWRAM_ADDR(a) (a)
+#define PORT_IO_ADDR(a)    (a)
+#define PORT_PAL_ADDR(a)   (a)
+#define PORT_VRAM_ADDR(a)  (a)
+#define PORT_OAM_ADDR(a)   (a)
+#define PORT_ROM_ADDR(a)   (a)
+#define PORT_SRAM_ADDR(a)  (a)
+#define PORT_VRAM_PTR_OFFSET(p) ((uintptr_t)(p))
+#endif
+
+#if defined(FE8_VITA)
+void Port_HostLog(const char *text);
+#endif
+
 /* DMA: the port performs the transfer (or schedules it for HBlank/VBlank),
  * with full-width pointers (the source is often a stack variable). */
 void Port_DmaSet(unsigned int channel, const void *src, void *dst, unsigned int control);

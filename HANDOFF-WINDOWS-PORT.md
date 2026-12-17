@@ -1,5 +1,9 @@
 # Handoff: Windows port / build for `super-sacred-stones`
 
+> **Current status:** The native Windows port is implemented. Use the [Windows
+> build and run instructions](docs/DESKTOP.md#windows-msys2-ucrt64) for current
+> commands. The original handoff below records the initial investigation.
+
 ## Goal
 Build and run this fork locally on Windows (native, no emulator) using the provided EU ROM. The repo is a desktop recomp of *Fire Emblem: The Sacred Stones* (GBA) built on the `fireemblem8u` decomp + SDL3 frontend.
 

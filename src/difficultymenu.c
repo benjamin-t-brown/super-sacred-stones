@@ -242,18 +242,18 @@ void sub_80ABF74(u8 param_1)
 
     if ((z = param_1) & 0x60)
     {
-        r6 = (void *)0x06014000;
+        r6 = (void *)PORT_VRAM_ADDR(0x06014000);
         r2 = 0xe;
         r4 = 2;
     }
     else if (param_1 & 0x10)
     {
-        r6 = (void *)0x06014800;
+        r6 = (void *)PORT_VRAM_ADDR(0x06014800);
         r2 = 0xe;
         r4 = 2;
     }
 
-    r5 = (void *)(0x060121C0);
+    r5 = (void *)(PORT_VRAM_ADDR(0x060121C0));
     for (i = 0; i < r4; i++)
     {
         CpuFastCopy(
@@ -362,9 +362,9 @@ void InitDifficultySelectScreen(struct DifficultyMenuProc * proc)
 
 #ifdef REGION_EU
     // EU 0x080aca1e: the sprites in the player's language.
-    Decompress(EU_ROM_PTR(gEuImgTable_DifficultyMenuObjs, GetLang()), (void *)0x06010800);
+    Decompress(EU_ROM_PTR(gEuImgTable_DifficultyMenuObjs, GetLang()), (void *)PORT_VRAM_ADDR(0x06010800));
 #else
-    Decompress(Img_DifficultyMenuObjs, (void *)0x06010800);
+    Decompress(Img_DifficultyMenuObjs, (void *)PORT_VRAM_ADDR(0x06010800));
 #endif
     ApplyPalettes(Pal_DifficultyMenuObjs, 17, 10);
 

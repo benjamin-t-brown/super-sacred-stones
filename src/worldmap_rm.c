@@ -719,7 +719,7 @@ int StartGmapRmBorder1(void)
 //! FE8U = 0x080C2AAC
 void DrawWmNationHighLightMapGfx(int chr, int index)
 {
-    void * vram = (void *)(0x06010000 + chr * 0x1000);
+    void * vram = (void *)(PORT_VRAM_ADDR(0x06010000) + chr * 0x1000);
 #ifdef REGION_EU
     // EU 0x080c338c: the EU table has one image per language, then the
     // sprite and the position (7 words per nation).
@@ -1042,7 +1042,7 @@ void WmPlaceDot_Init(struct ProcWmPlaceDot * proc)
 
     StartWmDotPalAnim(NULL);
 
-    Decompress(Img_WorldMapPlaceDot, (void *)(0x060133C0));
+    Decompress(Img_WorldMapPlaceDot, (void *)(PORT_VRAM_ADDR(0x060133C0)));
     ApplyPalette(Pal_WmPlaceDot_Standard, 0x14);
     EnablePaletteSync();
 

@@ -150,7 +150,7 @@ void SetBackgroundMapDataOffset(int bg, int offset)
     if ((offset & 0x7FF) == 0)  // must be aligned
     {
         bgcnt->screenBaseBlock = offset >> 11;
-        gBGVramTilemapPointers[bg] = (void *)(VRAM | offset);
+        gBGVramTilemapPointers[bg] = (void *)(VRAM + offset);
     }
 }
 

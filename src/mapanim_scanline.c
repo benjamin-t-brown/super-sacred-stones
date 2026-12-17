@@ -147,7 +147,7 @@ void sub_8082094(void)
         vcount++;
     }
 
-    *(vu16 *)0x04000054 = gManimActiveScanlineBuf[vcount];
+    *(vu16 *)PORT_IO_ADDR(0x04000054) = gManimActiveScanlineBuf[vcount];
 
     return;
 }

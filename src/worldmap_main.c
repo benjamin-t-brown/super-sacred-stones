@@ -336,9 +336,9 @@ void SetupGraphicSystemsForWorldMap(void)
 void SetupGmapNodeGfx(void)
 {
     ApplyPalettes(gUnknown_08A97A40, 0x13, 2);
-    Decompress(Img_GmapNodes, (void *)0x06011000);
+    Decompress(Img_GmapNodes, (void *)PORT_VRAM_ADDR(0x06011000));
     Decompress(Img_GmapCastleNodes, gGenericBuffer);
-    Copy2dChr(gGenericBuffer, (void *)0x06010280, 0xc, 4);
+    Copy2dChr(gGenericBuffer, (void *)PORT_VRAM_ADDR(0x06010280), 0xc, 4);
 
     return;
 }
@@ -360,12 +360,12 @@ void sub_80B8E60(struct WorldMapMainProc * proc)
     ApplyPalettes(gPal_MiscUiGraphics, 0x10, 2);
     ApplyPalette(gPal_MiscUiGraphics, 0x1B);
     Decompress(gUnknown_08AA11D0, gGenericBuffer);
-    Copy2dChr(gGenericBuffer, (void *)0x06015300, 8, 2);
+    Copy2dChr(gGenericBuffer, (void *)PORT_VRAM_ADDR(0x06015300), 8, 2);
 
     SetupGmapNodeGfx();
 
     ApplyPalette(gUnknown_08A97FA4, 0xE);
-    Decompress(Img_GmapPath, (void *)0x06005000);
+    Decompress(Img_GmapPath, (void *)PORT_VRAM_ADDR(0x06005000));
 
     LoadUiFrameGraphics();
     ResetText();

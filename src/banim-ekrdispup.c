@@ -234,9 +234,9 @@ void EfxPrepareScreenFx(void)
 
     ApplyPalette(Pal_Text, 2);
     ApplyPalette(Pal_Text, 3);
-    InitTextFont(&gBanimFont, (void *)0x6001880, 0xC4, 2);
+    InitTextFont(&gBanimFont, (void *)PORT_VRAM_ADDR(0x6001880), 0xC4, 2);
     SetTextDrawNoClear();
-    LZ77UnCompVram(Img_08801C14, (void *)0x6001000);
+    LZ77UnCompVram(Img_08801C14, (void *)PORT_VRAM_ADDR(0x6001000));
 
     /* left unit name */
     if (gBanimValid[EKR_POS_L] == false)
@@ -246,7 +246,7 @@ void EfxPrepareScreenFx(void)
 
     InitText(&gBanimText[0], 7);
     Text_SetCursor(&gBanimText[0], GetStringTextCenteredPos(0x38, str));
-    LZ77UnCompVram(Img_EfxLeftNameBox, (void *)0x6001880);
+    LZ77UnCompVram(Img_EfxLeftNameBox, (void *)PORT_VRAM_ADDR(0x6001880));
     Text_DrawString(&gBanimText[0], str);
 
     /* left unit item */
@@ -257,7 +257,7 @@ void EfxPrepareScreenFx(void)
 
     InitText(&gBanimText[2], 8);
     Text_SetCursor(&gBanimText[2], GetStringTextCenteredPos(0x40, str));
-    LZ77UnCompVram(Img_EfxLeftItemBox, (void *)0x6001A40);
+    LZ77UnCompVram(Img_EfxLeftItemBox, (void *)PORT_VRAM_ADDR(0x6001A40));
     Text_DrawString(&gBanimText[2], str);
 
     /* right unit name */
@@ -268,7 +268,7 @@ void EfxPrepareScreenFx(void)
 
     InitText(&gBanimText[3], 7);
     Text_SetCursor(&gBanimText[3], GetStringTextCenteredPos(0x38, str));
-    LZ77UnCompVram(Img_EfxRightNameBox, (void *)0x6001C40);
+    LZ77UnCompVram(Img_EfxRightNameBox, (void *)PORT_VRAM_ADDR(0x6001C40));
     Text_DrawString(&gBanimText[3], str);
 
     /* right unit item */
@@ -279,7 +279,7 @@ void EfxPrepareScreenFx(void)
 
     InitText(&gBanimText[1], 8);
     Text_SetCursor(&gBanimText[1], GetStringTextCenteredPos(0x3E, str));
-    LZ77UnCompVram(Img_EfxRightItemBox, (void *)0x6001E00);
+    LZ77UnCompVram(Img_EfxRightItemBox, (void *)PORT_VRAM_ADDR(0x6001E00));
     Text_DrawString(&gBanimText[1], str);
 
     BG_Fill(gBG0TilemapBuffer, 0x80);

@@ -376,7 +376,7 @@ void GmapEffect_Init(struct GmapEffectProc * proc)
         EnablePaletteSync();
 
         Decompress(gImg_WorldmapNodeRevealEffect, gGenericBuffer);
-        Copy2dChr(gGenericBuffer, (void *)0x06013000, 6, 4);
+        Copy2dChr(gGenericBuffer, (void *)PORT_VRAM_ADDR(0x06013000), 6, 4);
     }
 
     if (Proc_Find(gProcScr_GmapEffectPal) == NULL)

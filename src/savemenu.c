@@ -1496,15 +1496,15 @@ void SaveMenu_ReloadScreenFormDifficulty(struct SaveMenuProc * proc)
     CallARM_FillTileRect(gBG3TilemapBuffer, Tsa_SaveMenuBG, 0x8000);
     ApplyPalette(Pal_MainMenuBgFog, 7);
 
-    Decompress(Img_MainMenuBgFog, (void*)(GetBackgroundTileDataOffset(3) + 0x06004C00));
+    Decompress(Img_MainMenuBgFog, (void*)(GetBackgroundTileDataOffset(3) + PORT_VRAM_ADDR(0x06004C00)));
 
     Decompress(Tsa_MainMenuBgFog, gGenericBuffer);
     CallARM_FillTileRect(gBG2TilemapBuffer, gGenericBuffer, 0x00007260);
 
 #ifdef REGION_EU
-    Decompress(EU_ROM_PTR(gEuImgTable_SaveScreenSprits, GetLang()), (void*)0x06010800);
+    Decompress(EU_ROM_PTR(gEuImgTable_SaveScreenSprits, GetLang()), (void*)PORT_VRAM_ADDR(0x06010800));
 #else
-    Decompress(Img_SaveScreenSprits, (void*)0x06010800);
+    Decompress(Img_SaveScreenSprits, (void*)PORT_VRAM_ADDR(0x06010800));
 #endif
     ApplyPalettes(Pal_SaveScreenSprits, 0x12, 8);
     ApplyPalette(Pal_08A295B4, 2);

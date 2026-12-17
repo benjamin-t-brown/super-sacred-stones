@@ -229,7 +229,7 @@ void PrepItemTrade_Init(struct PrepMenuTradeProc * proc)
     BG_SetPosition(1, 0, 0);
     BG_SetPosition(2, 0, 0);
 
-    LoadHelpBoxGfx((void*)0x06014000, -1);
+    LoadHelpBoxGfx((void*)PORT_VRAM_ADDR(0x06014000), -1);
     LoadIconPalettes(4);
 
     RestartMuralBackground();

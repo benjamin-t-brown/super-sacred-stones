@@ -85,7 +85,7 @@ void WmSell_Init(struct WmSellProc* proc) {
 
 //! FE8U = 0x0809FE68
 void sub_809FE68(void) {
-    InitSpriteTextFont(&_PrepItemSuppyTexts->font, (void*)0x06011000, 11);
+    InitSpriteTextFont(&_PrepItemSuppyTexts->font, (void*)PORT_VRAM_ADDR(0x06011000), 11);
     ApplyPalette(Pal_Text, 0x1B);
 
     InitSpriteText(&_PrepItemSuppyTexts->textC);
@@ -200,7 +200,7 @@ void WmSell_Setup(struct WmSellProc* proc) {
     BG_SetPosition(1, 0, 0);
     BG_SetPosition(2, 0, 0);
 
-    LoadHelpBoxGfx((void*)0x06014000, -1);
+    LoadHelpBoxGfx((void*)PORT_VRAM_ADDR(0x06014000), -1);
     LoadIconPalettes(4);
 
     RestartMuralBackground();

@@ -57,7 +57,7 @@ static u32 ReadCmdByte(struct MusicPlayerTrack *track)
     track->cmdPtr = adr + 1;
     if (!AdrOk(adr))
         return 0;
-    return *(u8 *)(uintptr_t)adr;
+    return *(const u8 *)M4A_GET(const void *, adr);
 }
 
 // ld_r3_tp_adr_i_unchecked
@@ -66,7 +66,7 @@ static u32 ReadCmdByteUnchecked(struct MusicPlayerTrack *track)
     u32 adr = track->cmdPtr;
 
     track->cmdPtr = adr + 1;
-    return *(u8 *)(uintptr_t)adr;
+    return *(const u8 *)M4A_GET(const void *, adr);
 }
 
 // ---- SoundMain / the PCM mixer ------------------------------------------------
@@ -484,7 +484,7 @@ void ply_rept(struct MusicPlayerInfo *mplayInfo, struct MusicPlayerTrack *track)
     u32 count;
     u32 repN;
 
-    if (*(u8 *)(uintptr_t)start == 0)
+    if (*(const u8 *)M4A_GET(const void *, start) == 0)
     {
         // Infinite loop.
         track->cmdPtr = start + 1;
@@ -525,14 +525,14 @@ void ply_keysh(struct MusicPlayerInfo *mplayInfo, struct MusicPlayerTrack *track
 
 void ply_voice(struct MusicPlayerInfo *mplayInfo, struct MusicPlayerTrack *track)
 {
-    u32 n = *(u8 *)(uintptr_t)track->cmdPtr;
-    uintptr_t tone;
+    u32 n = *(const u8 *)M4A_GET(const void *, track->cmdPtr);
+    const void *tone;
 
     track->cmdPtr++;
-    tone = mplayInfo->tone + n * 12;
+    tone = M4A_GET(const void *, mplayInfo->tone + n * 12);
     // Three words, each "checked" against the address of the entry.
-    if (AdrOk(tone))
-        memcpy(&track->tone, (const void *)tone, sizeof(struct ToneData));
+    if (AdrOk((uintptr_t)tone))
+        memcpy(&track->tone, tone, sizeof(struct ToneData));
     else
         memset(&track->tone, 0, sizeof(struct ToneData));
 }
@@ -586,7 +586,7 @@ void ply_tune(struct MusicPlayerInfo *mplayInfo, struct MusicPlayerTrack *track)
 // Writes a byte to a sound register: offset from SOUND1CNT_L, then value.
 void ply_port(struct MusicPlayerInfo *mplayInfo, struct MusicPlayerTrack *track)
 {
-    u32 reg = *(u8 *)(uintptr_t)track->cmdPtr;
+    u32 reg = *(const u8 *)M4A_GET(const void *, track->cmdPtr);
     u32 val;
 
     track->cmdPtr++;
@@ -771,7 +771,7 @@ void MPlayMain(struct MusicPlayerInfo *mplayInfo)
 
                 while (track->wait == 0)
                 {
-                    u32 cmd = *(u8 *)(uintptr_t)track->cmdPtr;
+                    u32 cmd = *(const u8 *)M4A_GET(const void *, track->cmdPtr);
 
                     if (cmd < 0x80)
                     {
@@ -970,7 +970,7 @@ void ply_note(u32 noteLengthIndex, struct MusicPlayerInfo *mplayInfo, struct Mus
             u32 table;
 
             memcpy(&table, &track->tone.attack, sizeof(table));
-            index = *(const u8 *)(uintptr_t)(table + track->key);
+            index = *(const u8 *)M4A_GET(const void *, table + track->key);
         }
         tone = M4A_GET(const struct ToneData *, track->tone.wav + index * 12);
         if (tone->type & (TONEDATA_TYPE_RHY | TONEDATA_TYPE_SPL))
@@ -1126,7 +1126,7 @@ void ply_note(u32 noteLengthIndex, struct MusicPlayerInfo *mplayInfo, struct Mus
 
 void ply_endtie(struct MusicPlayerInfo *mplayInfo, struct MusicPlayerTrack *track)
 {
-    u32 key = *(u8 *)(uintptr_t)track->cmdPtr;
+    u32 key = *(const u8 *)M4A_GET(const void *, track->cmdPtr);
     struct SoundChannel *chan;
 
     if (key < 0x80)

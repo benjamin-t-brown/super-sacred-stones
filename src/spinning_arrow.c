@@ -193,12 +193,12 @@ ProcPtr LoadUiSpinningArrowGfx(int kind, int chr, int palId)
 
         if (kind == 0)
         {
-            Decompress(gImg_UiSpinningArrow_Horizontal, (void *)(chr + 0x06010000));
+            Decompress(gImg_UiSpinningArrow_Horizontal, (void *)(chr + PORT_VRAM_ADDR(0x06010000)));
         }
 
         if (kind == 1)
         {
-            Decompress(Img_SpinningArrow, (void *)(chr + 0x06010000));
+            Decompress(Img_SpinningArrow, (void *)(chr + PORT_VRAM_ADDR(0x06010000)));
         }
 
         oam2Chr = chr >> 5;

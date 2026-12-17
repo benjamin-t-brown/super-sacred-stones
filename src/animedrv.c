@@ -206,7 +206,7 @@ int AnimInterpret(struct Anim* anim)
 
             case 0: // function call
 #ifdef PLATFORM_PC
-                GBA_FUNC(AnimCallback_t, (u32)(uintptr_t)ANINS_PTRINS_GET_ADDRESS(instruction))(anim);
+                GBA_FUNC(AnimCallback_t, (u32)(uintptr_t)ANINS_PTRINS_GET_RAW_ADDRESS(instruction))(anim);
 #else
                 ((AnimCallback_t) (ANINS_PTRINS_GET_ADDRESS(instruction)))(anim);
 #endif
@@ -293,7 +293,8 @@ int AnimInterpret(struct Anim* anim)
                 anim->timer = ANINS_FRAME_GET_DELAY(instruction);
                 anim->unk13 = ANINS_FRAME_GET_UNK(instruction);
 
-                anim->pImgSheet = (const void*) (*anim->pScrCurrent++);
+                anim->pImgSheet = GBA_GET(const void *, *anim->pScrCurrent);
+                anim->pScrCurrent++;
 
                 // ???????
                 anim->pSpriteData = (const void*) (*anim->pScrCurrent++);

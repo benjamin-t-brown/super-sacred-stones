@@ -253,7 +253,7 @@ void Port_DecodeString(const char *src_, char *dst_)
 {
     const u8 *src = (const u8 *)src_;
     u8 *dst = (u8 *)dst_;
-    const u32 *root = (const u32 *)(uintptr_t)gMsgHuffmanTableRoot;
+    const u32 *root = GBA_GET(const u32 *, gMsgHuffmanTableRoot);
     int bits = 0;
     u32 cur = 0;
 

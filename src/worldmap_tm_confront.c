@@ -150,9 +150,9 @@ void GmTmConfront_StartAnim(struct GmapTmConfrontProc * proc)
 #ifdef REGION_EU
     // EU 0x080c0fbc: the word in the player's language, centered by a
     // per-language offset.
-    Decompress(EU_ROM_PTR(gEuImgTable_WorldmapSkirmish, GetLang()), (void *)0x06013000);
+    Decompress(EU_ROM_PTR(gEuImgTable_WorldmapSkirmish, GetLang()), (void *)PORT_VRAM_ADDR(0x06013000));
 #else
-    Decompress(gImg_WorldmapSkirmish, (void *)0x06013000);
+    Decompress(gImg_WorldmapSkirmish, (void *)PORT_VRAM_ADDR(0x06013000));
 #endif
 
     x_ = 0;

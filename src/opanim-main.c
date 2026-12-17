@@ -1038,7 +1038,7 @@ void OpAnimPreparefxEirika(struct ProcOpAnim * proc)
             break;
 
         case 2:
-            Decompress(Img_OpAnimEirikaClose2, (void *)(0x06002000 + GetBackgroundTileDataOffset(0)));
+            Decompress(Img_OpAnimEirikaClose2, (void *)(PORT_VRAM_ADDR(0x06002000) + GetBackgroundTileDataOffset(0)));
             Decompress(Tsa_OpAnimEirikaClose2, gGenericBuffer + 0x800);
 
             break;
@@ -1051,16 +1051,16 @@ void OpAnimPreparefxEirika(struct ProcOpAnim * proc)
             break;
 
         case 4:
-            Decompress(Img_OpAnimEirikaBlur3, (void *)(0x06008000));
-            Decompress(Tsa_OpAnimEirikaBlur3, (void *)(0x0600C000));
+            Decompress(Img_OpAnimEirikaBlur3, (void *)(PORT_VRAM_ADDR(0x06008000)));
+            Decompress(Tsa_OpAnimEirikaBlur3, (void *)(PORT_VRAM_ADDR(0x0600C000)));
 
             break;
 
         case 5:
-            Decompress(Img_OpAnimEirikaBlur2, (void *)(0x0600A000));
-            Decompress(Tsa_OpAnimEirikaBlur2, (void *)(0x0600C800));
+            Decompress(Img_OpAnimEirikaBlur2, (void *)(PORT_VRAM_ADDR(0x0600A000)));
+            Decompress(Tsa_OpAnimEirikaBlur2, (void *)(PORT_VRAM_ADDR(0x0600C800)));
 
-            it = (void *)0x0600C800;
+            it = (void *)PORT_VRAM_ADDR(0x0600C800);
             for (i = 0; i < 0x280; i++)
             {
                 it[i] = it[i] + 0x100;
@@ -1077,7 +1077,7 @@ void OpAnimPreparefxEirika(struct ProcOpAnim * proc)
                 it[i] = (it[i] & 0xFFF) | 0xf000;
             }
 
-            CpuFastSet(it, (void *)0x0600F000, 0x140);
+            CpuFastSet(it, (void *)PORT_VRAM_ADDR(0x0600F000), 0x140);
             EnablePaletteSync();
 
             SetDispEnable(0, 1, 1, 1, 1);
@@ -1118,25 +1118,25 @@ void sub_80C7F90(struct ProcOpAnim * proc)
         switch (proc->timer)
         {
             case 12:
-                sub_80C689C(ret, 0, 0x98, 2, (void *)(0x0600C800), 0, 0);
+                sub_80C689C(ret, 0, 0x98, 2, (void *)(PORT_VRAM_ADDR(0x0600C800)), 0, 0);
 
                 break;
 
             case 13:
-                Decompress(Img_OpAnimEirikaBlur1, (void *)(0x06008000));
-                sub_80C689C(ret, proc->unk30, 0x98, 2, (void *)(0x0600C800), 0, 0);
+                Decompress(Img_OpAnimEirikaBlur1, (void *)(PORT_VRAM_ADDR(0x06008000)));
+                sub_80C689C(ret, proc->unk30, 0x98, 2, (void *)(PORT_VRAM_ADDR(0x0600C800)), 0, 0);
 
                 break;
 
             case 14:
-                Decompress(Tsa_OpAnimEirikaBlur1, (void *)(0x0600C000));
-                sub_80C689C(ret, 0, 0x98, 2, (void *)(0x0600C000), 0, 0);
+                Decompress(Tsa_OpAnimEirikaBlur1, (void *)(PORT_VRAM_ADDR(0x0600C000)));
+                sub_80C689C(ret, 0, 0x98, 2, (void *)(PORT_VRAM_ADDR(0x0600C000)), 0, 0);
 
                 break;
 
             case 15:
             default:
-                sub_80C689C(ret, proc->unk30, 0x98, 2, (void *)(0x0600C000), 0, 0);
+                sub_80C689C(ret, proc->unk30, 0x98, 2, (void *)(PORT_VRAM_ADDR(0x0600C000)), 0, 0);
 
                 break;
 
@@ -1514,7 +1514,7 @@ void sub_80C8690(struct ProcOpAnim * proc)
     switch (proc->timer)
     {
         case 1:
-            Decompress(Img_OpAnimGenericCharacterBG, (void *)(0x06002000 + GetBackgroundTileDataOffset(3)));
+            Decompress(Img_OpAnimGenericCharacterBG, (void *)(PORT_VRAM_ADDR(0x06002000) + GetBackgroundTileDataOffset(3)));
             Decompress(Tsa_OpAnimGenericCharacterBG, gBG3TilemapBuffer);
 
             for (i = 0; i < 0x280; i++)
@@ -1533,7 +1533,7 @@ void sub_80C8690(struct ProcOpAnim * proc)
             break;
 
         case 3:
-            Decompress(Img_OpAnimJoshua2, (void *)(0x06002000 + GetBackgroundTileDataOffset(0)));
+            Decompress(Img_OpAnimJoshua2, (void *)(PORT_VRAM_ADDR(0x06002000) + GetBackgroundTileDataOffset(0)));
             Decompress(Tsa_OpAnimJoshua2, gGenericBuffer + 0x800);
 
             break;
@@ -1541,19 +1541,19 @@ void sub_80C8690(struct ProcOpAnim * proc)
         case 4:
             BG_Fill(gBG0TilemapBuffer, 0);
             BG_Fill(gBG1TilemapBuffer, 0);
-            CpuFastFill(0, (void *)0x0600D800, 0x1000);
+            CpuFastFill(0, (void *)PORT_VRAM_ADDR(0x0600D800), 0x1000);
 
             break;
 
         case 5:
-            Decompress(Img_OpAnimShiningRing, (void *)0x06004000);
+            Decompress(Img_OpAnimShiningRing, (void *)PORT_VRAM_ADDR(0x06004000));
 
             break;
 
         case 6:
-            Decompress(Tsa_OpAnimShiningRing, (void *)0x0600F000);
+            Decompress(Tsa_OpAnimShiningRing, (void *)PORT_VRAM_ADDR(0x0600F000));
 
-            vram = (void *)0x0600F000;
+            vram = (void *)PORT_VRAM_ADDR(0x0600F000);
 
             for (i = 0; i < 0x280; i++, vram++)
             {
@@ -1596,7 +1596,7 @@ void sub_80C883C(struct ProcOpAnim * proc)
             break;
 
         case 2:
-            Decompress(Img_OpAnimLArachel2, (void *)(0x06002000 + GetBackgroundTileDataOffset(0)));
+            Decompress(Img_OpAnimLArachel2, (void *)(PORT_VRAM_ADDR(0x06002000) + GetBackgroundTileDataOffset(0)));
             Decompress(Tsa_OpAnimLArachel2, gGenericBuffer + 0x800);
 
             break;
@@ -1605,7 +1605,7 @@ void sub_80C883C(struct ProcOpAnim * proc)
             BG_Fill(gBG0TilemapBuffer, 0);
             BG_Fill(gBG1TilemapBuffer, 0);
 
-            CpuFastFill(0, (void *)0x0600D800, 0x1000);
+            CpuFastFill(0, (void *)PORT_VRAM_ADDR(0x0600D800), 0x1000);
 
             break;
     }
@@ -1642,7 +1642,7 @@ void sub_80C8934(struct ProcOpAnim * proc)
             break;
 
         case 2:
-            Decompress(Img_OpAnimSeth2, (void *)(0x06002000 + GetBackgroundTileDataOffset(0)));
+            Decompress(Img_OpAnimSeth2, (void *)(PORT_VRAM_ADDR(0x06002000) + GetBackgroundTileDataOffset(0)));
             Decompress(Tsa_OpAnimSeth2, gGenericBuffer + 0x800);
 
             break;
@@ -1651,7 +1651,7 @@ void sub_80C8934(struct ProcOpAnim * proc)
             BG_Fill(gBG0TilemapBuffer, 0);
             BG_Fill(gBG1TilemapBuffer, 0);
 
-            CpuFastFill(0, (void *)0x0600D800, 0x1000);
+            CpuFastFill(0, (void *)PORT_VRAM_ADDR(0x0600D800), 0x1000);
 
             break;
     }
@@ -1687,7 +1687,7 @@ void sub_80C8A20(struct ProcOpAnim * proc)
             break;
 
         case 2:
-            Decompress(Img_OpAnimMyrrh2, (void *)(0x06002000 + GetBackgroundTileDataOffset(0)));
+            Decompress(Img_OpAnimMyrrh2, (void *)(PORT_VRAM_ADDR(0x06002000) + GetBackgroundTileDataOffset(0)));
             Decompress(Tsa_OpAnimMyrrh2, gGenericBuffer + 0x800);
 
             break;
@@ -1696,7 +1696,7 @@ void sub_80C8A20(struct ProcOpAnim * proc)
             BG_Fill(gBG0TilemapBuffer, 0);
             BG_Fill(gBG1TilemapBuffer, 0);
 
-            CpuFastFill(0, (void *)0x0600D800, 0x1000);
+            CpuFastFill(0, (void *)PORT_VRAM_ADDR(0x0600D800), 0x1000);
 
             break;
     }
@@ -1732,7 +1732,7 @@ void sub_80C8B0C(struct ProcOpAnim * proc)
             break;
 
         case 2:
-            Decompress(Img_OpAnimSaleh2, (void *)(0x06002000 + GetBackgroundTileDataOffset(0)));
+            Decompress(Img_OpAnimSaleh2, (void *)(PORT_VRAM_ADDR(0x06002000) + GetBackgroundTileDataOffset(0)));
             Decompress(Tsa_OpAnimSaleh2, gGenericBuffer + 0x800);
 
             break;
@@ -1741,7 +1741,7 @@ void sub_80C8B0C(struct ProcOpAnim * proc)
             BG_Fill(gBG0TilemapBuffer, 0);
             BG_Fill(gBG1TilemapBuffer, 0);
 
-            CpuFastFill(0, (void *)0x0600D800, 0x1000);
+            CpuFastFill(0, (void *)PORT_VRAM_ADDR(0x0600D800), 0x1000);
 
             break;
     }
@@ -1777,7 +1777,7 @@ void sub_80C8BF8(struct ProcOpAnim * proc)
             break;
 
         case 2:
-            Decompress(Img_OpAnimTethys2, (void *)(0x06002000 + GetBackgroundTileDataOffset(0)));
+            Decompress(Img_OpAnimTethys2, (void *)(PORT_VRAM_ADDR(0x06002000) + GetBackgroundTileDataOffset(0)));
             Decompress(Tsa_OpAnimTethys2, gGenericBuffer + 0x800);
 
             break;
@@ -1786,7 +1786,7 @@ void sub_80C8BF8(struct ProcOpAnim * proc)
             BG_Fill(gBG0TilemapBuffer, 0);
             BG_Fill(gBG1TilemapBuffer, 0);
 
-            CpuFastFill(0, (void *)0x0600D800, 0x1000);
+            CpuFastFill(0, (void *)PORT_VRAM_ADDR(0x0600D800), 0x1000);
 
             break;
     }
@@ -1869,23 +1869,23 @@ void sub_80C8D30(struct ProcOpAnim * proc)
             break;
 
         case 3:
-            Decompress(Img_OpAnimFaceRennac, (void *)0x06010000);
+            Decompress(Img_OpAnimFaceRennac, (void *)PORT_VRAM_ADDR(0x06010000));
             CopyToPalOpAnim(Pal_OpAnimFaceRennac, 0x200, 0x20);
-            Decompress(Img_OpAnimFaceRennacShadow, (void *)0x06010F00);
+            Decompress(Img_OpAnimFaceRennacShadow, (void *)PORT_VRAM_ADDR(0x06010F00));
 
             break;
 
         case 4:
-            Decompress(Img_OpAnimFaceLArachel, (void *)0x06011E00);
+            Decompress(Img_OpAnimFaceLArachel, (void *)PORT_VRAM_ADDR(0x06011E00));
             CopyToPalOpAnim(Pal_OpAnimFaceLArachel, 0x240, 0x20);
-            Decompress(Img_OpAnimFaceLArachelShadow, (void *)0x06012D00);
+            Decompress(Img_OpAnimFaceLArachelShadow, (void *)PORT_VRAM_ADDR(0x06012D00));
 
             break;
 
         case 5:
-            Decompress(Img_OpAnimFaceDozla, (void *)0x06013C00);
+            Decompress(Img_OpAnimFaceDozla, (void *)PORT_VRAM_ADDR(0x06013C00));
             CopyToPalOpAnim(Pal_OpAnimFaceDozla, 0x280, 0x20);
-            Decompress(Img_OpAnimFaceDozlaShadow, (void *)0x06014B00);
+            Decompress(Img_OpAnimFaceDozlaShadow, (void *)PORT_VRAM_ADDR(0x06014B00));
 
             break;
     }
@@ -1925,30 +1925,30 @@ void sub_80C8ED4(struct ProcOpAnim * proc)
     switch (proc->timer)
     {
         case 1:
-            Decompress(Img_OpAnimFaceEwan, (void *)0x06010000);
+            Decompress(Img_OpAnimFaceEwan, (void *)PORT_VRAM_ADDR(0x06010000));
             CopyToPalOpAnim(Pal_OpAnimFaceEwan, 0x200, 0x20);
-            Decompress(Img_OpAnimFaceEwanShadow, (void *)0x06010F00);
+            Decompress(Img_OpAnimFaceEwanShadow, (void *)PORT_VRAM_ADDR(0x06010F00));
 
             break;
 
         case 2:
-            Decompress(Img_OpAnimFaceTethys, (void *)0x06011E00);
+            Decompress(Img_OpAnimFaceTethys, (void *)PORT_VRAM_ADDR(0x06011E00));
             CopyToPalOpAnim(Pal_OpAnimFaceTethys, 0x240, 0x20);
-            Decompress(Img_OpAnimFaceTethysShadow, (void *)0x06012D00);
+            Decompress(Img_OpAnimFaceTethysShadow, (void *)PORT_VRAM_ADDR(0x06012D00));
 
             break;
 
         case 3:
-            Decompress(Img_OpAnimFaceGerik, (void *)0x06013C00);
+            Decompress(Img_OpAnimFaceGerik, (void *)PORT_VRAM_ADDR(0x06013C00));
             CopyToPalOpAnim(Pal_OpAnimFaceGerik, 0x280, 0x20);
-            Decompress(Img_OpAnimFaceGerikShadow, (void *)0x06014B00);
+            Decompress(Img_OpAnimFaceGerikShadow, (void *)PORT_VRAM_ADDR(0x06014B00));
 
             break;
 
         case 4:
-            Decompress(Img_OpAnimFaceMarisa, (void *)0x06015A00);
+            Decompress(Img_OpAnimFaceMarisa, (void *)PORT_VRAM_ADDR(0x06015A00));
             CopyToPalOpAnim(Pal_OpAnimFaceMarisa, 0x2c0, 0x20);
-            Decompress(Img_OpAnimFaceMarisaShadow, (void *)0x06016900);
+            Decompress(Img_OpAnimFaceMarisaShadow, (void *)PORT_VRAM_ADDR(0x06016900));
 
             break;
     }
@@ -1988,16 +1988,16 @@ void sub_80C9024(struct ProcOpAnim * proc)
     switch (proc->timer)
     {
         case 1:
-            Decompress(Img_OpAnimFaceGarcia, (void *)0x06010000);
+            Decompress(Img_OpAnimFaceGarcia, (void *)PORT_VRAM_ADDR(0x06010000));
             CopyToPalOpAnim(Pal_OpAnimFaceGarcia, 0x200, 0x20);
-            Decompress(Img_OpAnimFaceGarciaShadow, (void *)0x06010F00);
+            Decompress(Img_OpAnimFaceGarciaShadow, (void *)PORT_VRAM_ADDR(0x06010F00));
 
             break;
 
         case 2:
-            Decompress(Img_OpAnimFaceRoss, (void *)0x06011E00);
+            Decompress(Img_OpAnimFaceRoss, (void *)PORT_VRAM_ADDR(0x06011E00));
             CopyToPalOpAnim(Pal_OpAnimFaceRoss, 0x240, 0x20);
-            Decompress(Img_OpAnimFaceRossShadow, (void *)0x06012D00);
+            Decompress(Img_OpAnimFaceRossShadow, (void *)PORT_VRAM_ADDR(0x06012D00));
 
             break;
     }
@@ -2037,23 +2037,23 @@ void sub_80C9100(struct ProcOpAnim * proc)
     switch (proc->timer)
     {
         case 1:
-            Decompress(Img_OpAnimFaceVanessa, (void *)0x06010000);
+            Decompress(Img_OpAnimFaceVanessa, (void *)PORT_VRAM_ADDR(0x06010000));
             CopyToPalOpAnim(Pal_OpAnimFaceVanessa, 0x200, 0x20);
-            Decompress(Img_OpAnimFaceVanessaShadow, (void *)0x06010F00);
+            Decompress(Img_OpAnimFaceVanessaShadow, (void *)PORT_VRAM_ADDR(0x06010F00));
 
             break;
 
         case 2:
-            Decompress(Img_OpAnimFaceTana, (void *)0x06011E00);
+            Decompress(Img_OpAnimFaceTana, (void *)PORT_VRAM_ADDR(0x06011E00));
             CopyToPalOpAnim(Pal_OpAnimFaceTana, 0x240, 0x20);
-            Decompress(Img_OpAnimFaceTanaShadow, (void *)0x06012D00);
+            Decompress(Img_OpAnimFaceTanaShadow, (void *)PORT_VRAM_ADDR(0x06012D00));
 
             break;
 
         case 3:
-            Decompress(Img_OpAnimFaceSyrene, (void *)0x06013C00);
+            Decompress(Img_OpAnimFaceSyrene, (void *)PORT_VRAM_ADDR(0x06013C00));
             CopyToPalOpAnim(Pal_OpAnimFaceSyrene, 0x280, 0x20);
-            Decompress(Img_OpAnimFaceSyreneShadow, (void *)0x06014B00);
+            Decompress(Img_OpAnimFaceSyreneShadow, (void *)PORT_VRAM_ADDR(0x06014B00));
 
             break;
     }
@@ -2093,23 +2093,23 @@ void sub_80C9218(struct ProcOpAnim * proc)
     switch (proc->timer)
     {
         case 1:
-            Decompress(Img_OpAnimFaceGilliam, (void *)0x06010000);
+            Decompress(Img_OpAnimFaceGilliam, (void *)PORT_VRAM_ADDR(0x06010000));
             CopyToPalOpAnim(Pal_OpAnimFaceGilliam, 0x200, 0x20);
-            Decompress(Img_OpAnimFaceGilliamShadow, (void *)0x06010F00);
+            Decompress(Img_OpAnimFaceGilliamShadow, (void *)PORT_VRAM_ADDR(0x06010F00));
 
             break;
 
         case 2:
-            Decompress(Img_OpAnimFaceInnes, (void *)0x06011E00);
+            Decompress(Img_OpAnimFaceInnes, (void *)PORT_VRAM_ADDR(0x06011E00));
             CopyToPalOpAnim(Pal_OpAnimFaceInnes, 0x240, 0x20);
-            Decompress(Img_OpAnimFaceInnesShadow, (void *)0x06012D00);
+            Decompress(Img_OpAnimFaceInnesShadow, (void *)PORT_VRAM_ADDR(0x06012D00));
 
             break;
 
         case 3:
-            Decompress(Img_OpAnimFaceMoulder, (void *)0x06013C00);
+            Decompress(Img_OpAnimFaceMoulder, (void *)PORT_VRAM_ADDR(0x06013C00));
             CopyToPalOpAnim(Pal_OpAnimFaceMoulder, 0x280, 0x20);
-            Decompress(Img_OpAnimFaceMoulderShadow, (void *)0x06014B00);
+            Decompress(Img_OpAnimFaceMoulderShadow, (void *)PORT_VRAM_ADDR(0x06014B00));
 
             break;
     }
@@ -2149,16 +2149,16 @@ void sub_80C9330(struct ProcOpAnim * proc)
     switch (proc->timer)
     {
         case 1:
-            Decompress(Img_OpAnimFaceColm, (void *)0x06010000);
+            Decompress(Img_OpAnimFaceColm, (void *)PORT_VRAM_ADDR(0x06010000));
             CopyToPalOpAnim(Pal_OpAnimFaceColm, 0x200, 0x20);
-            Decompress(Img_OpAnimFaceColmShadow, (void *)0x06010F00);
+            Decompress(Img_OpAnimFaceColmShadow, (void *)PORT_VRAM_ADDR(0x06010F00));
 
             break;
 
         case 2:
-            Decompress(Img_OpAnimFaceNeimi, (void *)0x06011E00);
+            Decompress(Img_OpAnimFaceNeimi, (void *)PORT_VRAM_ADDR(0x06011E00));
             CopyToPalOpAnim(Pal_OpAnimFaceNeimi, 0x240, 0x20);
-            Decompress(Img_OpAnimFaceNeimiShadow, (void *)0x06012D00);
+            Decompress(Img_OpAnimFaceNeimiShadow, (void *)PORT_VRAM_ADDR(0x06012D00));
 
             break;
     }
@@ -2198,30 +2198,30 @@ void sub_80C940C(struct ProcOpAnim * proc)
     switch (proc->timer)
     {
         case 1:
-            Decompress(Img_OpAnimFaceKnoll, (void *)0x06010000);
+            Decompress(Img_OpAnimFaceKnoll, (void *)PORT_VRAM_ADDR(0x06010000));
             CopyToPalOpAnim(Pal_OpAnimFaceKnoll, 0x200, 0x20);
-            Decompress(Img_OpAnimFaceKnollShadow, (void *)0x06010F00);
+            Decompress(Img_OpAnimFaceKnollShadow, (void *)PORT_VRAM_ADDR(0x06010F00));
 
             break;
 
         case 2:
-            Decompress(Img_OpAnimFaceNatasha, (void *)0x06011E00);
+            Decompress(Img_OpAnimFaceNatasha, (void *)PORT_VRAM_ADDR(0x06011E00));
             CopyToPalOpAnim(Pal_OpAnimFaceNatasha, 0x240, 0x20);
-            Decompress(Img_OpAnimFaceNatashaShadow, (void *)0x06012D00);
+            Decompress(Img_OpAnimFaceNatashaShadow, (void *)PORT_VRAM_ADDR(0x06012D00));
 
             break;
 
         case 3:
-            Decompress(Img_OpAnimFaceCormag, (void *)0x06013C00);
+            Decompress(Img_OpAnimFaceCormag, (void *)PORT_VRAM_ADDR(0x06013C00));
             CopyToPalOpAnim(Pal_OpAnimFaceCormag, 0x280, 0x20);
-            Decompress(Img_OpAnimFaceCormagShadow, (void *)0x06014B00);
+            Decompress(Img_OpAnimFaceCormagShadow, (void *)PORT_VRAM_ADDR(0x06014B00));
 
             break;
 
         case 4:
-            Decompress(Img_OpAnimFaceAmelia, (void *)0x06015A00);
+            Decompress(Img_OpAnimFaceAmelia, (void *)PORT_VRAM_ADDR(0x06015A00));
             CopyToPalOpAnim(Pal_OpAnimFaceAmelia, 0x2c0, 0x20);
-            Decompress(Img_OpAnimFaceAmeliaShadow, (void *)0x06016900);
+            Decompress(Img_OpAnimFaceAmeliaShadow, (void *)PORT_VRAM_ADDR(0x06016900));
 
             break;
     }
@@ -2261,16 +2261,16 @@ void sub_80C955C(struct ProcOpAnim * proc)
     switch (proc->timer)
     {
         case 1:
-            Decompress(Img_OpAnimFaceLute, (void *)0x06010000);
+            Decompress(Img_OpAnimFaceLute, (void *)PORT_VRAM_ADDR(0x06010000));
             CopyToPalOpAnim(Pal_OpAnimFaceLute, 0x200, 0x20);
-            Decompress(Img_OpAnimFaceLuteShadow, (void *)0x06010F00);
+            Decompress(Img_OpAnimFaceLuteShadow, (void *)PORT_VRAM_ADDR(0x06010F00));
 
             break;
 
         case 2:
-            Decompress(Img_OpAnimFaceArtur, (void *)0x06011E00);
+            Decompress(Img_OpAnimFaceArtur, (void *)PORT_VRAM_ADDR(0x06011E00));
             CopyToPalOpAnim(Pal_OpAnimFaceArtur, 0x240, 0x20);
-            Decompress(Img_OpAnimFaceArturShadow, (void *)0x06012D00);
+            Decompress(Img_OpAnimFaceArturShadow, (void *)PORT_VRAM_ADDR(0x06012D00));
 
             break;
     }
@@ -2310,23 +2310,23 @@ void sub_80C9638(struct ProcOpAnim * proc)
     switch (proc->timer)
     {
         case 1:
-            Decompress(Img_OpAnimFaceDuessel, (void *)0x06010000);
+            Decompress(Img_OpAnimFaceDuessel, (void *)PORT_VRAM_ADDR(0x06010000));
             CopyToPalOpAnim(Pal_OpAnimFaceDuessel, 0x200, 0x20);
-            Decompress(Img_OpAnimFaceDuesselShadow, (void *)0x06010F00);
+            Decompress(Img_OpAnimFaceDuesselShadow, (void *)PORT_VRAM_ADDR(0x06010F00));
 
             break;
 
         case 2:
-            Decompress(Img_OpAnimFaceSelena, (void *)0x06011E00);
+            Decompress(Img_OpAnimFaceSelena, (void *)PORT_VRAM_ADDR(0x06011E00));
             CopyToPalOpAnim(Pal_OpAnimFaceSelena, 0x240, 0x20);
-            Decompress(Img_OpAnimFaceSelenaShadow, (void *)0x06012D00);
+            Decompress(Img_OpAnimFaceSelenaShadow, (void *)PORT_VRAM_ADDR(0x06012D00));
 
             break;
 
         case 3:
-            Decompress(Img_OpAnimFaceGlen, (void *)0x06013C00);
+            Decompress(Img_OpAnimFaceGlen, (void *)PORT_VRAM_ADDR(0x06013C00));
             CopyToPalOpAnim(Pal_OpAnimFaceGlen, 0x280, 0x20);
-            Decompress(Img_OpAnimFaceGlenShadow, (void *)0x06014B00);
+            Decompress(Img_OpAnimFaceGlenShadow, (void *)PORT_VRAM_ADDR(0x06014B00));
 
             break;
     }
@@ -2366,30 +2366,30 @@ void sub_80C9750(struct ProcOpAnim * proc)
     switch (proc->timer)
     {
         case 1:
-            Decompress(Img_OpAnimFaceKyle, (void *)0x06010000);
+            Decompress(Img_OpAnimFaceKyle, (void *)PORT_VRAM_ADDR(0x06010000));
             CopyToPalOpAnim(Pal_OpAnimFaceKyle, 0x200, 0x20);
-            Decompress(Img_OpAnimFaceKyleShadow, (void *)0x06010F00);
+            Decompress(Img_OpAnimFaceKyleShadow, (void *)PORT_VRAM_ADDR(0x06010F00));
 
             break;
 
         case 2:
-            Decompress(Img_OpAnimFaceFranz, (void *)0x06011E00);
+            Decompress(Img_OpAnimFaceFranz, (void *)PORT_VRAM_ADDR(0x06011E00));
             CopyToPalOpAnim(Pal_OpAnimFaceFranz, 0x240, 0x20);
-            Decompress(Img_OpAnimFaceFranzShadow, (void *)0x06012D00);
+            Decompress(Img_OpAnimFaceFranzShadow, (void *)PORT_VRAM_ADDR(0x06012D00));
 
             break;
 
         case 3:
-            Decompress(Img_OpAnimFaceForde, (void *)0x06013C00);
+            Decompress(Img_OpAnimFaceForde, (void *)PORT_VRAM_ADDR(0x06013C00));
             CopyToPalOpAnim(Pal_OpAnimFaceForde, 0x280, 0x20);
-            Decompress(Img_OpAnimFaceFordeShadow, (void *)0x06014B00);
+            Decompress(Img_OpAnimFaceFordeShadow, (void *)PORT_VRAM_ADDR(0x06014B00));
 
             break;
 
         case 4:
-            Decompress(Img_OpAnimFaceSeth, (void *)0x06015A00);
+            Decompress(Img_OpAnimFaceSeth, (void *)PORT_VRAM_ADDR(0x06015A00));
             CopyToPalOpAnim(Pal_OpAnimFaceSeth, 0x2c0, 0x20);
-            Decompress(Img_OpAnimFaceSethShadow, (void *)0x06016900);
+            Decompress(Img_OpAnimFaceSethShadow, (void *)PORT_VRAM_ADDR(0x06016900));
 
             break;
     }
@@ -2429,23 +2429,23 @@ void sub_80C98A0(struct ProcOpAnim * proc)
     switch (proc->timer)
     {
         case 1:
-            Decompress(Img_OpAnimFaceValter, (void *)0x06010000);
+            Decompress(Img_OpAnimFaceValter, (void *)PORT_VRAM_ADDR(0x06010000));
             CopyToPalOpAnim(Pal_OpAnimFaceValter, 0x200, 0x20);
-            Decompress(Img_OpAnimFaceValterShadow, (void *)0x06010F00);
+            Decompress(Img_OpAnimFaceValterShadow, (void *)PORT_VRAM_ADDR(0x06010F00));
 
             break;
 
         case 2:
-            Decompress(Img_OpAnimFaceRiev, (void *)0x06011E00);
+            Decompress(Img_OpAnimFaceRiev, (void *)PORT_VRAM_ADDR(0x06011E00));
             CopyToPalOpAnim(Pal_OpAnimFaceRiev, 0x240, 0x20);
-            Decompress(Img_OpAnimFaceRievShadow, (void *)0x06012D00);
+            Decompress(Img_OpAnimFaceRievShadow, (void *)PORT_VRAM_ADDR(0x06012D00));
 
             break;
 
         case 3:
-            Decompress(Img_OpAnimFaceCaellach, (void *)0x06013C00);
+            Decompress(Img_OpAnimFaceCaellach, (void *)PORT_VRAM_ADDR(0x06013C00));
             CopyToPalOpAnim(Pal_OpAnimFaceCaellach, 0x280, 0x20);
-            Decompress(Img_OpAnimFaceCaellachShadow, (void *)0x06014B00);
+            Decompress(Img_OpAnimFaceCaellachShadow, (void *)PORT_VRAM_ADDR(0x06014B00));
 
             break;
     }
@@ -2485,16 +2485,16 @@ void sub_80C99B8(struct ProcOpAnim * proc)
     switch (proc->timer)
     {
         case 1:
-            Decompress(Img_OpAnimFaceLyon, (void *)0x06010000);
+            Decompress(Img_OpAnimFaceLyon, (void *)PORT_VRAM_ADDR(0x06010000));
             CopyToPalOpAnim(Pal_OpAnimFaceLyon, 0x200, 0x20);
-            Decompress(Img_OpAnimFaceLyonShadow, (void *)0x06010F00);
+            Decompress(Img_OpAnimFaceLyonShadow, (void *)PORT_VRAM_ADDR(0x06010F00));
 
             break;
 
         case 2:
-            Decompress(Img_OpAnimFaceVigarde, (void *)0x06011E00);
+            Decompress(Img_OpAnimFaceVigarde, (void *)PORT_VRAM_ADDR(0x06011E00));
             CopyToPalOpAnim(Pal_OpAnimFaceVigarde, 0x240, 0x20);
-            Decompress(Img_OpAnimFaceVigardeShadow, (void *)0x06012D00);
+            Decompress(Img_OpAnimFaceVigardeShadow, (void *)PORT_VRAM_ADDR(0x06012D00));
 
             break;
     }
@@ -3928,9 +3928,9 @@ void sub_80CBC40(struct ProcOpAnim * proc)
 
     if (proc->timer == 1)
     {
-        Decompress(Tsa_OpAnimShiningRingBlinking, (void *)0x0600F000);
+        Decompress(Tsa_OpAnimShiningRingBlinking, (void *)PORT_VRAM_ADDR(0x0600F000));
 
-        ptr = (void *)0x0600F000;
+        ptr = (void *)PORT_VRAM_ADDR(0x0600F000);
         for (i = 0; i < 0x280; i++, ptr++)
         {
             *ptr = *ptr + 0x8000;

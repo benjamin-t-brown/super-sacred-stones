@@ -480,7 +480,7 @@ void DEBUGONLY_Startup(void) {
     menuProc = StartOrphanMenu(&gDebugContinueMenuDef);
 
     gBmSt.gameStateBits |= BM_FLAG_LINKARENA;
-    StartMuralBackground(menuProc, (void *)0x0600B000, -1);
+    StartMuralBackground(menuProc, (void *)PORT_VRAM_ADDR(0x0600B000), -1);
     gBmSt.gameStateBits &= ~(BM_FLAG_LINKARENA);
 
     PrintDebugBuildDateAndTime(gBG2TilemapBuffer + 0x20);

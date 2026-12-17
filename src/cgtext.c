@@ -144,7 +144,7 @@ void sub_808EB0C(struct CgTextMainProc * proc)
 
         SetCgTextFlag(CG_TEXT_FLAG_16);
 
-        InitSpriteTextFont(&font, (void *)0x06017800, 0x12);
+        InitSpriteTextFont(&font, (void *)PORT_VRAM_ADDR(0x06017800), 0x12);
         SetTextFont(&font);
         InitSpriteText(&th);
 
@@ -157,7 +157,7 @@ void sub_808EB0C(struct CgTextMainProc * proc)
 
         ApplyPalette(Pal_Text, 0x12);
         ApplyPalette(gUnknown_085A643C, 0x11);
-        Decompress(gUnknown_085A638C, (void *)0x06017900);
+        Decompress(gUnknown_085A638C, (void *)PORT_VRAM_ADDR(0x06017900));
     }
 
     return;
@@ -560,14 +560,14 @@ void StartCgText(int x, int y, int width, int height, int stringId, void * vram,
 
     if (vram == 0)
     {
-        vram = (void *)0x06013000;
+        vram = (void *)PORT_VRAM_ADDR(0x06013000);
     }
 
     InitSpriteTextFont(proc->pFont, vram, pal);
     SetTextFont(NULL);
 
     ApplyPalette(gPal_HelpTextBox, pal);
-    proc->palId = ((((u32)(uintptr_t)vram) << 0x11) >> 0x16) + ((pal & mask) << 0xc);
+    proc->palId = ((((u32)PORT_VRAM_PTR_OFFSET(vram)) << 0x11) >> 0x16) + ((pal & mask) << 0xc);
 
     proc->str = GetStringFromIndex(stringId);
     if (DoesStringContainTact(proc->str) != 0)

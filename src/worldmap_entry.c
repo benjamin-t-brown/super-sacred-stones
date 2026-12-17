@@ -427,7 +427,7 @@ void sub_80BFD28(void)
     ApplyPalette(gPal_08A9E5BC, 2);
     EnablePaletteSync();
 
-    Decompress(gImg_08A9E544, (void *)0x06004C00);
+    Decompress(gImg_08A9E544, (void *)PORT_VRAM_ADDR(0x06004C00));
     Decompress(gTsa_08A9E5DC, gGenericBuffer);
     CallARM_FillTileRect(gBG0TilemapBuffer, gGenericBuffer, 0x2260);
 
@@ -511,12 +511,12 @@ void GmMuEntry_80BFEF8(struct GmapMuEntryProc * proc)
 
     buf = sub_80C1DA0(0, 1);
     CpuFill16(0x10, buf, DISPLAY_HEIGHT * 2);
-    sub_80C1DD8(0, 0x04000012);
+    sub_80C1DD8(0, PORT_IO_ADDR(0x04000012));
     sub_80C1DE8(0);
 
     buf = sub_80C1DA0(1, 1);
     CpuFill16(0, buf, DISPLAY_HEIGHT * 2);
-    sub_80C1DD8(1, 0x05000054);
+    sub_80C1DD8(1, PORT_PAL_ADDR(0x05000054));
     sub_80C1DE8(1);
 
     gWmHblankStatus |= 4;
@@ -544,12 +544,12 @@ void GmMuEntry_80BFFD0(struct GmapMuEntryProc * proc)
 
     buf = sub_80C1DA0(0, 1);
     CpuFill16(0x10, buf, DISPLAY_HEIGHT * 2);
-    sub_80C1DD8(0, 0x04000012);
+    sub_80C1DD8(0, PORT_IO_ADDR(0x04000012));
     sub_80C1DE8(0);
 
     buf = sub_80C1DA0(1, 1);
     CpuFill16(0, buf, DISPLAY_HEIGHT * 2);
-    sub_80C1DD8(1, 0x05000054);
+    sub_80C1DD8(1, PORT_PAL_ADDR(0x05000054));
     sub_80C1DE8(1);
 
     gWmHblankStatus |= 4;

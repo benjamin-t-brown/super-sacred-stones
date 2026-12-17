@@ -182,7 +182,7 @@ void CRSpell_RegisterObjGfx(struct Anim * anim, void * src)
 {
     struct AnimMagicFxBuffer * magicFx = GetMagicEffectBufferFor(anim);
 
-    void * dst = (void *)(0x6010000 + magicFx->objChr * CHR_SIZE);
+    void * dst = (void *)(PORT_VRAM_ADDR(0x6010000) + magicFx->objChr * CHR_SIZE);
 
     LZ77UnCompWram(src, magicFx->objImgBuf);
     RegisterDataMove(magicFx->objImgBuf, dst, 0x1000);

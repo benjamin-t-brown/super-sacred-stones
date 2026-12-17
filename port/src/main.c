@@ -13,6 +13,11 @@
 #ifdef __ANDROID__
 #include <android/log.h>
 #endif
+#ifdef FE8_VITA
+#include <psp2/io/fcntl.h>
+#include <psp2/io/stat.h>
+#include <psp2/kernel/clib.h>
+#endif
 
 static jmp_buf sExitJump;
 static bool sQuit;
@@ -49,8 +54,102 @@ void Port_FlushSave(void)
 int Port_NewGameChapter(void)
 {
     const char* warp = getenv("FE8_WARP");
+#if defined(FE8_VITA) && defined(FE8_VITA_TEST)
+    if (warp == NULL) {
+        static char buf[16];
+        SceUID fd = sceIoOpen("ux0:data/super-sacred-stones/warp.txt", SCE_O_RDONLY, 0);
+        if (fd >= 0) {
+            int n = (int)sceIoRead(fd, buf, sizeof(buf) - 1);
+            char more = 0;
+            int extra = (int)sceIoRead(fd, &more, 1);
+            sceIoClose(fd);
+            if (n <= 0) {
+                Port_Log("warp.txt: empty or unreadable");
+            } else {
+                buf[n] = 0;
+                char* p = buf;
+                while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')
+                    p++;
+                char* end = p;
+                while (*end >= '0' && *end <= '9')
+                    end++;
+                char* tail = end;
+                while (*tail == ' ' || *tail == '\t' || *tail == '\r' || *tail == '\n')
+                    tail++;
+                if (end == p || *tail != 0) {
+                    Port_Log("warp.txt: malformed chapter value");
+                } else if (extra > 0) {
+                    Port_Log("warp.txt: truncated; ignoring warp");
+                } else if (extra < 0) {
+                    Port_Log("warp.txt: read error; ignoring warp");
+                } else {
+                    *end = 0;
+                    warp = p;
+                }
+            }
+        }
+    }
+#endif
     return warp != NULL ? atoi(warp) : 0;
 }
+
+#ifdef FE8_VITA
+#define VITA_LOG_MAX_BYTES (128u * 1024u)
+static void Port_VitaLog(const char* line)
+{
+    static bool sDirReady;
+    static bool sSizeKnown;
+    static unsigned sLogBytes;
+    if (!sDirReady) {
+        sceIoMkdir("ux0:data/super-sacred-stones", 0777);
+        sDirReady = true;
+    }
+    sceClibPrintf("%s\n", line);
+    const char* region = Port_RomRegionName();
+    char path[96];
+    char lower[4] = { 0, 0, 0, 0 };
+    if (region) {
+        for (int i = 0; i < 3 && region[i]; i++) {
+            char c = region[i];
+            lower[i] = (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
+        }
+    }
+    snprintf(path, sizeof(path), "ux0:data/super-sacred-stones/fe8_%s.log", lower[0] ? lower : "vita");
+    const size_t len = strlen(line);
+    if (!sSizeKnown) {
+        SceIoStat st;
+        memset(&st, 0, sizeof(st));
+        if (sceIoGetstat(path, &st) >= 0 && st.st_size > 0) {
+            if ((unsigned long long)st.st_size > VITA_LOG_MAX_BYTES)
+                sLogBytes = VITA_LOG_MAX_BYTES;
+            else
+                sLogBytes = (unsigned)st.st_size;
+        }
+        sSizeKnown = true;
+    }
+    bool truncate = false;
+    if (sLogBytes + len + 1 > VITA_LOG_MAX_BYTES) {
+        char oldPath[112];
+        snprintf(oldPath, sizeof(oldPath), "%s.old", path);
+        sceIoRemove(oldPath);
+        if (sceIoRename(path, oldPath) >= 0)
+            sLogBytes = 0;
+        else {
+            truncate = true;
+            sLogBytes = 0;
+        }
+    }
+    SceUID fd = sceIoOpen(path,
+        truncate ? (SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC)
+                 : (SCE_O_WRONLY | SCE_O_CREAT | SCE_O_APPEND), 0666);
+    if (fd >= 0) {
+        sceIoWrite(fd, line, (SceSize)len);
+        sceIoWrite(fd, "\n", 1);
+        sceIoClose(fd);
+        sLogBytes += (unsigned)len + 1;
+    }
+}
+#endif
 
 void Port_Log(const char* fmt, ...)
 {
@@ -58,6 +157,10 @@ void Port_Log(const char* fmt, ...)
     va_start(ap, fmt);
 #ifdef __ANDROID__
     __android_log_vprint(ANDROID_LOG_INFO, "fe8", fmt, ap);
+#elif defined(FE8_VITA)
+    char line[1024];
+    vsnprintf(line, sizeof(line), fmt, ap);
+    Port_VitaLog(line);
 #else
     vfprintf(stderr, fmt, ap);
     fputc('\n', stderr);
@@ -71,6 +174,11 @@ _Noreturn void Port_Fatal(const char* fmt, ...)
     va_start(ap, fmt);
 #ifdef __ANDROID__
     __android_log_vprint(ANDROID_LOG_FATAL, "fe8", fmt, ap);
+#elif defined(FE8_VITA)
+    char line[1024];
+    vsnprintf(line, sizeof(line), fmt, ap);
+    Port_VitaLog("FATAL: ");
+    Port_VitaLog(line);
 #else
     fputs("FATAL: ", stderr);
     vfprintf(stderr, fmt, ap);
@@ -114,8 +222,10 @@ int Port_Main(int argc, char** argv)
 
     if (!Port_MapGbaMemory())
         return 1;
-    if (!Port_HostInit(&cfg))
+    if (!Port_HostInit(&cfg)) {
+        Port_HostShutdown();
         return 1;
+    }
 
     // Game data comes from the player's ROM (nothing is embedded in the build).
     {

@@ -332,7 +332,7 @@ void BonusClaim_Init(struct BonusClaimProc * proc)
 
     ApplyPalettes(Pal_CommGameBgScreenInShop, 0xC, 2);
     ApplyPalette(Pal_08A295B4, 0xE);
-    Decompress(Img_CommGameBgScreen, (void*)0x06008000);
+    Decompress(Img_CommGameBgScreen, (void*)PORT_VRAM_ADDR(0x06008000));
 
     CallARM_FillTileRect(gBG3TilemapBuffer, Tsa_CommGameBgScreenInShop, 0xc000);
 
@@ -423,7 +423,7 @@ void BonusClaim_Init(struct BonusClaimProc * proc)
 
     SetupBonusClaimTargets(proc);
 
-    LoadHelpBoxGfx((void*)0x06013800, 5);
+    LoadHelpBoxGfx((void*)PORT_VRAM_ADDR(0x06013800), 5);
 
     return;
 }

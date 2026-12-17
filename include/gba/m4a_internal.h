@@ -19,7 +19,11 @@
 //   M4A_ADDR(p)         a pointer as a u32 (fields declared u32 on the GBA too)
 #ifdef PLATFORM_PC
 #define M4A_PTR(type)    u32
+#ifdef FE8_VITA
+#define M4A_GET(type, x) ((type)Port_GbaToNative((unsigned int)(x)))
+#else
 #define M4A_GET(type, x) ((type)(uintptr_t)(x))
+#endif
 #define M4A_SET(p)       ((u32)(uintptr_t)(p))
 #define M4A_ADDR(p)      ((u32)(uintptr_t)(p))
 #else

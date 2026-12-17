@@ -79,7 +79,7 @@ ProcPtr Proc_Start(const struct ProcCmd* script, ProcPtr parent)
 
     proc->proc_flags = PROC_FLAG_STARTING;
 
-    if ((int) parent < 8) // If this is an integer less than 8, then add a root proc
+    if ((uintptr_t) parent < 8) // If this is an integer less than 8, then add a root proc
         InsertRootProcess(proc, (int) parent);
     else
         InsertChildProcess(proc, parent);
@@ -196,8 +196,8 @@ static void UnlinkProcess(struct Proc *proc)
         ((struct Proc*) proc->proc_prev)->proc_next = proc->proc_next;
 
     // remove parent links to this process
-    rootIndex = (int) proc->proc_parent;
-    if (rootIndex > 8)  // child proc
+    rootIndex = (int)(uintptr_t) proc->proc_parent;
+    if ((uintptr_t) proc->proc_parent >= 8)  // child proc
     {
         if (((struct Proc*) proc->proc_parent)->proc_child == proc)
             ((struct Proc*) proc->proc_parent)->proc_child = proc->proc_prev;

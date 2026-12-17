@@ -39,7 +39,15 @@
 #ifdef PLATFORM_PC
 void *Port_GbaFunc(u32 addr);
 #define GBA_PTR(type)      u32
+#ifdef FE8_VITA
+/* Vita cannot map the GBA bus at its hardware addresses: translate raw GBA
+ * data pointers into the section-relative backing storage. Null, native
+ * pointers and scalar values pass through unchanged. */
+void *Port_GbaTranslate(u32 addr);
+#define GBA_GET(type, x)   ((type)Port_GbaTranslate((u32)(uintptr_t)(x)))
+#else
 #define GBA_GET(type, x)   ((type)(uintptr_t)(x))
+#endif
 #define GBA_FUNC(type, x)  ((type)Port_GbaFunc(x))
 #define GBA_SET(p)         ((u32)(uintptr_t)(p))
 #else

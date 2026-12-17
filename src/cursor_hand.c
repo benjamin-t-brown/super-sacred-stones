@@ -168,8 +168,8 @@ void SetUiCursorHandConfig(int index, int x, int y, u8 flags)
 
         if (flags & 2)
         {
-            Decompress(gImg_UiCursorHandTop, (void *)0x060100C0);
-            Decompress(gImg_UiCursorHandBottom, (void *)0x060104C0);
+            Decompress(gImg_UiCursorHandTop, (void *)PORT_VRAM_ADDR(0x060100C0));
+            Decompress(gImg_UiCursorHandBottom, (void *)PORT_VRAM_ADDR(0x060104C0));
         }
     }
 

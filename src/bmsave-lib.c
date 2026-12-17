@@ -249,7 +249,11 @@ void WriteSaveBlockInfo(struct SaveBlockInfo *chunk, int index)
 
     chunk->magic16 = SAVEMAGIC16;
 #if BUGFIX
-    chuck->offset = SramAddrToOffset(GetSaveWriteAddr(index));
+    chunk->offset = SramAddrToOffset(GetSaveWriteAddr(index));
+#elif defined(FE8_VITA)
+    // SRAM is ordinary Vita memory, not at 0x0E000000: store the offset
+    // relative to gSram instead of the low 16 bits of a native address.
+    chunk->offset = SramAddrToOffset(GetSaveWriteAddr(index));
 #else
     chunk->offset = (uintptr_t)GetSaveWriteAddr(index);
 #endif

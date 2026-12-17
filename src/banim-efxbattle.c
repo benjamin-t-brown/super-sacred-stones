@@ -1096,7 +1096,7 @@ void NewEfxHitQuake(struct Anim * anim1, struct Anim * anim2, int kind)
 
     proc->unk_64 = anim;
 
-    RegisterDataMove(gUnknown_0200003C[GetAnimPosition(anim1)], (void *)0x06011800, 0x800);
+    RegisterDataMove(gUnknown_0200003C[GetAnimPosition(anim1)], (void *)PORT_VRAM_ADDR(0x06011800), 0x800);
 
     if (gEkrSpellAnimIndex[GetAnimPosition(anim2)] == 0x39)
     {

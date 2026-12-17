@@ -172,15 +172,15 @@ void PrepUnit_InitGfx()
     Prep_DrawChapterGoal(0x6000, 8);
     sub_80950E8(0x6000, 0xF);
 
-    Decompress(gUnknown_08A1B730, (void*)0x06000440);
+    Decompress(gUnknown_08A1B730, (void*)PORT_VRAM_ADDR(0x06000440));
     Decompress(gUnknown_08A1B7C8, gGenericBuffer);
     CallARM_FillTileRect(gBG1TilemapBuffer, gGenericBuffer, 0x1000);
 
 #ifdef REGION_EU
     // EU 0x0809aea2: in the player's language.
-    Decompress(EU_ROM_PTR(gEuImgTable_08A1D510, GetLang()), (void*)0x6010800);
+    Decompress(EU_ROM_PTR(gEuImgTable_08A1D510, GetLang()), (void*)PORT_VRAM_ADDR(0x6010800));
 #else
-    Decompress(gUnknown_08A1D510, (void*)0x6010800);
+    Decompress(gUnknown_08A1D510, (void*)PORT_VRAM_ADDR(0x6010800));
 #endif
     ApplyPalette(Pal_MapBattleInfoNum, 0x19);
     EnablePaletteSync();

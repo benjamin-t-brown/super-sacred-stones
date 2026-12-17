@@ -1857,7 +1857,7 @@ void sub_8080D6C(struct MAEffectProc * proc)
 
     BG_SetPosition(BG_2, 0, 0);
 
-    Decompress(gUnknown_089E714C, (void *)(0x06002C00 + GetBackgroundTileDataOffset(BG_2)));
+    Decompress(gUnknown_089E714C, (void *)(PORT_VRAM_ADDR(0x06002C00) + GetBackgroundTileDataOffset(BG_2)));
     ApplyPalette(gUnknown_089E7DEC, 4);
     SetBlendAlpha(16, 16);
 
@@ -1988,7 +1988,7 @@ void sub_8080EE4(struct MAEffectProc * proc)
 
     BG_SetPosition(BG_2, 0, 0);
 
-    Decompress(gUnknown_089E714C, (void *)(0x06002C00 + GetBackgroundTileDataOffset(BG_2)));
+    Decompress(gUnknown_089E714C, (void *)(PORT_VRAM_ADDR(0x06002C00) + GetBackgroundTileDataOffset(BG_2)));
     ApplyPalette(gUnknown_089E7DEC, 4);
     SetBlendAlpha(16, 16);
 
@@ -2106,7 +2106,7 @@ void sub_8081078(struct MAEffectProc * proc)
 
     BG_SetPosition(BG_2, 0, 0);
 
-    Decompress(gUnknown_089E714C, (void *)(0x06002C00 + GetBackgroundTileDataOffset(BG_2)));
+    Decompress(gUnknown_089E714C, (void *)(PORT_VRAM_ADDR(0x06002C00) + GetBackgroundTileDataOffset(BG_2)));
     ApplyPalette(gUnknown_089E7DEC, 4);
     SetBlendAlpha(16, 16);
 

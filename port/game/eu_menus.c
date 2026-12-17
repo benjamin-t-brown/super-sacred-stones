@@ -91,7 +91,7 @@ static void EuSelectLanguage_Init(ProcPtr proc)
 
     Decompress(gEuTsa_SelectLanguage, gGenericBuffer);
     CallARM_FillTileRect(gBG2TilemapBuffer, gGenericBuffer, 0x1000);
-    Decompress(gEuImg_SelectLanguage, (void *)0x06011000);
+    Decompress(gEuImg_SelectLanguage, (void *)PORT_VRAM_ADDR(0x06011000));
     ApplyPalette(gEuPal_SelectLanguage, 0x12);
 
     StartMuralBackgroundExt(proc, NULL, 0, 0, 0);

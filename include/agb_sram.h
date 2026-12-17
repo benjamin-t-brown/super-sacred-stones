@@ -11,6 +11,10 @@ u32 WriteAndVerifySramFast(void const * src, void * dest, u32 size);
 
 #define CART_SRAM_ADDR 0x0E000000
 #define CART_SRAM_SIZE 0x00008000
+#ifdef FE8_VITA
+#define CART_SRAM ((void *)(uintptr_t)gPortSram)
+#else
 #define CART_SRAM ((void *) CART_SRAM_ADDR)
+#endif
 
 #endif  // GUARD_AGB_SRAM_H

@@ -21,7 +21,11 @@ void EuSaveLanguage(int lang);
 int EuLoadLanguage(void);
 
 /* Entry `i` of a table of 32-bit ROM pointers. */
+#ifdef FE8_VITA
+#define EU_ROM_PTR(table, i) GBA_GET(void *, ((const u32 *)(table))[i])
+#else
 #define EU_ROM_PTR(table, i) ((void *)(uintptr_t)((const u32 *)(table))[i])
+#endif
 
 enum {
     EU_LANG_ENGLISH,

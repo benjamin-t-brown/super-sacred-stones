@@ -30,7 +30,7 @@ void ClearWmTextVram(void)
 
     for (i = 0; i < 4; i++)
     {
-        CpuFastFill(0, (void *)(0x06014000 + i * 0x400), 0x380);
+        CpuFastFill(0, (void *)(PORT_VRAM_ADDR(0x06014000) + i * 0x400), 0x380);
     }
 
     return;

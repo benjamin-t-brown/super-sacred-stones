@@ -221,7 +221,7 @@ void GenUnitDefinitionFinalPosition(const struct UnitDefinition * def, s8 * xOut
 
         unit = GetUnit(def->charIndex);
 
-        reda = (struct REDA *)(def->redas) - 1 + def->redaCount;
+        reda = GBA_GET(const struct REDA *, def->redas) - 1 + def->redaCount;
 
         pos.x = reda->x;
         pos.y = reda->y;

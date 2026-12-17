@@ -379,7 +379,7 @@ void InitBattleForecastFramePalettes(void)
 void BattleForecast_Init(struct BattleForecastProc * proc)
 {
     Decompress(gBattleForecast_x2x4Gfx, gGenericBuffer);
-    Copy2dChr(gGenericBuffer, (void*)0x06015D00, 4, 2);
+    Copy2dChr(gGenericBuffer, (void*)PORT_VRAM_ADDR(0x06015D00), 4, 2);
     ApplyPalette(gBattleForecast_x2x4Pal, 0x12);
 
     ResetTextFont();

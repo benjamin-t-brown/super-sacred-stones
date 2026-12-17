@@ -1800,9 +1800,9 @@ void sub_804D80C(void)
 {
 #ifdef REGION_EU
     // EU 0x0804dae8: the banner in the player's language (table declared in eu_battle.h).
-    Decompress(EU_ROM_PTR(gEuGfxTable_SupportMenu, GetLang()), (void *)(0x06016800));
+    Decompress(EU_ROM_PTR(gEuGfxTable_SupportMenu, GetLang()), (void *)(PORT_VRAM_ADDR(0x06016800)));
 #else
-    Decompress(gGfx_SupportMenu, (void *)(0x06016800));
+    Decompress(gGfx_SupportMenu, (void *)(PORT_VRAM_ADDR(0x06016800)));
 #endif
     ApplyPalette(gPal_SupportMenu, 0x12);
     return;

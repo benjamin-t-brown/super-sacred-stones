@@ -897,7 +897,7 @@ void StartBrownTextBoxCore(int x, int y, int textId, int chr, int pal, ProcPtr p
 
     ApplyPalette(gPal_BrownTextBox, (proc->pal + 0x10));
     ApplyPalette(Pal_Text, (proc->pal + 0x11));
-    Decompress(gGfx_BrownTextBox, (void *)(0x06010000 + proc->chr));
+    Decompress(gGfx_BrownTextBox, (void *)(PORT_VRAM_ADDR(0x06010000) + proc->chr));
 
     r6 = GetStringTextLen(str);
 
@@ -906,7 +906,7 @@ void StartBrownTextBoxCore(int x, int y, int textId, int chr, int pal, ProcPtr p
 
     proc->width = r6;
 
-    InitSpriteTextFont(&font, (void *)(proc->chr + 0x06010400), proc->pal + 0x12);
+    InitSpriteTextFont(&font, (void *)(proc->chr + PORT_VRAM_ADDR(0x06010400)), proc->pal + 0x12);
     SetTextFont(&font);
     InitSpriteText(&text);
     SpriteText_DrawBackgroundExt(&text, 0);

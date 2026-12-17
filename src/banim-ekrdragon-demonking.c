@@ -136,7 +136,7 @@ void PrepareDemonKingBGFx(struct ProcEkrDragon * proc)
     EfxTmFill(0x60016001);
     BG_Fill(gBG3TilemapBuffer, 1);
     BG_EnableSyncByMask(BG3_SYNC_BIT);
-    Decompress(Img_DemonKingBG, (void *)0x06008000);
+    Decompress(Img_DemonKingBG, (void *)PORT_VRAM_ADDR(0x06008000));
     Decompress(Tsa_DemonKingBG1, gEkrTsaBuffer);
     EkrDragonTmCpyWithDistance();
     EkrDragonTmCpyExt(gEkrBgPosition - 0x20, -0x50);

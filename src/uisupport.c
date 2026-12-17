@@ -400,9 +400,9 @@ void SupportScreen_OnInit(struct SupportScreenProc* proc) {
 void DrawSupportBannerSprites_Init(struct Proc* proc) {
 #ifdef REGION_EU
     // EU 0x080a1964: in the player's language.
-    Decompress(EU_ROM_PTR(gEuGfxTable_SupportMenu, GetLang()), (void*)0x06017800);
+    Decompress(EU_ROM_PTR(gEuGfxTable_SupportMenu, GetLang()), (void*)PORT_VRAM_ADDR(0x06017800));
 #else
-    Decompress(gGfx_SupportMenu, (void*)0x06017800);
+    Decompress(gGfx_SupportMenu, (void*)PORT_VRAM_ADDR(0x06017800));
 #endif
     ApplyPalette(gPal_SupportMenu, proc->unk34 + 0x10);
     return;
@@ -533,9 +533,9 @@ void SupportScreen_SetupGraphics(struct SupportScreenProc* proc) {
 
 #ifdef REGION_EU
     // EU 0x080a1c00: in the player's language.
-    Decompress(EU_ROM_PTR(gEuGfxTable_SupportScreenBanner, GetLang()), (void*)0x06013800);
+    Decompress(EU_ROM_PTR(gEuGfxTable_SupportScreenBanner, GetLang()), (void*)PORT_VRAM_ADDR(0x06013800));
 #else
-    Decompress(gGfx_SupportScreenBanner, (void*)0x06013800);
+    Decompress(gGfx_SupportScreenBanner, (void*)PORT_VRAM_ADDR(0x06013800));
 #endif
     ApplyPalette(gPal_SupportScreenBanner, 0x12);
 
@@ -604,7 +604,7 @@ void SupportScreen_SetupGraphics(struct SupportScreenProc* proc) {
 
     proc->helpTextActive = 0;
 
-    LoadHelpBoxGfx((void*)0x06014800, 10);
+    LoadHelpBoxGfx((void*)PORT_VRAM_ADDR(0x06014800), 10);
 
     gLCDControlBuffer.dispcnt.bg0_on = 1;
     gLCDControlBuffer.dispcnt.bg1_on = 1;
@@ -1107,7 +1107,7 @@ void DrawSupportSubScreenRemainingText(struct SubScreenProc* proc) {
     struct Font font;
     struct Text th;
 
-    InitSpriteTextFont(&font, (void*)0x06015000, 0xe);
+    InitSpriteTextFont(&font, (void*)PORT_VRAM_ADDR(0x06015000), 0xe);
     ApplyPalette(Pal_Text, 0x1E);
 
     InitSpriteText(&th);
@@ -1383,9 +1383,9 @@ void SupportSubScreen_SetupGraphics(struct SubScreenProc* proc) {
 
 #ifdef REGION_EU
     // EU 0x080a2c8e: the labels in the player's language.
-    Decompress(EU_ROM_PTR(gEuGfxTable_SupportMenu, GetLang()), (void*)0x06017800);
+    Decompress(EU_ROM_PTR(gEuGfxTable_SupportMenu, GetLang()), (void*)PORT_VRAM_ADDR(0x06017800));
 #else
-    Decompress(gGfx_SupportMenu, (void*)0x06017800);
+    Decompress(gGfx_SupportMenu, (void*)PORT_VRAM_ADDR(0x06017800));
 #endif
     ApplyPalette(gPal_SupportMenu, 0x1A);
     ApplyPalette(Pal_MapBattleInfoNum, 0x12);

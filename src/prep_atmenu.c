@@ -171,14 +171,14 @@ void AtMenu_Reinitialize(struct ProcAtMenu* proc)
 #ifdef REGION_EU
     // EU 0x080962d4: in the player's language.
     /* "Preparations" */
-    Decompress(EU_ROM_PTR(gEuImgTable_08A1A4C8, GetLang()), (void*)0x6014800);
+    Decompress(EU_ROM_PTR(gEuImgTable_08A1A4C8, GetLang()), (void*)PORT_VRAM_ADDR(0x6014800));
     /* "Menu", "Start" button */
-    Decompress(EU_ROM_PTR(gEuImgTable_08A1D510, GetLang()), (void*)0x6016000);
+    Decompress(EU_ROM_PTR(gEuImgTable_08A1D510, GetLang()), (void*)PORT_VRAM_ADDR(0x6016000));
 #else
     /* "Preparations" */
-    Decompress(gUnknown_08A1A4C8, (void*)0x6014800);
+    Decompress(gUnknown_08A1A4C8, (void*)PORT_VRAM_ADDR(0x6014800));
     /* "Menu", "Start" button */
-    Decompress(gUnknown_08A1D510, (void*)0x6016000);
+    Decompress(gUnknown_08A1D510, (void*)PORT_VRAM_ADDR(0x6016000));
 #endif
     ApplyPalettes(Pal_SysBrownBox, 0x19, 2);
     

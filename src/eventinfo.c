@@ -146,7 +146,7 @@ struct EventInfo * SearchNextAvailableEvent(struct EventInfo * info)
 bool EventInfoCheckTalk(struct EventInfo * info, u8 pidA, u8 pidB)
 {
     if ((info->pidA == pidA) && (info->pidB == pidB)) {
-        info->script = info->listScript[1];
+        info->script = (u32)(uintptr_t)GBA_GET(const void *, info->listScript[1]);
         info->flag = EVT_CMD_HI(info->listScript[0]);
 
         return true;
@@ -554,7 +554,7 @@ void CallBattleQuoteEventsIfAny(u8 pidA, u8 pidB) {
             CallBattleQuoteEventInBattle(ent->msg);
         } else {
             if (ent->event != 0) {
-                EventEngine_CreateBattle((u16 *)ent->event);
+                EventEngine_CreateBattle((u16 *)GBA_GET(const void *, ent->event));
             }
         }
 
@@ -609,7 +609,7 @@ void DisplayDefeatTalkForPid(u8 pid) {
             CallBattleQuoteEventInBattle(ent->msg);
         } else {
             if (ent->event) {
-                EventEngine_CreateBattle((u16 *)ent->event);
+                EventEngine_CreateBattle((u16 *)GBA_GET(const void *, ent->event));
             }
         }
 
@@ -748,7 +748,7 @@ int EvCheck01_AFEV(struct EventInfo* info) {
     struct EvCheck01* listScript = (void *)info->listScript;
 
     if ((listScript->unk8 == 0) || (listScript->unk8 == 100) || (CheckFlag(listScript->unk8) == 1)) {
-        info->script = listScript->script;
+        info->script = (u32)(uintptr_t)GBA_GET(const void *, listScript->script);
         info->flag = EVT_CMD_HI(listScript->unk0);
         return 1;
     }
@@ -780,7 +780,7 @@ int EvCheck02_TURN(struct EventInfo* info) {
 
 
     if ((turn <= gPlaySt.chapterTurnNumber) && (gPlaySt.chapterTurnNumber <= maxTurn) && (gPlaySt.faction == faction)) {
-        info->script = listScript->script;
+        info->script = (u32)(uintptr_t)GBA_GET(const void *, listScript->script);
         info->flag = EVT_CMD_HI(listScript->unk0);
 
         return 1;
@@ -821,7 +821,7 @@ int EvCheck03_CHAR(struct EventInfo* info) {
 
     if (((info->pidA == pidA) || (pidA == 0)) && info->pidB == pidB)
     {
-        info->script = listScript->script;
+        info->script = (u32)(uintptr_t)GBA_GET(const void *, listScript->script);
         info->flag = EVT_CMD_HI(listScript->unk0);
         return true;
     }
@@ -844,7 +844,7 @@ int EvCheck04_CHARASM(struct EventInfo* info) {
     int pidB = listScript->pidB;
 
     if ((GBA_FUNC(s8 (*)(void *), listScript->func)(info) != 0) && (info->pidA == pidA || (pidA == 0)) && (info->pidB == pidB)) {
-        info->script = listScript->script;
+        info->script = (u32)(uintptr_t)GBA_GET(const void *, listScript->script);
         info->flag = listScript->unk0 >> 16; // EVT_CMD_HI causes regswap
         return 1;
     }
@@ -871,7 +871,7 @@ int EvCheck05_LOCA(struct EventInfo* info) {
     info->givenMoney = 0;
 
     if ((x == info->xPos) && (y == info->yPos)) {
-        info->script = listScript->script;
+        info->script = (u32)(uintptr_t)GBA_GET(const void *, listScript->script);
         info->flag = EVT_CMD_HI(listScript->unk0);
         info->commandId = listScript->cmdId;
 
@@ -945,7 +945,7 @@ int EvCheck08_DOOR(struct EventInfo* info) {
     int givenMoney = EVT_CMD_B4(listScript->unk8);
 
     if ((x == info->xPos) && (y == info->yPos)) {
-        info->script = listScript->script;
+        info->script = (u32)(uintptr_t)GBA_GET(const void *, listScript->script);
 #if !NONMATCHING
         asm("":::"memory");
 #endif
@@ -970,7 +970,7 @@ int EvCheck09_(struct EventInfo* info) {
     int givenMoney = EVT_CMD_B4(listScript->unk8);
 
     if ((x == info->xPos) && (y == info->yPos)) {
-        info->script = listScript->script;
+        info->script = (u32)(uintptr_t)GBA_GET(const void *, listScript->script);
 #if !NONMATCHING
         asm("":::"memory");
 #endif
@@ -1004,7 +1004,7 @@ int EvCheck0A_SHOP(struct EventInfo* info) {
 
     if ((x == info->xPos) && (y == info->yPos)) {
         if ((tileCommand != TILE_COMMAND_SECRET || (GetUnitItemSlot(gActiveUnit, ITEM_MEMBERCARD) != -1))) {
-            info->script = listScript->script;
+            info->script = (u32)(uintptr_t)GBA_GET(const void *, listScript->script);
             info->flag = listScript->unk0 >> 16;
             info->commandId = tileCommand;
             return 1;
@@ -1032,7 +1032,7 @@ int EvCheck0B_AREA(struct EventInfo* info) {
 
     if ((x1 <= x && x <= x2) || (x2 <= x && x <= x1)) {
         if ((y1 <= y && y <= y2) || (y2 <= y && y <= y1)) {
-            info->script = ((struct EvCheck0B *)info->listScript)->script;
+            info->script = (u32)(uintptr_t)GBA_GET(const void *, ((struct EvCheck0B *)info->listScript)->script);
             info->flag = EVT_CMD_HI(((struct EvCheck0B *)info->listScript)->unk0);
 
             return 1;
@@ -1060,8 +1060,8 @@ struct EvCheck0E {
 
 //! FE8U = 0x08083B2C
 int EvCheck0E_(struct EventInfo* info) {
-    if (((struct EvCheck0E *)info->listScript)->func(info) != 0) {
-        info->script = ((struct EvCheck0E *)info->listScript)->script;
+    if (GBA_FUNC(s8 (*)(struct EventInfo*), (u32)(uintptr_t)((struct EvCheck0E *)info->listScript)->func)(info) != 0) {
+        info->script = (u32)(uintptr_t)GBA_GET(const void *, ((struct EvCheck0E *)info->listScript)->script);
         info->flag = EVT_CMD_HI(((struct EvCheck0E *)info->listScript)->unk0);
         return 1;
     }
@@ -1082,7 +1082,7 @@ int EvCheck0F_(struct EventInfo* info) {
     int unk2 = EVT_CMD_HI(((struct EvCheck0F *)info->listScript)->unk0);
 
     if ((CheckFlag(unk2) == 0) && (CheckFlag(unk) != 0)) {
-        info->script = ((struct EvCheck0F *)info->listScript)->script;
+        info->script = (u32)(uintptr_t)GBA_GET(const void *, ((struct EvCheck0F *)info->listScript)->script);
         info->flag = EVT_CMD_HI(((struct EvCheck0F *)info->listScript)->unk0);
         return 1;
     }
@@ -1096,7 +1096,7 @@ int EvCheck10_(struct EventInfo* info) {
     int unk2 = EVT_CMD_HI(((struct EvCheck0F *)info->listScript)->unk0);
 
     if ((CheckFlag(unk2) == 0) && (CheckFlag(unk) != 0)) {
-        info->script = ((struct EvCheck0F *)info->listScript)->script;
+        info->script = (u32)(uintptr_t)GBA_GET(const void *, ((struct EvCheck0F *)info->listScript)->script);
         info->flag = EVT_CMD_HI(((struct EvCheck0F *)info->listScript)->unk0);
         return 1;
     }
@@ -1296,7 +1296,7 @@ void EnqueueTutEvent(uintptr_t ptr, u8 event_enqueue_type)
 
     for (; tutorialEvents[i] != 0; i++)
     {
-        if (tutorialEvents[i] == ptr)
+        if ((uintptr_t)GBA_GET(const void *, tutorialEvents[i]) == ptr)
         {
             gPlaySt.tutorial_counter = i + 1;
             gPlaySt.tutorial_exec_type = event_enqueue_type;

@@ -11,7 +11,12 @@ cmake_minimum_required(VERSION 3.22)
 project(fire_emblem_ss_recomp C ASM)
 
 set(FE8_REGION "us" CACHE STRING "Game region: us, eu")
-set(FE8_HOST "sdl" CACHE STRING "Frontend: sdl or headless")
+set(FE8_HOST "sdl" CACHE STRING "Frontend: sdl, headless or vita")
+if(VITA OR FE8_HOST STREQUAL "vita")
+    option(FE8_VITA_TEST "Enable Vita test input/warp/frame-dump hooks (never enable for release)" OFF)
+elseif(FE8_VITA_TEST)
+    message(FATAL_ERROR "FE8_VITA_TEST is only supported for Vita builds")
+endif()
 # The decomp is written for agbcc and is very noisy under modern compilers.
 set(FE8_GAME_WARNINGS "-w" CACHE STRING "Warning flags for the game code")
 # Where the game image is loaded. It must sit below 4 GiB, next to the GBA
@@ -52,11 +57,16 @@ if(FE8_REGION STREQUAL "eu")
     list(APPEND FE8_SYMBOL_LISTS ${FE8_EU_ONLY_LISTS})
 endif()
 set(FE8_ABS_SYMBOLS "${CMAKE_BINARY_DIR}/gen/abs_symbols.S")
+set(FE8_ABS_GEN_ARGS)
+if(VITA OR FE8_HOST STREQUAL "vita")
+    # Section-relative backing storage and aliases (no fixed GBA addresses).
+    list(APPEND FE8_ABS_GEN_ARGS --vita)
+endif()
 add_custom_command(
     OUTPUT "${FE8_ABS_SYMBOLS}"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/gen"
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/tools/port/gen_abs_symbols.py"
-            "${FE8_ABS_SYMBOLS}" ${FE8_SYMBOL_LISTS}
+            ${FE8_ABS_GEN_ARGS} "${FE8_ABS_SYMBOLS}" ${FE8_SYMBOL_LISTS}
     DEPENDS ${FE8_SYMBOL_LISTS} "${CMAKE_SOURCE_DIR}/port/data/native_symbols.txt"
             "${CMAKE_SOURCE_DIR}/tools/port/gen_abs_symbols.py"
     VERBATIM)
@@ -87,6 +97,9 @@ add_library(fe8_game STATIC ${FE8_GAME_SOURCES} ${FE8_PORT_GAME_SOURCES} "${FE8_
 target_include_directories(fe8_game PRIVATE
     "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/port/generated" "${CMAKE_SOURCE_DIR}")
 target_compile_definitions(fe8_game PRIVATE PLATFORM_PC NONMATCHING=1 REGION_${FE8_REGION_UPPER})
+if(VITA OR FE8_HOST STREQUAL "vita")
+    target_compile_definitions(fe8_game PRIVATE FE8_VITA=1)
+endif()
 set(FE8_GAME_FLAGS
     -std=gnu11
     -fno-strict-aliasing      # GBA code type-puns freely
@@ -100,6 +113,15 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     list(APPEND FE8_GAME_FLAGS -Wno-error=return-type -Werror=implicit-function-declaration
         -Werror=int-conversion -Werror=incompatible-pointer-types
         -Wno-error=incompatible-function-pointer-types)
+endif()
+if(VITA OR FE8_HOST STREQUAL "vita")
+    # VitaSDK GCC 15 demotes legacy agbcc-era callback and return diagnostics.
+    list(APPEND FE8_GAME_FLAGS -Wno-error=incompatible-pointer-types
+        -Wno-error=int-conversion -Wno-error=return-mismatch)
+    # GCC ignores the Clang section pragmas in port/native.h; per-variable
+    # sections let packaging/vita/fe8_vita.ld collect only fe8_game archive
+    # members into fe8_data/fe8_bss.
+    target_compile_options(fe8_game PRIVATE $<$<COMPILE_LANGUAGE:C>:-fdata-sections>)
 endif()
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|amd64")
     # The game's globals and ROM tables sit at their GBA addresses, which are
@@ -150,7 +172,13 @@ string(TOLOWER "${FE8_ROM_SHA1}" FE8_ROM_SHA1)
 target_compile_definitions(fe8_port PRIVATE
     FE8_ROM_SHA1="${FE8_ROM_SHA1}" FE8_ROM_REGION_NAME="${FE8_REGION_UPPER}")
 target_compile_options(fe8_port PRIVATE $<$<COMPILE_LANGUAGE:C>:-std=gnu11 -Wall -Wextra -Wno-unused-parameter>)
-if(NOT ANDROID)
+if(VITA OR FE8_HOST STREQUAL "vita")
+    target_compile_definitions(fe8_port PRIVATE FE8_VITA=1)
+    if(FE8_VITA_TEST)
+        target_compile_definitions(fe8_port PRIVATE FE8_VITA_TEST=1)
+    endif()
+endif()
+if(NOT ANDROID AND NOT VITA AND NOT FE8_HOST STREQUAL "vita")
     find_package(OpenMP COMPONENTS C)
     if(OpenMP_C_FOUND)
         target_link_libraries(fe8_port PRIVATE OpenMP::OpenMP_C)
@@ -180,14 +208,14 @@ endfunction()
 # independent code"), so allow PIC objects to be linked non-PIE at the low
 # image base instead. The image base stays below 4 GiB either way.
 option(FE8_FORCE_PIC "Use -fPIC instead of -fno-pic -fno-pie (zig cc)" OFF)
-if(WIN32)
+if(WIN32 OR VITA OR FE8_HOST STREQUAL "vita")
     set(FE8_CODE_MODEL_FLAGS)
 elseif(FE8_FORCE_PIC)
     set(FE8_CODE_MODEL_FLAGS -fPIC)
 else()
     set(FE8_CODE_MODEL_FLAGS -fno-pic -fno-pie)
 endif()
-if(NOT ANDROID)
+if(NOT ANDROID AND NOT VITA AND NOT FE8_HOST STREQUAL "vita")
     foreach(lib fe8_game fe8_port)
         set_target_properties(${lib} PROPERTIES POSITION_INDEPENDENT_CODE OFF)
         target_compile_options(${lib} PRIVATE ${FE8_CODE_MODEL_FLAGS})
@@ -302,6 +330,37 @@ elseif(FE8_HOST STREQUAL "sdl")
     else()
         target_link_libraries(${FE8_EXE} PRIVATE SDL3::SDL3)
     endif()
+elseif(FE8_HOST STREQUAL "vita")
+    if(NOT VITA)
+        message(FATAL_ERROR "FE8_HOST=vita requires the VitaSDK CMake toolchain")
+    endif()
+    include("${VITASDK}/share/vita.cmake" REQUIRED)
+    add_executable(fe8_vita port/src/host_vita.c)
+    if(FE8_VITA_TEST)
+        target_compile_definitions(fe8_vita PRIVATE FE8_VITA_TEST=1)
+    endif()
+    target_compile_options(fe8_vita PRIVATE -std=gnu11 -Wall -Wextra)
+    target_link_libraries(fe8_vita PRIVATE fe8_port fe8_game fe8_port)
+    target_link_options(fe8_vita PRIVATE
+        "-Wl,-T,${CMAKE_SOURCE_DIR}/packaging/vita/fe8_vita.ld")
+    set_property(TARGET fe8_vita APPEND PROPERTY
+        LINK_DEPENDS "${CMAKE_SOURCE_DIR}/packaging/vita/fe8_vita.ld")
+    target_link_libraries(fe8_vita PRIVATE
+        SceDisplay_stub SceCtrl_stub SceAudio_stub SceIofilemgr_stub
+        SceSysmem_stub SceLibKernel_stub)
+    if(FE8_REGION STREQUAL "eu")
+        set(VITA_TITLEID "FE8GMEU01")
+        set(VITA_APP_NAME "FE8 Sacred Stones EU")
+    else()
+        set(VITA_TITLEID "FE8GMUS01")
+        set(VITA_APP_NAME "FE8 Sacred Stones US")
+    endif()
+    set(VITA_VERSION "01.00")
+    vita_create_self(fe8_vita.self fe8_vita UNSAFE MEMSIZE 65536)
+    vita_create_vpk(fe8.vpk ${VITA_TITLEID} fe8_vita.self
+        VERSION ${VITA_VERSION}
+        NAME "${VITA_APP_NAME}")
+    set(FE8_EXE fe8_vita)
 else()
-    message(FATAL_ERROR "FE8_HOST must be sdl or headless")
+    message(FATAL_ERROR "FE8_HOST must be sdl, headless or vita")
 endif()

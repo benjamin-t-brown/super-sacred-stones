@@ -577,7 +577,7 @@ void LoadObjUIGfx(void) {
 #else
     Decompress(gGfx_MiscUiGraphics, gGenericBuffer);
 #endif
-    Copy2dChr(gGenericBuffer, (void*)0x06010000, 0x12, 4);
+    Copy2dChr(gGenericBuffer, (void*)PORT_VRAM_ADDR(0x06010000), 0x12, 4);
 
     ApplyPalettes(gPal_MiscUiGraphics, 0x10, 2);
 

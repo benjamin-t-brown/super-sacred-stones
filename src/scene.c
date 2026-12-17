@@ -321,7 +321,7 @@ void InitTalk(int chr, int lines, s8 unpackBubble) {
     }
 
     if (unpackBubble != 0) {
-        Decompress(Img_TalkBubble, (void*)(GetBackgroundTileDataOffset(BG_1) + 0x06000200));
+        Decompress(Img_TalkBubble, (void*)(GetBackgroundTileDataOffset(BG_1) + PORT_VRAM_ADDR(0x06000200)));
         ApplyPalette(Pal_TalkBubble, 3);
     }
 
@@ -334,7 +334,7 @@ void InitTalk(int chr, int lines, s8 unpackBubble) {
 void InitSpriteTalk(int chr, int lines, int palId) {
     int i;
 
-    InitSpriteTextFont(&sTalkFont, (void*)(0x06010000 + (0x3FF & chr) * CHR_SIZE), palId);
+    InitSpriteTextFont(&sTalkFont, (void*)(PORT_VRAM_ADDR(0x06010000) + (0x3FF & chr) * CHR_SIZE), palId);
 
     SetTextFont(&sTalkFont);
     SetTextFontGlyphs(TEXT_GLYPHS_TALK);
@@ -1833,7 +1833,7 @@ void TalkBubbleOpen_OnIdle(struct Proc* proc) {
         return;
     }
 
-    Decompress(imgList[proc->unk64 >> 1], (void*)(GetBackgroundTileDataOffset(1) + 0x06000200));
+    Decompress(imgList[proc->unk64 >> 1], (void*)(GetBackgroundTileDataOffset(1) + PORT_VRAM_ADDR(0x06000200)));
 
     if (imgList[(proc->unk64 >> 1) + 1] == NULL) {
         Proc_Break(proc);
@@ -2490,7 +2490,7 @@ void sub_8008F64(int chr, int b, int c, ProcPtr parent)
 {
     struct TalkDebugProc * proc = Proc_Start(ProcScr_08591624, PROC_TREE_VSYNC);
 
-    proc->unk_4c = (0x3FF & chr) * CHR_SIZE + 0x06010000;
+    proc->unk_4c = (0x3FF & chr) * CHR_SIZE + PORT_VRAM_ADDR(0x06010000);
     proc->unk_54 = b;
     proc->unk_58 = c;
     Proc_StartBlocking(ProcScr_0859160C, parent);

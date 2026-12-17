@@ -85,12 +85,12 @@ void NewEkrGauge(void)
 
 #ifdef REGION_EU
     // EU 0x080512ac: the HIT/DMG/CRT labels in the player's language.
-    LZ77UnCompVram(EU_ROM_PTR(gEuImgTable_EfxSideHitDmgCrit, GetLang()), (void *)0x6013800);
+    LZ77UnCompVram(EU_ROM_PTR(gEuImgTable_EfxSideHitDmgCrit, GetLang()), (void *)PORT_VRAM_ADDR(0x6013800));
 #else
-    LZ77UnCompVram(Img_EfxSideHitDmgCrit, (void *)0x6013800);
+    LZ77UnCompVram(Img_EfxSideHitDmgCrit, (void *)PORT_VRAM_ADDR(0x6013800));
 #endif
-    LZ77UnCompVram(Img_EfxWTAArrow1, (void *)0x6013940);
-    LZ77UnCompVram(Img_EfxWTAArrow2, (void *)0x6013D40);
+    LZ77UnCompVram(Img_EfxWTAArrow1, (void *)PORT_VRAM_ADDR(0x6013940));
+    LZ77UnCompVram(Img_EfxWTAArrow2, (void *)PORT_VRAM_ADDR(0x6013D40));
 
     CpuFastCopy(gUnknown_08802884 + gBanimFactionPal[POS_L] * 0x10, PAL_OBJ(0x5), 0x10 * sizeof(u16));
     CpuFastCopy(gUnknown_08802884 + gBanimFactionPal[POS_R] * 0x10, PAL_OBJ(0x6), 0x10 * sizeof(u16));
@@ -121,10 +121,10 @@ void NewEkrGauge(void)
     }
 
     /* left side of hit & dmg & crit */
-    RegisterDataMove(gObjBuf_EkrSideHitDmgCrit, (void *)0x6013A00, 0xC0 * sizeof(u16));
+    RegisterDataMove(gObjBuf_EkrSideHitDmgCrit, (void *)PORT_VRAM_ADDR(0x6013A00), 0xC0 * sizeof(u16));
 
     /* right side of hit & dmg & crit */
-    RegisterDataMove(gObjBuf_EkrSideHitDmgCrit + 0xC0, (void *)0x6013E00, 0xC0 * sizeof(u16));
+    RegisterDataMove(gObjBuf_EkrSideHitDmgCrit + 0xC0, (void *)PORT_VRAM_ADDR(0x6013E00), 0xC0 * sizeof(u16));
 
     ResetIconGraphics_();
     LoadIconPalette(0, 0x1D);
@@ -405,8 +405,8 @@ void ekrGaugeMain(struct ProcEkrGauge * proc)
             }
         }
 
-        RegisterDataMove(gUnk_Banim_02016DC8 + 0x00, (void *)0x060139C0, 0x40);
-        RegisterDataMove((u16 *)gUnk_Banim_02016DC8 + 0x20, (void *)0x06013DC0, 0x40);
+        RegisterDataMove(gUnk_Banim_02016DC8 + 0x00, (void *)PORT_VRAM_ADDR(0x060139C0), 0x40);
+        RegisterDataMove((u16 *)gUnk_Banim_02016DC8 + 0x20, (void *)PORT_VRAM_ADDR(0x06013DC0), 0x40);
     }
 
     AStack_130.oam2Base = 0x0000B1CE;
@@ -596,7 +596,7 @@ void ekrGaugeMain(struct ProcEkrGauge * proc)
     }
 
     if (hp_changed == 1) {
-        RegisterDataMove((void *)gUnk_Banim_02016E48, (void *)0x06013000, 0x800);
+        RegisterDataMove((void *)gUnk_Banim_02016E48, (void *)PORT_VRAM_ADDR(0x06013000), 0x800);
     }
 
     if (proc->unk4C == 0) {

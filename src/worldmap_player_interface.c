@@ -833,10 +833,10 @@ void StartWorldMapPlayerInterface(struct Proc * parent)
 #else
     Decompress(gGfx_GMapPI_LevelNums, gGenericBuffer);
 #endif
-    Copy2dChr(gGenericBuffer, (void *)0x06004660, 13, 2);
+    Copy2dChr(gGenericBuffer, (void *)PORT_VRAM_ADDR(0x06004660), 13, 2);
     ApplyPalette(gPal_GMapPI_LevelNums, 5);
 
-    Decompress(gGfx_GMapPI_ShopIcons, (void *)0x06004620);
+    Decompress(gGfx_GMapPI_ShopIcons, (void *)PORT_VRAM_ADDR(0x06004620));
     ApplyPalette(gPal_GMapPI_ShopIcons, 3);
 
     ResetTextFont();

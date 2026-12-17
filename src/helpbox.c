@@ -30,7 +30,7 @@ EWRAM_DATA struct BoxDialogueConf gBoxDialogueConf = { 0 };
 void LoadHelpBoxGfx(void * vram, int palId)
 {
     if (vram == NULL) {
-        vram = (void *)0x06013000;
+        vram = (void *)PORT_VRAM_ADDR(0x06013000);
     }
 
     if (palId < 0) {
@@ -64,14 +64,14 @@ void LoadHelpBoxGfx(void * vram, int palId)
 
     ApplyPalette(Pal_HelpBox, palId);
 
-    gHelpBoxSt.oam2_base = (((u32)vram << 0x11) >> 0x16) + (palId & 0xF) * 0x1000;
+    gHelpBoxSt.oam2_base = ((((u32)PORT_VRAM_PTR_OFFSET(vram)) << 0x11) >> 0x16) + (palId & 0xF) * 0x1000;
 }
 
 //! FE8U = 0x080898C4
 void sub_80898C4(void* vram, int palId) {
 
     if (vram == 0) {
-        vram = (void *)0x06013000;
+        vram = (void *)PORT_VRAM_ADDR(0x06013000);
     }
 
     if (palId < 0) {
@@ -106,7 +106,7 @@ void sub_80898C4(void* vram, int palId) {
 
     ApplyPalette(Pal_HelpBox, palId);
 
-    gHelpBoxSt.oam2_base = (((u32)vram << 0x11) >> 0x16) + (palId & 0xF) * 0x1000;
+    gHelpBoxSt.oam2_base = ((((u32)PORT_VRAM_PTR_OFFSET(vram)) << 0x11) >> 0x16) + (palId & 0xF) * 0x1000;
 
     return;
 }
@@ -879,7 +879,7 @@ void sub_808A530(int a, int b) {
     int* ptr, *r4;
     int i, j, k;
 
-    ptr = (int*)((((0x3FF & gBoxDialogueConf.unk_40) + gBoxDialogueConf.texts[0].chr_position) * 0x20) + 0x06010000);
+    ptr = (int*)((((0x3FF & gBoxDialogueConf.unk_40) + gBoxDialogueConf.texts[0].chr_position) * 0x20) + PORT_VRAM_ADDR(0x06010000));
 
     for (i = 0; i < b*2; i++) {
         r4 = ptr;
@@ -917,7 +917,7 @@ void InitBoxDialogue(void * vram_dst, int pad_idx) {
     int iVar5;
 
     if (vram_dst == 0) {
-        vram_dst = (void *)0x06013000;
+        vram_dst = (void *)PORT_VRAM_ADDR(0x06013000);
     }
 
     if (pad_idx < 0) {
@@ -984,7 +984,7 @@ void InitBoxDialogue(void * vram_dst, int pad_idx) {
     }
 
     if (&vram_dst)
-        gBoxDialogueConf.unk_40 = ((((u32)vram_dst << 0x11) >> 0x16) + (pad_idx & 0xF) * 0x1000);
+        gBoxDialogueConf.unk_40 = ((((u32)PORT_VRAM_PTR_OFFSET(vram_dst) << 0x11) >> 0x16) + (pad_idx & 0xF) * 0x1000);
 
     if (GetDialogueBoxConfig() & 0x10) {
         PlaySoundEffect(SONG_2E6);

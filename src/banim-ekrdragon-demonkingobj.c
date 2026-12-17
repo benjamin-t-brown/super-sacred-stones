@@ -122,7 +122,7 @@ void sub_8077F10(struct Proc08801840 *proc)
 {
     int i = 0;
     for (i = 0; i < 6; i++)
-        sub_8077F9C((void *)0x6002000 + ((proc->ref + i * 0x10) & 0x3FF) * 0x20, gUnknown_08801AB4[i][proc->timer]);
+        sub_8077F9C((void *)PORT_VRAM_ADDR(0x6002000) + ((proc->ref + i * 0x10) & 0x3FF) * 0x20, gUnknown_08801AB4[i][proc->timer]);
 
     if (proc->timer > 0x3E)
         Proc_Break(proc);
@@ -130,7 +130,7 @@ void sub_8077F10(struct Proc08801840 *proc)
         proc->timer++;
 
         for (i = 0; i < 6; i++)
-            sub_8077F9C((void *)0x6002000 + ((proc->ref + i * 0x10) & 0x3FF) * 0x20, gUnknown_08801AB4[i][proc->timer]);
+            sub_8077F9C((void *)PORT_VRAM_ADDR(0x6002000) + ((proc->ref + i * 0x10) & 0x3FF) * 0x20, gUnknown_08801AB4[i][proc->timer]);
 
         if (proc->timer > 0x3E)
             Proc_Break(proc);

@@ -1242,7 +1242,7 @@ void StartSqMask(struct SaveMenuProc * parent, int b, int c)
 //! FE8U = 0x080ABBE4
 void SaveBgUp_Loop(void)
 {
-    RegisterDataMove(gBG2TilemapBuffer, (void*)0x06007000, 0x800);
+    RegisterDataMove(gBG2TilemapBuffer, (void*)PORT_VRAM_ADDR(0x06007000), 0x800);
     return;
 }
 
