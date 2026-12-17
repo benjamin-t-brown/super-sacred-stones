@@ -1,0 +1,160 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {
+    "source": "new",
+    "slot": 0
+  },
+  "start": {
+    "chapter_id": 2,
+    "animations": true,
+    "language": "en"
+  },
+  "limits": {
+    "frames": 7600,
+    "step_frames": 4200,
+    "wall_seconds": 60
+  },
+  "steps": [
+    {
+      "id": "combat-fixture",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "edit_units",
+      "units": [
+        {
+          "op": "edit",
+          "select": {
+            "charId": 1,
+            "faction": "blue"
+          },
+          "x": 2,
+          "y": 2,
+          "ranks": {
+            "sword": 251
+          },
+          "items": [
+            {
+              "itemId": 9
+            }
+          ]
+        },
+        {
+          "op": "edit",
+          "select": {
+            "unitId": 129
+          },
+          "x": 2,
+          "y": 3,
+          "stats": {
+            "hp": 1
+          },
+          "items": []
+        }
+      ]
+    },
+    {
+      "id": "select-eirika",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "confirm-tile",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "choose-attack",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "choose-weapon",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "confirm-target",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "battle-screen",
+      "at": {
+        "frame": 4300
+      },
+      "op": "dump_screen",
+      "name": "animated-battle"
+    },
+    {
+      "id": "battle-frame",
+      "at": {
+        "frame": 4300
+      },
+      "op": "dump_ppm",
+      "name": "animated-battle-frame"
+    },
+    {
+      "id": "battle-ppm",
+      "at": {
+        "frame": 4300
+      },
+      "op": "dump_ppm",
+      "name": "animated-battle-capture"
+    },
+    {
+      "id": "finish",
+      "at": {
+        "frame": 7400
+      },
+      "op": "stop"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "enemy-defeated",
+      "kind": "unit",
+      "at": {
+        "frame": 6000
+      },
+      "select": {
+        "unitId": 129
+      },
+      "exists": false
+    },
+    {
+      "id": "battle-dump",
+      "kind": "ppm",
+      "name": "animated-battle-capture",
+      "width": 240,
+      "height": 160
+    }
+  ]
+}

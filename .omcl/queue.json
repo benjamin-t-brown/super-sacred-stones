@@ -27,7 +27,8 @@
     "Guard all Windows-specific code with #ifdef _WIN32 (or if(WIN32) in CMake) so Linux/macOS/Android builds remain completely intact.",
     "Do NOT relocate GBA memory regions or move FE8_IMAGE_BASE above 4 GiB; the 32-bit pointer model requires exact fixed addresses.",
     "Keep all temporary build/test outputs inside gitignored build directories (build-headless-eu/, build-eu/) and never commit ROMs or frame dumps.",
-    "Keep all test commands bounded in time and clean up any spawned GUI processes before returning."
+    "Keep all test commands bounded in time and clean up any spawned GUI processes before returning.",
+    "Launch the game and Vita3K only through tools/port/test_harness.py (it runs sdl/vita3k on a hidden desktop and mutes Vita3K so the user is not interrupted). Never start Vita3K.exe or fe8.exe directly, and never pass --visible."
   ],
   "reviewer_rules": [
     "Verify via git diff that existing POSIX/Linux/Android behavior is preserved and no unintended files (ROMs, build artifacts, frame dumps) are tracked.",
@@ -35,7 +36,8 @@
     "Save states are build-specific by design: port/src/savestate.c records section bounds and the Port_StateSave address, so any code change invalidates older states. Do NOT require loading states made by a different build; check only that the save-state format and serialized regions are unchanged and that a save/load round trip works within one build.",
     "The #ifdef _WIN32 parity rule covers Windows-port plumbing only (memory mapping, PE/COFF linking, Win32 APIs). Gameplay and UI features in shared port code (e.g. E4-01/E4-02 threat indicators, the S3 unit panel) are intentionally cross-platform; do not flag them as parity violations.",
     "Exercise only binaries built from the current tree or produced by the task's verification commands; never run stale or unrelated executables left in build-*/ directories.",
-    "Toolchains are not always on the reviewer shell PATH: prefix commands with `export PATH=/c/progs/msys2/ucrt64/bin:/c/progs/vitasdk/bin:$PATH VITASDK=/c/progs/vitasdk`. For Vita runtime criteria, rerun at least one Vita3K check yourself from the current tree (once the scenario runner exists, use it) instead of relying only on the implementor's logs."
+    "Toolchains are not always on the reviewer shell PATH: prefix commands with `export PATH=/c/progs/msys2/ucrt64/bin:/c/progs/vitasdk/bin:$PATH VITASDK=/c/progs/vitasdk`. For Vita runtime criteria, rerun at least one Vita3K check yourself from the current tree (once the scenario runner exists, use it) instead of relying only on the implementor's logs.",
+    "Launch the game and Vita3K only through tools/port/test_harness.py (it runs sdl/vita3k on a hidden desktop and mutes Vita3K so the user is not interrupted). Never start Vita3K.exe or fe8.exe directly, and never pass --visible."
   ],
   "defaults": {
     "max_attempts": 3
@@ -4970,9 +4972,380 @@
       },
       "max_attempts": 2,
       "phase": "Phase 5: PlayStation Vita port",
-      "status": "pending",
-      "attempts": 0,
-      "history": []
+      "status": "done",
+      "attempts": 2,
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T05:55:43Z",
+          "finished_at": "2026-12-17T06:33:25Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\V5-14\\attempt_1",
+          "implementor": {
+            "runner": "opencode",
+            "model": "opencode-go/deepseek-v4.1-flash#high",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 1962.24,
+            "status": "DONE",
+            "summary": "Implemented FE8_TEST_HARNESS across CMake and the game hooks (renamed from FE8_HEADLESS_HARNESS), enabled the harness for headless and FE8_VITA_TEST Vita builds, and compiled the harness host sources into SDL/Vita executables when enabled. Made harness file/directory I/O portable for Vita newlib (check-then-create, no 'x' fopen mode, sceIo directory helpers). Integrated scenario execution into host_sdl.c for desktop --scenario/--out [--save]/--rom and Vita ux0:data/super-sacred-stones/test/scenario.json, with uncapped loop, every-4th-frame plus capture presentation, screen capture with letterbox bars/ImGui path, and harness-status process exit (sceKernelExitProcess on Vita). Added start.resume_suspend, op suspend, and op dump_screen, including Vita RomPointer translation and GameCtrl_StartResumedGame chapter-entry hook. Extended tools/port/test_harness.py with --target headless|sdl|vita3k, portable VPK install/refresh, scenario/fixture staging, run cleanup/copyback, wall-time reporting, and non-focus-stealing minimized Vita3K launch. Added animated-battle.json and suspend-save.json/resume-suspend.json scenarios plus documentation updates. Verified headless, desktop SDL harness, and Vita3K runs; all acceptance scenarios pass and release SDL/Vita binaries contain zero Harness symbols. Vita3K wall times: map-anim-combat 19.10s, animated-battle 30.08s, suspend-save 16.51s, resume-suspend 1.66s.",
+            "files_changed": [
+              "CMakeLists.txt",
+              "docs/DESIGN-TEST-HARNESS.md",
+              "port/game/harness_game.c",
+              "port/include/port_harness.h",
+              "port/src/harness.c",
+              "port/src/harness_config.c",
+              "port/src/harness_config.h",
+              "port/src/host_headless.c",
+              "port/src/host_sdl.c",
+              "src/banim-ekrpopup.c",
+              "src/bmio.c",
+              "src/bmunit.c",
+              "src/event.c",
+              "src/eventinfo.c",
+              "src/eventscr.c",
+              "src/eventscr_gmap.c",
+              "src/face.c",
+              "src/gamecontrol.c",
+              "src/gamerankings.c",
+              "src/main.c",
+              "src/muctrl.c",
+              "src/playerphase.c",
+              "src/popup.c",
+              "src/popup2.c",
+              "src/proc.c",
+              "src/uimenu.c",
+              "src/worldmap_main.c",
+              "tools/port/test_harness.py",
+              "tools/port/scenarios/animated-battle.json",
+              "tools/port/scenarios/suspend-save.json",
+              "tools/port/scenarios/resume-suspend.json"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-vita-eu",
+                "passed": true,
+                "notes": "Release EU Vita VPK built with FE8_TEST_HARNESS=OFF; llvm-nm found 0 Harness_ symbols in build-vita-eu/fe8_vita."
+              },
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "Headless EU executable rebuilt successfully with FE8_TEST_HARNESS forced ON."
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "Release SDL EU executable built with FE8_TEST_HARNESS=OFF; llvm-nm found 0 Harness_ symbols in build-eu/fe8.exe."
+              },
+              {
+                "command": "python tools/port/test_harness.py --help",
+                "passed": true,
+                "notes": "Help output includes --target headless|sdl|vita3k, --vpk and --install-vpk."
+              },
+              {
+                "command": "ninja -C build-sdl-harness -j4",
+                "passed": true,
+                "notes": "Desktop SDL FE8_TEST_HARNESS=ON build compiled and linked harness host sources."
+              },
+              {
+                "command": "cmake --build build-vita-test-eu",
+                "passed": true,
+                "notes": "Vita FE8_VITA_TEST=ON build compiled with harness.c, harness_config.c, harness_json.c and harness_game.c and produced the test VPK."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target headless ... --scenario map-anim-combat.json map-anim-stats.json effective-weapon.json animated-battle.json suspend-save.json resume-suspend.json --out build-headless-eu/v514-final --jobs 2",
+                "passed": true,
+                "notes": "7/7 runs passed; existing scenarios unchanged and new animated/suspend scenarios also pass on headless."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl ... --scenario map-anim-combat.json map-anim-stats.json effective-weapon.json --out build-sdl-harness/v514-final --jobs 1",
+                "passed": true,
+                "notes": "4/4 runs passed on desktop SDL harness build."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target vita3k --install-vpk --vpk build-vita-test-eu/fe8.vpk",
+                "passed": true,
+                "notes": "VPK extracted/refreshed into build-vita-emulator/portable/portable/fs/ux0/app/FE8GMEU01."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target vita3k ... --scenario map-anim-combat.json animated-battle.json suspend-save.json resume-suspend.json --out build-vita-test-eu/v514-final --jobs 1",
+                "passed": true,
+                "notes": "4/4 runs passed, wall times 19.10s, 30.08s, 16.51s, 1.66s; dump_screen captures 960x544 with non-black content; resume_suspend restored Eirika HP 7; no Vita3K/fe8 processes remain; no synthetic keystrokes or focus-stealing used."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 299.93,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "All requested builds completed, and all bundled scenarios passed on their required targets. Independent review found that suspend resume changes saved state, screen capture can silently omit the ImGui overlay, and SDL scenario startup can leave VSync enabled.",
+            "acceptance_checks": [
+              {
+                "criterion": "Existing headless and desktop SDL scenarios pass with unchanged expected results.",
+                "passed": true,
+                "evidence": "Each target passed all four runs from map-anim-combat.json, map-anim-stats.json, and effective-weapon.json, including both stats variants. The scenario files are unchanged and each paired headless and SDL frame dump was byte-identical."
+              },
+              {
+                "criterion": "Vita3K runs map combat, animated battle, and the suspend/resume pair with dumps, each well under two minutes.",
+                "passed": true,
+                "evidence": "Rebuilt and installed the current test VPK. Independent wall times were 23.15 s for map combat, 33.33 s for animated battle, 19.69 s for suspend save, and 4.30 s for resume. All bundled assertions passed, including Eirika's restored 7 HP. The three screen dumps were 960×544, and the animated-battle dump showed the battle scene."
+              },
+              {
+                "criterion": "Suspend resume restores the requested slot and preserves the saved state.",
+                "passed": false,
+                "evidence": "A same-build headless probe wrote a slot-0 suspend on turn 5. The resume run accepted a request for slot 1 and reported turn 1 at map_ready. The boot path also reseeds the RNG after ReadSuspendSave restores it."
+              },
+              {
+                "criterion": "SDL scenarios run without VSync and dump_screen captures the final presentation, including any ImGui overlay.",
+                "passed": false,
+                "evidence": "The first ApplyVideoConfig call runs before the harness is active, so a configuration with VSync enabled can retain it. The screen capture fallback reports success using a scaled copy of the game framebuffer, which omits ImGui and other renderer layers."
+              },
+              {
+                "criterion": "Vita3K runs use no synthetic OS keystrokes or focus-changing automation and leave no processes behind.",
+                "passed": true,
+                "evidence": "The runner uses SW_SHOWNOACTIVATE and SW_SHOWMINNOACTIVE. Its launch path contains no OS input injection or explicit focus-changing calls. The final process check found zero Vita3K or FE8 processes."
+              },
+              {
+                "criterion": "Release builds contain no harness symbols, desktop builds compile, and the platform and artifact constraints hold.",
+                "passed": true,
+                "evidence": "The three requested build commands, both harness-enabled builds, and the Python help command succeeded. llvm-nm found zero harness symbols in release SDL and Vita. All three Windows executables were AMD64 at image base 0x10000000 with relocations stripped and both ASLR flags absent. The diff leaves the memory backend, ELF linker flags, and save-state serializer untouched. The same-build map-anim-stats-restore scenario passed. Git showed no tracked ROMs or new build artifacts. No tracked files or .omcl state were edited during review."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/game/harness_game.c:232",
+                "description": "resume_suspend loads the global suspend block regardless of save.slot, reseeds the restored RNG, and reaches a map-ready hook that applies the default turn of 1.",
+                "required_fix": "Validate the suspend block's owning slot and preserve the saved turn and RNG on resume. Define how explicit start overrides interact with resume, and extend the scenario pair to cover a later turn and a mismatched slot."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/host_sdl.c:2061",
+                "description": "When renderer readback fails or returns an all-black frame, dump_screen succeeds with a CPU-scaled game buffer that excludes ImGui, video effects, touch controls, and toasts. The Vita path reads an asynchronously queued display buffer without ensuring it holds the frame just rendered.",
+                "required_fix": "Capture the completed renderer output with a Vita-compatible readback path and report an error if that output is unavailable. Verify a capture with an overlay or renderer effect visible."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/host_sdl.c:1720",
+                "description": "ApplyVideoConfig evaluates Harness_Active before Harness_Open. Scenario runs therefore retain any VSync enabled by the user's settings, even though the harness skips its frame pacing wait.",
+                "required_fix": "Disable renderer VSync after opening a scenario, or apply video configuration after scenario activation. Verify with VSync enabled in settings."
+              },
+              {
+                "severity": "major",
+                "file": "tools/port/test_harness.py:540",
+                "description": "Any missing fixture silently falls back to a shared last.sav. Every run that writes SRAM can replace that file, including failed runs and concurrent desktop runs, so a resume can consume stale or unrelated data.",
+                "required_fix": "Keep ordinary fixture paths relative to their source scenario and fail if they are missing. Give chained resume runs an explicit dependency on the successful producer's run.sav and prevent concurrent runs from replacing that input."
+              },
+              {
+                "severity": "major",
+                "file": "tools/port/test_harness.py:402",
+                "description": "VPK refresh deletes the existing title before validating archive paths or completing extraction. The default selection can also install the freshly built release VPK into the scenario runner because it chooses by modification time.",
+                "required_fix": "Validate the title ID and archive paths, extract to a staging directory, and replace the installed title only after extraction succeeds. Default to the test VPK or require an explicit VPK when a test build is unavailable."
+              },
+              {
+                "severity": "minor",
+                "file": "port/src/harness.c:54",
+                "description": "OpenFresh replaces exclusive creation on desktop with a read check followed by a truncating open. Concurrent writers can pass the check together and overwrite the same output.",
+                "required_fix": "Retain exclusive creation on hosts that support it and use the check-then-create fallback where Vita newlib requires it."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-17T06:33:25Z",
+          "finished_at": "2026-12-17T07:06:56Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\V5-14\\attempt_2",
+          "implementor": {
+            "runner": "opencode",
+            "model": "opencode-go/deepseek-v4.1-flash#high",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 1748.0,
+            "status": "DONE",
+            "summary": "Fixed all review findings: resume_suspend now validates suspend-save slot ownership, preserves saved turn and RNG unless explicitly overridden, and applies explicit start overrides after restore; dump_screen now uses real renderer/output readback with no CPU fallback and errors if unavailable/black, including Vita display readback with temporary portable surface sync; renderer VSync is disabled after opening a scenario; chained scenarios use explicit save.from_scenario producer dependencies instead of shared last.sav fallback; VPK install validates TITLE_ID/paths, stages extraction, defaults only to build-vita-test-eu/fe8.vpk, and replaces installed titles safely; OpenFresh restores exclusive creation on non-Vita hosts. Extended scenarios cover a saved turn 5 resume and mismatched-slot expected failure. All required builds and headless/SDL/Vita3K checks pass, release SDL/Vita binaries contain zero Harness symbols, and no emulator/game processes remain.",
+            "files_changed": [
+              "CMakeLists.txt",
+              "docs/DESIGN-TEST-HARNESS.md",
+              "port/game/harness_game.c",
+              "port/include/port_harness.h",
+              "port/src/harness.c",
+              "port/src/harness_config.c",
+              "port/src/harness_config.h",
+              "port/src/host_headless.c",
+              "port/src/host_sdl.c",
+              "src/banim-ekrpopup.c",
+              "src/bmio.c",
+              "src/bmunit.c",
+              "src/event.c",
+              "src/eventinfo.c",
+              "src/eventscr.c",
+              "src/eventscr_gmap.c",
+              "src/face.c",
+              "src/gamecontrol.c",
+              "src/gamerankings.c",
+              "src/main.c",
+              "src/muctrl.c",
+              "src/playerphase.c",
+              "src/popup.c",
+              "src/popup2.c",
+              "src/proc.c",
+              "src/uimenu.c",
+              "src/worldmap_main.c",
+              "tools/port/test_harness.py",
+              "tools/port/scenarios/animated-battle.json",
+              "tools/port/scenarios/resume-suspend.json",
+              "tools/port/scenarios/resume-suspend-wrong-slot.json",
+              "tools/port/scenarios/suspend-save.json"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-vita-eu",
+                "passed": true,
+                "notes": "Release Vita ELF/SELF/VPK built successfully."
+              },
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "Headless build up to date and succeeds."
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "Release desktop SDL build succeeds."
+              },
+              {
+                "command": "python tools/port/test_harness.py --help",
+                "passed": true,
+                "notes": "Shows headless, sdl, and vita3k targets and VPK options."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target headless --exe build-headless-eu/fe8_headless.exe --rom EU_ROM --scenario map-anim-combat.json --scenario map-anim-stats.json --scenario effective-weapon.json --out build-headless-eu/v514-final-smoke --jobs 2",
+                "passed": true,
+                "notes": "All 4 expanded runs passed with unchanged behavior."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --exe build-sdl-harness/fe8.exe --rom EU_ROM --scenario map-anim-combat.json --scenario map-anim-stats.json --scenario effective-weapon.json --out build-sdl-harness/v514-final-smoke --jobs 2",
+                "passed": true,
+                "notes": "All 4 expanded runs passed on desktop FE8_TEST_HARNESS build."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target headless ... suspend-save.json resume-suspend.json resume-suspend-wrong-slot.json",
+                "passed": true,
+                "notes": "Resume reached map_ready turn 5 with preserved slot; wrong-slot scenario exited status 2 with clear error; no last.sav fallback created."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl ... suspend-save.json resume-suspend.json resume-suspend-wrong-slot.json",
+                "passed": true,
+                "notes": "All passed; screen captures use renderer output; raw captures unchanged."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target vita3k --install-vpk --vpk build-vita-test-eu/fe8.vpk",
+                "passed": true,
+                "notes": "Helper validated TITLE_ID and staged installation into portable ux0/app/FE8GMEU01."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target vita3k --scenario map-anim-combat.json --scenario animated-battle.json --scenario suspend-save.json --scenario resume-suspend.json --scenario resume-suspend-wrong-slot.json --out build-vita-test-eu/v514-fix-runs9 --jobs 1",
+                "passed": true,
+                "notes": "All passed; wall times: map-anim-combat 20.12s, animated-battle 30.52s, suspend-save 16.55s, resume-suspend 1.67s, wrong-slot expected failure 1.37s. Screen captures 960x544 nonblack; portable config restored afterward."
+              },
+              {
+                "command": "nm symbol checks on build-vita-eu/fe8_vita.velf and build-eu/fe8.exe",
+                "passed": true,
+                "notes": "Zero Harness symbols in both release binaries; test Vita build retains harness symbols."
+              },
+              {
+                "command": "Desktop SDL effect/VSync verification with temporary settings filter=lcd and vsync=true",
+                "passed": true,
+                "notes": "Scenario ran in 3.04s with VSync disabled after harness open; dump_screen differed under LCD effect while dump_ppm stayed identical, confirming renderer output capture; settings restored."
+              },
+              {
+                "command": "Negative checks: missing fixture CLI and malformed VPK install",
+                "passed": true,
+                "notes": "Missing relative fixture rejected before launch; malformed VPK rejected without modifying installed title directory."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 262.58,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "The required builds and scenario runs passed independently. Two defects remain. Screen capture writes beyond its row buffer, and Vita3K staging deletes files outside the run directory. The existing portable installation denied access during refresh, so I ran Vita3K in an isolated portable copy with the VPK built from the current tree. I removed the review artifacts and confirmed no emulator or game processes remained.",
+            "acceptance_checks": [
+              {
+                "criterion": "Existing scenarios pass on headless and desktop SDL",
+                "passed": true,
+                "evidence": "Both targets passed all four expanded runs from map-anim-combat.json, map-anim-stats.json, and effective-weapon.json. The scenario files were unchanged, and all existing assertions, including pinned frame hashes, passed."
+              },
+              {
+                "criterion": "Vita3K passes combat, animated battle, and suspend/resume with dumps in under two minutes each",
+                "passed": true,
+                "evidence": "Map combat passed in 19.46 s, animated battle in 30.59 s, suspend save in 16.75 s, and resume in 1.68 s. The wrong-slot case passed in 1.35 s with expected exit status 2. The animated-battle, suspend, and resume screen dumps contained nonblack 960×544 output. The resume assertions confirmed turn 5 and the edited unit HP."
+              },
+              {
+                "criterion": "Vita3K runs use no synthetic keystrokes or focus changes",
+                "passed": true,
+                "evidence": "The runner launched Vita3K with --installed-path FE8GMEU01 and used SW_SHOWNOACTIVATE and SW_SHOWMINNOACTIVE. The launch path contained no synthetic keyboard or focus-setting calls."
+              },
+              {
+                "criterion": "Required builds and CLI checks succeed, and releases exclude the harness",
+                "passed": true,
+                "evidence": "All four requested verification commands exited 0. The SDL harness and Vita test builds also succeeded. llvm-nm found zero harness symbols in the release SDL PE and Vita VELF and found harness symbols in both test builds."
+              },
+              {
+                "criterion": "Memory layout, release platform paths, and save-state serialization are preserved",
+                "passed": true,
+                "evidence": "Both desktop PE headers showed AMD64, image base 0x10000000, and neither DYNAMIC_BASE nor HIGH_ENTROPY_VA. The diff left the memory backends, Vita address translation, POSIX linker flags, Android loader, and save-state serializer intact. The same-build map-anim-stats-restore round trip passed. Git reported no tracked ROMs, build outputs, or frame dumps."
+              },
+              {
+                "criterion": "Screen capture safely writes the full renderer output",
+                "passed": false,
+                "evidence": "Capture allocates a 960-byte RGB row for a maximum game width of 320 pixels. A 960-pixel Vita renderer row writes 2,880 bytes through that array."
+              },
+              {
+                "criterion": "Vita3K stages fixtures and clears run/ while preserving other test files",
+                "passed": false,
+                "evidence": "An isolated staging probe confirmed that an unrelated keep.sav was deleted. A fixture named scenario.json was overwritten by the scenario document, which then pointed to itself as the save fixture."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/src/harness.c:544",
+                "description": "Capture uses the raw game framebuffer width to size its stack row, then indexes and writes the row using the renderer width. Every 960-pixel Vita screen capture writes 1,920 bytes beyond that array per row. Resizable desktop output can also exceed the limit. The passing dumps still exercised undefined behavior.",
+                "required_fix": "Validate the capture dimensions and serialize using an overflow-checked row sized to the actual output width or bounded chunks. Verify a full 960×544 Vita capture and a desktop capture wider than 320 pixels."
+              },
+              {
+                "severity": "major",
+                "file": "tools/port/test_harness.py:592",
+                "description": "prepare_vita_test removes every child of the Vita test directory. This deletes unrelated saves and fixtures. Copying fixtures under their original basename also allows a fixture named scenario.json to collide with the generated scenario document.",
+                "required_fix": "Clear run/ and replace only files owned by the runner. Stage fixtures under a dedicated runner-owned path that cannot collide with scenario.json or run/, and update save.path to that relative path."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "event": "facilitator_completed",
+          "timestamp": "2026-12-17T07:15:05Z",
+          "note": "User chose facilitator fix after attempt 2 review. Fixed the two remaining review issues: harness.c Capture sizes its row from the capture width (heap, bounds-checked) instead of a PORT_MAX_SCREEN_WIDTH stack row; test_harness.py vita3k staging clears only run/ and fixtures/ and stages fixtures under fixtures/. Per user request also: sdl/vita3k targets relaunch the runner on a hidden 'fe8-tests' desktop (--visible opts out) and Vita3K audio-volume is 0 during runs. Verified: 8/8 headless, 8/8 sdl (1136x640 dump_screen), 4/4 vita3k (960x544 dump_screen), sentinel file in the Vita3K test dir preserved."
+        }
+      ],
+      "blocked_reason": null,
+      "total_duration_sec": 4272.94
     },
     {
       "id": "V5-15",

@@ -1503,7 +1503,7 @@ s8 IsUnitSlotAvailable(int faction) {
     int i;
 
     for (i = faction + 1; i < faction + 0x40; ++i)
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
     {
         struct Unit *unit = GetUnit(i);
         if (!unit)

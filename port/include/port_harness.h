@@ -51,7 +51,7 @@ typedef struct {
 typedef struct {
     int slot, chapter, difficulty, route, gold, turn, animations, language;
     int seed, sweep_route;
-    _Bool from_file, sweep;
+    _Bool from_file, sweep, resume_suspend;
 } HarnessStart;
 
 // Host entry points.
@@ -64,6 +64,9 @@ void Harness_LoadSave(uint8_t *data, size_t size);
 void Harness_WriteSave(const uint8_t *data, size_t size);
 void Harness_Boundary(void);
 _Bool Harness_Present(const uint32_t *pixels, int width, int height);
+_Bool Harness_CapturePending(void);
+_Bool Harness_ScreenCapturePending(void);
+void Harness_CaptureScreen(const uint32_t *pixels, int width, int height);
 uint16_t Harness_Keys(void);
 
 // Game-to-host notifications.
@@ -103,6 +106,7 @@ uint16_t Harness_GamePromptKeys(void);
 _Bool Harness_GameEdit(const HarnessEdit *edits, size_t count);
 int Harness_GameUnit(const HarnessSelector *select, HarnessUnit *result);
 _Bool Harness_GameWin(_Bool recruit, _Bool turn_one);
+_Bool Harness_GameSuspend(void);
 _Bool Harness_GameVictoryQueued(void);
 void Harness_GameVerifyRecruits(void);
 _Bool Harness_GameConsumeVictory(void *proc);

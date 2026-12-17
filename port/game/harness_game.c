@@ -87,7 +87,15 @@ static struct {
 
 static _Bool RomPointer(const void *ptr)
 {
+#ifdef FE8_VITA
+    // ROM pointers from table entries use the native section-relative storage.
+    uintptr_t p = (uintptr_t)ptr;
+    uintptr_t base = (uintptr_t)gPortRom;
+    return (p >= base && p < base + sizeof(gPortRom)) ||
+           (p >= 0x08000000 && p < 0x0a000000);
+#else
     return (uintptr_t)ptr >= 0x08000000 && (uintptr_t)ptr < 0x0a000000;
+#endif
 }
 
 static _Bool Playable(int chapter)
@@ -217,18 +225,35 @@ void Harness_GameBoot(struct GameCtrlProc *proc)
     EnableKeyComboResetEN();
     GameControl_EnableSoundEffects(proc);
 
-    if (!start->from_file)
+    bool fresh = !start->from_file && !start->resume_suspend;
+    if (fresh)
         WriteNewGameSave(start->slot, start->difficulty == 2, CHAPTER_MODE_COMMON, start->difficulty != 0);
 
-    struct SaveBlockInfo block;
-    if (!IsSaveValid(start->slot) || !ReadSaveBlockInfo(&block, start->slot) || block.kind != SAVEBLOCK_KIND_GAME) {
-        Harness_Fail(2, "$.save.slot %d has no valid chapter save", start->slot);
-        return;
+    if (start->resume_suspend) {
+        if (!IsValidSuspendSave(SAVE_ID_SUSPEND)) {
+            Harness_Fail(2, "$.save.slot %d has no valid suspend save", start->slot);
+            return;
+        }
+        struct PlaySt suspended;
+        ReadSuspendSavePlaySt(SAVE_ID_SUSPEND, &suspended);
+        if (suspended.gameSaveSlot != (u8)start->slot) {
+            Harness_Fail(2, "$.save.slot %d does not own the suspend save (written by slot %d)",
+                         start->slot, suspended.gameSaveSlot);
+            return;
+        }
+        ReadSuspendSave(SAVE_ID_SUSPEND);
+    } else {
+        struct SaveBlockInfo block;
+        if (!IsSaveValid(start->slot) || !ReadSaveBlockInfo(&block, start->slot) ||
+            block.kind != SAVEBLOCK_KIND_GAME) {
+            Harness_Fail(2, "$.save.slot %d has no valid chapter save", start->slot);
+            return;
+        }
+        ReadGameSave(start->slot);
+        if (fresh)
+            GmDataInit();
     }
-    ReadGameSave(start->slot);
-    if (!start->from_file)
-        GmDataInit();
-    else if (start->difficulty != HARNESS_UNSET) {
+    if (!fresh && start->difficulty != HARNESS_UNSET) {
         gPlaySt.config.controller = start->difficulty != 0;
         gPlaySt.chapterStateBits &= ~(PLAY_FLAG_HARD | PLAY_FLAG_TUTORIAL);
         if (start->difficulty == 2)
@@ -269,7 +294,7 @@ void Harness_GameBoot(struct GameCtrlProc *proc)
         gPlaySt.config.gameSpeed = 1;
     }
 #ifdef REGION_EU
-    if (start->language != HARNESS_UNSET || !start->from_file) {
+    if (start->language != HARNESS_UNSET || fresh) {
         int language = start->language == HARNESS_UNSET ? EU_LANG_ENGLISH : start->language;
         SetLang(language);
         EuSaveLanguage(language);
@@ -279,10 +304,16 @@ void Harness_GameBoot(struct GameCtrlProc *proc)
 #else
     Harness_Language(0);
 #endif
-    SetLCGRNValue((u32)start->seed);
-    InitRN(AdvanceGetLCGRNValue());
-    StoreRNState(gGmMonsterRnState);
+    if (!start->resume_suspend) {
+        SetLCGRNValue((u32)start->seed);
+        InitRN(AdvanceGetLCGRNValue());
+        StoreRNState(gGmMonsterRnState);
+    }
 
+    if (start->resume_suspend) {
+        Proc_Goto(proc, 8);
+        return;
+    }
     if (!start->sweep) {
         int node = GetPlayChapterId(chapter);
         if (node >= 0)
@@ -828,6 +859,17 @@ _Bool Harness_GameWin(_Bool recruit, _Bool turn_one)
         return false;
     sWinQueued = true;
     return true;
+}
+
+_Bool Harness_GameSuspend(void)
+{
+    if (!Harness_GameIdle())
+        return false;
+    gPlaySt.xCursor = gBmSt.playerCursor.x;
+    gPlaySt.yCursor = gBmSt.playerCursor.y;
+    gActionData.suspendPointType = SUSPEND_POINT_PLAYERIDLE;
+    WriteSuspendSave(SAVE_ID_SUSPEND);
+    return IsValidSuspendSave(SAVE_ID_SUSPEND);
 }
 
 _Bool Harness_GameVictoryQueued(void)

@@ -14,7 +14,7 @@
 #include "bm.h"
 #include "bmsave.h"
 #include "worldmap.h"
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
 #include "port_harness.h"
 #endif
 
@@ -84,7 +84,7 @@ void AgbMain()
 #endif
     ResetText();
     StartGame();
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
     if (Harness_Active())
         Port_HostFrameBoundary();
 #endif

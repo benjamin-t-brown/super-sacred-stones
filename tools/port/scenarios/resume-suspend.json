@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {
+    "source": "file",
+    "from_scenario": "suspend-save.json",
+    "slot": 0
+  },
+  "start": {
+    "resume_suspend": true
+  },
+  "limits": {
+    "frames": 5200,
+    "step_frames": 4200,
+    "wall_seconds": 60
+  },
+  "steps": [
+    {
+      "id": "resume-screen",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "dump_screen",
+      "name": "resume-screen"
+    },
+    {
+      "id": "cursor",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "R",
+      "frames": 12
+    },
+    {
+      "id": "resume-map",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "dump_ppm",
+      "name": "resume-map"
+    },
+    {
+      "id": "finish",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "stop"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "resumed-turn",
+      "kind": "reach_chapter",
+      "chapter_id": 2,
+      "turn": 5,
+      "by_frame": 5200
+    },
+    {
+      "id": "eirika-hp",
+      "kind": "unit",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "select": {
+        "charId": 1,
+        "faction": "blue"
+      },
+      "equals": {
+        "stats": {
+          "hp": 7
+        }
+      }
+    },
+    {
+      "id": "resume-dump",
+      "kind": "ppm",
+      "name": "resume-map",
+      "width": 240,
+      "height": 160
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 #include "global.h"
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
 #include "port_harness.h"
 #endif
 
@@ -76,7 +76,7 @@ void StartEventFromInfo(struct EventInfo * info, u8 execType)
     if (info->script == 0)
         return;
 
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
     Harness_GameRecordEvent(info);
 #endif
     SetFlag(info->flag);

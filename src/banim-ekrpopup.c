@@ -14,7 +14,7 @@
 #if defined(PLATFORM_PC) && defined(REGION_EU)
 #include "port/eu.h"
 #endif
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
 #include "port_harness.h"
 #endif
 
@@ -219,7 +219,7 @@ void DrawBattlePopup(struct ProcEkrPopup *proc, int type, u32 priv)
         str = GetStringFromIndex(brokeMsg);
         Text_SetColor(text, TEXT_COLOR_SYSTEM_WHITE);
         Text_DrawString(text, str);
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
         if (Harness_Active()) {
             char line[512];
             int messages[] = {

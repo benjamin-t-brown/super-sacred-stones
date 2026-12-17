@@ -8,8 +8,51 @@ for implementation after the design gate.
 
 ```text
 fe8_headless --rom ROM --scenario SCENARIO.json --out RUN_DIR [--save RUN_DIR/run.sav]
-python tools/port/test_harness.py --exe EXE --rom ROM --scenario SCENARIO.json --out BUILD_DIR/runs [--gdb GDB] [--jobs N]
+fe8 --scenario SCENARIO.json --out RUN_DIR [--save RUN_DIR/run.sav] [--rom ROM]
+python tools/port/test_harness.py --target headless|sdl|vita3k --exe EXE --rom ROM \
+  --scenario SCENARIO.json --out BUILD_DIR/runs [--gdb GDB] [--jobs N] [--vpk VPK]
+python tools/port/test_harness.py --target vita3k --install-vpk --vpk BUILD/fe8.vpk
 ```
+
+- `FE8_TEST_HARNESS` enables the scenario harness in test builds. It is always
+  enabled for the headless host and defaults off for SDL desktop/Vita; a Vita
+  build with `FE8_VITA_TEST=ON` turns it on. Release SDL/Vita builds compile
+  out all harness game hooks and host code. Desktop SDL scenario runs use the
+  same flags as headless, skip real-time pacing, present only every 4th frame
+  plus captures, and exit with the harness status.
+- On Vita the harness runs only when `ux0:data/super-sacred-stones/test/scenario.json`
+  exists. Relative fixture paths resolve against that directory and artifacts
+  are written to `ux0:data/super-sacred-stones/test/run/`. The Vita3K runner
+  target owns only `scenario.json`, `run/` and `fixtures/` there: it clears
+  `run/` and `fixtures/`, stages each save fixture as `fixtures/<name>` (so it
+  cannot collide with `scenario.json`), leaves other files alone, launches the
+  portable Vita3K with `--frontend sdl --installed-path FE8GMEU01` minimized
+  without taking focus, waits for the app to exit (or `wall_seconds`), copies
+  `run/` back, and evaluates assertions and reports wall time like headless.
+  It uses `build-vita-emulator/portable` and can install or refresh a VPK in
+  `ux0/app/FE8GMEU01` through `--install-vpk`. Without `--vpk` that helper only
+  selects `build-vita-test-eu/fe8.vpk` and otherwise requires an explicit VPK.
+  It validates the archive's `TITLE_ID` and paths, extracts into a staging
+  directory, and replaces the installed title only after extraction succeeds.
+  During a scenario launch the runner temporarily sets the portable emulator's
+  `disable-surface-sync` to `false` so the guest CPU display readback sees the
+  completed rendered frame, and `audio-volume` to `0` so runs are silent (the
+  game still mixes audio, so the m4a paths stay exercised), then restores the
+  original configuration.
+  No synthetic OS keystrokes or window-focus automation are used; started
+  emulator processes are killed on timeout or teardown.
+- On Windows the `sdl` and `vita3k` targets relaunch the runner on a private,
+  never-shown desktop (`fe8-tests`), so the game and emulator windows open there
+  and do not interrupt whoever is using the machine. A kill-on-close job ties the
+  relaunched runner to the original. `--visible` keeps them on the current
+  desktop. The `sdl` target also passes `--no-audio`.
+- Ordinary `save.path` fixtures resolve relative to their source scenario and
+  fail when missing. A chained scenario can instead use
+  `{"source":"file","from_scenario":"producer.json","slot":N}`. The producer
+  scenario must be selected exactly once in the same runner invocation; it runs
+  first, and the consumer reads the producer's successful `run.sav` directly.
+  A failed producer blocks consumers without running them; there is no shared
+  fallback save path between runs.
 
 - The C host owns validated scenario execution, engine hooks, and frame capture.
   The Python runner expands a sweep into one run per route, creates a unique
@@ -27,9 +70,10 @@ python tools/port/test_harness.py --exe EXE --rom ROM --scenario SCENARIO.json -
   toggles), and `--state-save`/`--state-load`. Existing invocations without
   `--scenario` retain their behavior. Scenario startup takes precedence over
   `FE8_WARP`. Periodic capture defaults off in scenario mode.
-- Compile the adapter into `fe8_headless` and gate any game-side call sites with
-  a compile definition enabled for the headless game objects only. SDL and GBA
-  builds compile out the hooks. Keep the JSON parser, schedules, once-only state,
+- Compile the adapter into `fe8_headless` and into SDL/Vita executables when
+  `FE8_TEST_HARNESS` is enabled, and gate game-side call sites with the same
+  compile definition. Release SDL/Vita and GBA builds compile out the hooks.
+  Keep the JSON parser, schedules, once-only state,
   and trace buffers in host heap or ordinary host storage excluded from
   `port/src/savestate.c` capture. The only persistent game changes travel
   through the normal SRAM save API. Save states and SRAM layouts stay compatible.
@@ -56,7 +100,7 @@ normalized single-route scenario.
 | --- | --- |
 | `version` | Required integer, `1`. |
 | `mode` | Required `"scenario"` or `"sweep"`. |
-| `save` | Required `{"source":"new","slot":0}` or `{"source":"file","path":"fixture.sav","slot":0}`. Slots are 0–2. Resolve input paths relative to the scenario file before changing the working directory. |
+| `save` | Required `{"source":"new","slot":0}`, `{"source":"file","path":"fixture.sav","slot":0}`, or chained `{"source":"file","from_scenario":"producer.json","slot":0}`. Slots are 0–2. Resolve file input paths relative to the scenario file before changing the working directory; fail if a file fixture is missing. `from_scenario` is resolved by the Python runner to the producer run's own `run.sav`. |
 | `start` | Required object described below. |
 | `display` | Optional `{widescreen, width, unit_panel, threat_indicators}`. Boolean flags default false. Width defaults to 240 or 284 with widescreen, and must be an integer accepted by the port width setter. Reject conflicting width and widescreen choices and panel mode below 284 pixels. |
 | `seed` | Optional nonnegative signed 32-bit integer, default 1. Seed the native game and world-map RNG initialization consistently before the first transition, and log the effective seed. |
@@ -64,6 +108,7 @@ normalized single-route scenario.
 | `sweep` | Required in sweep mode only. `{routes, recruitment, expected_chapters, advance}` described below. |
 | `steps` | Optional ordered array of checkpoint/operation objects, default empty. |
 | `assertions` | Optional array of assertions described below, default empty. |
+| `expect` | Optional `{"exit_status":N}` (0–5, default 0) for scenarios that intentionally fail before boot. The runner requires the matching host status and error trace status instead of success, and does not print expected error records as failures. |
 
 `start.chapter_id` is required for new games and optional for loaded saves
 (omitted means the slot's chapter). Accept every ROM-backed playable map ID
@@ -81,6 +126,14 @@ save still starts a fresh battle on turn 1 unless overridden. Explicit turn
 overrides set the counter at `map_ready`. Use real turns to exercise preceding
 turn events. Optional `language` is `en|fr|de|es|it`, defaulting to the
 slot's language for a file or English for a new game. US accepts `en` only.
+Optional `resume_suspend` (boolean, default false) boots straight into the
+slot's suspend data through the same load path as Resume Chapter (the fixture
+must contain a valid suspend block whose saved `gameSaveSlot` matches `save.slot`).
+A resume omits the seed initialization so the regular RNG state restored from
+the suspend block stays intact, and preserves the saved turn unless an explicit
+`start.turn` override is supplied. Explicit chapter, difficulty, route, gold,
+animation and language overrides are applied after restoring the suspend data
+just like loaded chapter saves; omitted fields inherit the saved state.
 
 Each step is `{id, at, op, ...}`. IDs are unique nonempty strings. `at` is
 either `{"chapter_id":N,"milestone":"map_ready","visit":1}` or
@@ -99,6 +152,8 @@ frame. An exact-frame step never slides to a later frame.
 | `press` | `keys` in the format accepted by the existing `--press` parser, and positive `frames`. Inject starting with the next key poll. Scheduled presses take priority over automatic prompt advancement. |
 | `win` | Optional `recruitment` (`natural` or `auto`, default `natural`). Requires a live map and delegates to the chapter victory hook. |
 | `dump_ppm` | `name`, a basename containing only letters, digits, underscores or hyphens, unique per run. Capture the first presentation after dispatch and record the actual rendered frame. |
+| `dump_screen` | `name`, same basename rules. Capture the first final presented host output after dispatch through the renderer's completed-output readback (including window letterbox/pillarbox bars, effects and any ImGui overlay) and record its actual dimensions. Fail the scenario if renderer readback is unavailable or returns a black frame instead of substituting the raw game buffer. |
+| `suspend` | No additional keys. At a safe map boundary perform the game's own suspend save (player-idle suspend point). |
 | `stop` | No additional keys. End an isolated scenario after due observations and captures. Omit in sweep mode, which stops at the verified ending. |
 
 At each boundary, process due steps in the given order, completing synchronous
@@ -336,7 +391,7 @@ or the end of the run. Host and runner measure deadlines from run frame zero.
 
 | Assertion kind | Operands and match |
 | --- | --- |
-| `reach_chapter` | `chapter_id`, optional `visit` (default 1), and `by_frame`. Pass on the matching `map_ready` at or before the deadline. |
+| `reach_chapter` | `chapter_id`, optional `visit` (default 1), optional `turn`, and `by_frame`. Pass on the matching `map_ready` at or before the deadline. |
 | `survive_frames` | `frames`. Pass after that many frames complete without a fault. A timeout or crash anywhere in the run still fails the run. |
 | `unit` | `at` as for steps, `select`, optional `exists` (default true), and optional `equals` with unit edit fields to compare. Check after due operations at the checkpoint complete, using the normalized stat/rank/item representation above. Items compare in slot order. Ambiguous matches fail even with `exists:false`. |
 | `popup` | `chapter_id`, `by_frame`, required `text` and optional `msg_ids` (ordered resolved IDs). Match an exact normalized rendered line in the configured language. |
@@ -466,3 +521,11 @@ class must match the map state reported by the selected build.
    and a stall inside one update. Verify reports identify chapter, in-flight
    frame, active proc context and native stack, and that all child processes
    exit. Retain build outputs, saves and frames only in ignored run directories.
+5. Run the bundled scenarios on all host targets: `--target headless` and a
+   desktop `FE8_TEST_HARNESS=ON` SDL build for the existing scenarios, and
+   `--target vita3k` for `map-anim-combat.json`, `animated-battle.json`, and
+   the `suspend-save.json` -> `resume-suspend.json` pair plus the
+   `resume-suspend-wrong-slot.json` expected failure (select the producer and
+   consumers together; `--jobs 1`). The pair verifies a saved turn later than
+   turn 1, and the negative run verifies slot ownership. Report wall time per
+   Vita3K scenario and confirm no emulator process remains.

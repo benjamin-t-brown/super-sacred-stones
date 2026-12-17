@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {
+    "source": "new",
+    "slot": 0
+  },
+  "start": {
+    "chapter_id": 2,
+    "difficulty": "normal",
+    "animations": false,
+    "turn": 5
+  },
+  "limits": {
+    "frames": 5200,
+    "step_frames": 4200,
+    "wall_seconds": 60
+  },
+  "steps": [
+    {
+      "id": "edit-and-position",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "edit_units",
+      "units": [
+        {
+          "op": "edit",
+          "select": {
+            "charId": 1,
+            "faction": "blue"
+          },
+          "stats": {
+            "hp": 7
+          }
+        }
+      ]
+    },
+    {
+      "id": "suspend",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "suspend"
+    },
+    {
+      "id": "suspend-screen",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "dump_screen",
+      "name": "suspend-screen"
+    },
+    {
+      "id": "suspend-map",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "dump_ppm",
+      "name": "suspend-map"
+    },
+    {
+      "id": "finish",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "stop"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "suspend-hp",
+      "kind": "unit",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "select": {
+        "charId": 1,
+        "faction": "blue"
+      },
+      "equals": {
+        "stats": {
+          "hp": 7
+        }
+      }
+    },
+    {
+      "id": "suspend-dump",
+      "kind": "ppm",
+      "name": "suspend-map",
+      "width": 240,
+      "height": 160
+    }
+  ]
+}

@@ -10,7 +10,7 @@
 #if defined(PLATFORM_PC) && defined(REGION_EU)
 #include "port/eu.h"
 #endif
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
 #include <stdio.h>
 #include "port_harness.h"
 #endif
@@ -94,7 +94,7 @@ void NewPopup2_PlanA(ProcPtr parent, int IconIndex, char *str)
 
     ResetTextFont();
     PutDrawText(NULL, TILEMAP_LOCATED(gBG0TilemapBuffer, x + 1, 9), TEXT_COLOR_SYSTEM_WHITE, 0, 0x14, str);
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
     if (Harness_Active()) {
         char line[512];
         Harness_PopupAppend(line, sizeof(line), 0, str);
@@ -173,7 +173,7 @@ void NewPopup2_PlanB(ProcPtr proc, int icon_index, char *str0, int num, char *st
     }
 
     PutText(&th, TILEMAP_LOCATED(gBG0TilemapBuffer, x + 1, 9));
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
     if (Harness_Active()) {
         char line[512], number[32];
         size_t length = Harness_PopupAppend(line, sizeof(line), 0, str0 ? str0 : "");
@@ -221,7 +221,7 @@ void NewPopup2_PlanC(ProcPtr parent, int item, int msg)
     );
 
     PutText(&th, TILEMAP_LOCATED(gBG0TilemapBuffer, x + 3, 9));
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
     if (Harness_Active()) {
         char line[512];
         int ids[] = {Port_LocalizeMsg(GetItemData(GetItemIndex(item))->nameTextId), Port_LocalizeMsg(msg)};
@@ -302,7 +302,7 @@ void NewPopup2_PlanD(ProcPtr parent, int item, int msg0, int msg1)
         GetItemIconId(item),
         TILEREF(0, 0x4)
     );
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
     if (Harness_Active()) {
         char line[512];
         int ids[3], count = 0;

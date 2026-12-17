@@ -1,5 +1,5 @@
 #include "global.h"
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
 #include "port_harness.h"
 #include "worldmap.h"
 #endif
@@ -260,7 +260,7 @@ bool CanShowUnitStatScreen(struct Unit * unit)
 //! FE8U = 0x0801C940
 void PlayerPhase_MainIdle(ProcPtr proc)
 {
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
     if (Harness_GameConsumeVictory(proc))
         return;
 #endif
@@ -880,7 +880,7 @@ bool EnsureCameraOntoActiveUnitPosition(ProcPtr proc)
     return !EnsureCameraOntoPosition(proc, gActiveUnit->xPos, gActiveUnit->yPos);
 }
 
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
 void Harness_PlayerVictory(void *proc)
 {
     EndAllMus();
@@ -933,7 +933,7 @@ void PlayerPhase_FinishAction(ProcPtr proc)
 
     if (ShouldCallEndEvent())
     {
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
         Harness_PlayerVictory(proc);
 #else
         EndAllMus();

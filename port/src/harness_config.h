@@ -2,7 +2,7 @@
 #include "harness_json.h"
 #include "port_harness.h"
 
-enum { EDIT, MAP_EVENT, PRESS, WIN, DUMP, STOP, SAVE_STATE, LOAD_STATE };
+enum { EDIT, MAP_EVENT, PRESS, WIN, DUMP, STOP, SAVE_STATE, LOAD_STATE, SUSPEND, DUMP_SCREEN };
 enum { PENDING, RUNNING, FINISHED };
 
 typedef struct { int frame, chapter, visit; } Checkpoint;

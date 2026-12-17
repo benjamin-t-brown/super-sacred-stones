@@ -1,5 +1,5 @@
 #include "global.h"
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
 #include "port_harness.h"
 #endif
 #ifdef PLATFORM_PC
@@ -985,7 +985,7 @@ void ClearBattleMapState(void) {
 void StartBattleMap(struct GameCtrlProc* gameCtrl) {
     int i;
 
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
     Harness_GameEnter(gPlaySt.chapterIndex);
 #endif
     SetupBackgrounds(NULL);
@@ -1097,6 +1097,10 @@ void RestartBattleMap(void) {
  */
 void GameCtrl_StartResumedGame(struct GameCtrlProc* gameCtrl) {
     struct BMapMainProc* mapMain;
+
+#ifdef FE8_TEST_HARNESS
+    Harness_GameEnter(gPlaySt.chapterIndex);
+#endif
 
     if (gPlaySt.chapterIndex == 0x7F) // TODO: CHAPTER_SPECIAL enum?
         ReadExtraMapInfo();

@@ -15,13 +15,29 @@ import queue
 import re
 import shutil
 import signal
+import stat
+import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import zipfile
 
 SCENARIOS = Path(__file__).with_name("scenarios")
+REPO_ROOT = Path(__file__).resolve().parents[2]
+VITA3K_ROOT = REPO_ROOT / "build-vita-emulator" / "portable"
+VITA3K_EXE = VITA3K_ROOT / "Vita3K.exe"
+VITA3K_FS = VITA3K_ROOT / "portable" / "fs"
+VITA3K_DATA = VITA3K_FS / "ux0" / "data" / "super-sacred-stones"
+VITA3K_TEST = VITA3K_DATA / "test"
+VITA3K_RUN = VITA3K_TEST / "run"
+VITA3K_FIXTURES = VITA3K_TEST / "fixtures"
+VITA3K_APP_DIR = VITA3K_FS / "ux0" / "app"
+VITA3K_TITLE_ID = "FE8GMEU01"
+VITA3K_ROM = VITA3K_DATA / "fe8_eu.gba"
+VITA3K_LOG = VITA3K_ROOT / "portable" / "vita3k.log"
+DEFAULT_VPK = REPO_ROOT / "build-vita-test-eu" / "fe8.vpk"
 EXIT_TYPES = {2: "invalid input", 3: "runtime check", 4: "frame deadline", 5: "host I/O"}
 WINDOWS_THREAD_EXIT = re.compile(rb'^~"\[Thread .* exited with code (-?[0-9]+)\]\\n"$')
 
@@ -53,8 +69,19 @@ def scenarios(path):
     if not isinstance(config, dict):
         raise InputError("scenario must be a JSON object")
     save = config.get("save")
-    if isinstance(save, dict) and save.get("source") == "file" and isinstance(save.get("path"), str):
-        save["path"] = str((path.parent / save["path"]).resolve())
+    if isinstance(save, dict) and save.get("source") == "file":
+        producer = save.get("from_scenario")
+        fixture = save.get("path")
+        if producer is not None:
+            if not isinstance(producer, str) or not producer or fixture is not None:
+                raise InputError("$.save.from_scenario must be a nonempty string without path")
+        elif isinstance(fixture, str) and fixture:
+            resolved = (path.parent / fixture).resolve()
+            if not resolved.is_file():
+                raise InputError(f"missing save fixture {fixture!r} for {path.name} (resolved to {resolved})")
+            save["path"] = str(resolved)
+        else:
+            raise InputError("$.save requires a nonempty path or from_scenario for source file")
     limits = config.get("limits", {})
     wall = limits.get("wall_seconds", 180) if isinstance(limits, dict) else None
     if type(wall) is not int or not 1 <= wall <= 2**31 - 1:
@@ -142,14 +169,88 @@ class WindowsJob:
         self.kernel.CloseHandle(self.handle)
 
 
+TEST_DESKTOP = "fe8-tests"
+TEST_DESKTOP_ENV = "FE8_TEST_DESKTOP"
+
+
+def relaunch_on_test_desktop():
+    """Rerun this runner on a private, never-shown Windows desktop and return its
+    exit status. Processes inherit their creator's desktop, so Vita3K and the SDL
+    game open there instead of over the user's windows. A kill-on-close job ties
+    the relaunched runner (and everything it starts) to this process."""
+    from ctypes import wintypes
+
+    class StartupInfo(ctypes.Structure):
+        _fields_ = [("cb", wintypes.DWORD), ("reserved", wintypes.LPWSTR), ("desktop", wintypes.LPWSTR),
+                    ("title", wintypes.LPWSTR), ("x", wintypes.DWORD), ("y", wintypes.DWORD),
+                    ("x_size", wintypes.DWORD), ("y_size", wintypes.DWORD), ("x_chars", wintypes.DWORD),
+                    ("y_chars", wintypes.DWORD), ("fill", wintypes.DWORD), ("flags", wintypes.DWORD),
+                    ("show", wintypes.WORD), ("reserved2_size", wintypes.WORD), ("reserved2", ctypes.c_void_p),
+                    ("stdin", wintypes.HANDLE), ("stdout", wintypes.HANDLE), ("stderr", wintypes.HANDLE)]
+
+    class ProcessInfo(ctypes.Structure):
+        _fields_ = [("process", wintypes.HANDLE), ("thread", wintypes.HANDLE),
+                    ("pid", wintypes.DWORD), ("tid", wintypes.DWORD)]
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    user32.CreateDesktopW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.c_void_p,
+                                      wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p]
+    user32.CreateDesktopW.restype = wintypes.HANDLE
+    user32.CloseDesktop.argtypes = [wintypes.HANDLE]
+    kernel.GetStdHandle.restype = wintypes.HANDLE
+    kernel.CreateProcessW.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, ctypes.c_void_p, ctypes.c_void_p,
+                                      wintypes.BOOL, wintypes.DWORD, ctypes.c_void_p, wintypes.LPCWSTR,
+                                      ctypes.c_void_p, ctypes.c_void_p]
+    kernel.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    kernel.ResumeThread.argtypes = [wintypes.HANDLE]
+    kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+
+    desktop = user32.CreateDesktopW(TEST_DESKTOP, None, None, 0, 0x10000000, None)  # GENERIC_ALL
+    if not desktop:
+        raise ctypes.WinError(ctypes.get_last_error())
+    job = WindowsJob()
+    try:
+        info = StartupInfo(cb=ctypes.sizeof(StartupInfo), desktop=TEST_DESKTOP,
+                           flags=0x100,  # STARTF_USESTDHANDLES
+                           stdin=kernel.GetStdHandle(-10), stdout=kernel.GetStdHandle(-11),
+                           stderr=kernel.GetStdHandle(-12))
+        process = ProcessInfo()
+        command = subprocess.list2cmdline([sys.executable, *sys.argv])
+        env = dict(os.environ, **{TEST_DESKTOP_ENV: TEST_DESKTOP})
+        block = ctypes.create_unicode_buffer("".join(f"{k}={v}\0" for k, v in env.items()) + "\0")
+        if not kernel.CreateProcessW(None, ctypes.create_unicode_buffer(command), None, None, True,
+                                     0x4 | 0x400,  # CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT
+                                     block, None, ctypes.byref(info), ctypes.byref(process)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            if not kernel.AssignProcessToJobObject(job.handle, process.process):
+                raise ctypes.WinError(ctypes.get_last_error())
+            kernel.ResumeThread(process.thread)
+            while kernel.WaitForSingleObject(process.process, 200) == 0x102:  # WAIT_TIMEOUT; keeps Ctrl+C live
+                pass
+            code = wintypes.DWORD()
+            kernel.GetExitCodeProcess(process.process, ctypes.byref(code))
+            return code.value
+        finally:
+            kernel.CloseHandle(process.thread)
+            kernel.CloseHandle(process.process)
+    finally:
+        job.close()
+        user32.CloseDesktop(desktop)
+
+
 @contextmanager
-def supervised(command, directory, stdin, stdout):
+def supervised(command, directory, stdin, stdout, cwd=None, startupinfo=None):
     flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
     job = WindowsJob() if os.name == "nt" else None
+    extra = {"startupinfo": startupinfo} if os.name == "nt" and startupinfo is not None else {}
     try:
-        with subprocess.Popen(command, cwd=directory, stdin=stdin, stdout=stdout,
+        with subprocess.Popen(command, cwd=cwd or directory, stdin=stdin, stdout=stdout,
                               stderr=subprocess.STDOUT, creationflags=flags,
-                              start_new_session=os.name != "nt") as process:
+                              start_new_session=os.name != "nt", **extra) as process:
             try:
                 if job:
                     try:
@@ -175,9 +276,10 @@ def supervised(command, directory, stdin, stdout):
             job.close()
 
 
-def run_bounded(command, directory, timeout):
+def run_bounded(command, directory, timeout, cwd=None, startupinfo=None):
     with (directory / "run.log").open("wb") as log:
-        with supervised(command, directory, subprocess.DEVNULL, log) as process:
+        with supervised(command, directory, subprocess.DEVNULL, log, cwd=cwd,
+                        startupinfo=startupinfo) as process:
             try:
                 return process.wait(timeout=timeout)
             except subprocess.TimeoutExpired:
@@ -367,7 +469,8 @@ def assertion_error(assertion, trace, directory):
             return False
         if kind == "reach_chapter":
             return (record["type"] == "map_ready" and record["chapter_id"] == assertion["chapter_id"]
-                    and record["visit"] == assertion.get("visit", 1))
+                    and record["visit"] == assertion.get("visit", 1)
+                    and ("turn" not in assertion or record.get("turn") == assertion["turn"]))
         if kind == "popup":
             return (record["type"] == "popup" and record["chapter_id"] == assertion["chapter_id"]
                     and record["text"] == assertion["text"]
@@ -381,26 +484,318 @@ def assertion_error(assertion, trace, directory):
     return None
 
 
-def execute(args, entry):
-    name, config, timeout = entry
+def parse_sfo_title_id(data):
+    """Return TITLE_ID from a Vita param.sfo (PSF) blob."""
+    if len(data) < 20 or data[:4] != b"\0PSF":
+        raise InputError("sce_sys/param.sfo is not a PSF file")
+    try:
+        version, keys_off, data_off, count = struct.unpack_from("<4I", data, 4)
+    except struct.error as error:
+        raise InputError("sce_sys/param.sfo has a truncated header") from error
+    if version != 0x00000101 or count > 4096:
+        raise InputError("sce_sys/param.sfo has an unsupported format")
+    for index in range(count):
+        entry_off = 20 + index * 16
+        if entry_off + 16 > len(data):
+            raise InputError("sce_sys/param.sfo has a truncated entry table")
+        key_off, fmt, length, _max_len, value_off = struct.unpack_from("<HHIII", data, entry_off)
+        key_start = keys_off + key_off
+        if key_start >= len(data):
+            raise InputError("sce_sys/param.sfo has an invalid key offset")
+        key_end = data.find(b"\0", key_start)
+        if key_end < 0:
+            raise InputError("sce_sys/param.sfo has an unterminated key")
+        if data[key_start:key_end] == b"TITLE_ID":
+            if fmt != 0x0204:
+                raise InputError("sce_sys/param.sfo TITLE_ID is not a UTF-8 string")
+            value_start = data_off + value_off
+            value_end = value_start + length
+            if value_end > len(data):
+                raise InputError("sce_sys/param.sfo has a truncated TITLE_ID")
+            value = data[value_start:value_end].split(b"\0", 1)[0]
+            try:
+                return value.decode("ascii")
+            except UnicodeDecodeError as error:
+                raise InputError("sce_sys/param.sfo TITLE_ID is not ASCII") from error
+    raise InputError("sce_sys/param.sfo has no TITLE_ID")
+
+
+def validate_vpk_entries(archive, vpk):
+    infos = archive.infolist()
+    names = {info.filename for info in infos}
+    if "eboot.bin" not in names or "sce_sys/param.sfo" not in names:
+        raise InputError(f"{vpk} is not a Vita VPK (missing eboot.bin or sce_sys/param.sfo)")
+    title_id = parse_sfo_title_id(archive.read("sce_sys/param.sfo"))
+    if title_id != VITA3K_TITLE_ID:
+        raise InputError(f"{vpk} installs title {title_id!r}, expected {VITA3K_TITLE_ID!r}")
+    for info in infos:
+        name = info.filename.replace("\\", "/")
+        if (not name or name.startswith("/") or re.match(r"^[A-Za-z]:", name)
+                or ":" in name or any(part == ".." for part in name.split("/"))):
+            raise InputError(f"unsafe path in VPK: {info.filename!r}")
+        if stat.S_ISLNK(info.external_attr >> 16):
+            raise InputError(f"symlink in VPK: {info.filename!r}")
+    return infos
+
+
+def install_vpk(vpk):
+    """Install or refresh a Vita VPK in the portable Vita3K filesystem."""
+    vpk = Path(vpk).resolve()
+    if not vpk.is_file():
+        raise InputError(f"VPK not found: {vpk}")
+    try:
+        archive = zipfile.ZipFile(vpk)
+    except zipfile.BadZipFile as error:
+        raise InputError(f"invalid VPK {vpk}: {error}") from error
+    staging = None
+    backup = None
+    try:
+        with archive:
+            infos = validate_vpk_entries(archive, vpk)
+            VITA3K_APP_DIR.mkdir(parents=True, exist_ok=True)
+            staging = Path(tempfile.mkdtemp(prefix=f".{VITA3K_TITLE_ID}-", dir=VITA3K_APP_DIR))
+            try:
+                archive.extractall(staging)
+            except (OSError, zipfile.BadZipFile) as error:
+                raise InputError(f"could not extract VPK {vpk}: {error}") from error
+            root = staging.resolve()
+            if not (root / "eboot.bin").is_file() or not (root / "sce_sys" / "param.sfo").is_file():
+                raise InputError(f"{vpk} extraction did not produce eboot.bin and sce_sys/param.sfo")
+            for info in infos:
+                destination = (staging / info.filename).resolve()
+                if destination != root and root not in destination.parents:
+                    raise InputError(f"unsafe path in VPK: {info.filename!r}")
+        target = VITA3K_APP_DIR / VITA3K_TITLE_ID
+        if target.exists():
+            backup = VITA3K_APP_DIR / f".{VITA3K_TITLE_ID}.old-{os.getpid()}-{time.time_ns()}"
+            target.rename(backup)
+        try:
+            staging.rename(target)
+        except OSError:
+            if backup is not None and backup.exists() and not target.exists():
+                backup.rename(target)
+                backup = None
+            raise
+        staging = None
+        if backup is not None:
+            shutil.rmtree(backup, ignore_errors=True)
+            backup = None
+        return target.resolve()
+    except zipfile.BadZipFile as error:
+        raise InputError(f"invalid VPK {vpk}: {error}") from error
+    except OSError as error:
+        raise InputError(f"could not replace installed title {VITA3K_TITLE_ID}: {error}") from error
+    finally:
+        if staging is not None and staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
+        if backup is not None and backup.exists():
+            target = VITA3K_APP_DIR / VITA3K_TITLE_ID
+            if not target.exists():
+                try:
+                    backup.rename(target)
+                except OSError:
+                    pass
+            else:
+                shutil.rmtree(backup, ignore_errors=True)
+
+
+def ensure_vita_rom(rom):
+    rom = Path(rom).resolve()
+    VITA3K_DATA.mkdir(parents=True, exist_ok=True)
+    same = False
+    if VITA3K_ROM.is_file() and VITA3K_ROM.stat().st_size == rom.stat().st_size:
+        same = True
+        with rom.open("rb") as source, VITA3K_ROM.open("rb") as destination:
+            while True:
+                left, right = source.read(1 << 20), destination.read(1 << 20)
+                if left != right:
+                    same = False
+                    break
+                if not left:
+                    break
+    if not same:
+        shutil.copyfile(rom, VITA3K_ROM)
+
+
+def vita_startupinfo():
+    if os.name != "nt":
+        return None
+    info = subprocess.STARTUPINFO()
+    info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    # Create the window without activating it. Vita3K's Vulkan renderer fails
+    # to initialize if the window is minimized at creation time, so it is
+    # minimized below as soon as the window exists (still without activating).
+    info.wShowWindow = 4  # SW_SHOWNOACTIVATE
+    return info
+
+
+def minimize_window_without_focus(process, timeout=3.0):
+    if os.name != "nt":
+        return
+    from ctypes import wintypes
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    enum_callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    get_pid = user32.GetWindowThreadProcessId
+    get_pid.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    is_visible = user32.IsWindowVisible
+    is_visible.argtypes = [wintypes.HWND]
+    show_window = user32.ShowWindow
+    show_window.argtypes = [wintypes.HWND, ctypes.c_int]
+    enum_windows = user32.EnumWindows
+    enum_windows.argtypes = [enum_callback, wintypes.LPARAM]
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline and process.poll() is None:
+        windows = []
+
+        @enum_callback
+        def collect(hwnd, _):
+            pid = wintypes.DWORD()
+            get_pid(hwnd, ctypes.byref(pid))
+            if pid.value == process.pid and is_visible(hwnd):
+                windows.append(hwnd)
+            return True
+
+        enum_windows(collect, 0)
+        for hwnd in windows:
+            show_window(hwnd, 7)  # SW_SHOWMINNOACTIVE: minimize without activating.
+        if windows:
+            return
+        time.sleep(0.05)
+
+
+def prepare_vita_test(config, directory):
+    # The runner owns only scenario.json, run/ and fixtures/ in the test
+    # directory; anything else there is left alone.
+    for owned in (VITA3K_RUN, VITA3K_FIXTURES):
+        if owned.is_dir():
+            shutil.rmtree(owned)
+        elif owned.exists():
+            owned.unlink()
+    VITA3K_RUN.mkdir(parents=True, exist_ok=True)
+    VITA3K_FIXTURES.mkdir(parents=True, exist_ok=True)
+    vita_config = copy.deepcopy(config)
+    save = vita_config.get("save")
+    if isinstance(save, dict) and save.get("source") == "file" and isinstance(save.get("path"), str):
+        fixture = Path(save["path"])
+        if not fixture.is_file():
+            raise OSError(f"missing save fixture {fixture}")
+        shutil.copyfile(fixture, VITA3K_FIXTURES / fixture.name)
+        # Relative to scenario.json, which the game resolves fixtures against.
+        save["path"] = f"{VITA3K_FIXTURES.name}/{fixture.name}"
+    (VITA3K_TEST / "scenario.json").write_text(json.dumps(vita_config, indent=2) + "\n", encoding="utf-8")
+
+
+@contextmanager
+def vita3k_test_config():
+    """Patch Vita3K's config for the run and restore it afterwards: keep guest
+    framebuffer writes visible to CPU readback, and mute the emulator's output
+    (the game still mixes audio, so the m4a paths stay exercised)."""
+    path = VITA3K_ROOT / "portable" / "config.yml"
+    if not path.is_file():
+        yield
+        return
+    original = path.read_bytes()
+    text = original.decode("utf-8", errors="surrogateescape")
+    updated = text
+    for key, value in (("disable-surface-sync", "false"), ("audio-volume", "0")):
+        if re.search(rf"(?m)^{key}:", updated):
+            updated = re.sub(rf"(?m)^{key}:.*$", f"{key}: {value}", updated)
+        else:
+            updated += ("" if updated.endswith("\n") else "\n") + f"{key}: {value}\n"
+    changed = updated != text
+    if changed:
+        path.write_bytes(updated.encode("utf-8", errors="surrogateescape"))
+    try:
+        yield
+    finally:
+        if changed:
+            path.write_bytes(original)
+
+
+def run_vita3k(directory, timeout):
+    command = [str(VITA3K_EXE), "--frontend", "sdl", "--installed-path", VITA3K_TITLE_ID]
+    started = time.monotonic()
+    with vita3k_test_config(), (directory / "run.log").open("wb") as log:
+        with supervised(command, directory, subprocess.DEVNULL, log, cwd=VITA3K_ROOT,
+                        startupinfo=vita_startupinfo()) as process:
+            minimize_window_without_focus(process)
+            remaining = max(0.0, timeout - (time.monotonic() - started))
+            try:
+                status = process.wait(timeout=remaining)
+            except subprocess.TimeoutExpired:
+                status = None
+    diagnostic = "wall timeout" if status is None else None
+    if VITA3K_RUN.is_dir():
+        shutil.copytree(VITA3K_RUN, directory, dirs_exist_ok=True)
+    if VITA3K_LOG.is_file():
+        shutil.copyfile(VITA3K_LOG, directory / "vita3k.log")
+    return status, diagnostic
+
+
+def execute(args, entry, dependency_dir=None):
+    started = time.monotonic()
+    name = entry["name"]
+    config = copy.deepcopy(entry["config"])
+    timeout = entry["timeout"]
     directory = Path(tempfile.mkdtemp(prefix=f"{name}-", dir=args.out))
-    plan = directory / "scenario.json"
-    plan.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
-    command = [str(args.exe), "--rom", str(args.rom), "--scenario", str(plan), "--out", str(directory)]
     trace, failures = [], []
     status, diagnostic = None, None
+    expected_status = 0
     try:
-        if args.gdb:
-            status, diagnostic = run_debugger(args.gdb, command, directory, timeout)
-        elif config.get("mode") == "sweep":
-            diagnostic = "gdb is required for a sweep"
+        expect = config.get("expect")
+        if expect is not None:
+            if (not isinstance(expect, dict) or type(expect.get("exit_status")) is not int
+                    or not 0 <= expect["exit_status"] <= 5):
+                raise InputError("$.expect.exit_status must be an integer in [0,5]")
+            expected_status = expect["exit_status"]
+        save = config.get("save")
+        if isinstance(save, dict) and "from_scenario" in save:
+            if "path" in save:
+                raise InputError("$.save.from_scenario cannot be combined with path")
+            save.pop("from_scenario")
+            if dependency_dir is None:
+                raise InputError(f"{name} requires a successful producer scenario run")
+            producer_save = Path(dependency_dir) / "run.sav"
+            if not producer_save.is_file():
+                raise OSError(f"dependency {entry['dependency']['name']} did not produce run.sav")
+            save["path"] = str(producer_save)
+        elif isinstance(save, dict) and save.get("source") == "file":
+            fixture = Path(save["path"])
+            if not fixture.is_file():
+                raise OSError(f"missing save fixture {fixture}")
+        plan = directory / "scenario.json"
+        plan.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+        if args.target == "vita3k":
+            prepare_vita_test(config, directory)
+            status, diagnostic = run_vita3k(directory, timeout)
         else:
-            status = run_bounded(command, directory, timeout)
-            if status is None:
-                diagnostic = "wall timeout"
+            command = [str(args.exe), "--rom", str(args.rom), "--scenario", str(plan), "--out", str(directory)]
+            if args.target == "sdl":
+                command.insert(1, "--no-audio")
+            if args.gdb:
+                status, diagnostic = run_debugger(args.gdb, command, directory, timeout)
+            elif config.get("mode") == "sweep":
+                diagnostic = "gdb is required for a sweep"
+            else:
+                status = run_bounded(command, directory, timeout)
+                if status is None:
+                    diagnostic = "wall timeout"
         trace = read_trace(directory / "trace.jsonl")
         terminal = trace[-1] if trace and trace[-1]["type"] == "run_end" else None
-        if status is None:
+        if expected_status:
+            if status is None:
+                failures.append(diagnostic or "debugger did not report an inferior exit")
+            elif status != expected_status:
+                failures.append(f"expected exit status {expected_status}, got {status}")
+            elif terminal is None or terminal.get("status") != expected_status:
+                actual = terminal.get("status") if terminal else None
+                failures.append(f"expected error trace status {expected_status}, got {actual}")
+            else:
+                for assertion in config.get("assertions", []):
+                    error = assertion_error(assertion, trace, directory)
+                    if error:
+                        failures.append(f"{assertion['id']}: {error}")
+        elif status is None:
             failures.append(diagnostic or "debugger did not report an inferior exit")
         elif status != 0:
             failure = diagnostic if diagnostic and diagnostic.startswith("native crash") else EXIT_TYPES.get(
@@ -413,57 +808,213 @@ def execute(args, entry):
                 error = assertion_error(assertion, trace, directory)
                 if error:
                     failures.append(f"{assertion['id']}: {error}")
-        failures.extend(record["message"] for record in trace if record["type"] == "error")
+        if not expected_status:
+            failures.extend(record["message"] for record in trace if record["type"] == "error")
     except (OSError, ValueError, KeyError, InputError) as error:
         failures.append(str(error))
+    elapsed = time.monotonic() - started
     result = {
         "passed": not failures, "exit_status": status, "diagnostic": diagnostic,
         "last_record": trace[-1] if trace else None, "failures": failures,
+        "wall_seconds": round(elapsed, 3),
     }
     (directory / "result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
-    return directory, failures
+    return directory, failures, elapsed
+
+
+def resolve_dependencies(entries):
+    """Link save.from_scenario references to selected producer entries."""
+    by_source = {}
+    for entry in entries:
+        by_source.setdefault(entry["source"], []).append(entry)
+    for entry in entries:
+        save = entry["config"].get("save")
+        if not (isinstance(save, dict) and "from_scenario" in save):
+            continue
+        dependency = save["from_scenario"]
+        if not isinstance(dependency, str) or not dependency:
+            raise InputError("$.save.from_scenario must be a nonempty string")
+        if "path" in save:
+            raise InputError("$.save.from_scenario cannot be combined with path")
+        producer_path = (entry["source"].parent / dependency).resolve()
+        producers = by_source.get(producer_path, [])
+        if len(producers) != 1:
+            raise InputError(
+                f"{entry['name']} depends on {dependency!r}; select that producer scenario exactly once")
+        producer = producers[0]
+        if producer is entry:
+            raise InputError(f"{entry['name']} cannot depend on itself")
+        entry["dependency"] = producer
+    states = {}
+
+    def visit(entry, stack):
+        state = states.get(id(entry))
+        if state == 2:
+            return
+        if state == 1:
+            chain = " -> ".join(item["name"] for item in stack + [entry])
+            raise InputError(f"save dependency cycle: {chain}")
+        states[id(entry)] = 1
+        dependency = entry.get("dependency")
+        if dependency is not None:
+            visit(dependency, stack + [entry])
+        states[id(entry)] = 2
+
+    for entry in entries:
+        visit(entry, [])
+
+
+def report(entry, directory, failures, elapsed):
+    label = str(directory) if directory is not None else entry["name"]
+    print(f"{'FAIL' if failures else 'PASS'} {label} ({elapsed:.2f}s)", flush=True)
+    for failure in failures:
+        print(f"  {failure}")
+
+
+def run_entries(args, entries):
+    if not entries:
+        return False
+    workers = 1 if args.target == "vita3k" else min(args.jobs, len(entries))
+    results = {}
+    pending = list(entries)
+    futures = {}
+    failed = False
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        while pending or futures:
+            submitted = False
+            for entry in list(pending):
+                if len(futures) >= workers:
+                    break
+                dependency = entry.get("dependency")
+                dependency_dir = None
+                if dependency is not None:
+                    result = results.get(id(dependency))
+                    if result is None:
+                        continue
+                    dependency_dir, dependency_failures, _ = result
+                    if dependency_failures:
+                        pending.remove(entry)
+                        message = f"dependency {dependency['name']} did not succeed"
+                        results[id(entry)] = (None, [message], 0.0)
+                        failed = True
+                        report(entry, None, [message], 0.0)
+                        continue
+                pending.remove(entry)
+                futures[pool.submit(execute, args, entry, dependency_dir)] = entry
+                submitted = True
+            if not futures:
+                if pending and not submitted:
+                    raise InputError("save dependency cycle")
+                continue
+            done, _ = concurrent.futures.wait(futures, return_when=concurrent.futures.FIRST_COMPLETED)
+            for future in done:
+                entry = futures.pop(future)
+                try:
+                    directory, failures, elapsed = future.result()
+                except Exception as error:  # Keep sibling runs reporting if a worker fails.
+                    directory, failures, elapsed = None, [str(error)], 0.0
+                results[id(entry)] = (directory, failures, elapsed)
+                failed |= bool(failures)
+                report(entry, directory, failures, elapsed)
+    return failed
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--exe", type=Path, required=True, help="fe8_headless executable")
-    parser.add_argument("--rom", type=Path, required=True, help="ROM accepted by the selected build")
-    inputs = parser.add_mutually_exclusive_group(required=True)
+    parser.add_argument("--target", choices=("headless", "sdl", "vita3k"), default="headless",
+                        help="test host: headless executable, desktop SDL executable, or portable Vita3K")
+    parser.add_argument("--exe", type=Path, help="fe8_headless or fe8 executable (not used for vita3k)")
+    parser.add_argument("--rom", type=Path, help="ROM accepted by the selected build")
+    parser.add_argument("--vpk", type=Path, help="Vita VPK to install or refresh in portable Vita3K")
+    parser.add_argument("--install-vpk", action="store_true",
+                        help="install/refresh --vpk (or the test VPK) into portable Vita3K")
+    inputs = parser.add_mutually_exclusive_group(required=False)
     inputs.add_argument("--scenario", action="append", type=Path, help="scenario or sweep JSON (repeatable)")
     inputs.add_argument("--starter", action="store_true", help="run the bundled focused scenarios and early sweep")
     inputs.add_argument("--campaign", action="store_true", help="sweep both complete campaign routes")
-    parser.add_argument("--out", type=Path, required=True, help="parent directory for isolated run artifacts")
+    parser.add_argument("--out", type=Path, help="parent directory for isolated run artifacts")
     parser.add_argument("--gdb", default=None, help="gdb executable (defaults to PATH)")
     parser.add_argument("--jobs", type=int, default=1, help="maximum concurrent scenario processes")
+    parser.add_argument("--visible", action="store_true",
+                        help="show Vita3K/SDL windows on the current desktop instead of the hidden test desktop")
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("--jobs must be positive")
-    args.exe = args.exe.resolve()
-    args.rom = args.rom.resolve()
+    if (os.name == "nt" and args.target in ("sdl", "vita3k") and not args.visible
+            and os.environ.get(TEST_DESKTOP_ENV) != TEST_DESKTOP):
+        return relaunch_on_test_desktop()
+    if args.target != "vita3k":
+        if args.install_vpk or args.vpk:
+            parser.error("--vpk/--install-vpk are only used with --target vita3k")
+        if not args.exe:
+            parser.error("--exe is required for headless and sdl targets")
+        if not args.rom:
+            parser.error("--rom is required for headless and sdl targets")
+    if args.install_vpk:
+        vpk = args.vpk
+        if vpk is None:
+            if not DEFAULT_VPK.is_file():
+                parser.error(f"test VPK not found: {DEFAULT_VPK}; build build-vita-test-eu or pass --vpk PATH")
+            vpk = DEFAULT_VPK
+        try:
+            installed = install_vpk(vpk)
+        except InputError as error:
+            parser.error(str(error))
+        print(f"installed {vpk.resolve()} -> {installed}", flush=True)
+        if not args.scenario and not args.starter and not args.campaign:
+            return 0
+    if args.target == "vita3k" and args.vpk and not args.install_vpk:
+        try:
+            installed = install_vpk(args.vpk)
+        except InputError as error:
+            parser.error(str(error))
+        print(f"installed {args.vpk.resolve()} -> {installed}", flush=True)
+    if not args.scenario and not args.starter and not args.campaign:
+        parser.error("one of --scenario, --starter, --campaign is required")
+    if not args.out:
+        parser.error("--out is required")
     args.out = args.out.resolve()
-    if not args.exe.is_file() or not args.rom.is_file():
-        parser.error("--exe and --rom must name existing files")
+    if args.exe:
+        args.exe = args.exe.resolve()
+        if not args.exe.is_file():
+            parser.error("--exe must name an existing file")
+    if args.rom:
+        args.rom = args.rom.resolve()
+        if not args.rom.is_file():
+            parser.error("--rom must name an existing file")
+    if args.target == "vita3k":
+        if not VITA3K_EXE.is_file():
+            parser.error(f"Vita3K not found: {VITA3K_EXE}")
+        if args.rom:
+            try:
+                ensure_vita_rom(args.rom)
+            except OSError as error:
+                parser.error(str(error))
+        elif not VITA3K_ROM.is_file():
+            parser.error(f"Vita ROM not found; pass --rom (expected {VITA3K_ROM})")
     requested_gdb = args.gdb
-    args.gdb = shutil.which(requested_gdb or "gdb")
-    if requested_gdb and not args.gdb:
-        parser.error(f"gdb executable not found: {requested_gdb}")
+    if args.target == "vita3k":
+        args.gdb = None
+    else:
+        args.gdb = shutil.which(requested_gdb or "gdb")
+        if requested_gdb and not args.gdb:
+            parser.error(f"gdb executable not found: {requested_gdb}")
     paths = args.scenario
     if args.starter:
         paths = [SCENARIOS / f"{name}.json" for name in ("effective-weapon", "map-anim-combat", "map-anim-stats", "map-anim-stats-nocounter", "prologue-to-ch3")]
     if args.campaign:
         paths = [SCENARIOS / "campaign.json"]
     try:
-        entries = [entry for path in paths for entry in scenarios(path.resolve())]
+        entries = []
+        for path in paths:
+            resolved = path.resolve()
+            for name, config, wall in scenarios(resolved):
+                entries.append({"name": name, "config": config, "timeout": wall, "source": resolved})
+        resolve_dependencies(entries)
         args.out.mkdir(parents=True, exist_ok=True)
     except (OSError, ValueError, InputError) as error:
         parser.error(str(error))
-    failed = False
-    with concurrent.futures.ThreadPoolExecutor(max_workers=min(args.jobs, len(entries))) as pool:
-        for directory, failures in pool.map(lambda entry: execute(args, entry), entries):
-            failed |= bool(failures)
-            print(f"{'FAIL' if failures else 'PASS'} {directory}", flush=True)
-            for failure in failures:
-                print(f"  {failure}")
+    failed = run_entries(args, entries)
     print(f"{len(entries)} run{'s' if len(entries) != 1 else ''} complete", flush=True)
     return int(failed)
 

@@ -22,6 +22,9 @@
 #include "port_menu.h"
 #include "port_pacing.h"
 #include "port_screen2.h"
+#ifdef FE8_TEST_HARNESS
+#include "port_harness.h"
+#endif
 #include "../../include/port/unit_panel_assets.h"
 
 #include <SDL3/SDL.h>
@@ -32,9 +35,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #ifdef __vita__
+#include <psp2/display.h>
+#include <psp2/gxm.h>
 #include <psp2/io/fcntl.h>
 #include <psp2/io/stat.h>
 #include <psp2/kernel/clib.h>
+#include <psp2/kernel/processmgr.h>
 #include <psp2/types.h>
 #endif
 
@@ -43,6 +49,8 @@
 
 #ifdef __vita__
 #define VITA_DATA_DIR "ux0:data/super-sacred-stones"
+#define VITA_TEST_DIR VITA_DATA_DIR "/test"
+#define VITA_TEST_RUN_DIR VITA_TEST_DIR "/run"
 #define VITA_SCREEN_W 960
 #define VITA_SCREEN_H 544
 static char sVitaRegion[4];
@@ -712,7 +720,11 @@ static void ApplyVideoConfig(void)
     Port_MapBattleSetEnabled(sConfig.mapBattleStats);
     Port_WideSetWidth(WantedFrameWidth());
     SetFrameWidth(Port_WideWidth());
+#ifdef FE8_TEST_HARNESS
+    SDL_SetRenderVSync(sRenderer, !Harness_Active() && VsyncWanted() ? 1 : 0);
+#else
     SDL_SetRenderVSync(sRenderer, VsyncWanted() ? 1 : 0);
+#endif
     SDL_SetTextureScaleMode(sTexture, scale);
     if (sConfig.frameBlend && !sPrevTexture) {
         sPrevTexture = SDL_CreateTexture(sRenderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING,
@@ -1535,6 +1547,12 @@ static void RunMenu(void)
 
 void Port_HostFrameBoundary(void)
 {
+#ifdef FE8_TEST_HARNESS
+    if (Harness_Active()) {
+        Harness_Boundary();
+        return;
+    }
+#endif
     if (sPendingState != 0) {
         char error[128];
         const int slot = sPendingState > 0 ? sPendingState : -sPendingState;
@@ -1566,18 +1584,83 @@ bool Port_HostInit(const PortHostConfig* cfg)
     const char* noAudio = SDL_getenv("FE8_NO_AUDIO");
     sNoAudio = noAudio && *noAudio && SDL_strcmp(noAudio, "0") != 0;
     sRomArgPath = NULL;
+    bool scenarioArgs = false;
+#ifdef FE8_TEST_HARNESS
+    const char* scenarioPath = NULL;
+    const char* scenarioOut = NULL;
+    const char* scenarioSave = NULL;
+#ifndef __vita__
     for (int i = 1; i < cfg->argc; i++) {
-        const char* arg = cfg->argv[i];
-        if (SDL_strcmp(arg, "--no-audio") == 0 || SDL_strcmp(arg, "--mute") == 0)
-            sNoAudio = true;
-        else if (!sRomArgPath)
-            sRomArgPath = arg;
+        if (SDL_strcmp(cfg->argv[i], "--scenario") == 0)
+            scenarioArgs = true;
+    }
+    if (scenarioArgs) {
+        for (int i = 1; i < cfg->argc; i++) {
+            const char* option = cfg->argv[i];
+            if (SDL_strcmp(option, "--no-audio") == 0 || SDL_strcmp(option, "--mute") == 0) {
+                sNoAudio = true;
+                continue;
+            }
+            const char* value = i + 1 < cfg->argc ? cfg->argv[i + 1] : "";
+            if (!*value || SDL_strncmp(value, "--", 2) == 0) {
+                Harness_Fail(2, "%s requires a value in scenario mode", option);
+                return false;
+            }
+            const char** destination = NULL;
+            if (SDL_strcmp(option, "--scenario") == 0)
+                destination = &scenarioPath;
+            else if (SDL_strcmp(option, "--out") == 0)
+                destination = &scenarioOut;
+            else if (SDL_strcmp(option, "--save") == 0)
+                destination = &scenarioSave;
+            else if (SDL_strcmp(option, "--rom") == 0)
+                destination = &sRomArgPath;
+            else {
+                Harness_Fail(2, "%s conflicts with --scenario", option);
+                return false;
+            }
+            if (*destination) {
+                Harness_Fail(2, "%s can only be supplied once", option);
+                return false;
+            }
+            *destination = value;
+            i++;
+        }
+        if (!scenarioOut) {
+            Harness_Fail(2, "--scenario requires --out");
+            return false;
+        }
+    }
+#endif
+#endif
+    if (!scenarioArgs) {
+        for (int i = 1; i < cfg->argc; i++) {
+            const char* arg = cfg->argv[i];
+            if (SDL_strcmp(arg, "--no-audio") == 0 || SDL_strcmp(arg, "--mute") == 0)
+                sNoAudio = true;
+            else if (!sRomArgPath)
+                sRomArgPath = arg;
+        }
+#ifdef FE8_TEST_HARNESS
+#ifdef __vita__
+        SceIoStat status;
+        memset(&status, 0, sizeof(status));
+        if (sceIoGetstat(VITA_TEST_DIR "/scenario.json", &status) >= 0) {
+            scenarioPath = VITA_TEST_DIR "/scenario.json";
+            scenarioOut = VITA_TEST_RUN_DIR;
+        }
+#endif
+#endif
     }
 
 #ifdef __vita__
     MakeVitaRegionLower(Port_RomRegionName(), sVitaRegion);
     sceIoMkdir("ux0:data", 0777);
     sceIoMkdir(VITA_DATA_DIR, 0777);
+#ifdef FE8_TEST_HARNESS
+    sceIoMkdir(VITA_TEST_DIR, 0777);
+    sceIoMkdir(VITA_TEST_RUN_DIR, 0777);
+#endif
     // Keep SDL's touch-to-mouse events enabled (the default): the shared
     // ImGui Options menu receives pointer input through mouse events, while
     // in-game touch controls read SDL_EVENT_FINGER_* directly.
@@ -1653,14 +1736,29 @@ bool Port_HostInit(const PortHostConfig* cfg)
     sVitaStartNs = sNextFrameNs;
     Port_Log("host init: region=%s save=%s", sVitaRegion, sSavePath);
 #endif
+#ifdef FE8_TEST_HARNESS
+    if (scenarioPath) {
+        if (Harness_Open(cfg->argv[0], scenarioPath, scenarioOut, scenarioSave) != 0)
+            return false;
+        // Scenario runs skip the host's frame pacing. Drop any VSync enabled
+        // by settings before the first frame is presented.
+        SDL_SetRenderVSync(sRenderer, 0);
+        Port_Log("harness: %s -> %s", scenarioPath, scenarioOut);
+    }
+#endif
 #ifdef FE8_VITA_TEST
-    LoadInputScript();
+    if (!Harness_Active())
+        LoadInputScript();
 #endif
     return true;
 }
 
 void Port_HostShutdown(void)
 {
+#ifdef FE8_TEST_HARNESS
+    if (Harness_Active())
+        Harness_Close();
+#endif
     StopRumble();
     if (sHaptic)
         SDL_CloseHaptic(sHaptic);
@@ -1897,11 +1995,152 @@ static void DumpFrame(const uint32_t* abgr, int width, int height)
 }
 #endif
 
+#ifdef FE8_TEST_HARNESS
+// Read the completed renderer output. The desktop renderer backbuffer holds
+// DrawScene plus the ImGui overlay; on Vita the display queue must finish and
+// the next framebuffer must be active before reading the displayed image.
+static bool ReadRendererOutput(uint32_t** pixels, int* width, int* height)
+{
+    *pixels = NULL;
+    *width = *height = 0;
+#ifdef __vita__
+    if (sceGxmDisplayQueueFinish() < 0) {
+        SDL_SetError("Vita display queue did not finish");
+        return false;
+    }
+    uint32_t* data = NULL;
+    size_t capacity = 0;
+    for (int attempt = 0; attempt < 12; ++attempt) {
+        sceDisplayWaitVblankStart();
+        SceDisplayFrameBuf fb;
+        memset(&fb, 0, sizeof(fb));
+        fb.size = sizeof(fb);
+        if (sceDisplayGetFrameBuf(&fb, SCE_DISPLAY_SETBUF_IMMEDIATE) < 0 || !fb.base ||
+            fb.width == 0 || fb.height == 0 || fb.pitch < fb.width)
+            continue;
+        const size_t count = (size_t)fb.width * (size_t)fb.height;
+        if (count > capacity) {
+            uint32_t* grown = realloc(data, count * sizeof(*data));
+            if (!grown) {
+                free(data);
+                SDL_SetError("out of memory reading Vita display output");
+                return false;
+            }
+            data = grown;
+            capacity = count;
+        }
+        bool visible = false;
+        for (uint32_t y = 0; y < fb.height; ++y) {
+            memcpy(data + (size_t)y * fb.width,
+                   (const uint32_t*)fb.base + (size_t)y * fb.pitch,
+                   (size_t)fb.width * sizeof(*data));
+            for (uint32_t x = 0; x < fb.width; ++x)
+                visible |= (data[(size_t)y * fb.width + x] & 0xFFFFFFu) != 0;
+        }
+        if (visible) {
+            *pixels = data;
+            *width = (int)fb.width;
+            *height = (int)fb.height;
+            return true;
+        }
+    }
+    free(data);
+    SDL_SetError("Vita display readback returned a black frame");
+    return false;
+#else
+    SDL_Surface* surface = SDL_RenderReadPixels(sRenderer, NULL);
+    if (!surface)
+        return false;
+    SDL_Surface* converted = surface;
+    if (surface->format != SDL_PIXELFORMAT_ABGR8888)
+        converted = SDL_ConvertSurface(surface, SDL_PIXELFORMAT_ABGR8888);
+    bool ok = false;
+    if (converted && converted->w > 0 && converted->h > 0 && SDL_LockSurface(converted)) {
+        const size_t count = (size_t)converted->w * (size_t)converted->h;
+        uint32_t* data = malloc(count * sizeof(*data));
+        if (data) {
+            for (int y = 0; y < converted->h; ++y)
+                memcpy(data + (size_t)y * converted->w,
+                       (const uint8_t*)converted->pixels + (size_t)y * converted->pitch,
+                       (size_t)converted->w * sizeof(*data));
+            bool visible = false;
+            for (size_t i = 0; i < count && !visible; ++i)
+                visible = (data[i] & 0xFFFFFFu) != 0;
+            if (visible) {
+                *pixels = data;
+                *width = converted->w;
+                *height = converted->h;
+                ok = true;
+            } else {
+                SDL_SetError("renderer readback returned a black frame");
+                free(data);
+            }
+        } else {
+            SDL_SetError("out of memory reading renderer output");
+        }
+        SDL_UnlockSurface(converted);
+    } else if (!converted) {
+        // Keep SDL's conversion error.
+    } else if (converted->w <= 0 || converted->h <= 0) {
+        SDL_SetError("renderer readback returned an empty frame");
+    }
+    if (converted && converted != surface)
+        SDL_DestroySurface(converted);
+    SDL_DestroySurface(surface);
+    return ok;
+#endif
+}
+#endif
+
 bool Port_HostPresent(const uint32_t* abgr, int width, int height)
 {
     const PortWideLayout layout = Port_WideLastLayout();
     if (!PumpEvents())
         return false;
+#ifdef FE8_TEST_HARNESS
+    if (Harness_Active()) {
+        const bool capture = Harness_CapturePending();
+        if (!Harness_Present(abgr, width, height))
+            return false;
+        const bool screenCapture = Harness_ScreenCapturePending();
+        if ((Port_FrameCount() % 4) != 0 && !capture && !screenCapture)
+            return true;
+        if (!SetFrameWidth(width))
+            return false;
+        memcpy(sLastFrame, abgr, (size_t)width * GBA_SCREEN_HEIGHT * sizeof(uint32_t));
+        sLastLayout = layout;
+        sBlendActive = false;
+        sPrevValid = false;
+        SDL_UpdateTexture(sTexture, NULL, abgr, width * (int)sizeof(uint32_t));
+        sFrameShownNs = SDL_GetTicksNS();
+        DrawScene(true, 1.0f);
+        if (PortMenu_IsOpen())
+            PortMenu_Render();
+        bool presented = false;
+#ifdef __vita__
+        if (screenCapture) {
+            // The Vita GXM readback reads the display buffer, so present the
+            // finished frame before capturing it.
+            Present(sFrameShownNs);
+            presented = true;
+        }
+#endif
+        if (screenCapture) {
+            uint32_t* pixels = NULL;
+            int pixelsW = 0, pixelsH = 0;
+            if (!ReadRendererOutput(&pixels, &pixelsW, &pixelsH)) {
+                Harness_Fail(5, "presented screen capture failed: %s", SDL_GetError());
+                return false;
+            }
+            Harness_CaptureScreen(pixels, pixelsW, pixelsH);
+            free(pixels);
+        }
+        if (!presented)
+            Present(sFrameShownNs);
+        Screen2Present();
+        return !Harness_Status();
+    }
+#endif
 #ifdef FE8_VITA_TEST
     if (sInputScript && (sHostFrames == 0 || (sHostFrames % 600) == 0 || sHostFrames == 2400 ||
             sHostFrames == 3000 ||
@@ -1931,7 +2170,11 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
     SDL_UpdateTexture(sTexture, NULL, abgr, width * (int)sizeof(uint32_t));
     (void)height;
     // "auto" widescreen follows the window (the next frame uses it).
+#ifdef FE8_TEST_HARNESS
+    if (!Harness_Active() && sConfig.widescreen == PORT_WIDE_AUTO)
+#else
     if (sConfig.widescreen == PORT_WIDE_AUTO)
+#endif
         Port_WideSetWidth(WantedFrameWidth());
     sFrameShownNs = SDL_GetTicksNS();
     DrawScene(true, sBlendActive ? PortPacing_BlendAlpha(sFrameShownNs + sRefreshNs, sFrameShownNs, GBA_FRAME_NS)
@@ -1954,6 +2197,10 @@ static bool PresentAgain(void)
 
 uint16_t Port_HostPollKeys(void)
 {
+#ifdef FE8_TEST_HARNESS
+    if (Harness_Active())
+        return Harness_Keys();
+#endif
     const bool* kb = SDL_GetKeyboardState(NULL);
     uint16_t keys = 0;
 
@@ -2126,6 +2373,10 @@ static void VitaAfterFrame(void)
 
 void Port_HostWaitFrame(void)
 {
+#ifdef FE8_TEST_HARNESS
+    if (Harness_Active())
+        return;
+#endif
     const bool fast = FastForwarding();
     const uint64_t frameNs = fast ? GBA_FRAME_NS / (uint64_t)sConfig.fastForwardSpeed : GBA_FRAME_NS;
 
@@ -2475,6 +2726,10 @@ static void ApplyFimbulvetrWindowIcon(void)
 
 void Port_HostRomAccepted(const uint8_t* rom, size_t size)
 {
+#ifdef FE8_TEST_HARNESS
+    if (Harness_Active())
+        Harness_RomAccepted();
+#endif
 #ifdef __vita__
     // On Vita the ROM is always read in place from ux0:data; no private copy.
     (void)rom;
@@ -2494,6 +2749,12 @@ void Port_HostRomAccepted(const uint8_t* rom, size_t size)
 
 void Port_HostLoadSave(uint8_t* data, size_t size)
 {
+#ifdef FE8_TEST_HARNESS
+    if (Harness_Active()) {
+        Harness_LoadSave(data, size);
+        return;
+    }
+#endif
     size_t len = 0;
     void* buf = SDL_LoadFile(sSavePath, &len);
     if (!buf) {
@@ -2513,6 +2774,12 @@ void Port_HostLoadSave(uint8_t* data, size_t size)
 
 void Port_HostWriteSave(const uint8_t* data, size_t size)
 {
+#ifdef FE8_TEST_HARNESS
+    if (Harness_Active()) {
+        Harness_WriteSave(data, size);
+        return;
+    }
+#endif
     if (!SDL_SaveFile(sSavePath, data, size)) {
         Port_Log("can't write %s: %s", sSavePath, SDL_GetError());
     } else {
@@ -2520,6 +2787,20 @@ void Port_HostWriteSave(const uint8_t* data, size_t size)
         Port_Log("save written: %s (%u bytes)", sSavePath, (unsigned)size);
 #endif
     }
+}
+
+static int HostMain(int argc, char** argv)
+{
+    int status = Port_Main(argc, argv);
+#ifdef FE8_TEST_HARNESS
+    if (Harness_Status())
+        status = Harness_Status();
+#ifdef __vita__
+    // Leave the process (and Vita3K's SDL frontend) after a harness run.
+    sceKernelExitProcess(status);
+#endif
+#endif
+    return status;
 }
 
 int main(int argc, char** argv)
@@ -2531,8 +2812,8 @@ int main(int argc, char** argv)
     if (!Port_MapGbaMemory())
         return 1;
     // SDL supplies UTF-8 argv from the Windows command line.
-    return SDL_RunApp(0, NULL, Port_Main, NULL);
+    return SDL_RunApp(0, NULL, HostMain, NULL);
 #else
-    return Port_Main(argc, argv);
+    return HostMain(argc, argv);
 #endif
 }

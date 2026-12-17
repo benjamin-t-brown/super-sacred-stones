@@ -316,8 +316,12 @@ static void WritePpm(const uint32_t* abgr, int width, int height, uint64_t frame
 
 bool Port_HostPresent(const uint32_t* abgr, int width, int height)
 {
-    if (Harness_Active())
-        return Harness_Present(abgr, width, height);
+    if (Harness_Active()) {
+        bool ok = Harness_Present(abgr, width, height);
+        if (ok && Harness_ScreenCapturePending())
+            Harness_CaptureScreen(abgr, width, height);
+        return ok && !Harness_Status();
+    }
     const uint64_t frame = Port_FrameCount();
 
     for (int i = 0; i < sMemDumpCount; i++) {

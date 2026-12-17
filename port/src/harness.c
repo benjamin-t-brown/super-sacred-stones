@@ -9,6 +9,8 @@
 #include <stdlib.h>
 #ifdef _WIN32
 #include <direct.h>
+#elif defined(__vita__)
+#include <psp2/io/stat.h>
 #else
 #include <sys/stat.h>
 #endif
@@ -34,6 +36,40 @@ static unsigned long long Frame(void)
 }
 
 static const char *const sLanguages[] = {"en", "de", "fr", "es", "it"};
+
+static bool MakeDirectory(const char *path)
+{
+#ifdef _WIN32
+    return _mkdir(path) == 0 || errno == EEXIST;
+#elif defined(__vita__)
+    SceIoStat status;
+    memset(&status, 0, sizeof(status));
+    if (sceIoGetstat(path, &status) >= 0)
+        return true;
+    return sceIoMkdir(path, 0777) >= 0;
+#else
+    return mkdir(path, 0755) == 0 || errno == EEXIST;
+#endif
+}
+
+#ifdef __vita__
+// "wx" is not available in Vita newlib, so check first and then create.
+static FILE *OpenFresh(const char *path)
+{
+    FILE *existing = fopen(path, "rb");
+    if (existing) {
+        fclose(existing);
+        errno = EEXIST;
+        return NULL;
+    }
+    return fopen(path, "wb");
+}
+#else
+static FILE *OpenFresh(const char *path)
+{
+    return fopen(path, "wbx");
+}
+#endif
 
 static void Trace(const char *type)
 {
@@ -97,7 +133,7 @@ static FILE *OpenOutput(const char *name, const char *suffix)
 {
     char path[4096];
     int n = snprintf(path, sizeof(path), "%s/%s%s", sRun.out, name, suffix);
-    return n >= 0 && (size_t)n < sizeof(path) ? fopen(path, "wbx") : NULL;
+    return n >= 0 && (size_t)n < sizeof(path) ? OpenFresh(path) : NULL;
 }
 
 int Harness_Open(const char *exe, const char *scenario, const char *out, const char *save)
@@ -130,12 +166,7 @@ int Harness_Open(const char *exe, const char *scenario, const char *out, const c
         return sRun.status;
     }
 
-#ifdef _WIN32
-    int created = _mkdir(out);
-#else
-    int created = mkdir(out, 0755);
-#endif
-    if (created && errno != EEXIST) {
+    if (!MakeDirectory(out)) {
         Harness_Fail(5, "cannot create run directory %s", out);
         return sRun.status;
     }
@@ -199,7 +230,7 @@ void Harness_WriteSave(const uint8_t *data, size_t size)
 {
     if (sRun.status)
         return;
-    FILE *file = fopen(sRun.save, sRun.save_owned ? "wb" : "wbx");
+    FILE *file = sRun.save_owned ? fopen(sRun.save, "wb") : OpenFresh(sRun.save);
     if (!file) {
         Harness_Fail(errno == EEXIST ? 2 : 5, "cannot write isolated SRAM %s", sRun.save);
         return;
@@ -315,7 +346,12 @@ static void Dispatch(Step *step)
     case WIN:
         Win(step->recruit, false);
         break;
+    case SUSPEND:
+        if (!Harness_GameSuspend())
+            Harness_Fail(3, "step \"%s\" could not write the suspend save", step->id);
+        break;
     case DUMP:
+    case DUMP_SCREEN:
         return;
     case STOP:
         sRun.stop = true;
@@ -351,10 +387,20 @@ static bool Busy(void)
     return sRun.action || (sRun.press_end && Port_FrameCount() <= sRun.press_end);
 }
 
-static bool CapturePending(void)
+bool Harness_CapturePending(void)
+{
+    for (int i = 0; i < sRun.config.step_count; ++i) {
+        const Step *step = &sRun.config.steps[i];
+        if ((step->op == DUMP || step->op == DUMP_SCREEN) && step->state == RUNNING)
+            return true;
+    }
+    return false;
+}
+
+bool Harness_ScreenCapturePending(void)
 {
     for (int i = 0; i < sRun.config.step_count; ++i)
-        if (sRun.config.steps[i].op == DUMP && sRun.config.steps[i].state == RUNNING)
+        if (sRun.config.steps[i].op == DUMP_SCREEN && sRun.config.steps[i].state == RUNNING)
             return true;
     return false;
 }
@@ -385,7 +431,7 @@ static void Ready(void)
     Scenario *config = &sRun.config;
     sRun.ready = true;
     sRun.transition = Port_FrameCount();
-    if (!sRun.progress)
+    if (!sRun.progress && config->start.turn != HARNESS_UNSET)
         Harness_GameTurn(config->start.turn);
     int x, y;
     Harness_GameCursor(&x, &y);
@@ -442,7 +488,8 @@ void Harness_Boundary(void)
         Step *step = &config->steps[i];
         if (step->state != PENDING || !Due(step->at))
             continue;
-        bool needs_idle = step->op == EDIT || step->op == MAP_EVENT || step->op == WIN;
+        bool needs_idle = step->op == EDIT || step->op == MAP_EVENT || step->op == WIN ||
+                          step->op == SUSPEND;
         if (step->at.frame < 0 && milestone_blocked)
             continue;
         if (Busy() || (needs_idle && !idle)) {
@@ -469,7 +516,7 @@ void Harness_Boundary(void)
     }
 
     if (config->start.sweep && idle && sRun.ready && !sRun.won && !Busy() && !milestone_blocked &&
-        !CapturePending() && !sRun.status)
+        !Harness_CapturePending() && !sRun.status)
         Win(config->recruit, true);
     if ((!sRun.ready || sRun.won) && frame - sRun.transition >= (unsigned)config->step_frames)
         Harness_Fail(4, "chapter transition exceeded its frame deadline");
@@ -481,7 +528,7 @@ void Harness_Boundary(void)
             Harness_Fail(4, "sweep reached its frame limit");
         sRun.stop = true;
     }
-    if ((sRun.stop && !CapturePending() && !Busy() && !Harness_GameVictoryQueued() &&
+    if ((sRun.stop && !Harness_CapturePending() && !Busy() && !Harness_GameVictoryQueued() &&
          (!sRun.won || !Harness_GameEventActive())) || sRun.status)
         Port_ExitToMain();
 }
@@ -493,8 +540,16 @@ static void Capture(Step *step, const uint32_t *pixels, int width, int height)
         Harness_Fail(5, "cannot create capture %s.ppm", step->name);
         return;
     }
-    bool ok = fprintf(file, "P6\n%d %d\n255\n", width, height) > 0;
-    uint8_t row[PORT_MAX_SCREEN_WIDTH * 3];
+    // dump_screen passes the renderer's output size (960 wide on Vita, any size
+    // for a resized desktop window), so the row is sized from the capture.
+    enum { MAX_CAPTURE_SIDE = 8192 };
+    if (width <= 0 || height <= 0 || width > MAX_CAPTURE_SIDE || height > MAX_CAPTURE_SIDE) {
+        fclose(file);
+        Harness_Fail(5, "capture %s has invalid size %dx%d", step->name, width, height);
+        return;
+    }
+    uint8_t *row = malloc((size_t)width * 3);
+    bool ok = row && fprintf(file, "P6\n%d %d\n255\n", width, height) > 0;
     for (int y = 0; ok && y < height; ++y) {
         for (int x = 0; x < width; ++x) {
             uint32_t pixel = pixels[y * width + x];
@@ -504,6 +559,7 @@ static void Capture(Step *step, const uint32_t *pixels, int width, int height)
         }
         ok = fwrite(row, 3, width, file) == (size_t)width;
     }
+    free(row);
     ok = fclose(file) == 0 && ok;
     if (!ok) {
         Harness_Fail(5, "failed writing capture %s.ppm", step->name);
@@ -533,6 +589,17 @@ bool Harness_Present(const uint32_t *pixels, int width, int height)
     if (Frame() > (unsigned)sRun.config.frames)
         Harness_Fail(4, "frame limit reached inside engine update");
     return !sRun.status;
+}
+
+void Harness_CaptureScreen(const uint32_t *pixels, int width, int height)
+{
+    if (sRun.status || sRun.complete)
+        return;
+    for (int i = 0; i < sRun.config.step_count; ++i) {
+        Step *step = &sRun.config.steps[i];
+        if (step->op == DUMP_SCREEN && step->state == RUNNING)
+            Capture(step, pixels, width, height);
+    }
 }
 
 bool Harness_AutoAdvance(void)

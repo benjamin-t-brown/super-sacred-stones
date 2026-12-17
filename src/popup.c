@@ -1,5 +1,5 @@
 #include "global.h"
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
 #include "port_harness.h"
 #endif
 
@@ -379,7 +379,7 @@ void PopupIconUpdateProc_Loop(struct PopupIconUpdateProc * proc)
                                proc->unk_4A);
 }
 
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
 static void RecordPopup(const struct PopupInstruction *inst)
 {
     char line[512];
@@ -483,7 +483,7 @@ void PopupProc_GfxDraw(struct PopupProc * proc)
     Text_SetColor(&th, proc->textColorId);
     Text_SetCursor(&th, icon_pos);
     GeneratePopupText(proc->pDefinition, th);
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
     RecordPopup(proc->pDefinition);
 #endif
 

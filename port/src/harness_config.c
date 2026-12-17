@@ -9,7 +9,8 @@ const char *const HarnessRanks[] = {"sword","lance","axe","bow","staff","anima",
 const char *const HarnessRoutes[] = {"common","eirika","ephraim"};
 const char *const HarnessFactions[] = {"blue","green","red"};
 const char *const HarnessOperations[] = {
-    "edit_units","map_event","press","win","dump_ppm","stop","save_state","load_state"
+    "edit_units","map_event","press","win","dump_ppm","stop","save_state","load_state","suspend",
+    "dump_screen"
 };
 static const char *const sRecruit[] = {"natural","auto"};
 static const char *sPath;
@@ -245,7 +246,8 @@ static void Steps(Scenario *config, const Json *array)
         return;
     }
     static const char *const fields[] = {"id at op units","id at op trigger expect_join","id at op keys frames",
-                                        "id at op recruitment","id at op name","id at op","id at op","id at op"};
+                                        "id at op recruitment","id at op name","id at op","id at op","id at op",
+                                        "id at op","id at op name"};
     char path[100];
     int i = 0;
     for (const Json *v = array->child; v && !Harness_Status(); v = v->next, ++i) {
@@ -303,6 +305,7 @@ static void Steps(Scenario *config, const Json *array)
             step->recruit = CHOICE(v, "recruitment", sRecruit, 0) == 1;
             break;
         case DUMP:
+        case DUMP_SCREEN:
             step->name = String(v, "name", true);
             if (!SafeName(step->name)) {
                 Invalid("name", JsonGet(v, "name"), "expected safe capture basename");
@@ -311,6 +314,10 @@ static void Steps(Scenario *config, const Json *array)
             for (int j = 0; j < i; ++j)
                 if (config->steps[j].name && !strcmp(step->name, config->steps[j].name))
                     Invalid("name", JsonGet(v, "name"), "duplicate capture name");
+            break;
+        case SUSPEND:
+            if (config->start.sweep)
+                Invalid("op", JsonGet(v, "op"), "suspend operations require scenario mode");
             break;
         case STOP:
             if (config->start.sweep)
@@ -330,7 +337,7 @@ static void Assertions(Scenario *config, const Json *array)
 {
     static const char *const kinds[] = {"reach_chapter","survive_frames","unit","popup","ppm","campaign_end"};
     static const char *const fields[] = {
-        "id kind chapter_id visit by_frame","id kind frames","id kind at select exists equals",
+        "id kind chapter_id visit by_frame turn","id kind frames","id kind at select exists equals",
         "id kind chapter_id text msg_ids by_frame","id kind name width height sha256","id kind route by_frame",
     };
     int count = JsonCount(array);
@@ -363,6 +370,7 @@ static void Assertions(Scenario *config, const Json *array)
         switch (kind) {
         case 0:
             Int(v, "visit", 1, INT_MAX, 1);
+            Int(v, "turn", 1, 65535, -1);
             break;
         case 1:
             Int(v, "frames", 1, config->frames, -2);
@@ -433,7 +441,9 @@ static void Sweep(Scenario *config, const Json *v)
     for (const Json *chapter = chapters->child; chapter; chapter = chapter->next)
         config->chapters[i++] = Range(chapter, "expected_chapters[]", 0, 126, -1);
     const HarnessStart *start = &config->start;
-    if ((!start->from_file && (start->chapter != 0 || config->chapters[0] != 0)) ||
+    if (start->resume_suspend)
+        Harness_Fail(2, "$.start.resume_suspend is not supported in sweep mode");
+    else if ((!start->from_file && (start->chapter != 0 || config->chapters[0] != 0)) ||
         (start->from_file && start->chapter >= 0) || start->route > 1 || start->turn != 1)
         Harness_Fail(2, "$.start must be a common-route Prologue or an unwarped save for sweep mode");
 }
@@ -441,8 +451,14 @@ static void Sweep(Scenario *config, const Json *v)
 void Harness_Parse(Scenario *config, const Json *v, const char *path)
 {
     sPath = "$";
-    Object(v, "version mode save start display seed limits sweep steps assertions");
+    Object(v, "version mode save start display seed limits sweep steps assertions expect");
     Int(v, "version", 1, 1, -2);
+    const Json *expect = JsonGet(v, "expect");
+    if (expect) {
+        sPath = "$.expect";
+        Object(expect, "exit_status");
+        Int(expect, "exit_status", 0, 5, -2);
+    }
     static const char *const modes[] = {"scenario","sweep"};
     static const char *const source[] = {"new","file"};
     static const char *const difficulty[] = {"easy","normal","hard"};
@@ -452,10 +468,17 @@ void Harness_Parse(Scenario *config, const Json *v, const char *path)
     opts->seed = Int(v, "seed", 0, INT_MAX, 1);
     const Json *save = JsonGet(v, "save");
     sPath = "$.save";
-    Object(save, "source slot path");
+    Object(save, "source slot path from_scenario");
     opts->from_file = CHOICE(save, "source", source, -2) == 1;
     opts->slot = Int(save, "slot", 0, 2, -2);
-    const char *fixture = String(save, "path", opts->from_file);
+    const char *producer = String(save, "from_scenario", false);
+    const char *fixture = String(save, "path", opts->from_file && !producer);
+    if (producer && (!opts->from_file || fixture)) {
+        Invalid("from_scenario", JsonGet(save, "from_scenario"),
+                opts->from_file ? "cannot be combined with path" : "requires source file");
+    } else if (producer) {
+        Harness_Fail(2, "$.save.from_scenario must be resolved by tools/port/test_harness.py");
+    }
     if (fixture) {
         if (!opts->from_file)
             Invalid("path", JsonGet(save, "path"), "source file required");
@@ -474,14 +497,16 @@ void Harness_Parse(Scenario *config, const Json *v, const char *path)
 
     const Json *start = JsonGet(v, "start");
     sPath = "$.start";
-    Object(start, "chapter_id difficulty route gold turn animations language");
-    opts->chapter = Int(start, "chapter_id", 0, 126, opts->from_file ? -1 : -2);
-    opts->difficulty = CHOICE(start, "difficulty", difficulty, opts->from_file ? -1 : 1);
+    Object(start, "chapter_id difficulty route gold turn animations language resume_suspend");
+    opts->resume_suspend = Flag(start, "resume_suspend", 0);
+    bool loaded = opts->from_file || opts->resume_suspend;
+    opts->chapter = Int(start, "chapter_id", 0, 126, loaded ? -1 : -2);
+    opts->difficulty = CHOICE(start, "difficulty", difficulty, loaded ? -1 : 1);
     int route = CHOICE(start, "route", HarnessRoutes, -1);
     opts->route = route >= 0 ? route + 1 : -1;
-    opts->gold = Int(start, "gold", 0, 999999, opts->from_file ? -1 : 0);
-    opts->turn = Int(start, "turn", 1, 65535, 1);
-    opts->animations = Flag(start, "animations", opts->from_file ? -1 : 1);
+    opts->gold = Int(start, "gold", 0, 999999, loaded ? -1 : 0);
+    opts->turn = Int(start, "turn", 1, 65535, opts->resume_suspend ? HARNESS_UNSET : 1);
+    opts->animations = Flag(start, "animations", loaded ? -1 : 1);
     opts->language = CHOICE(start, "language", language, -1);
 
     sPath = "$.display";

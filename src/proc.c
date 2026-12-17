@@ -1,7 +1,7 @@
 
 #include "global.h"
 #include "proc.h"
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
 #include "port_harness.h"
 #endif
 
@@ -220,7 +220,7 @@ static void RunProcessRecursive(struct Proc* proc)
     // Run this process
     if (proc->proc_lockCnt == 0 && !(proc->proc_flags & PROC_FLAG_STARTING))
     {
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
         struct Proc *previous = sHarnessActiveProc;
         sHarnessActiveProc = proc;
 #endif
@@ -228,7 +228,7 @@ static void RunProcessRecursive(struct Proc* proc)
             RunProcessScript(proc);
         if (proc->proc_idleCb != NULL)
             proc->proc_idleCb(proc);
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
         sHarnessActiveProc = previous;
 #endif
         if (proc->proc_flags & PROC_FLAG_ENDED)

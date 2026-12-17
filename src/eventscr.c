@@ -1,5 +1,5 @@
 #include "global.h"
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
 #include "port_harness.h"
 #endif
 #include "proc.h"
@@ -1923,7 +1923,7 @@ u8 Event25_ChangeMap(struct EventEngineProc * proc)
     gPlaySt.chapterIndex = chIndex;
 
     RestartBattleMap();
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
     Harness_GameMapChanged();
 #endif
 

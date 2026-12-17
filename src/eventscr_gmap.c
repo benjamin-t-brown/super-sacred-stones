@@ -1,5 +1,5 @@
 #include "global.h"
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
 #include "port_harness.h"
 #endif
 
@@ -647,7 +647,7 @@ u8 EventA6_WmUnitSetOnNode(struct EventEngineProc * proc)
 
     gGMData.units[unitId].location = nodeId;
 
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
     // Chapter 5's ending sets the next node while still on the battle map.
     // The location field is authoritative until the world-map sprite exists.
     if (Harness_Active() && !GM_MAIN)

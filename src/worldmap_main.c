@@ -1,5 +1,5 @@
 #include "global.h"
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
 #include "port_harness.h"
 #endif
 
@@ -1196,7 +1196,7 @@ void sub_80B97F8(void)
 //! FE8U = 0x080B9804
 void WorldMap_Loop(ProcPtr proc)
 {
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
     if (Harness_WorldMapInput(proc))
         return;
 #endif

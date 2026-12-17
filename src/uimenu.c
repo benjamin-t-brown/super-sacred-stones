@@ -1,5 +1,5 @@
 #include "global.h"
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
 #include "port_harness.h"
 #endif
 
@@ -52,7 +52,7 @@ struct ProcCmd sProc_MenuItem[] =
 };
 
 static void Menu_AutoHelpBox_OnInit(struct MenuProc* proc);
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
 _Bool Harness_MenuActive(void)
 {
     return Proc_Find(sProc_Menu) != NULL;
@@ -387,7 +387,7 @@ void DrawMenuItemHover(struct MenuProc* proc, int item, s8 boolHover)
 
 void Menu_OnIdle(struct MenuProc* proc)
 {
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
     Harness_MenuInput(proc);
 #endif
     int x, y, actions;

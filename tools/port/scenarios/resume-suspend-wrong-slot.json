@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {
+    "source": "file",
+    "from_scenario": "suspend-save.json",
+    "slot": 1
+  },
+  "start": {
+    "resume_suspend": true
+  },
+  "expect": {
+    "exit_status": 2
+  },
+  "limits": {
+    "frames": 600,
+    "step_frames": 600,
+    "wall_seconds": 30
+  },
+  "steps": [],
+  "assertions": []
+}

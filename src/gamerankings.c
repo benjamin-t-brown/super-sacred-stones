@@ -1,5 +1,5 @@
 #include "global.h"
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
 #include "port_harness.h"
 #endif
 
@@ -410,7 +410,7 @@ u16 GetGameWinPerc(void) {
     int battles = PidStatsGetTotalBattleAmt();
     int wins = PidStatsGetTotalWinAmt() * 100;
 
-#ifdef FE8_HEADLESS_HARNESS
+#ifdef FE8_TEST_HARNESS
     // Synthetic victories can reach the ending with no combat record.
     if (battles == 0 && Harness_Active())
         return 0;
