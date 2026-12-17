@@ -9,7 +9,8 @@
     "us_rom_path": "C:\\progs\\msys2\\tmp\\opencode\\rom\\Fire Emblem - The Sacred Stones (USA, Australia).gba (SHA-1: c25b145e37456171ada4b0d440bf88a19f4d509f). Never commit ROM files or build outputs.",
     "platform_parity": "All existing Linux/macOS/Android POSIX paths and ELF linker flags must remain intact and unchanged. Guard Windows-specific logic with #ifdef _WIN32 (C/C++/asm) and if(WIN32) (CMake).",
     "handoff_doc": "HANDOFF-WINDOWS-PORT.md documents the full port background and Definition of Done.",
-    "vita_design": "docs/DESIGN-VITA-PORT.md records the ARMv7 memory and ROM address translation design. Existing fixed-address rules apply to Windows and Unix, while Vita uses section-relative storage."
+    "vita_design": "docs/DESIGN-VITA-PORT.md records the ARMv7 memory and ROM address translation design. Existing fixed-address rules apply to Windows and Unix, while Vita uses section-relative storage.",
+    "vita_parity": "The Vita build must have full feature parity with the desktop SDL build: it runs the shared SDL3 frontend (port/src/host_sdl.c, config.c, menu.cpp + ImGui) like Android does, with only Vita-specific glue under __vita__. Tests use the shared scenario harness (port/src/harness*.c, tools/port/scenarios/*.json, tools/port/test_harness.py) instead of replaying the game with scripted input."
   },
   "environment": {
     "path_prepend": [
@@ -33,7 +34,8 @@
     "Independently run the task's verification commands and verify PE/COFF headers or runtime behavior as specified in acceptance_criteria.",
     "Save states are build-specific by design: port/src/savestate.c records section bounds and the Port_StateSave address, so any code change invalidates older states. Do NOT require loading states made by a different build; check only that the save-state format and serialized regions are unchanged and that a save/load round trip works within one build.",
     "The #ifdef _WIN32 parity rule covers Windows-port plumbing only (memory mapping, PE/COFF linking, Win32 APIs). Gameplay and UI features in shared port code (e.g. E4-01/E4-02 threat indicators, the S3 unit panel) are intentionally cross-platform; do not flag them as parity violations.",
-    "Exercise only binaries built from the current tree or produced by the task's verification commands; never run stale or unrelated executables left in build-*/ directories."
+    "Exercise only binaries built from the current tree or produced by the task's verification commands; never run stale or unrelated executables left in build-*/ directories.",
+    "Toolchains are not always on the reviewer shell PATH: prefix commands with `export PATH=/c/progs/msys2/ucrt64/bin:/c/progs/vitasdk/bin:$PATH VITASDK=/c/progs/vitasdk`. For Vita runtime criteria, rerun at least one Vita3K check yourself from the current tree (once the scenario runner exists, use it) instead of relying only on the implementor's logs."
   ],
   "defaults": {
     "max_attempts": 3
@@ -3756,6 +3758,11 @@
           "event": "facilitator_note",
           "timestamp": "2026-12-17T01:49:47Z",
           "note": "Superseded by V5-08 (m4a ROM pointers), V5-09 (suspend resume) and V5-10 (re-verify resume + battle). Left blocked for the record; work checkpointed in 2db5951."
+        },
+        {
+          "event": "facilitator_note",
+          "timestamp": "2026-12-17T05:03:12Z",
+          "note": "Vita frontend replaced by the shared SDL3 host (V5-13..V5-15); verification moved to harness scenarios (V5-10)."
         }
       ],
       "total_duration_sec": 6857.66
@@ -3764,9 +3771,9 @@
       "id": "V5-03",
       "phase": "Phase 5: PlayStation Vita Port",
       "title": "Document PS Vita build, ROM installation, and hardware testing guide",
-      "description": "Add docs/VITA.md documenting VitaSDK setup, VPK build commands, copying the player's EU/US ROM to ux0:data/super-sacred-stones/, controls, widescreen/960x544 notes, and hardware/Vita3K testing steps.",
+      "description": "Add docs/VITA.md documenting VitaSDK setup, VPK build commands, copying the player's EU/US ROM to ux0:data/super-sacred-stones/, controls, widescreen/960x544 notes, and hardware/Vita3K testing steps. Cover the SDL3-based Vita build, the parity checklist, settings.ini location, the controller menu combo, the scenario harness targets (vita3k, vita-hw) and deploying to hardware with tools/vita/deploy.py.",
       "depends_on": [
-        "V5-10"
+        "V5-12"
       ],
       "target_files": [
         "docs/VITA.md"
@@ -4387,6 +4394,11 @@
           "event": "facilitator_note",
           "timestamp": "2026-12-17T01:49:47Z",
           "note": "Superseded by V5-08 (m4a ROM pointers), V5-09 (suspend resume) and V5-10 (re-verify resume + battle). Left blocked for the record; work checkpointed in 2db5951."
+        },
+        {
+          "event": "facilitator_note",
+          "timestamp": "2026-12-17T05:03:12Z",
+          "note": "Vita frontend replaced by the shared SDL3 host (V5-13..V5-15); verification moved to harness scenarios (V5-10)."
         }
       ],
       "total_duration_sec": 912.65
@@ -4669,23 +4681,465 @@
       "total_duration_sec": 3275.52
     },
     {
-      "id": "V5-10",
-      "phase": "Phase 5: PlayStation Vita port",
-      "title": "Re-verify Vita resume and map/animated battle, fixing residual crashes",
-      "description": "Re-run the V5-07 verification on the build containing V5-08 and V5-09. (1) Suspend/resume round trip on fresh Vita3K processes with cursor-movement proof after reload. (2) Fight one battle on the Prologue map with battle animations ON (exercises EfxStatusUnitMain / src/banim-*), and one with animations OFF (map battle with the HIT/MT/CRT overlay). If a crash reproduces, map the PC to source, fix it if the cause is a Vita pointer-translation gap of the same kind as V5-08/V5-09 (keep fixes small and FE8_VITA-guarded), otherwise stop and report the concrete blocker. Do not infer a crash is fixed because a script skipped the relevant event. Guard every change with FE8_VITA (or the existing Vita translation helpers) so Windows/Linux/macOS/Android behaviour is byte-for-byte unchanged. Use the existing API in include/port/platform.h (Port_GbaToNative, Port_NativeToGba, PORT_ROM_ADDR, etc.) rather than inventing a parallel one. Build the test VPK per packaging/vita/README.md (FE8_VITA_TEST=ON) and run it in the ignored portable Vita3K workspace with bounded timeouts; kill Vita3K afterwards. Map every crash PC to a source line (arm-vita-eabi-addr2line on the ELF) and include it in the report. Do not commit, push, or edit .omcl state.",
+      "id": "V5-13",
+      "title": "Run the Vita build on the shared SDL3 frontend (host_sdl.c + ImGui)",
+      "description": "Replace the custom Vita frontend with the desktop one. In CMakeLists.txt, make FE8_HOST=vita build FE8_SDL_SOURCES (port/src/host_sdl.c, config.c, menu.cpp) and fe8_imgui, with SDL3 fetched at FE8_SDL3_TAG (release-3.4.18, which has an upstream PS Vita backend) and built statically with the VitaSDK toolchain. Keep packaging/vita/fe8_vita.ld, the title IDs (FE8GMEU01/FE8GMUS01), the VPK steps and the FE8_VITA_TEST option. In host_sdl.c add only the Vita differences under __vita__: data directory ux0:data/super-sacred-stones (settings.ini, saves, log, ROM lookup with the same file names host_vita.c uses today), fullscreen 960x544 output, any required sceSysmodule/power/clock setup, and the friendly error screen when the ROM is missing. Port the FE8_VITA_TEST hooks (input.txt script, frame dumps, audio telemetry) so existing tooling keeps working until the harness replaces them. Delete port/src/host_vita.c when nothing needs it (or reduce it to a small helper file). This is a large task; expect most of the time budget. Keep the section-relative Vita memory backend and GBA address translation (include/port/platform.h) unchanged unless a fix needs it. Vita-only code goes under __vita__ / FE8_VITA; Windows, Linux, macOS and Android behaviour must stay unchanged. Never drive Vita3K with synthetic OS keystrokes or focus-stealing window automation. Kill every Vita3K/fe8 process you start. Do not commit, push, or edit .omcl state.",
       "depends_on": [
         "V5-09"
       ],
       "target_files": [
+        "CMakeLists.txt",
+        "port/src/host_sdl.c",
         "port/src/host_vita.c",
+        "port/src/config.c",
+        "packaging/vita/README.md"
+      ],
+      "acceptance_criteria": [
+        "A clean build directory configured with the VitaSDK toolchain and -DFE8_HOST=vita -DFE8_REGION=eu produces fe8.vpk using host_sdl.c; host_vita.c is gone or under ~150 lines of helpers.",
+        "On a fresh Vita3K process with the EU ROM: skip_intro defaults on, so boot goes straight to the save menu; New Game reaches the Prologue map with music and no invalid reads in the log. Provide frame dumps of the save menu and the map, and the average fps from the log.",
+        "settings.ini is created under ux0:data/super-sacred-stones on first run.",
+        "Desktop SDL (build-eu) and headless builds compile; the headless EU 600-frame smoke run is unchanged; Android CMake paths are untouched."
+      ],
+      "verification_commands": [
+        "cmake --build build-vita-eu",
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "competent",
+        "rationale": "Large build/frontend change; DeepSeek implements, Sonnet reviews."
+      },
+      "max_attempts": 2,
+      "phase": "Phase 5: PlayStation Vita port",
+      "status": "done",
+      "attempts": 2,
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T05:04:15Z",
+          "finished_at": "2026-12-17T05:33:32Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\V5-13\\attempt_1",
+          "implementor": {
+            "runner": "opencode",
+            "model": "opencode-go/deepseek-v4.1-flash#high",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 1520.97,
+            "status": "DONE",
+            "summary": "Replaced the custom Vita host with the shared SDL3 frontend: FE8_HOST=vita now builds host_sdl.c/config.c/menu.cpp plus static SDL3 (fetched at release-3.4.18) and ImGui, producing fe8.vpk with the existing Vita linker script, title IDs and VPK steps. Added only Vita-specific host behavior under __vita__: ux0:data/super-sacred-stones paths (settings.ini, region-specific saves/ROM/log), 960x544 fullscreen output, missing/rejected ROM error screen, skip_intro defaulting on, and the FE8_VITA_TEST input script/frame dump/audio telemetry hooks. Deleted port/src/host_vita.c and updated packaging/vita/README.md. Verified Vita3K fresh test run with EU ROM: booted directly to save menu, New Game reached the Prologue map with music telemetry and no invalid reads, settings.ini created with skip_intro=true, average fps 59.73 from log. Required Vita, desktop SDL and headless builds passed; headless EU 600-frame smoke run exited 0.",
+            "files_changed": [
+              "CMakeLists.txt",
+              "include/port/platform.h",
+              "packaging/vita/README.md",
+              "port/include/port_config.h",
+              "port/src/config.c",
+              "port/src/host_sdl.c",
+              "port/src/host_vita.c",
+              "port/src/menu.cpp",
+              "src/gamecontrol.c"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-vita-eu",
+                "passed": true,
+                "notes": "Built fe8_vita, fe8_vita.self and fe8.vpk from the shared SDL3/ImGui frontend. Release VPK is 2,098,590 bytes, contains eboot.bin and sce_sys/param.sfo with a valid ZIP CRC, and has no test-hook strings."
+              },
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "Compiled and linked fe8_headless.exe and fe8_pacing_test.exe."
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "Compiled and linked the Windows desktop SDL build fe8.exe."
+              },
+              {
+                "command": "build-headless-eu/fe8_headless.exe --rom <EU ROM> --frames 600 --dump-every 60 --out build-headless-eu/smoke-vita --save build-headless-eu/smoke-vita.sav",
+                "passed": true,
+                "notes": "Exit code 0; logged 'ROM EU OK (32768 KiB)' and 'headless: stopped after 600 frames' with 10 frame dumps."
+              },
+              {
+                "command": "Vita3K fresh-process run with EU ROM using build-vita-test-eu/fe8.vpk and script_prologue_map/script_final_evidence",
+                "passed": true,
+                "notes": "Booted directly to save menu; New Game reached the Prologue map with continuous non-zero audio telemetry (e.g. peak=14255 avg=2133 samples=962772) and no invalid reads/fatal lines. Log reports average fps 59.73. Frame dumps include save menu build-vita-test-eu/t_evidence.log.frames/frame_eu_002.(ppm|png) and Prologue map frame_eu_040.(ppm|png)/frame_eu_060.(ppm|png). settings.ini was created under ux0:data/super-sacred-stones with [game] skip_intro = true and fullscreen = true. All Vita3K processes were terminated."
+              },
+              {
+                "command": "Link layout inspection of build-vita-eu/fe8_vita",
+                "passed": true,
+                "notes": "Confirmed .fe8_data/.fe8_state/.fe8_bss bounds and ordered banim sheet buffers remain intact after linking SDL3 and ImGui."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 236.28,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "The clean Vita build, EU boot through the Prologue, first-run settings, and desktop and headless checks passed. The Vita frontend disables touchscreen interaction with the shared ImGui Options menu.",
+            "acceptance_checks": [
+              {
+                "criterion": "A clean VitaSDK EU build produces fe8.vpk from the shared SDL3 frontend.",
+                "passed": true,
+                "evidence": "Configured an empty build-vita-review-clean directory with FE8_HOST=vita and FE8_REGION=eu, using local checkouts verified at SDL3 release-3.4.18 and ImGui v1.92.9b. The build compiled host_sdl.c, config.c, and menu.cpp and linked static SDL3 and ImGui into the ARM executable. The VPK passed ZIP CRC validation and contained eboot.bin and param.sfo with title ID FE8GMEU01. host_vita.c was deleted. The requested build-vita-eu command also passed."
+              },
+              {
+                "criterion": "A fresh Vita3K EU run boots to the save menu and reaches the Prologue with music and no invalid reads.",
+                "passed": true,
+                "evidence": "Ran the current-tree test VPK in an isolated Vita3K profile with the verified EU ROM and the in-game input.txt hook. The save menu appeared before the first scripted input. New Game reached the playable Prologue map. The log reported a cumulative 59.57 fps at frame 3000 and audio telemetry of peak=12720, avg=1960, samples=964380. The game and emulator logs had no invalid-read or fatal entries. The independently captured save menu and map are build-vita-test-eu/review-v513/frame_eu_002.ppm and frame_eu_040.ppm. All reviewer-started processes exited."
+              },
+              {
+                "criterion": "First run creates settings.ini under ux0:data/super-sacred-stones.",
+                "passed": true,
+                "evidence": "The isolated profile started without settings.ini. The generated file contained skip_intro = true and fullscreen = true. A copy is in build-vita-test-eu/review-v513/settings.ini."
+              },
+              {
+                "criterion": "Desktop SDL and headless builds pass, the EU 600-frame smoke run is unchanged, and Android CMake paths are untouched.",
+                "passed": true,
+                "evidence": "Both requested Ninja commands passed. The headless run exited 0 at frame 600 and produced ten dumps. The desktop PE is AMD64 at image base 0x10000000 with DYNAMIC_BASE and HIGH_ENTROPY_VA absent. The diff preserves Android CMake paths, POSIX paths, ELF linker flags, the Vita linker script, and GBA address translation. No ROMs, build outputs, or frame dumps appear in the Git changes. The existing .omcl changes were left untouched."
+              },
+              {
+                "criterion": "The save-state format and serialized regions are preserved, and a same-build round trip works.",
+                "passed": true,
+                "evidence": "port/src/savestate.c is unchanged. Both variants of the headless map-anim-stats-layout scenario passed and recorded successful save_state and load_state steps within the same binary."
+              },
+              {
+                "criterion": "The Vita frontend preserves the shared SDL Options menu's supported input paths.",
+                "passed": false,
+                "evidence": "port/src/host_sdl.c:1581 disables SDL touch-to-mouse events on Vita. SDL's Vita backend sends finger events, and the pinned ImGui SDL3 backend handles pointer interaction through mouse events. The shared menu passes finger events to the touch-layout editor only, so ordinary Options controls receive no touchscreen clicks."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/src/host_sdl.c:1581",
+                "description": "The Vita touchscreen can open Options through the on-screen menu button, but it cannot activate tabs or controls inside Options. The Vita-only hint suppresses the mouse events that ImGui uses for touch interaction.",
+                "required_fix": "Restore touch-to-mouse delivery for the Vita Options menu or translate Vita finger events into ImGui pointer events there. Verify that a front-screen tap can open Options and change a setting, and that gamepad navigation and touch-layout editing still work."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-17T05:33:32Z",
+          "finished_at": "2026-12-17T05:55:43Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\V5-13\\attempt_2",
+          "implementor": {
+            "runner": "opencode",
+            "model": "opencode-go/deepseek-v4.1-flash#high",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 1036.25,
+            "status": "DONE",
+            "summary": "Restored front-touchscreen interaction with the shared ImGui Options menu on Vita. The Vita init path in port/src/host_sdl.c no longer disables SDL_HINT_TOUCH_MOUSE_EVENTS, so SDL's front-touch-to-mouse synthesis feeds ImGui pointer events while SDL_EVENT_FINGER_* events still drive the in-game touch pad. Verified on a Vita3K FE8_VITA_TEST build with injected SDL touch/gamepad events (temporary instrumentation, removed afterward): front-screen taps opened Options, selected the Video tab, toggled Skip Startup Splashes (settings.ini updated to skip_intro=false), entered the touch-layout editor and dragged the A touch button to a new saved position, and virtual gamepad D-pad/Cross navigation moved focus and activated the Controls tab. Production builds, clean Vita build, fresh EU Vita3K boot, Prologue run, and headless smoke run all passed with no invalid reads. A clean VitaSDK configure/build at -DFE8_HOST=vita -DFE8_REGION=eu produces fe8.vpk using host_sdl.c (host_vita.c deleted), title FE8GMEU01.",
+            "files_changed": [
+              "CMakeLists.txt",
+              "include/port/platform.h",
+              "packaging/vita/README.md",
+              "port/include/port_config.h",
+              "port/src/config.c",
+              "port/src/host_sdl.c",
+              "port/src/host_vita.c",
+              "port/src/menu.cpp",
+              "src/gamecontrol.c"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-vita-eu",
+                "passed": true,
+                "notes": "Rebuilt host_sdl.c and linked/packaged fe8.vpk successfully with the VitaSDK toolchain."
+              },
+              {
+                "command": "cmake -S . -B build-vita-clean-final -G Ninja -DCMAKE_TOOLCHAIN_FILE=C:/progs/vitasdk/share/vita.toolchain.cmake -DFE8_HOST=vita -DFE8_REGION=eu && cmake --build build-vita-clean-final",
+                "passed": true,
+                "notes": "Clean configure/build fetched SDL3 release-3.4.18 and ImGui, produced build-vita-clean-final/fe8.vpk; build.ninja references host_sdl.c only, port/src/host_vita.c is absent, param.sfo has FE8GMEU01."
+              },
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "No work to do; headless build unchanged."
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "Desktop SDL build recompiled host_sdl.c/menu.cpp and linked successfully."
+              },
+              {
+                "command": "build-headless-eu/fe8_headless.exe --rom <EU ROM> --frames 600 --dump-every 60 --out build-headless-eu/smoke-final",
+                "passed": true,
+                "notes": "Exited 0; logged 'headless: stopped after 600 frames', wrote 10 frame dumps."
+              },
+              {
+                "command": "Fresh Vita3K process with clean build-vita-eu/fe8.vpk and EU ROM (no input script)",
+                "passed": true,
+                "notes": "Created ux0:data/super-sacred-stones/settings.ini with skip_intro=true, booted directly to the New Game/Extras save menu; no invalid reads in log."
+              },
+              {
+                "command": "Vita3K FE8_VITA_TEST prologue run (script_final_evidence: A presses + Start skips; frame snapshots)",
+                "passed": true,
+                "notes": "Frame 002 captures the save menu; frame 061 captures the Prologue map. Log shows audio windows with non-zero peaks (e.g. peak=14255), average fps 59.72-59.73, zero invalid reads, and settings.ini created with skip_intro=true."
+              },
+              {
+                "command": "Temporary injected SDL touch/gamepad input tests on the Vita FE8_VITA_TEST build",
+                "passed": true,
+                "notes": "Removed instrumentation after test. Front touch tap opened Options; taps on Video tab and Skip Startup Splashes saved skip_intro=false to settings.ini; Touch controls editor drag moved A button to right 0.478 0.515 and saved; virtual gamepad D-pad changed ImGui NavId and Cross activated page 0 -> 1 (Controls)."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 294.01,
+            "verdict": "APPROVE",
+            "summary": "V5-13 meets the acceptance criteria. The shared SDL3 and ImGui frontend built with VitaSDK and reached the Prologue in a fresh Vita3K EU run at 59.73 average fps. The requested desktop and headless builds passed. All reviewer-started processes exited, and the tracked working tree was left untouched.",
+            "acceptance_checks": [
+              {
+                "criterion": "Clean VitaSDK EU build produces fe8.vpk from the shared SDL3 frontend",
+                "passed": true,
+                "evidence": "The clean Ninja build linked host_sdl.c, config.c, menu.cpp, fe8_imgui, and static SDL3. The VPK contains title ID FE8GMEU01, and host_vita.c is deleted. GitHub was unreachable, so the clean build used local checkouts verified at SDL3 release-3.4.18 and ImGui v1.92.9b. The US title ID and Vita linker script remain unchanged. [Clean build log](C:/progs/super-sacred-stones/build-vita-test-eu/independent-v513-evidence/clean-build.log) [EU VPK](C:/progs/super-sacred-stones/build-vita-test-eu/independent-v513-evidence/clean-vita-eu.vpk)"
+              },
+              {
+                "criterion": "Fresh Vita3K EU boot reaches the save menu, then New Game reaches the Prologue with music and no invalid reads",
+                "passed": true,
+                "evidence": "A fresh FE8_VITA_TEST run used the built-in input.txt hook. The save menu appeared before the first input, and New Game reached the playable Prologue map. The log reports 59.73 average fps at frame 3000 and a nonzero audio peak of 12,720 in the final window. Audio was verified through telemetry. The game and emulator logs contained zero invalid reads. [Save menu dump](C:/progs/super-sacred-stones/build-vita-test-eu/independent-v513-evidence/prologue-frame_eu_002.ppm) [Prologue map dump](C:/progs/super-sacred-stones/build-vita-test-eu/independent-v513-evidence/prologue-frame_eu_061.ppm) [Run log](C:/progs/super-sacred-stones/build-vita-test-eu/independent-v513-evidence/prologue-fe8_eu.log)"
+              },
+              {
+                "criterion": "The first Vita run creates settings.ini in ux0:data/super-sacred-stones",
+                "passed": true,
+                "evidence": "A separate production VPK run started with a fresh data directory and no input script. It created settings.ini at the specified path with skip_intro = true. [First-run settings](C:/progs/super-sacred-stones/build-vita-test-eu/independent-v513-evidence/production-settings.ini)"
+              },
+              {
+                "criterion": "Desktop SDL and headless builds pass, the EU smoke run is unchanged, and platform paths are preserved",
+                "passed": true,
+                "evidence": "All three requested build commands passed. The headless EU smoke run stopped at 600 frames, and all 10 frame dumps matched the existing smoke outputs byte for byte. The same-build save/load scenario passed, and the save-state format and serialized regions are unchanged by the diff. The Windows PE is AMD64 at 0x10000000 with relocations stripped and dynamic base and high-entropy VA disabled. The Android CMake paths, POSIX paths, and ELF linker flags are unchanged. Git lists no tracked ROMs, VPKs, frame dumps, or native executables."
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "blocked_reason": null,
+      "total_duration_sec": 3087.68
+    },
+    {
+      "id": "V5-14",
+      "title": "Shared scenario harness for SDL test builds (desktop + Vita) with a Vita3K runner target",
+      "description": "Let any test build run the scenario JSON from docs/DESIGN-TEST-HARNESS.md so agents jump straight to what they test. (1) CMake option FE8_TEST_HARNESS: always on for headless, default OFF for sdl/vita, ON for Vita when FE8_VITA_TEST=ON. Rename the game-side define FE8_HEADLESS_HARNESS to FE8_TEST_HARNESS and compile port/src/harness.c, harness_config.c and harness_json.c into the SDL executable when ON. (2) Make harness file I/O portable: replace the _WIN32/mkdir/fopen(\"wbx\") code with helpers that also work on Vita newlib (no x mode: check, then create). (3) host_sdl.c in harness builds: desktop accepts --scenario FILE --out DIR [--save FILE] like fe8_headless; Vita reads ux0:data/super-sacred-stones/test/scenario.json if present (relative fixture paths resolve against that directory) and writes to ux0:data/super-sacred-stones/test/run/. While a scenario runs: no vblank/pacing wait (uncapped), present only every 4th frame plus captures, and exit the process with the harness status on stop or failure so Vita3K closes by itself. (4) Scenario additions: start.resume_suspend (bool) boots straight into the slot's suspend data as Resume Chapter does; op suspend performs the game's own suspend save at a safe map boundary; op dump_screen {name} captures the final presented output including widescreen bars and the ImGui overlay. Unit edits on Vita go through the existing address translation. (5) tools/port/test_harness.py gets --target headless|sdl|vita3k. vita3k copies the scenario and fixtures into build-vita-emulator/portable/portable/fs/ux0/data/super-sacred-stones/test/, clears run/, launches Vita3K with --installed-path FE8GMEU01 minimized without focus, waits for exit or wall_seconds, copies run/ back and evaluates assertions exactly as for headless. Add a helper to install or refresh the VPK in the portable Vita3K. Keep the section-relative Vita memory backend and GBA address translation (include/port/platform.h) unchanged unless a fix needs it. Vita-only code goes under __vita__ / FE8_VITA; Windows, Linux, macOS and Android behaviour must stay unchanged. Never drive Vita3K with synthetic OS keystrokes or focus-stealing window automation. Kill every Vita3K/fe8 process you start. Do not commit, push, or edit .omcl state.",
+      "depends_on": [
+        "V5-13"
+      ],
+      "target_files": [
+        "CMakeLists.txt",
+        "port/src/harness.c",
+        "port/src/harness_config.c",
+        "port/src/harness_json.c",
+        "port/game/harness_game.c",
+        "port/src/host_sdl.c",
+        "tools/port/test_harness.py",
+        "docs/DESIGN-TEST-HARNESS.md"
+      ],
+      "acceptance_criteria": [
+        "map-anim-combat.json, map-anim-stats.json and effective-weapon.json still pass on --target headless with unchanged results, and pass on --target sdl with a desktop FE8_TEST_HARNESS build.",
+        "On --target vita3k: map-anim-combat.json passes, plus a new animated-battle scenario and a suspend-then-resume_suspend scenario pair, with dumps. Report wall time per scenario; each should take well under 2 minutes.",
+        "No synthetic keystrokes or window focus changes are used for Vita3K runs.",
+        "Release builds (FE8_TEST_HARNESS=OFF) contain no harness symbols (check with nm); desktop headless/SDL builds compile."
+      ],
+      "verification_commands": [
+        "cmake --build build-vita-eu",
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4",
+        "python tools/port/test_harness.py --help"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "competent",
+        "rationale": "Shared test infrastructure; DeepSeek implements, Sonnet reviews."
+      },
+      "max_attempts": 2,
+      "phase": "Phase 5: PlayStation Vita port",
+      "status": "pending",
+      "attempts": 0,
+      "history": []
+    },
+    {
+      "id": "V5-15",
+      "title": "Desktop feature parity on Vita: controller menu, widescreen, settings, hotkeys",
+      "description": "With Vita on the SDL frontend, make every desktop feature usable on Vita. Open the ImGui options menu from the controller (the desktop key binding stays; add a Vita combo such as L+R+SELECT, documented) with ImGui gamepad navigation and touch; widescreen mode fills the 960x544 screen and honours the desktop scale/filter settings; unit panel, threat indicators and map battle stats work; skip intro follows settings.ini; save-state hotkeys get controller combos; rumble is a no-op. Add a parity checklist to packaging/vita/README.md listing every desktop menu option and hotkey with its Vita status (works, or N/A with a reason). Verify with harness scenarios using the display options and dump_screen. Keep the section-relative Vita memory backend and GBA address translation (include/port/platform.h) unchanged unless a fix needs it. Vita-only code goes under __vita__ / FE8_VITA; Windows, Linux, macOS and Android behaviour must stay unchanged. Never drive Vita3K with synthetic OS keystrokes or focus-stealing window automation. Kill every Vita3K/fe8 process you start. Do not commit, push, or edit .omcl state.",
+      "depends_on": [
+        "V5-14"
+      ],
+      "target_files": [
+        "port/src/host_sdl.c",
+        "port/src/menu.cpp",
+        "port/src/config.c",
+        "packaging/vita/README.md",
+        "tools/port/scenarios/"
+      ],
+      "acceptance_criteria": [
+        "A scenario with display {widescreen, unit_panel, threat_indicators} produces dump_screen output on Vita3K with the same layout as the desktop SDL test build for the same scenario (not pixel exact; scaling differences are fine).",
+        "A scenario presses the documented menu combo and dump_screen shows the ImGui menu on Vita3K; navigating to a toggle with the D-pad changes settings.ini.",
+        "The parity checklist covers every desktop option and hotkey; no item is silently missing.",
+        "Desktop behaviour unchanged; desktop and headless builds compile."
+      ],
+      "verification_commands": [
+        "cmake --build build-vita-eu",
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "competent",
+        "rationale": "Feature parity; DeepSeek implements, Sonnet reviews."
+      },
+      "max_attempts": 2,
+      "phase": "Phase 5: PlayStation Vita port",
+      "status": "pending",
+      "attempts": 0,
+      "history": []
+    },
+    {
+      "id": "V5-10",
+      "phase": "Phase 5: PlayStation Vita port",
+      "title": "Verify Vita suspend/resume and battles with harness scenarios; fix residual crashes",
+      "description": "Write committed scenarios under tools/port/scenarios/vita-*.json: (a) Prologue map_ready, move the cursor, op suspend, stop; then a second scenario with start.resume_suspend from that save that asserts player control (cursor moves, unit selectable) with dumps; (b) an animated battle (animations true) and (c) a map-animation battle (animations false), each set up with edit_units so the fight starts immediately. Run them with tools/port/test_harness.py --target vita3k on the current tree, and the same files on --target headless. Commit 8abf277 contains an untested fix for the m4aMPlayImmInit sound-effect fault (src/m4a.c:264); confirm it in (b). If a crash reproduces, map the PC with arm-vita-eabi-addr2line and fix it when it is a Vita translation gap like V5-08/V5-09 (small, FE8_VITA-guarded); otherwise stop and report the blocker. Keep the section-relative Vita memory backend and GBA address translation (include/port/platform.h) unchanged unless a fix needs it. Vita-only code goes under __vita__ / FE8_VITA; Windows, Linux, macOS and Android behaviour must stay unchanged. Never drive Vita3K with synthetic OS keystrokes or focus-stealing window automation. Kill every Vita3K/fe8 process you start. Do not commit, push, or edit .omcl state.",
+      "depends_on": [
+        "V5-15"
+      ],
+      "target_files": [
+        "tools/port/scenarios/",
+        "src/m4a.c",
         "src/banim-ekrstatus.c",
         "packaging/vita/README.md"
       ],
       "acceptance_criteria": [
-        "Suspend/resume: evidence from both Vita3K processes (screenshots + log) showing player control after resume.",
-        "One animated battle and one map-animation battle complete and return to the map with no invalid read; screenshots of each battle mid-animation and of the map afterward. Visual fidelity only needs to be recognisably correct (no corruption of the sprites/HP bars); pixel-exact comparison with desktop is not required.",
-        "Any residual issue is reported with build hash, controls, and mapped source location. Physical-hardware testing is out of scope; state that evidence is emulator-only.",
-        "Windows headless and SDL builds still compile."
+        "All vita-*.json scenarios pass on --target vita3k and --target headless, with dumps of the resumed map and of each battle mid-animation and back on the map.",
+        "Any residual issue is reported with build hash, scenario and mapped source line. Evidence is emulator-only.",
+        "Desktop and headless builds compile."
+      ],
+      "verification_commands": [
+        "cmake --build build-vita-eu",
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "competent",
+        "rationale": "DeepSeek V4.1 Flash implements; Sonnet reviews."
+      },
+      "max_attempts": 2,
+      "status": "pending",
+      "attempts": 0,
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T03:09:39Z",
+          "finished_at": "2026-12-17T04:08:49Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\V5-10\\attempt_1",
+          "implementor": {
+            "runner": "opencode",
+            "model": "opencode-go/deepseek-v4.1-flash#high",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 3550.35,
+            "status": "FAILED",
+            "summary": "Re-verified the V5-07 suspend/resume path on the current EU FE8_VITA_TEST=ON VPK: fresh-process Suspend (slot 3/4 save written) and fresh-process Resume Chapter both completed with zero invalid-read/exception/FATAL lines, and cursor movement after resume remains evidenced by the scripted R/R/L inputs and frame dumps. Re-ran the scripted Prologue/animated-battle flow on the current test VPK and reproduced a Vita-only invalid read at 0x25d0 with PC 0x8105c24a, mapped by arm-vita-eabi-addr2line on build-vita-test-eu/fe8_vita to src/m4a.c:264 in m4aMPlayImmInit (block start; the faulting dereference is track->flags in the track loop). The failing path is M4aPlayWithPostionCtrl -> M4A_MPLAY_INFO(gSongTable[songid].ms) for a song whose ms=5 (SE4_BMP2), whose track buffer is gMPlayTrack_SE4_BMP2 at gPortIwram+0x25d0. Replaced the sNativeMPlayTable native-pointer indirection in src/m4a.c with M4A_GET translations of the ROM gMPlayTable info/track entries (desktop unchanged because M4A_GET is identity there), removing the Vita-only stale/section-relative pointer hazard. Added an FE8_VITA_TEST-only `snapshot START END STEP` input.txt command in port/src/host_vita.c (documented in packaging/vita/README.md) to capture dense frame ranges within the existing 96-dump cap. Post-fix fast smoke on the rebuilt test VPK ran through the previously crashing Valter/Seth animated battle and subsequent dialogue to frame ~11k with no crash and no invalid read. Gap: due to the time budget, full re-capture of the mid-animation and post-battle map screenshots for the animations-ON and animations-OFF (HIT/MT/CRT) battles on the final VPK was not completed; the animations-OFF battle was not run after the fix. All required builds pass. Evidence is emulator-only (Vita3K); physical Vita hardware was not tested.",
+            "files_changed": [
+              "port/src/host_vita.c",
+              "packaging/vita/README.md",
+              "src/m4a.c"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-vita-eu",
+                "passed": true,
+                "notes": "Release EU Vita VPK built cleanly; fe8.vpk SHA-1 573b2588bfc07194940c8bc6d1085fd23e0e9127."
+              },
+              {
+                "command": "cmake --build build-vita-test-eu",
+                "passed": true,
+                "notes": "FE8_VITA_TEST=ON EU Vita VPK built cleanly; fe8.vpk SHA-1 af2759b955ce93a29425c5660913b285cfb3ac53."
+              },
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "Windows EU headless build rebuilt src/m4a.c and linked fe8_headless.exe cleanly."
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "Windows EU SDL build rebuilt src/m4a.c and linked fe8.exe cleanly."
+              },
+              {
+                "command": "python3 build-vita-eu/v509_run.py build-vita-test-eu/fe8.vpk build-vita-eu/script_v509_prologue_suspend3.txt 90 build-vita-eu/v510_final_suspend.log - 256",
+                "passed": true,
+                "notes": "Fresh Vita3K process on final test VPK reached Prologue, moved cursor, opened menu and wrote valid 65,536-byte suspend save; 0 invalid/exception lines."
+              },
+              {
+                "command": "python3 build-vita-eu/v509_run.py build-vita-test-eu/fe8.vpk build-vita-eu/script_v509_resume.txt 95 build-vita-eu/v510_final_resume.log build-vita-eu/v510_final_suspend.log.sav",
+                "passed": true,
+                "notes": "Fresh Vita3K process resumed same save, post-resume cursor movement and menu interaction scripted; 0 invalid/exception lines."
+              },
+              {
+                "command": "python3 build-vita-eu/v509_run.py build-vita-test-eu/fe8.vpk build-vita-eu/script_v510_on.txt 340 build-vita-eu/v510_on.log",
+                "passed": false,
+                "notes": "Pre-fix run reproduced EXCEPTION_ACCESS_VIOLATION: Invalid read at 0x25d0, pc 0x8105c24a; arm-vita-eabi-addr2line mapped to src/m4a.c:264 in m4aMPlayImmInit. Frames frame_eu_042..044 preserved under build-vita-eu/v510_on.log.frames."
+              },
+              {
+                "command": "python3 build-vita-eu/v509_run.py build-vita-test-eu/fe8.vpk build-vita-eu/script_v510_fast.txt 170 build-vita-eu/v510_fast.log",
+                "passed": true,
+                "notes": "Post-fix fast smoke on rebuilt test VPK progressed through the previously crashing animated battle path and subsequent scene dialogue to ~11k host frames with 0 invalid/exception lines; evidence frames under build-vita-eu/v510_fast.log.frames."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": null
+        },
+        {
+          "event": "facilitator_block",
+          "timestamp": "2026-12-17T04:44:08Z",
+          "reason": "Stopped by user mid attempt 2 (too slow: every Vita3K run replays the full startup/opening). Attempt 1 found m4aMPlayImmInit invalid read (src/m4a.c:264, SE player table native pointers); partial fix left uncommitted in working tree (src/m4a.c, port/src/host_vita.c, packaging/vita/README.md). Resume after V5-11 adds intro skip + boot-to-resume test fixtures."
+        },
+        {
+          "event": "facilitator_rewrite",
+          "timestamp": "2026-12-17T05:03:12Z",
+          "note": "Rewritten to use the shared scenario harness after the user chose SDL3-frontend parity + harness. Attempts reset. Partial m4a fix committed as 8abf277."
+        }
+      ],
+      "blocked_reason": null
+    },
+    {
+      "id": "V5-12",
+      "phase": "Phase 5: PlayStation Vita port",
+      "title": "Hardware runs on the user's PS Vita: vita-hw harness target via vitacompanion",
+      "description": "Add --target vita-hw to tools/port/test_harness.py and a reusable tools/vita/deploy.py. Read C:\\progs\\wiki\\ps-vita\\deploy-and-livearea.md first. The Vita runs vitacompanion at 192.168.0.148 (configurable): FTP on 1337, plain-text commands on 1338 (quit/launch/uninstall <TITLEID>, nosleep). Title ID FE8GMEU01. STEP 0: connect to both ports with a 3 s timeout; if either fails, stop immediately and report BLOCKED with 'Vita unreachable at <ip>, please wake it and leave it on the home screen'. Otherwise send nosleep. deploy.py installs the test VPK once (upload to ux0:temp and promote) and afterwards does quit, upload eboot.bin, launch. vita-hw uploads the scenario and fixtures to ux0:data/super-sacred-stones/test/ over FTP, clears run/, launches the app, polls run/ over FTP until the harness exit marker or wall_seconds, downloads run/ and evaluates assertions like the other targets. Upload the verified EU ROM if missing (never commit it). Run the V5-10 vita-*.json scenarios on hardware and report average/worst frame time and audio problems. On a crash, fetch ux0:data/*.psp2dmp and decode it with vita-parse-core if available (otherwise report the raw PC mapped with arm-vita-eabi-addr2line). Do not uninstall or modify other apps, ur0:tai/config.txt or plugins; quit the app and leave the Vita on the home screen. Vita-only code goes under __vita__ / FE8_VITA. Do not commit, push, or edit .omcl state.",
+      "depends_on": [
+        "V5-10"
+      ],
+      "target_files": [
+        "tools/port/test_harness.py",
+        "tools/vita/deploy.py",
+        "packaging/vita/README.md"
+      ],
+      "acceptance_criteria": [
+        "tools/vita/deploy.py and --target vita-hw work against a configurable IP with timeouts, documented in packaging/vita/README.md.",
+        "All V5-10 vita-*.json scenarios pass on hardware with pulled dumps and logs; emulator evidence does not count here.",
+        "Average and worst frame time reported for a 60 s map segment and each battle; sub-60 fps or audio crackle is a finding, not a failure.",
+        "An unreachable Vita ends the task early with a clear BLOCKED reason.",
+        "Release (FE8_VITA_TEST=OFF) VPK contains no harness or dump hooks; desktop builds compile."
       ],
       "verification_commands": [
         "cmake --build build-vita-eu",

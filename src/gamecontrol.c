@@ -37,7 +37,7 @@ extern struct ProcCmd CONST_DATA ProcScr_GameEarlyStartUI[]; // pre-intro cutsce
 extern struct ProcCmd CONST_DATA ProcScr_OpAnim[]; // intro cutscene
 extern struct ProcCmd CONST_DATA ProcScr_WorldMapWrapper[];
 
-#if defined(PLATFORM_PC) && defined(_WIN32)
+#if defined(PLATFORM_PC) && (defined(_WIN32) || defined(FE8_VITA))
 static void GameControl_TrySkipStartup(struct GameCtrlProc * proc)
 {
     if (!Port_HostSkipIntro())
@@ -71,7 +71,7 @@ struct ProcCmd CONST_DATA gProcScr_GameControl[] =
 #ifdef FE8_HEADLESS_HARNESS
     PROC_CALL(Harness_GameBoot),
 #endif
-#if defined(PLATFORM_PC) && defined(_WIN32)
+#if defined(PLATFORM_PC) && (defined(_WIN32) || defined(FE8_VITA))
     PROC_CALL(GameControl_TrySkipStartup),
 #endif
 #ifdef REGION_EU

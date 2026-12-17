@@ -70,7 +70,7 @@ void Port_SramWritten(void);
  * same there, so the host can take or restore save states. */
 void Port_HostFrameBoundary(void);
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(FE8_VITA)
 /* Host preference read on boot and soft reset. */
 int Port_HostSkipIntro(void);
 #endif

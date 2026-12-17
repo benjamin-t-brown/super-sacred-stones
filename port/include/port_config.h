@@ -103,7 +103,7 @@ typedef struct PortConfig {
     bool engageIndicators;
     bool mapBattleStats;
     int secondScreen; // PORT_SCREEN2_* (port_screen2.h): AYN Thor's lower screen, a window on PC
-#ifdef _WIN32
+#if defined(_WIN32) || defined(FE8_VITA) || defined(__vita__)
     // [game]
     bool skipIntro;
 #endif

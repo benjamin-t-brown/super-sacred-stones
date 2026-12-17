@@ -315,10 +315,10 @@ void PageVideo()
     bool changed = false;
     static const char* const kFilters[PORT_FILTER_COUNT] = { "None", "LCD (pixel grid)", "CRT (scanlines)" };
 
-#ifndef __ANDROID__
+#if !defined(__ANDROID__) && !defined(__vita__)
     changed |= ImGui::Checkbox("Fullscreen", &cfg.fullscreen);
 #endif
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__vita__) || defined(FE8_VITA)
     changed |= ImGui::Checkbox("Skip Startup Splashes", &cfg.skipIntro);
     Hint("Applies on the next launch or soft reset. Turn this off to choose a language on European ROMs.");
 #endif

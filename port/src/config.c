@@ -145,7 +145,7 @@ void PortConfig_Defaults(PortConfig* cfg)
     cfg->rumbleDevice = false;
     cfg->rumbleStrength = 100;
     cfg->secondScreen = PORT_SCREEN2_OFF;
-#ifdef _WIN32
+#if defined(_WIN32) || defined(FE8_VITA) || defined(__vita__)
     cfg->skipIntro = true;
 #endif
     PortConfig_DefaultBindings(cfg);
@@ -154,6 +154,8 @@ void PortConfig_Defaults(PortConfig* cfg)
     cfg->fullscreen = true;
     // Only shows on devices with a second display.
     cfg->secondScreen = PORT_SCREEN2_MAP;
+#elif defined(FE8_VITA) || defined(__vita__)
+    cfg->fullscreen = true;
 #else
     // Steam Deck (Steam sets SteamDeck=1 there): full screen, like a console.
     const char* deck = getenv("SteamDeck");
@@ -322,7 +324,7 @@ bool PortConfig_Load(PortConfig* cfg, const char* path)
                 if (m >= 0)
                     cfg->secondScreen = m;
             }
-#ifdef _WIN32
+#if defined(_WIN32) || defined(FE8_VITA) || defined(__vita__)
         } else if (strcmp(section, "game") == 0) {
             if (strcmp(key, "skip_intro") == 0)
                 cfg->skipIntro = ParseBool(value);
@@ -399,7 +401,7 @@ bool PortConfig_Save(const PortConfig* cfg, const char* path)
     fprintf(f, "map_battle_stats = %s ; HP/Hit/Mt/Crt during map-only battles\n", cfg->mapBattleStats ? "true" : "false");
     fprintf(f, "second_screen = %s ; off | map | unit | army\n\n", sScreen2Names[cfg->secondScreen]);
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(FE8_VITA) || defined(__vita__)
     fprintf(f, "[game]\n");
     fprintf(f, "skip_intro = %s\n\n", cfg->skipIntro ? "true" : "false");
 #endif

@@ -335,12 +335,47 @@ elseif(FE8_HOST STREQUAL "vita")
         message(FATAL_ERROR "FE8_HOST=vita requires the VitaSDK CMake toolchain")
     endif()
     include("${VITASDK}/share/vita.cmake" REQUIRED)
-    add_executable(fe8_vita port/src/host_vita.c)
+    # SDL3 has an upstream PS Vita backend; build it statically for VitaSDK.
+    include(FetchContent)
+    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+    set(SDL_TESTS OFF CACHE BOOL "" FORCE)
+    set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(SDL3
+        GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+        GIT_TAG ${FE8_SDL3_TAG}
+        GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(SDL3)
+    # Options menu: Dear ImGui with its SDL3 + SDL_Renderer backends.
+    enable_language(CXX)
+    FetchContent_Declare(imgui
+        GIT_REPOSITORY https://github.com/ocornut/imgui.git
+        GIT_TAG ${FE8_IMGUI_TAG}
+        GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(imgui)
+    add_library(fe8_imgui STATIC
+        ${imgui_SOURCE_DIR}/imgui.cpp
+        ${imgui_SOURCE_DIR}/imgui_draw.cpp
+        ${imgui_SOURCE_DIR}/imgui_tables.cpp
+        ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+        ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp
+        ${imgui_SOURCE_DIR}/backends/imgui_impl_sdlrenderer3.cpp)
+    target_include_directories(fe8_imgui PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
+    target_compile_definitions(fe8_imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS IMGUI_DISABLE_DEMO_WINDOWS
+                                               IMGUI_DISABLE_DEBUG_TOOLS
+                                               IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
+    target_link_libraries(fe8_imgui PUBLIC SDL3::SDL3)
+
+    set(FE8_SDL_SOURCES port/src/host_sdl.c port/src/config.c port/src/menu.cpp)
+    add_executable(fe8_vita ${FE8_SDL_SOURCES})
+    target_compile_definitions(fe8_vita PRIVATE FE8_VITA=1)
     if(FE8_VITA_TEST)
         target_compile_definitions(fe8_vita PRIVATE FE8_VITA_TEST=1)
     endif()
-    target_compile_options(fe8_vita PRIVATE -std=gnu11 -Wall -Wextra)
-    target_link_libraries(fe8_vita PRIVATE fe8_port fe8_game fe8_port)
+    target_compile_options(fe8_vita PRIVATE $<$<COMPILE_LANGUAGE:C>:-std=gnu11> -Wall -Wextra)
+    target_compile_features(fe8_vita PRIVATE cxx_std_17)
+    target_link_libraries(fe8_vita PRIVATE fe8_port fe8_game fe8_port fe8_imgui SDL3::SDL3)
     target_link_options(fe8_vita PRIVATE
         "-Wl,-T,${CMAKE_SOURCE_DIR}/packaging/vita/fe8_vita.ld")
     set_property(TARGET fe8_vita APPEND PROPERTY

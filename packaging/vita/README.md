@@ -15,10 +15,23 @@ The GBA regions are ordinary aligned ELF sections generated into
 sections. The generated `fe8.vpk` uses Title ID `FE8GMEU01` (EU) or
 `FE8GMUS01` (US).
 
+The Vita target builds the shared SDL3 frontend (`port/src/host_sdl.c`,
+`port/src/config.c` and `port/src/menu.cpp`) and Dear ImGui. SDL3 is fetched
+from the tag in `FE8_SDL3_TAG` (`release-3.4.18`, which includes the upstream
+PS Vita backend) and linked statically with the VitaSDK toolchain. The Vita
+host runs fullscreen at 960x544 with the native SceAudio/GXM SDL backends and
+the desktop options menu (save states, video/audio/controls), usable with the
+gamepad or front-touchscreen taps like the in-game touch pad. The only
+Vita-specific host behaviour is the data directory, the missing-ROM error
+screen and the opt-in test hooks below.
+
 Runtime data is read from and written to `ux0:data/super-sacred-stones/`:
 
-- `fe8_eu.gba` or `fe8_us.gba` (region-matched ROM)
+- `fe8_eu.gba` or `fe8_us.gba` (region-matched ROM; missing ROMs show a
+  friendly error screen with this path and the expected SHA-1)
 - `fe8_eu.sav` or `fe8_us.sav` (region-specific cartridge save)
+- `settings.ini` (shared SDL frontend settings; created with defaults on first
+  run, with `skip_intro = true` so boot goes straight to the save menu)
 - `fe8_eu.log` or `fe8_us.log` (region-specific boot log; bounded to 128 KiB
   with a single `.old` rotation backup)
 

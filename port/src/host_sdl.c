@@ -31,9 +31,40 @@
 #include <SDL3/SDL_main.h>
 #include <stdio.h>
 #include <stdlib.h>
+#ifdef __vita__
+#include <psp2/io/fcntl.h>
+#include <psp2/io/stat.h>
+#include <psp2/kernel/clib.h>
+#include <psp2/types.h>
+#endif
 
 #define GBA_FRAME_NS PORT_GBA_FRAME_NS // 280896 cycles / 16.777216 MHz
 #define THUMB_BYTES (GBA_SCREEN_WIDTH * GBA_SCREEN_HEIGHT * 4)
+
+#ifdef __vita__
+#define VITA_DATA_DIR "ux0:data/super-sacred-stones"
+#define VITA_SCREEN_W 960
+#define VITA_SCREEN_H 544
+static char sVitaRegion[4];
+static uint64_t sHostFrames;
+static uint64_t sVitaStartNs;
+static uint16_t sLastKeys;
+#endif
+
+#ifdef FE8_VITA_TEST
+#define VITA_INPUT_SEGMENTS 512
+#define VITA_INPUT_MAX_BYTES 16384
+typedef struct VitaInputSeg { uint64_t start, end; uint16_t keys; } VitaInputSeg;
+static VitaInputSeg sInputSegs[VITA_INPUT_SEGMENTS];
+static int sInputSegCount;
+static bool sInputScript;
+static int sDumpCount;
+static bool sSnapSet;
+static uint64_t sSnapStart, sSnapEnd, sSnapStep;
+static unsigned sAudioPeak;
+static unsigned long long sAudioAbsSum;
+static unsigned long long sAudioSampleCount;
+#endif
 
 static SDL_Window* sWindow;
 static SDL_Renderer* sRenderer;
@@ -102,6 +133,243 @@ static void Toast(const char* fmt, ...)
     va_end(ap);
     sToastUntilNs = SDL_GetTicksNS() + 2000000000ull;
 }
+
+#ifdef __vita__
+static void MakeVitaRegionLower(const char* name, char out[4])
+{
+    int i = 0;
+    for (; i < 3 && name && name[i]; i++) {
+        char c = name[i];
+        out[i] = (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
+    }
+    out[i] = '\0';
+    if (i == 0) {
+        out[0] = 'v'; out[1] = 'i'; out[2] = 't'; out[3] = '\0';
+    }
+}
+#endif
+
+#ifdef FE8_VITA_TEST
+static bool ParseU64(const char* s, uint64_t* out)
+{
+    if (!s || !*s)
+        return false;
+    uint64_t v = 0;
+    for (const char* p = s; *p; p++) {
+        if (*p < '0' || *p > '9')
+            return false;
+        const unsigned digit = (unsigned)(*p - '0');
+        if (v > (~(uint64_t)0 - digit) / 10)
+            return false;
+        v = v * 10 + digit;
+    }
+    *out = v;
+    return true;
+}
+
+static bool ParseKeyList(const char* s, uint16_t* out)
+{
+    uint16_t keys = 0;
+    for (; *s; s++) {
+        switch (*s) {
+        case 'A': keys |= PORT_KEY_A; break;
+        case 'B': keys |= PORT_KEY_B; break;
+        case 'S': keys |= PORT_KEY_START; break;
+        case 's': keys |= PORT_KEY_SELECT; break;
+        case 'R': keys |= PORT_KEY_RIGHT; break;
+        case 'L': keys |= PORT_KEY_LEFT; break;
+        case 'U': keys |= PORT_KEY_UP; break;
+        case 'D': keys |= PORT_KEY_DOWN; break;
+        case 'r': keys |= PORT_KEY_R; break;
+        case 'l': keys |= PORT_KEY_L; break;
+        case '0': keys = 0; break;
+        default: return false;
+        }
+    }
+    *out = keys;
+    return true;
+}
+
+static void LoadInputScript(void)
+{
+    SceUID fd = sceIoOpen(VITA_DATA_DIR "/input.txt", SCE_O_RDONLY, 0);
+    if (fd < 0)
+        return;
+    char* buf = (char*)malloc(VITA_INPUT_MAX_BYTES + 1);
+    if (!buf) {
+        Port_Log("input script: out of memory");
+        sceIoClose(fd);
+        return;
+    }
+    size_t n = 0;
+    bool readError = false;
+    bool byteTruncated = false;
+    for (;;) {
+        if (n == VITA_INPUT_MAX_BYTES) {
+            char extra;
+            SceSSize more = sceIoRead(fd, &extra, 1);
+            if (more > 0)
+                byteTruncated = true;
+            else if (more < 0)
+                readError = true;
+            break;
+        }
+        SceSSize r = sceIoRead(fd, buf + n, (SceSize)(VITA_INPUT_MAX_BYTES - n));
+        if (r < 0) {
+            readError = true;
+            break;
+        }
+        if (r == 0)
+            break;
+        n += (size_t)r;
+    }
+    sceIoClose(fd);
+    if (readError) {
+        Port_Log("input script: read error; ignoring file");
+        free(buf);
+        return;
+    }
+    if (n == 0) {
+        Port_Log("input script: empty");
+        free(buf);
+        return;
+    }
+    if (byteTruncated) {
+        // Only parse lines that were read completely.
+        char* lastNl = NULL;
+        for (size_t i = 0; i < n; i++)
+            if (buf[i] == '\n')
+                lastNl = &buf[i];
+        n = lastNl ? (size_t)(lastNl - buf) + 1 : 0;
+        Port_Log("input script: truncated at %u bytes; parsing complete-line prefix",
+            (unsigned)VITA_INPUT_MAX_BYTES);
+        if (n == 0) {
+            Port_Log("input script: no complete lines before truncation");
+            free(buf);
+            return;
+        }
+    }
+    buf[n] = 0;
+    sInputScript = true;
+    uint64_t cur = 0;
+    int malformed = 0;
+    bool truncatedSegments = false;
+    int lineNo = 0;
+    char* line = buf;
+    char* end = buf + n;
+    while (line < end) {
+        lineNo++;
+        char* nl = memchr(line, '\n', (size_t)(end - line));
+        if (nl)
+            *nl = 0;
+        char* hash = strchr(line, '#');
+        if (hash)
+            *hash = 0;
+        char* p = line;
+        while (*p == ' ' || *p == '\t' || *p == '\r')
+            p++;
+        char* e = p + strlen(p);
+        while (e > p && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r'))
+            *--e = 0;
+        if (*p) {
+            char* tok[5];
+            int ntok = 0;
+            bool tooMany = false;
+            char* q = p;
+            for (;;) {
+                while (*q == ' ' || *q == '\t' || *q == '\r')
+                    q++;
+                if (!*q)
+                    break;
+                if (ntok < 5)
+                    tok[ntok++] = q;
+                else
+                    tooMany = true;
+                while (*q && *q != ' ' && *q != '\t' && *q != '\r')
+                    q++;
+                if (*q)
+                    *q++ = 0;
+            }
+            const char* why = NULL;
+            if (tooMany)
+                why = "too many fields";
+            else if (strcmp(tok[0], "wait") == 0) {
+                uint64_t frames = 0;
+                if (ntok != 2 || !ParseU64(tok[1], &frames))
+                    why = "expected wait <frames>";
+                else if (frames > (~(uint64_t)0) - cur)
+                    why = "frame count overflow";
+                else
+                    cur += frames;
+            } else if (strcmp(tok[0], "press") == 0 || strcmp(tok[0], "tap") == 0) {
+                uint16_t keys = 0;
+                uint64_t frames = 4;
+                if (ntok < 2 || ntok > 3)
+                    why = "expected press <keys> [frames]";
+                else if (!ParseKeyList(tok[1], &keys))
+                    why = "unknown key in key list";
+                else if (ntok == 3 && (!ParseU64(tok[2], &frames) || frames == 0))
+                    why = "invalid frame count";
+                else if (frames > (~(uint64_t)0) - cur)
+                    why = "frame count overflow";
+                else if (sInputSegCount >= VITA_INPUT_SEGMENTS) {
+                    truncatedSegments = true;
+                } else {
+                    sInputSegs[sInputSegCount].start = cur;
+                    sInputSegs[sInputSegCount].end = cur + frames;
+                    sInputSegs[sInputSegCount].keys = keys;
+                    sInputSegCount++;
+                    cur += frames;
+                }
+            } else if (strcmp(tok[0], "snapshot") == 0) {
+                uint64_t start_frame = 0, end_frame = 0, step = 0;
+                if (ntok != 4 || !ParseU64(tok[1], &start_frame) ||
+                    !ParseU64(tok[2], &end_frame) || !ParseU64(tok[3], &step) ||
+                    start_frame > end_frame || step == 0)
+                    why = "expected snapshot <start> <end> <step>";
+                else if (sSnapSet)
+                    why = "duplicate snapshot range";
+                else {
+                    sSnapSet = true;
+                    sSnapStart = start_frame;
+                    sSnapEnd = end_frame;
+                    sSnapStep = step;
+                }
+            } else {
+                why = "unknown command";
+            }
+            if (why) {
+                malformed++;
+                if (malformed <= 8)
+                    Port_Log("input script: line %d malformed: %s", lineNo, why);
+            }
+            if (truncatedSegments)
+                break;
+        }
+        line = nl ? nl + 1 : end;
+    }
+    if (truncatedSegments)
+        Port_Log("input script: truncated at %d segment limit", VITA_INPUT_SEGMENTS);
+    if (malformed > 8)
+        Port_Log("input script: %d additional malformed lines not shown", malformed - 8);
+    Port_Log("input script: %d segments (%llu frames), %d malformed lines",
+        sInputSegCount, (unsigned long long)cur, malformed);
+    if (sSnapSet)
+        Port_Log("input snapshot: frames %llu..%llu every %llu",
+            (unsigned long long)sSnapStart, (unsigned long long)sSnapEnd,
+            (unsigned long long)sSnapStep);
+    free(buf);
+}
+
+static uint16_t ScriptedKeys(uint64_t frame)
+{
+    uint16_t keys = 0;
+    for (int i = 0; i < sInputSegCount; i++)
+        if (frame >= sInputSegs[i].start && frame < sInputSegs[i].end)
+            keys |= sInputSegs[i].keys;
+    return keys;
+}
+#endif
 
 // ---- layout -------------------------------------------------------------------
 
@@ -1193,7 +1461,7 @@ static void MenuApplyConfig(void)
         sTouchVisible = true;
     else if (sConfig.touchControls == PORT_TOUCH_OFF)
         sTouchVisible = false;
-#ifndef __ANDROID__
+#if !defined(__ANDROID__) && !defined(__vita__)
     SDL_SetWindowFullscreen(sWindow, sConfig.fullscreen);
 #endif
     Screen2Apply();
@@ -1286,7 +1554,7 @@ void Port_HostFrameBoundary(void)
 
 // ---- host interface -------------------------------------------------------------
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__vita__)
 int Port_HostSkipIntro(void)
 {
     return sConfig.skipIntro;
@@ -1306,6 +1574,16 @@ bool Port_HostInit(const PortHostConfig* cfg)
             sRomArgPath = arg;
     }
 
+#ifdef __vita__
+    MakeVitaRegionLower(Port_RomRegionName(), sVitaRegion);
+    sceIoMkdir("ux0:data", 0777);
+    sceIoMkdir(VITA_DATA_DIR, 0777);
+    // Keep SDL's touch-to-mouse events enabled (the default): the shared
+    // ImGui Options menu receives pointer input through mouse events, while
+    // in-game touch controls read SDL_EVENT_FINGER_* directly.
+    SDL_SetHint(SDL_HINT_VITA_ENABLE_BACK_TOUCH, "0");
+#endif
+
     SDL_InitFlags initFlags = SDL_INIT_VIDEO | SDL_INIT_GAMEPAD;
     if (!sNoAudio)
         initFlags |= SDL_INIT_AUDIO;
@@ -1315,20 +1593,35 @@ bool Port_HostInit(const PortHostConfig* cfg)
         return false;
     }
 
+#ifdef __vita__
+    sPrefPath = SDL_strdup(VITA_DATA_DIR "/");
+#else
     sPrefPath = SDL_GetPrefPath("fire-emblem-ss-recomp", "fe8");
+#endif
     // Each region keeps its own save and ROM copy: on PC all builds share this
     // folder. The US build keeps the original names.
     const char* suffix = SDL_strcmp(Port_RomRegionName(), "US") == 0 ? "" : Port_RomRegionName();
     SDL_snprintf(sRegionSuffix, sizeof(sRegionSuffix), "%s%s", suffix[0] ? "_" : "", suffix);
     for (char* c = sRegionSuffix; *c; c++)
         *c = (char)SDL_tolower(*c);
+#ifdef __vita__
+    SDL_snprintf(sSavePath, sizeof(sSavePath), VITA_DATA_DIR "/fe8_%s.sav", sVitaRegion);
+#else
     SDL_snprintf(sSavePath, sizeof(sSavePath), "%sfe8%s.sav", sPrefPath ? sPrefPath : "", sRegionSuffix);
+#endif
     SDL_snprintf(sConfigPath, sizeof(sConfigPath), "%ssettings.ini", sPrefPath ? sPrefPath : "");
     PortConfig_Defaults(&sConfig);
     if (!PortConfig_Load(&sConfig, sConfigPath))
         PortConfig_Save(&sConfig, sConfigPath); // first run: write the defaults
     Port_Log("settings: %s", sConfigPath);
 
+#ifdef __vita__
+    if (!SDL_CreateWindowAndRenderer("Fire Emblem: The Sacred Stones", VITA_SCREEN_W, VITA_SCREEN_H,
+                                     SDL_WINDOW_FULLSCREEN, &sWindow, &sRenderer)) {
+        Port_Log("SDL_CreateWindowAndRenderer: %s", SDL_GetError());
+        return false;
+    }
+#else
     const SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
                                   (sConfig.fullscreen ? SDL_WINDOW_FULLSCREEN : 0);
     const int startW = PortConfig_WideWidth(sConfig.widescreen == PORT_WIDE_AUTO ? PORT_WIDE_OFF : sConfig.widescreen, 1.5f);
@@ -1337,6 +1630,7 @@ bool Port_HostInit(const PortHostConfig* cfg)
         Port_Log("SDL_CreateWindowAndRenderer: %s", SDL_GetError());
         return false;
     }
+#endif
     if (!SetFrameWidth(GBA_SCREEN_WIDTH))
         return false;
 
@@ -1355,6 +1649,13 @@ bool Port_HostInit(const PortHostConfig* cfg)
     sSyncLog = SDL_getenv("FE8_SYNC_LOG") != NULL;
     sNextFrameNs = SDL_GetTicksNS();
     sSyncLogNs = sNextFrameNs;
+#ifdef __vita__
+    sVitaStartNs = sNextFrameNs;
+    Port_Log("host init: region=%s save=%s", sVitaRegion, sSavePath);
+#endif
+#ifdef FE8_VITA_TEST
+    LoadInputScript();
+#endif
     return true;
 }
 
@@ -1567,11 +1868,48 @@ static bool Present(uint64_t start)
     return waited;
 }
 
+#ifdef FE8_VITA_TEST
+static void DumpFrame(const uint32_t* abgr, int width, int height)
+{
+    if (!sInputScript || sDumpCount >= 96)
+        return;
+    char path[128];
+    snprintf(path, sizeof(path), VITA_DATA_DIR "/frame_%s_%03d.ppm", sVitaRegion, sDumpCount);
+    SceUID fd = sceIoOpen(path, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0666);
+    if (fd < 0)
+        return;
+    char hdr[32];
+    int hl = snprintf(hdr, sizeof(hdr), "P6\n%d %d\n255\n", width, height);
+    sceIoWrite(fd, hdr, (SceSize)hl);
+    unsigned char row[PORT_MAX_SCREEN_WIDTH * 3];
+    for (int y = 0; y < height; y++) {
+        for (int x = 0; x < width; x++) {
+            uint32_t c = abgr[y * width + x];
+            row[x * 3 + 0] = (unsigned char)((c >> 0) & 0xFF);
+            row[x * 3 + 1] = (unsigned char)((c >> 8) & 0xFF);
+            row[x * 3 + 2] = (unsigned char)((c >> 16) & 0xFF);
+        }
+        sceIoWrite(fd, row, (SceSize)(width * 3));
+    }
+    sceIoClose(fd);
+    Port_Log("frame dump %s (%dx%d)", path, width, height);
+    sDumpCount++;
+}
+#endif
+
 bool Port_HostPresent(const uint32_t* abgr, int width, int height)
 {
     const PortWideLayout layout = Port_WideLastLayout();
     if (!PumpEvents())
         return false;
+#ifdef FE8_VITA_TEST
+    if (sInputScript && (sHostFrames == 0 || (sHostFrames % 600) == 0 || sHostFrames == 2400 ||
+            sHostFrames == 3000 ||
+            (sSnapSet && sHostFrames >= sSnapStart && sHostFrames <= sSnapEnd &&
+                ((sHostFrames - sSnapStart) % sSnapStep) == 0))) {
+        DumpFrame(abgr, width, height);
+    }
+#endif
 
     if (!SetFrameWidth(width))
         return false;
@@ -1644,6 +1982,10 @@ uint16_t Port_HostPollKeys(void)
 
     keys |= TouchKeys();
 
+#ifdef FE8_VITA_TEST
+    keys |= ScriptedKeys(sHostFrames);
+#endif
+
     // After the menu closes, the buttons that closed it may still be held:
     // the game only sees input again once everything was released.
     if (sInputLatch) {
@@ -1657,6 +1999,12 @@ uint16_t Port_HostPollKeys(void)
         keys &= ~(PORT_KEY_LEFT | PORT_KEY_RIGHT);
     if ((keys & (PORT_KEY_UP | PORT_KEY_DOWN)) == (PORT_KEY_UP | PORT_KEY_DOWN))
         keys &= ~(PORT_KEY_UP | PORT_KEY_DOWN);
+#ifdef __vita__
+    if (keys != sLastKeys) {
+        sLastKeys = keys;
+        Port_Log("input keys=0x%03x", (unsigned)keys);
+    }
+#endif
     return keys;
 }
 
@@ -1665,6 +2013,19 @@ void Port_HostQueueAudio(const int16_t* samples, int frames)
     // At most ~100 ms queued: in fast-forward (or if the device falls behind)
     // the extra sound is dropped instead of building up a delay.
     const int maxQueued = PORT_AUDIO_RATE / 10 * 4;
+
+#ifdef FE8_VITA_TEST
+    if (frames > 0) {
+        for (int i = 0; i < frames * 2; i++) {
+            int v = samples[i];
+            unsigned mag = (unsigned)(v < 0 ? -v : v);
+            if (mag > sAudioPeak)
+                sAudioPeak = mag;
+            sAudioAbsSum += mag;
+        }
+        sAudioSampleCount += (unsigned long long)frames * 2;
+    }
+#endif
 
     if (!sAudio || frames <= 0)
         return;
@@ -1729,6 +2090,40 @@ static void WaitLocked(void)
         WaitTick(sSyncFrameNs);
 }
 
+#ifdef __vita__
+static void VitaAfterFrame(void)
+{
+    sHostFrames++;
+    if (sHostFrames == 1) {
+        sVitaStartNs = SDL_GetTicksNS();
+        Port_Log("host frames=1");
+#ifdef FE8_VITA_TEST
+        Port_Log("audio window: peak=%u avg=%llu samples=%llu",
+            sAudioPeak,
+            sAudioSampleCount ? sAudioAbsSum / sAudioSampleCount : 0,
+            sAudioSampleCount);
+        sAudioPeak = 0;
+        sAudioAbsSum = 0;
+        sAudioSampleCount = 0;
+#endif
+    } else if ((sHostFrames % 600) == 0) {
+        const uint64_t now = SDL_GetTicksNS();
+        const double seconds = (double)(now - sVitaStartNs) / 1e9;
+        const double fps = seconds > 0.0 ? (double)(sHostFrames - 1) / seconds : 0.0;
+        Port_Log("host frames=%llu fps=%.2f", (unsigned long long)sHostFrames, fps);
+#ifdef FE8_VITA_TEST
+        Port_Log("audio window: peak=%u avg=%llu samples=%llu",
+            sAudioPeak,
+            sAudioSampleCount ? sAudioAbsSum / sAudioSampleCount : 0,
+            sAudioSampleCount);
+        sAudioPeak = 0;
+        sAudioAbsSum = 0;
+        sAudioSampleCount = 0;
+#endif
+    }
+}
+#endif
+
 void Port_HostWaitFrame(void)
 {
     const bool fast = FastForwarding();
@@ -1738,6 +2133,9 @@ void Port_HostWaitFrame(void)
         LogSyncStats();
     if (sSyncDivisor && !fast) {
         WaitLocked();
+#ifdef __vita__
+        VitaAfterFrame();
+#endif
         return;
     }
     // Frame blending: show the in-between refreshes until the next game frame.
@@ -1749,11 +2147,15 @@ void Port_HostWaitFrame(void)
     }
 
     WaitTick(frameNs);
+#ifdef __vita__
+    VitaAfterFrame();
+#endif
 }
 
 // ---- ROM selection ----------------------------------------------------------------
 
 static char sRomCachePath[1024];
+#ifndef __vita__
 static SDL_AtomicInt sDialogState; // 0 idle, 1 open, 2 done
 static char sPickedPath[2048];
 
@@ -1766,9 +2168,47 @@ static void SDLCALL OnRomPicked(void* userdata, const char* const* files, int fi
         SDL_strlcpy(sPickedPath, files[0], sizeof(sPickedPath));
     SDL_SetAtomicInt(&sDialogState, 2);
 }
+#endif
 
 static uint8_t* LoadWholeFile(const char* path, size_t* size)
 {
+#ifdef __vita__
+    SceIoStat st;
+    memset(&st, 0, sizeof(st));
+    if (sceIoGetstat(path, &st) < 0) {
+        Port_Log("file missing: %s", path);
+        return NULL;
+    }
+    if (st.st_size <= 0 || st.st_size > 32 * 1024 * 1024) {
+        Port_Log("file has invalid size %lld: %s", (long long)st.st_size, path);
+        return NULL;
+    }
+    const size_t len = (size_t)st.st_size;
+    uint8_t* buf = (uint8_t*)malloc(len ? len : 1);
+    if (!buf)
+        return NULL;
+    SceUID fd = sceIoOpen(path, SCE_O_RDONLY, 0);
+    if (fd < 0) {
+        Port_Log("cannot open %s: 0x%08x", path, (unsigned)fd);
+        free(buf);
+        return NULL;
+    }
+    size_t got = 0;
+    while (got < len) {
+        SceSSize n = sceIoRead(fd, buf + got, (SceSize)(len - got));
+        if (n <= 0) {
+            Port_Log("read failed for %s at %u: %d", path, (unsigned)got, (int)n);
+            sceIoClose(fd);
+            free(buf);
+            return NULL;
+        }
+        got += (size_t)n;
+    }
+    sceIoClose(fd);
+    *size = len;
+    Port_Log("ROM file: %s (%u bytes)", path, (unsigned)len);
+    return buf;
+#else
     size_t len = 0;
     void* data = SDL_LoadFile(path, &len);
     if (!data)
@@ -1780,8 +2220,10 @@ static uint8_t* LoadWholeFile(const char* path, size_t* size)
     SDL_free(data);
     *size = len;
     return copy;
+#endif
 }
 
+#ifndef __vita__
 // The first .gba file in the AppImage's folder that is this build's ROM.
 static uint8_t* FindRomNextToAppImage(size_t* size)
 {
@@ -1815,6 +2257,7 @@ static uint8_t* FindRomNextToAppImage(size_t* size)
     SDL_free(files);
     return found;
 }
+#endif
 
 static void DrawRomScreen(const char* error)
 {
@@ -1822,7 +2265,11 @@ static void DrawRomScreen(const char* error)
     int w, h;
 
     SDL_GetWindowSizeInPixels(sWindow, &w, &h);
+#ifdef __vita__
+    scale = (float)h / 260.0f;
+#else
     scale = (float)h / 200.0f;
+#endif
     if (scale < 1.0f)
         scale = 1.0f;
     SDL_SetRenderLogicalPresentation(sRenderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
@@ -1832,6 +2279,22 @@ static void DrawRomScreen(const char* error)
 
     SDL_SetRenderDrawColor(sRenderer, 255, 255, 255, 255);
     SDL_RenderDebugText(sRenderer, 8, 8, "Fire Emblem: The Sacred Stones");
+#ifdef __vita__
+    SDL_SetRenderDrawColor(sRenderer, 255, 180, 120, 255);
+    SDL_RenderDebugText(sRenderer, 8, 28, error ? "The ROM file was rejected:" : "ROM file missing or unreadable:");
+    if (error) {
+        SDL_SetRenderDrawColor(sRenderer, 255, 120, 120, 255);
+        SDL_RenderDebugText(sRenderer, 8, 40, error);
+    }
+    SDL_SetRenderDrawColor(sRenderer, 180, 180, 200, 255);
+    SDL_RenderDebugText(sRenderer, 8, 60, "Copy your own game ROM to:");
+    SDL_RenderDebugText(sRenderer, 8, 72, sRomCachePath);
+    SDL_RenderDebugText(sRenderer, 8, 92, "Expected SHA-1:");
+    SDL_RenderDebugText(sRenderer, 8, 104, Port_RomExpectedSha1());
+    SDL_RenderDebugText(sRenderer, 8, 132, "Restart the game after adding the ROM.");
+    SDL_SetRenderDrawColor(sRenderer, 255, 255, 255, 255);
+    SDL_RenderDebugText(sRenderer, 8, 156, "Press B or Start to exit.");
+#else
     SDL_SetRenderDrawColor(sRenderer, 180, 180, 200, 255);
     SDL_RenderDebugText(sRenderer, 8, 28, "Choose your own ROM dump:");
     SDL_RenderDebugTextFormat(sRenderer, 8, 40, "Fire Emblem: The Sacred Stones (%s)", Port_RomRegionName());
@@ -1846,6 +2309,7 @@ static void DrawRomScreen(const char* error)
     SDL_SetRenderDrawColor(sRenderer, 120, 120, 140, 255);
     SDL_RenderDebugText(sRenderer, 8, 120, "SHA-1:");
     SDL_RenderDebugText(sRenderer, 8, 132, Port_RomExpectedSha1());
+#endif
 
     SDL_SetRenderScale(sRenderer, 1.0f, 1.0f);
     SDL_RenderPresent(sRenderer);
@@ -1854,6 +2318,48 @@ static void DrawRomScreen(const char* error)
 
 uint8_t* Port_HostLoadRom(size_t* size, const char* error)
 {
+#ifdef __vita__
+    SDL_snprintf(sRomCachePath, sizeof(sRomCachePath), "%sfe8_%s.gba", sPrefPath ? sPrefPath : "", sVitaRegion);
+    if (!error) {
+        const char* candidates[2] = { sRomArgPath, sRomCachePath };
+        for (int i = 0; i < 2; i++) {
+            if (!candidates[i] || !*candidates[i])
+                continue;
+            uint8_t* data = LoadWholeFile(candidates[i], size);
+            if (data) {
+                Port_Log("ROM: %s", candidates[i]);
+                return data;
+            }
+        }
+        Port_Log("ROM missing: %s", sRomCachePath);
+    }
+    // Friendly error screen; there is no file picker on Vita.
+    const uint64_t started = SDL_GetTicksNS();
+    for (;;) {
+        SDL_Event e;
+        DrawRomScreen(error);
+        while (SDL_PollEvent(&e)) {
+            if (e.type == SDL_EVENT_QUIT)
+                return NULL;
+            if (e.type == SDL_EVENT_GAMEPAD_ADDED)
+                OpenFirstGamepad();
+            if (e.type == SDL_EVENT_KEY_DOWN) {
+                if (e.key.key == SDLK_ESCAPE || e.key.key == SDLK_AC_BACK || e.key.key == SDLK_B ||
+                    e.key.key == SDLK_BACKSPACE)
+                    return NULL;
+            } else if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+                if (e.gbutton.button == sConfig.bindings[PORT_INPUT_B].button ||
+                    e.gbutton.button == SDL_GAMEPAD_BUTTON_START)
+                    return NULL;
+            } else if (e.type == SDL_EVENT_FINGER_UP || e.type == SDL_EVENT_MOUSE_BUTTON_UP) {
+                return NULL;
+            }
+        }
+        if (SDL_GetTicksNS() - started >= 5000000000ull)
+            return NULL;
+        SDL_Delay(16);
+    }
+#else
     static const SDL_DialogFileFilter filters[] = {
         { "GBA ROM", "gba;bin;agb" },
         { "All files", "*" },
@@ -1939,8 +2445,10 @@ uint8_t* Port_HostLoadRom(size_t* size, const char* error)
         }
         SDL_Delay(16);
     }
+#endif
 }
 
+#ifndef __vita__
 static void ApplyFimbulvetrWindowIcon(void)
 {
     if (!sWindow)
@@ -1963,9 +2471,15 @@ static void ApplyFimbulvetrWindowIcon(void)
         SDL_DestroySurface(surf);
     }
 }
+#endif
 
 void Port_HostRomAccepted(const uint8_t* rom, size_t size)
 {
+#ifdef __vita__
+    // On Vita the ROM is always read in place from ux0:data; no private copy.
+    (void)rom;
+    (void)size;
+#else
     ApplyFimbulvetrWindowIcon();
     // Keep a private copy so the player only picks the file once (on Android
     // the picked content:// URI is not readable after a restart).
@@ -1975,23 +2489,37 @@ void Port_HostRomAccepted(const uint8_t* rom, size_t size)
     SDL_free(existing);
     if (!same && !SDL_SaveFile(sRomCachePath, rom, size))
         Port_Log("can't cache the ROM in %s: %s", sRomCachePath, SDL_GetError());
+#endif
 }
 
 void Port_HostLoadSave(uint8_t* data, size_t size)
 {
     size_t len = 0;
     void* buf = SDL_LoadFile(sSavePath, &len);
-    if (!buf)
+    if (!buf) {
+#ifdef __vita__
+        Port_Log("no save yet: %s", sSavePath);
+#endif
         return;
+    }
     memcpy(data, buf, len < size ? len : size);
     SDL_free(buf);
+#ifdef __vita__
+    Port_Log("save loaded: %s (%u bytes)", sSavePath, (unsigned)len);
+#else
     Port_Log("save loaded: %s", sSavePath);
+#endif
 }
 
 void Port_HostWriteSave(const uint8_t* data, size_t size)
 {
-    if (!SDL_SaveFile(sSavePath, data, size))
+    if (!SDL_SaveFile(sSavePath, data, size)) {
         Port_Log("can't write %s: %s", sSavePath, SDL_GetError());
+    } else {
+#ifdef __vita__
+        Port_Log("save written: %s (%u bytes)", sSavePath, (unsigned)size);
+#endif
+    }
 }
 
 int main(int argc, char** argv)
