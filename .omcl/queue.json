@@ -5756,9 +5756,56 @@
           "event": "facilitator_rewrite",
           "timestamp": "2026-12-17T05:03:12Z",
           "note": "Rewritten to use the shared scenario harness after the user chose SDL3-frontend parity + harness. Attempts reset. Partial m4a fix committed as 8abf277."
+        },
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T16:17:32Z",
+          "finished_at": "2026-12-17T16:17:35Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\V5-10\\attempt_1",
+          "implementor": {
+            "runner": "opencode",
+            "model": "opencode-go/deepseek-v4.1-flash#medium",
+            "tier": "smart",
+            "exit_code": 1,
+            "duration_sec": 3.37,
+            "status": "ERROR",
+            "summary": "",
+            "files_changed": [],
+            "checks_run": [],
+            "blocked_reason": null,
+            "error": "opencode exited with code 1 and no valid JSON result (see C:\\progs\\super-sacred-stones\\.omcl\\runs\\V5-10\\attempt_1\\implementor_stderr.log)."
+          },
+          "reviewer": null
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-17T16:17:35Z",
+          "finished_at": "2026-12-17T16:17:37Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\V5-10\\attempt_2",
+          "implementor": {
+            "runner": "opencode",
+            "model": "opencode-go/deepseek-v4.1-flash#medium",
+            "tier": "smart",
+            "exit_code": 1,
+            "duration_sec": 2.18,
+            "status": "ERROR",
+            "summary": "",
+            "files_changed": [],
+            "checks_run": [],
+            "blocked_reason": null,
+            "error": "opencode exited with code 1 and no valid JSON result (see C:\\progs\\super-sacred-stones\\.omcl\\runs\\V5-10\\attempt_2\\implementor_stderr.log)."
+          },
+          "reviewer": null
+        },
+        {
+          "event": "facilitator_unblock",
+          "timestamp": "2026-12-17T16:22:24Z",
+          "note": "Both attempts failed in seconds: opencode-go/deepseek-v4.1-flash has no #medium variant (only low/high/max). Reverted to #high.",
+          "reset_attempts": true
         }
       ],
-      "blocked_reason": null
+      "blocked_reason": null,
+      "total_duration_sec": 5.59
     },
     {
       "id": "V5-12",
