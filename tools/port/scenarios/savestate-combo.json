@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {"source": "new", "slot": 0},
+  "start": {"chapter_id": 2, "animations": false},
+  "limits": {"frames": 4100, "step_frames": 4000, "wall_seconds": 45},
+  "steps": [
+    {
+      "id": "baseline",
+      "at": {"chapter_id": 2, "milestone": "map_ready"},
+      "op": "edit_units",
+      "units": [{"op": "edit", "select": {"unitId": 129}, "stats": {"maxHp": 40, "hp": 40}}]
+    },
+    {"id": "save-combo", "at": {"frame": 3900}, "op": "press", "keys": "lrU", "frames": 5},
+    {
+      "id": "change-after-save",
+      "at": {"frame": 3930},
+      "op": "edit_units",
+      "units": [{"op": "edit", "select": {"unitId": 129}, "stats": {"hp": 7}}]
+    },
+    {"id": "load-combo", "at": {"frame": 3960}, "op": "press", "keys": "lrD", "frames": 5},
+    {"id": "finish", "at": {"frame": 4000}, "op": "stop"}
+  ],
+  "assertions": [
+    {"id": "entered", "kind": "reach_chapter", "chapter_id": 2, "by_frame": 3900},
+    {
+      "id": "changed",
+      "kind": "unit",
+      "at": {"frame": 3945},
+      "select": {"unitId": 129},
+      "equals": {"stats": {"maxHp": 40, "hp": 7}}
+    },
+    {
+      "id": "restored-by-load-combo",
+      "kind": "unit",
+      "at": {"frame": 3990},
+      "select": {"unitId": 129},
+      "equals": {"stats": {"maxHp": 40, "hp": 40}}
+    }
+  ]
+}

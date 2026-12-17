@@ -21,9 +21,114 @@ from the tag in `FE8_SDL3_TAG` (`release-3.4.18`, which includes the upstream
 PS Vita backend) and linked statically with the VitaSDK toolchain. The Vita
 host runs fullscreen at 960x544 with the native SceAudio/GXM SDL backends and
 the desktop options menu (save states, video/audio/controls), usable with the
-gamepad or front-touchscreen taps like the in-game touch pad. The only
-Vita-specific host behaviour is the data directory, the missing-ROM error
-screen and the opt-in test hooks below.
+gamepad or front-touchscreen taps like the in-game touch pad. Widescreen
+frames fill the 960x544 panel (when integer scaling is off) and all desktop
+scale/filter settings are honoured; unit panel, threat indicators and map
+battle stats use the shared renderer. The only Vita-specific host behaviour is
+the data directory, the missing-ROM error screen, the controller menu/hotkey
+combos below and the opt-in test hooks. Rumble calls are a no-op because the
+PS Vita has no rumble motor.
+
+### Controls and hotkeys
+
+- Press **L + R + SELECT** on the controller to open the options menu (the
+  desktop keyboard bindings and Select+Start menu binding stay unchanged;
+  Select+Start also still works on Vita).
+- In the menu, **D-pad / left stick** navigates, **Cross** activates, **Start**
+  closes, and the front touchscreen works like a mouse (tap controls, drag the
+  touch layout editor). Selecting a page moves controller focus into that page.
+- Save the last used save-state slot with **L + R + Up**; load it with
+  **L + R + Down**. Slots 1-4 and their thumbnails are also available in
+  **Quick saves**, and the slot used is remembered for the combos.
+- Fast forward uses its remappable gamepad binding (`fast_forward`, default
+  R3); the Vita handheld has no clickable stick, so bind it to an available
+  button or right-stick direction in **Controls** if needed. Both Hold and
+  Toggle honour button and stick-direction bindings. Speed and Hold/Toggle
+  are in **Sound and speed**.
+- Skip intro follows `settings.ini` (`[game] skip_intro`, default `true`):
+  turn off **Skip Startup Splashes** to see the startup splashes and EU
+  language picker on the next launch or soft reset.
+
+## Desktop parity checklist
+
+Every desktop menu option, binding-dialog control and hotkey, with its Vita
+status. "Works" means the same shared SDL3/ImGui code is active on Vita; N/A
+entries explain the missing hardware or platform feature.
+
+| Desktop menu option / control / hotkey | Vita status | Notes |
+| --- | --- | --- |
+| Resume | Works | Closes the menu; Start also closes. |
+| Quick saves: slots 1-4 Save / Load | Works | Thumbnails, timestamps and status messages use the same files under `ux0:data/super-sacred-stones/`. Load is disabled for empty slots. |
+| Quick saves hotkey slot tracking | Works | Menu Save/Load selects the slot used by the L+R+Up / L+R+Down combos. |
+| Controls: keyboard binding buttons | N/A | Vita has no physical keyboard; the keyboard column is informational. |
+| Controls: keyboard rebinding capture (Esc cancels) | N/A | No physical keyboard. |
+| Controls: keyboard rebinding Delete to clear a binding | N/A | No physical keyboard. |
+| Controls: gamepad binding buttons for A, B, Select, Start, Right, Left, Up, Down, R, L, Fast forward | Works | Touch/controller picks a row, then a button or stick direction is captured. |
+| Controls: gamepad rebinding capture (button or stick direction, 5 s timeout) | Works | Capture dialog accepts a gamepad button or axis motion; the 5 s timeout cancels unattended gamepad capture. |
+| Binding dialog: Cancel | Works | Touchscreen activates the shared Cancel button to cancel a pending keyboard or gamepad rebind. |
+| Binding dialog: Clear | Works | Touchscreen activates the shared Clear button to clear a pending gamepad button/axis binding (and a keyboard binding with an external keyboard). |
+| Controls: Stick dead zone | Works | Applies to the Vita analog sticks, external pads and fast-forward axis bindings. |
+| Controls: Reset controls | Works | Restores the shared defaults. |
+| Video: Fullscreen | N/A | The Vita host is always fullscreen at 960x544; the checkbox is hidden. |
+| Video: Skip Startup Splashes | Works | Persists `[game] skip_intro`; applies next launch/soft reset. |
+| Video: Integer scaling (even pixels) | Works | Whole-pixel multiples (3x at 960x544) with centred margins. |
+| Video: Smooth filter (bilinear) | Works | Shared SDL texture scale mode. |
+| Video: Effect: None / LCD / CRT | Works | Shared render-target mask; honours the same setting as desktop. |
+| Video: Widescreen (Off / Auto / 16:10 / 16:9 / 2:1) | Works | Widescreen frames fill 960x544 when integer scaling is off; Off is centred 3:2. |
+| Video: Widescreen unit panel | Works | Shared unit panel renderer, including names/stats/icons. |
+| Video: Threat indicators | Works | Shared movement-selection overlay. |
+| Video: Map battle stats | Works | Shared HIT/MT/CRT box and sidebar card during map-only battles. |
+| Video: Vertical sync (VSync) | Works | Shared SDL renderer VSync setting. |
+| Video: Match the game speed to the display | Works | Shared display-sync pacing and audio-ratio code (60 Hz on Vita). |
+| Video: Blend frames | Works | Shared frame blending on high-refresh/unsupported-rate displays. |
+| Video: smoothness status line | Works | Reports the current display rate and mode. |
+| Sound and speed: Volume | Works | Shared SDL audio stream gain. |
+| Sound and speed: Fast-forward Speed (x2-x10) | Works | Shared pacing code. |
+| Sound and speed: Fast-forward Hold / Toggle | Works | Works with the remappable gamepad button or stick-direction binding. |
+| Sound and speed: fast-forward key/gamepad binding hint | Works | Shows the current keyboard and gamepad bindings from `settings.ini`. |
+| Touch controls: Show (Automatic / Always / Never) | Works | Front touchscreen is detected as touch; gamepad hides the pad in Automatic. |
+| Touch controls: Opacity | Works | Shared touch pad rendering. |
+| Touch controls: Edit position and size... | Works | Opens the shared touch layout editor via touch/controller. |
+| Touch layout editor: Size slider | Works | Adjusts the selected touch button radius. |
+| Touch layout editor: Function combo | Works | Rebinds a selected non-menu touch button to a GBA input; the menu button shows its fixed message. |
+| Touch layout editor: Opacity slider | Works | Adjusts touch pad opacity (5-100%). |
+| Touch layout editor: Done | Works | Closes the editor and applies the layout. |
+| Touch layout editor: Reset | Works | Restores the default touch layout from inside the editor. |
+| Touch controls: Reset layout | Works | Restores the default touch layout. |
+| Second screen and rumble: Gamepad rumble | N/A | No rumble motor on Vita; rumble calls are a no-op and the control is disabled. |
+| Second screen and rumble: Device vibration | N/A | Android-only device vibrator; not shown/available on Vita. |
+| Second screen and rumble: Strength | N/A | Rumble strength is a no-op on Vita; control is disabled. |
+| Second screen and rumble: Off / Battle map / Unit and battle forecast / Army list | N/A | Vita has a single display; radios are disabled and no second window is opened. |
+| Second screen tabs and buttons | N/A | No second screen exists on Vita. |
+| Quit game | Works | Exits the app back to VitaShell/livearea. |
+| Escape opens the options menu | N/A | No keyboard; use L+R+SELECT, Select+Start or the touch menu button. |
+| F1 opens the options menu | N/A | No keyboard; use L+R+SELECT, Select+Start or the touch menu button. |
+| Android Back opens the options menu | N/A | Android-only back button; not present on Vita. |
+| Guide button opens the options menu | N/A | The Vita controller has no Guide button; use L+R+SELECT. |
+| Select+Start opens the options menu | Works | Shared Select+Start combo (excluding A+B soft reset) remains active on Vita. |
+| L+R+SELECT opens the options menu | Works | Documented Vita controller combo. |
+| Touch menu button (top of touch pad) | Works | Opens the same menu from the front touchscreen. |
+| Menu close (Start or Escape) | Works | Start closes on Vita; Escape is N/A (no keyboard). |
+| Keyboard menu navigation and activation (arrows/Tab, Enter/Space, Esc) | N/A | No physical keyboard; the shared ImGui keyboard navigation code is unchanged. |
+| Controller menu navigation and activation (D-pad / left stick, Cross, Start) | Works | ImGui gamepad navigation, including focus moving into the selected page on Vita. |
+| Touch/mouse menu interaction | Works | Front touchscreen taps map to ImGui pointer input; layout editor dragging works. |
+| Fullscreen toggle (F11) | N/A | Always fullscreen; no keyboard. |
+| Save state hotkey (F5) | N/A | No keyboard; use L+R+Up or Quick saves. |
+| Load state hotkey (F8) | N/A | No keyboard; use L+R+Down or Quick saves. |
+| Save state controller combo (L+R+Up) | Works | Edge-triggered; saves the last slot used in Quick saves. Combo buttons are not passed to the game. Covered by `tools/port/scenarios/savestate-combo.json`. |
+| Load state controller combo (L+R+Down) | Works | Edge-triggered; loads the last slot used in Quick saves. Combo buttons are not passed to the game. Covered by `tools/port/scenarios/savestate-combo.json`. |
+| Fast-forward keyboard binding (default Tab) | N/A | No keyboard; use the remappable gamepad binding. |
+| Fast-forward gamepad button binding | Works | Remappable; default R3 is absent on Vita hardware, so bind an available button or stick direction in Controls. |
+| Fast-forward gamepad axis binding (right-stick direction) | Works | Hold uses the thresholded axis level; Toggle flips once per threshold crossing. |
+| GBA keyboard bindings | N/A | No keyboard; use the Vita controller or touch pad. |
+| `window_scale` settings.ini option | N/A | Fixed 960x544 fullscreen output on Vita. |
+| `fullscreen` settings.ini option | N/A | Always fullscreen on Vita. |
+| `vsync`, `integer_scaling`, `smooth_scaling`, `filter`, `sync_to_display`, `frame_blend`, `widescreen`, `widescreen_unit_panel`, `engage_indicators`, `map_battle_stats` settings.ini options | Works | Same shared settings.ini keys as desktop. |
+| `[game] skip_intro` settings.ini option | Works | Same as Skip Startup Splashes. |
+| `[audio] volume`, `[input] touch_controls`, `touch_opacity`, `stick_deadzone`, `fast_forward_speed`, `fast_forward_toggle` settings.ini options | Works | Same shared settings.ini keys as desktop. |
+| `[keyboard]`, `[gamepad]`, `[touch]` bindings/layout in settings.ini | Works | Read, applied and saved; keyboard bindings are usable only with an external keyboard. |
+| `[rumble]` settings.ini options | N/A | Accepted and persisted for compatibility, but no-op on Vita. |
+| `second_screen` settings.ini option | N/A | Accepted for compatibility, but no-op on Vita. |
 
 Runtime data is read from and written to `ux0:data/super-sacred-stones/`:
 
@@ -61,6 +166,32 @@ In a `FE8_VITA_TEST=ON` build, ignored VitaFS files under
   log instead of silently truncating.
 - `warp.txt` holds a chapter number and provides the same chapter warp as
   desktop `FE8_WARP`; malformed or truncated contents are logged and ignored.
+
+## Parity scenarios
+
+The shared harness scenarios `tools/port/scenarios/vita-display-parity.json`
+(widescreen + unit panel + threat indicators + map battle stats, captured
+with `dump_screen`) and `tools/port/scenarios/vita-menu-parity.json` (opens
+the ImGui menu with L+R+SELECT, navigates to the Touch controls Show toggle
+with the D-pad, asserts the menu captures exist and verifies the controlled
+`settings.ini` value changes from `auto` to `on`) can be run on the desktop
+SDL test build and on Vita3K:
+
+```sh
+cmake -S . -B build-vita-test-eu -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE="${VITASDK:-C:/progs/vitasdk}/share/vita.toolchain.cmake" \
+  -DFE8_HOST=vita -DFE8_REGION=eu -DFE8_VITA_TEST=ON
+cmake --build build-vita-test-eu
+python tools/port/test_harness.py --target vita3k --install-vpk \
+  --vpk build-vita-test-eu/fe8.vpk \
+  --scenario tools/port/scenarios/vita-display-parity.json \
+  --scenario tools/port/scenarios/vita-menu-parity.json \
+  --out build-vita-test-eu/parity-runs --jobs 1
+```
+
+The desktop build uses the same scenario files with `--target sdl` (or
+`--target headless` for the compile/build checks); `dump_screen` output is
+written next to `trace.jsonl` in each run directory.
 
 ## Link layout checks
 

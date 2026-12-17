@@ -48,6 +48,10 @@ void PortMenu_Open(void);
 bool PortMenu_IsOpen(void);
 // Feeds an SDL event to the menu (only while it is open).
 void PortMenu_HandleEvent(const SDL_Event* e);
+#ifdef FE8_TEST_HARNESS
+// Scenario harness: controller keys (PORT_KEY_*) acting as a virtual gamepad.
+void PortMenu_SetTestKeys(uint16_t keys);
+#endif
 // Builds and draws one frame of the menu over whatever is already rendered.
 void PortMenu_Render(void);
 // Layout editor active: the host draws the whole touch pad under the menu.

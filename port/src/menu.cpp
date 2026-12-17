@@ -3,6 +3,7 @@
 // game. Works with a gamepad (d-pad + south button, Start closes), keyboard
 // (arrows + Enter, Esc closes), mouse and touch.
 #include "port_menu.h"
+#include "port.h"
 #include "port_screen2.h"
 
 #include "imgui.h"
@@ -46,6 +47,7 @@ PortMenuHost sHost;
 bool sReady;
 bool sOpen;
 int sPage = PAGE_STATES;
+bool sFocusPage; // move controller/keyboard focus into the page after selecting a tab
 float sScale;
 ImGuiStyle sBaseStyle;
 
@@ -54,6 +56,12 @@ CaptureDevice sCapture = CAPTURE_NONE;
 int sCaptureInput;
 Uint64 sCaptureStartNs;
 bool sNavHeld; // gamepad navigation off until every button is released
+#ifdef FE8_TEST_HARNESS
+uint16_t sTestKeys;
+uint16_t sTestPrevKeys;
+bool sTestFresh;
+bool sTestDriven; // scenario harness injected virtual gamepad input
+#endif
 
 // Touch layout editor
 bool sEditing;
@@ -62,7 +70,7 @@ bool sDragging;
 float sDragDx, sDragDy;
 ImVec2 sEditorMin, sEditorMax; // the editor's panel, in render pixels
 
-char sStatus[128];
+char sStatus[256];
 
 PortConfig& Config()
 {
@@ -104,11 +112,28 @@ void UpdateScale()
     style.FontScaleDpi = scale;
 }
 
+// Automatically move focus into a newly selected page only on Vita (where the
+// controller is the primary menu input) and for scenario-driven virtual input.
+// Desktop and Android production builds keep focus on the sidebar entry.
+bool AutoFocusPage()
+{
+#if defined(__vita__) || defined(FE8_VITA)
+    return true;
+#elif defined(FE8_TEST_HARNESS)
+    return sTestDriven;
+#else
+    return false;
+#endif
+}
+
 bool AnyGamepadInputHeld()
 {
     int count = 0;
     SDL_JoystickID* ids = SDL_GetGamepads(&count);
     bool held = false;
+#ifdef FE8_TEST_HARNESS
+    held = sTestDriven && sTestKeys != 0;
+#endif
     for (int i = 0; i < count && !held; i++) {
         SDL_Gamepad* pad = SDL_GetGamepadFromID(ids[i]);
         if (!pad)
@@ -197,6 +222,7 @@ void Close()
     sEditing = false;
     sDragging = false;
     sCapture = CAPTURE_NONE;
+    sFocusPage = false;
 }
 
 void StartCapture(int input, CaptureDevice device)
@@ -222,7 +248,11 @@ void PageStates()
     const float thumbH = 64.0f * sScale;
     const float thumbW = thumbH * 1.5f;
 
+#if defined(__vita__) || defined(FE8_VITA)
+    ImGui::TextWrapped("Save your game at any moment. L+R+Up saves and L+R+Down loads the last slot used.");
+#else
     ImGui::TextWrapped("Save your game at any moment. F5 saves and F8 loads the last slot used.");
+#endif
     ImGui::Spacing();
     for (int slot = 1; slot <= PORT_STATE_SLOTS; slot++) {
         char info[64] = "";
@@ -373,24 +403,38 @@ void PageExtras()
     bool changed = false;
 
     ImGui::SeparatorText("Rumble");
+#if defined(__vita__) || defined(FE8_VITA)
+    ImGui::BeginDisabled();
+#endif
     changed |= ImGui::Checkbox("Gamepad rumble", &cfg.rumbleGamepad);
 #ifdef __ANDROID__
     changed |= ImGui::Checkbox("Device vibration", &cfg.rumbleDevice);
 #endif
     changed |= ImGui::SliderInt("Strength", &cfg.rumbleStrength, 0, 100, "%d %%");
+#if defined(__vita__) || defined(FE8_VITA)
+    ImGui::EndDisabled();
+#endif
     Hint("On every hit in battle, stronger for big hits and critical hits, and strongest for the blow "
          "that defeats a unit.");
+#if defined(__vita__) || defined(FE8_VITA)
+    Hint("The PS Vita has no rumble motor, so rumble is a no-op on this device.");
+#endif
     if (changed)
         sHost.applyConfig();
 
     ImGui::Spacing();
     ImGui::SeparatorText("Second screen");
-#ifdef __ANDROID__
+#if defined(__vita__) || defined(FE8_VITA)
+    Hint("The PS Vita has a single display, so the second screen is not available on this device.");
+#elif defined(__ANDROID__)
     Hint("On devices with two screens, like the AYN Thor, this shows on the lower one.");
 #else
     Hint("Opens in a second window (on another monitor if there is one).");
 #endif
     ImGui::Spacing();
+#if defined(__vita__) || defined(FE8_VITA)
+    ImGui::BeginDisabled();
+#endif
     for (int m = 0; m < PORT_SCREEN2_COUNT; m++) {
         if (ImGui::RadioButton(kModes[m].name, cfg.secondScreen == m)) {
             cfg.secondScreen = m;
@@ -400,6 +444,9 @@ void PageExtras()
         Hint(kModes[m].help);
         ImGui::Unindent();
     }
+#if defined(__vita__) || defined(FE8_VITA)
+    ImGui::EndDisabled();
+#endif
     ImGui::Spacing();
     Hint("The tabs at the top of the second screen switch between the views while you play, and its buttons "
          "press A, B, L, R, Select and Start.");
@@ -602,6 +649,7 @@ void MainWindow()
     for (int i = 0; i < PAGE_COUNT; i++) {
         if (ImGui::Selectable(kPageNames[i], sPage == i)) {
             sPage = i;
+            sFocusPage = AutoFocusPage();
             sStatus[0] = '\0';
         }
     }
@@ -616,6 +664,10 @@ void MainWindow()
     ImGui::BeginChild("page", ImVec2(0, 0), ImGuiChildFlags_NavFlattened);
     ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x * 0.55f);
     ImGui::SeparatorText(kPageNames[sPage]);
+    if (sFocusPage) {
+        ImGui::SetKeyboardFocusHere(0);
+        sFocusPage = false;
+    }
     switch (sPage) {
     case PAGE_STATES: PageStates(); break;
     case PAGE_CONTROLS: PageControls(); break;
@@ -740,12 +792,26 @@ void PortMenu_Open(void)
     // Buttons used to open the menu are probably still held.
     SetGamepadNav(false);
     sNavHeld = true;
+#ifdef FE8_TEST_HARNESS
+    sTestKeys = 0;
+    sTestPrevKeys = 0;
+    sTestFresh = true;
+    sTestDriven = false;
+#endif
 }
 
 bool PortMenu_IsOpen(void)
 {
     return sOpen;
 }
+
+#ifdef FE8_TEST_HARNESS
+void PortMenu_SetTestKeys(uint16_t keys)
+{
+    sTestKeys = keys;
+    sTestDriven = true;
+}
+#endif
 
 bool PortMenu_EditingTouchPad(void)
 {
@@ -782,6 +848,26 @@ void PortMenu_Render(void)
 {
     if (!sOpen)
         return;
+#ifdef FE8_TEST_HARNESS
+    if (!sTestDriven) {
+        // Not a scenario run: the menu takes real input only.
+    } else if (sTestFresh) {
+        sTestPrevKeys = sTestKeys;
+        sTestFresh = false;
+    } else {
+        if ((sTestKeys & PORT_KEY_START) && !(sTestPrevKeys & PORT_KEY_START)) {
+            if (sEditing) {
+                sEditing = false;
+                sHost.applyConfig();
+            } else {
+                Close();
+            }
+        }
+        sTestPrevKeys = sTestKeys;
+        if (!sOpen)
+            return;
+    }
+#endif
     if (sNavHeld && !AnyGamepadInputHeld()) {
         sNavHeld = false;
         SetGamepadNav(true);
@@ -792,6 +878,24 @@ void PortMenu_Render(void)
     UpdateScale();
     ImGui_ImplSDLRenderer3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
+#ifdef FE8_TEST_HARNESS
+    // Virtual gamepad navigation for scenario tests (real gamepad polling in
+    // the SDL3 backend is overwritten by these explicit key states).
+    if (sTestDriven) {
+        ImGuiIO& testIo = ImGui::GetIO();
+        testIo.BackendFlags |= ImGuiBackendFlags_HasGamepad;
+        testIo.AddKeyEvent(ImGuiKey_GamepadDpadUp, (sTestKeys & PORT_KEY_UP) != 0);
+        testIo.AddKeyEvent(ImGuiKey_GamepadDpadDown, (sTestKeys & PORT_KEY_DOWN) != 0);
+        testIo.AddKeyEvent(ImGuiKey_GamepadDpadLeft, (sTestKeys & PORT_KEY_LEFT) != 0);
+        testIo.AddKeyEvent(ImGuiKey_GamepadDpadRight, (sTestKeys & PORT_KEY_RIGHT) != 0);
+        testIo.AddKeyEvent(ImGuiKey_GamepadFaceDown, (sTestKeys & PORT_KEY_A) != 0);
+        testIo.AddKeyEvent(ImGuiKey_GamepadFaceRight, (sTestKeys & PORT_KEY_B) != 0);
+        testIo.AddKeyEvent(ImGuiKey_GamepadStart, (sTestKeys & PORT_KEY_START) != 0);
+        testIo.AddKeyEvent(ImGuiKey_GamepadBack, (sTestKeys & PORT_KEY_SELECT) != 0);
+        testIo.AddKeyEvent(ImGuiKey_GamepadL1, (sTestKeys & PORT_KEY_L) != 0);
+        testIo.AddKeyEvent(ImGuiKey_GamepadR1, (sTestKeys & PORT_KEY_R) != 0);
+    }
+#endif
     ImGui::NewFrame();
     if (sEditing)
         EditorWindow();

@@ -377,7 +377,7 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
 uint16_t Port_HostPollKeys(void)
 {
     if (Harness_Active())
-        return Harness_Keys();
+        return Harness_Keys() & PORT_KEY_MASK;
     const uint64_t frame = Port_FrameCount() + 1;
     uint16_t keys = 0;
 

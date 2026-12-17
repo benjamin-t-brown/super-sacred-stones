@@ -64,6 +64,69 @@ def read_json(path):
                       parse_constant=invalid_constant)
 
 
+def render_settings_file(settings):
+    if not isinstance(settings, dict):
+        raise InputError("$.settings must be an object of sections")
+    lines = []
+    for section, values in settings.items():
+        if not isinstance(section, str) or not section or not isinstance(values, dict):
+            raise InputError("$.settings sections must be named objects")
+        if "\n" in section or "\r" in section or "[" in section or "]" in section:
+            raise InputError(f"$.settings section {section!r} has invalid characters")
+        lines.append(f"[{section}]")
+        for key, value in values.items():
+            if not isinstance(key, str) or not key or "=" in key or "\n" in key or "\r" in key:
+                raise InputError(f"$.settings.{section} keys must be nonempty strings without '='")
+            if isinstance(value, bool):
+                text = "true" if value else "false"
+            elif isinstance(value, (int, str)):
+                text = str(value)
+            else:
+                raise InputError(f"$.settings.{section}.{key} must be a boolean, integer or string")
+            if "\n" in text or "\r" in text:
+                raise InputError(f"$.settings.{section}.{key} must not contain newlines")
+            lines.append(f"{key} = {text}")
+        lines.append("")
+    return "\n".join(lines) + "\n"
+
+
+def stage_settings(directory, run_dir, settings):
+    """Write a scenario's controlled settings.ini into the game's run directory.
+
+    Scenario runs keep settings.ini (and save states) in their run directory,
+    so the player's own settings are never read or changed. The run directory
+    also keeps the staged file as settings.initial.ini for settings assertions;
+    the game leaves its final settings.ini next to it.
+    """
+    if settings is None:
+        return
+    text = render_settings_file(settings)
+    for path in (run_dir / "settings.ini", directory / "settings.initial.ini"):
+        path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def parse_settings_file(path):
+    values = {}
+    section = ""
+    for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw
+        for marker in (";", "#"):
+            position = line.find(marker)
+            if position >= 0:
+                line = line[:position]
+        line = line.strip()
+        if not line:
+            continue
+        if line.startswith("[") and "]" in line:
+            section = line[1:line.index("]")]
+            continue
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        values[(section, key.strip())] = value.strip()
+    return values
+
+
 def scenarios(path):
     config = read_json(path)
     if not isinstance(config, dict):
@@ -444,8 +507,62 @@ def check_ppm(assertion, trace, directory):
     return None
 
 
+def check_capture(assertion, trace, directory):
+    name = assertion["name"]
+    if not any(record["type"] == "ppm" and record.get("name") == name for record in trace):
+        return f"missing capture record for {name!r}"
+    path = directory / f"{name}.ppm"
+    if not path.is_file():
+        return f"missing capture file for {name!r}"
+    try:
+        with path.open("rb") as stream:
+            if stream.readline(64) != b"P6\n":
+                return f"invalid P6 header for {name!r}"
+            dimensions = stream.readline(64).split()
+            if len(dimensions) != 2:
+                return f"invalid P6 dimensions for {name!r}"
+            try:
+                width, height = int(dimensions[0]), int(dimensions[1])
+            except ValueError:
+                return f"invalid P6 dimensions for {name!r}"
+            if width <= 0 or height <= 0:
+                return f"invalid P6 dimensions for {name!r}"
+            if stream.readline(64) != b"255\n":
+                return f"invalid P6 header for {name!r}"
+            length = width * height * 3
+            pixels = stream.read(length + 1)
+    except OSError as error:
+        return f"cannot read capture {name!r}: {error}"
+    if len(pixels) != length:
+        return f"expected {length} RGB bytes for {name!r}, got {len(pixels)}"
+    return None
+
+
+def check_settings(assertion, directory):
+    section, key, expected = assertion["section"], assertion["key"], assertion["value"]
+    final = directory / "settings.ini"
+    if not final.is_file():
+        return f"missing final settings.ini snapshot for [{section}] {key}"
+    actual = parse_settings_file(final).get((section, key))
+    if actual != expected:
+        return f"expected final [{section}] {key} = {expected!r}, got {actual!r}"
+    if "initial" in assertion:
+        initial = directory / "settings.initial.ini"
+        if not initial.is_file():
+            return f"missing controlled initial settings.ini snapshot for [{section}] {key}"
+        actual_initial = parse_settings_file(initial).get((section, key))
+        if actual_initial != assertion["initial"]:
+            return (f"expected initial [{section}] {key} = {assertion['initial']!r}, "
+                    f"got {actual_initial!r}")
+    return None
+
+
 def assertion_error(assertion, trace, directory):
     kind = assertion["kind"]
+    if kind == "capture":
+        return check_capture(assertion, trace, directory)
+    if kind == "settings":
+        return check_settings(assertion, directory)
     if kind == "survive_frames":
         actual = trace[-1]["frame"]
         return f"expected {assertion['frames']} frames, got {actual}" if actual < assertion["frames"] else None
@@ -767,9 +884,13 @@ def execute(args, entry, dependency_dir=None):
         plan.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
         if args.target == "vita3k":
             prepare_vita_test(config, directory)
+            stage_settings(directory, VITA3K_RUN, config.get("settings"))
             status, diagnostic = run_vita3k(directory, timeout)
         else:
-            command = [str(args.exe), "--rom", str(args.rom), "--scenario", str(plan), "--out", str(directory)]
+            if args.target == "sdl":
+                stage_settings(directory, directory, config.get("settings"))
+            command = [str(args.exe), "--rom", str(args.rom), "--scenario", str(plan),
+                       "--out", str(directory)]
             if args.target == "sdl":
                 command.insert(1, "--no-audio")
             if args.gdb:

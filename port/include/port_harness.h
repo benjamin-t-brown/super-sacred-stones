@@ -10,6 +10,12 @@ enum {
     HARNESS_STAT_COUNT = 10,
     HARNESS_RANK_COUNT = 8,
     HARNESS_ITEM_COUNT = 5,
+    // Virtual right-stick directions in scenario press key bitfields
+    // (x/X = rightx +/-; y/Y = righty +/-), above the GBA PORT_KEY_MASK bits.
+    HARNESS_AXIS_RIGHTX_POS = 1 << 10,
+    HARNESS_AXIS_RIGHTX_NEG = 1 << 11,
+    HARNESS_AXIS_RIGHTY_POS = 1 << 12,
+    HARNESS_AXIS_RIGHTY_NEG = 1 << 13,
 };
 
 enum HarnessStat {

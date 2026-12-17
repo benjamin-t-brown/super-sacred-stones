@@ -238,7 +238,7 @@ const struct PortPanelGlyph* Port_UnitPanelGlyph(unsigned char ch)
         if (RomRemaining(gEuTextGlyphs_System) < sizeof(gEuTextGlyphs_System))
             return NULL;
         for (unsigned i = 0; i < ARRAY_COUNT(sGlyphs); i++) {
-            const void *raw = (const void *)(uintptr_t)gEuTextGlyphs_System[i];
+            const void *raw = EU_ROM_PTR(gEuTextGlyphs_System, i);
             if (raw && RomRemaining(raw) < 72) // ROM Glyph: 8-byte header and sixteen 32-bit rows.
                 return NULL;
         }
@@ -356,7 +356,7 @@ static void DecodeBattleSprite(struct Art *art)
             if (pos + 12 > scriptSize)
                 break;
             const u32 offset = ReadWord(sScript + pos + 8);
-            const void *sheet = (const void *)(uintptr_t)ReadWord(sScript + pos + 4);
+            const void *sheet = GBA_GET(const void *, ReadWord(sScript + pos + 4));
             if (offset < oamSize) {
                 const size_t sheetSize = DecodeLz(sheet, sSheet, sizeof(sSheet));
                 if (sheetSize && ComposeObjects(art, sOam + offset, oamSize - offset, sheetSize, palette))

@@ -290,7 +290,7 @@ static void Steps(Scenario *config, const Json *array)
             break;
         case PRESS: {
             const char *keys = String(v, "keys", true);
-            const char *accepted = "ABsSRLUDrl";
+            const char *accepted = "ABsSRLUDrlxXyY";
             if (keys && keys[strspn(keys, accepted)])
                 Invalid("keys", JsonGet(v, "keys"), "unknown key");
             else if (keys)
@@ -335,10 +335,13 @@ static void Steps(Scenario *config, const Json *array)
 
 static void Assertions(Scenario *config, const Json *array)
 {
-    static const char *const kinds[] = {"reach_chapter","survive_frames","unit","popup","ppm","campaign_end"};
+    static const char *const kinds[] = {
+        "reach_chapter","survive_frames","unit","popup","ppm","campaign_end","capture","settings"
+    };
     static const char *const fields[] = {
         "id kind chapter_id visit by_frame turn","id kind frames","id kind at select exists equals",
         "id kind chapter_id text msg_ids by_frame","id kind name width height sha256","id kind route by_frame",
+        "id kind name","id kind section key value initial",
     };
     int count = JsonCount(array);
     if (!count)
@@ -409,6 +412,16 @@ static void Assertions(Scenario *config, const Json *array)
         case 5:
             CHOICE(v, "route", HarnessRoutes, -2);
             break;
+        case 6:
+            if (!SafeName(String(v, "name", true)))
+                Invalid("name", JsonGet(v, "name"), "expected safe capture basename");
+            break;
+        case 7:
+            String(v, "section", true);
+            String(v, "key", true);
+            String(v, "value", true);
+            String(v, "initial", false);
+            break;
         }
     }
     sPath = "$";
@@ -451,7 +464,7 @@ static void Sweep(Scenario *config, const Json *v)
 void Harness_Parse(Scenario *config, const Json *v, const char *path)
 {
     sPath = "$";
-    Object(v, "version mode save start display seed limits sweep steps assertions expect");
+    Object(v, "version mode save start display settings seed limits sweep steps assertions expect");
     Int(v, "version", 1, 1, -2);
     const Json *expect = JsonGet(v, "expect");
     if (expect) {
@@ -522,6 +535,30 @@ void Harness_Parse(Scenario *config, const Json *v, const char *path)
     Port_WideSetUnitPanel(panel);
     Port_ThreatSetEnabled(Flag(display, "threat_indicators", false));
     Port_MapBattleSetEnabled(Flag(display, "map_battle_stats", false));
+
+    // Optional host settings staged into settings.ini by tools/port/test_harness.py
+    // before launch, then verified after the run with the settings assertion.
+    const Json *settings = JsonGet(v, "settings");
+    if (settings) {
+        sPath = "$.settings";
+        if (settings->type != JSON_OBJECT) {
+            Invalid("", settings, "expected object");
+        } else {
+            for (const Json *section = settings->child; section && !Harness_Status(); section = section->next) {
+                if (!section->key || !*section->key || section->type != JSON_OBJECT) {
+                    Invalid(section->key ? section->key : "", section, "expected section object");
+                    break;
+                }
+                for (const Json *entry = section->child; entry; entry = entry->next) {
+                    if (!entry->key || !*entry->key ||
+                        (entry->type != JSON_STRING && entry->type != JSON_INTEGER && entry->type != JSON_BOOLEAN)) {
+                        Invalid(entry->key ? entry->key : "", entry, "expected scalar setting value");
+                        break;
+                    }
+                }
+            }
+        }
+    }
 
     sPath = "$.limits";
     const Json *limits = JsonGet(v, "limits");

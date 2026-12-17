@@ -1,0 +1,174 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {
+    "source": "new",
+    "slot": 0
+  },
+  "start": {
+    "chapter_id": 2,
+    "animations": false
+  },
+  "display": {
+    "widescreen": true,
+    "unit_panel": true,
+    "threat_indicators": true,
+    "map_battle_stats": true
+  },
+  "limits": {
+    "frames": 4600,
+    "step_frames": 4200,
+    "wall_seconds": 45
+  },
+  "steps": [
+    {
+      "id": "combat-fixture",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "edit_units",
+      "units": [
+        {
+          "op": "edit",
+          "select": {
+            "charId": 1,
+            "faction": "blue"
+          },
+          "x": 2,
+          "y": 2,
+          "ranks": {
+            "sword": 251
+          },
+          "items": [
+            {
+              "itemId": 9
+            }
+          ]
+        },
+        {
+          "op": "edit",
+          "select": {
+            "unitId": 129
+          },
+          "x": 2,
+          "y": 3,
+          "stats": {
+            "maxHp": 40,
+            "hp": 40
+          },
+          "items": [
+            {
+              "itemId": 1
+            }
+          ],
+          "ranks": {
+            "sword": 121
+          }
+        }
+      ]
+    },
+    {
+      "id": "select-unit",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "display-selection",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "dump_screen",
+      "name": "display-selection"
+    },
+    {
+      "id": "attack-input-2",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "attack-input-3",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "attack-input-4",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "attack-input-5",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "display-battle",
+      "at": {
+        "frame": 4080
+      },
+      "op": "dump_screen",
+      "name": "display-battle"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "entered",
+      "kind": "reach_chapter",
+      "chapter_id": 2,
+      "by_frame": 4200
+    },
+    {
+      "id": "stable",
+      "kind": "survive_frames",
+      "frames": 4200
+    },
+    {
+      "id": "horseslayer",
+      "kind": "unit",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "select": {
+        "unitId": 129
+      },
+      "equals": {
+        "stats": {
+          "maxHp": 40,
+          "hp": 40
+        },
+        "items": [
+          {
+            "itemId": 1
+          }
+        ]
+      }
+    }
+  ]
+}

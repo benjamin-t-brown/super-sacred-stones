@@ -81,6 +81,10 @@ static SDL_Gamepad* sGamepad;
 static SDL_AudioStream* sAudio;
 static bool sNoAudio;
 static char* sPrefPath;
+static char sDataDir[1024]; // settings.ini and save states (the run directory in scenarios)
+#ifdef FE8_VITA_TEST
+static bool sLastFastForward; // for input diagnostics
+#endif
 static char sRegionSuffix[8]; // "" for US, "_eu" / "_jp" otherwise
 static char sSavePath[1024];
 static char sConfigPath[1024];
@@ -89,6 +93,9 @@ static const char* sRomArgPath; // fe8 [--no-audio | --mute] [path/to/rom.gba]
 static PortConfig sConfig;
 static bool sFastForwardHeld;
 static bool sFastForwardOn; // toggle mode
+#ifdef __vita__
+static bool sFastForwardAxisHeld; // fast-forward stick direction was past the threshold
+#endif
 static bool sTouchVisible;
 static uint64_t sNextFrameNs;
 static uint32_t sLastFrame[PORT_MAX_SCREEN_WIDTH * GBA_SCREEN_HEIGHT];
@@ -100,6 +107,9 @@ static bool sMenuReady;
 static bool sInputLatch;    // ignore the game's input until everything is released
 static int sStateSlot = 1;  // F5 / F8
 static int sPendingState;   // 0, or +slot (save) / -slot (load), from hotkeys
+#if defined(__vita__) || defined(FE8_TEST_HARNESS)
+static bool sPrevMenuCombo, sPrevSaveCombo, sPrevLoadCombo;
+#endif
 
 static char sToast[96];
 static uint64_t sToastUntilNs;
@@ -392,6 +402,13 @@ static SDL_FRect GameRect(void)
 {
     int w, h;
     OutputSize(&w, &h);
+#ifdef __vita__
+    // The Vita display is 960x544 (30:17). Widescreen frames are already wider
+    // than the GBA's 3:2 picture: fill the whole panel (unless integer scaling
+    // asks for whole-pixel multiples, which intentionally leaves margins).
+    if (sFrameW > GBA_SCREEN_WIDTH && !sConfig.integerScaling)
+        return (SDL_FRect){ 0.0f, 0.0f, (float)w, (float)h };
+#endif
     float scale = SDL_min((float)w / sFrameW, (float)h / GBA_SCREEN_HEIGHT);
     if (sConfig.integerScaling && scale >= 1.0f)
         scale = SDL_floorf(scale);
@@ -582,6 +599,17 @@ static bool FastForwarding(void)
 {
     return sConfig.fastForwardToggle ? sFastForwardOn : sFastForwardHeld;
 }
+
+#ifdef FE8_VITA_TEST
+static void LogFastForwardState(void)
+{
+    const bool now = FastForwarding();
+    if (now == sLastFastForward)
+        return;
+    sLastFastForward = now;
+    Port_Log("fast_forward=%s", now ? "on" : "off");
+}
+#endif
 
 static void SetAudioRatio(double ratio)
 {
@@ -895,7 +923,7 @@ static void DrawScene(bool touchPad, float blend)
 
 static void StatePath(int slot, char* out, size_t size)
 {
-    SDL_snprintf(out, size, "%sstate%s_%d.fe8state", sPrefPath ? sPrefPath : "", sRegionSuffix, slot);
+    SDL_snprintf(out, size, "%sstate%s_%d.fe8state", sDataDir, sRegionSuffix, slot);
 }
 
 // File: the port's state image followed by a 240x160 thumbnail (ABGR8888;
@@ -1050,6 +1078,9 @@ static void OpenDeviceHaptic(void)
 
 static void StopRumble(void)
 {
+#ifdef __vita__
+    return; // the PS Vita has no rumble motor
+#endif
     if (sGamepad && (sRumbleLow > 0.0f || sRumbleHigh > 0.0f))
         SDL_RumbleGamepad(sGamepad, 0, 0, 0);
     sRumbleLow = sRumbleHigh = 0.0f;
@@ -1059,6 +1090,13 @@ static void StopRumble(void)
 
 void Port_HostRumble(float low, float high, float pulse, int pulseMs)
 {
+#ifdef __vita__
+    (void)low;
+    (void)high;
+    (void)pulse;
+    (void)pulseMs;
+    return; // the PS Vita has no rumble motor: rumble is a no-op
+#endif
     const float k = sConfig.rumbleStrength / 100.0f;
 
     if (sConfig.rumbleGamepad && sGamepad) {
@@ -1090,6 +1128,7 @@ void Port_HostRumble(float low, float high, float pulse, int pulseMs)
 // device with one screen it does nothing. The picture is drawn and the touches
 // are handled on the game thread, between two frames.
 
+#ifndef __vita__
 #define SCREEN2_MAX_H 448
 static uint32_t sScreen2Px[256 * SCREEN2_MAX_H];
 
@@ -1102,6 +1141,7 @@ static void Screen2Touch(int x, int y, int action)
         PortConfig_Save(&sConfig, sConfigPath);
     }
 }
+#endif
 
 #ifdef __ANDROID__
 #include <jni.h>
@@ -1271,6 +1311,14 @@ static void Screen2Shutdown(void)
 {
     SDL_SetAtomicInt(&sScreen2Mode, PORT_SCREEN2_OFF);
 }
+
+#elif defined(__vita__)
+// The PS Vita has a single display: the second-screen feature is N/A.
+static void Screen2Init(void) {}
+static void Screen2Apply(void) {}
+static void Screen2Present(void) {}
+static bool Screen2Event(const SDL_Event* e) { (void)e; return false; }
+static void Screen2Shutdown(void) {}
 
 #else // desktop: a second window
 
@@ -1501,8 +1549,8 @@ static void InitMenu(void)
         Port_Log("options menu unavailable");
 }
 
-// Runs the menu until it closes; the game is paused meanwhile.
-static void RunMenu(void)
+// Puts the game into the menu state (paused audio/rumble, input latched after).
+static void BeginMenuSession(void)
 {
     StopRumble();
     if (sAudio) {
@@ -1510,6 +1558,35 @@ static void RunMenu(void)
         SDL_ClearAudioStream(sAudio);
     }
     PortMenu_Open();
+}
+
+// Saves settings.ini and returns the game to normal play.
+static void FinishMenuSession(void)
+{
+    if (!PortConfig_Save(&sConfig, sConfigPath)) {
+        Port_Log("can't write settings: %s", sConfigPath);
+        Toast("Could not save settings.ini");
+    }
+    ApplyVideoConfig();
+    if (sAudio)
+        SDL_ResumeAudioStreamDevice(sAudio);
+    for (int i = 0; i < MAX_FINGERS; i++)
+        sFingers[i].down = false;
+    sInputLatch = true;
+    sFastForwardHeld = false;
+#ifdef __vita__
+    sFastForwardAxisHeld = false;
+#endif
+    sPrevValid = false;
+    sAudioQueued = 0;
+    sLastPresentNs = 0;
+    sNextFrameNs = SDL_GetTicksNS();
+}
+
+// Runs the menu until it closes; the game is paused meanwhile.
+static void RunMenu(void)
+{
+    BeginMenuSession();
     while (PortMenu_IsOpen() && !Port_QuitRequested()) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
@@ -1528,21 +1605,24 @@ static void RunMenu(void)
         if (!VsyncWanted())
             SDL_Delay(16);
     }
-    if (!PortConfig_Save(&sConfig, sConfigPath)) {
-        Port_Log("can't write settings: %s", sConfigPath);
-        Toast("Could not save settings.ini");
+    FinishMenuSession();
+}
+
+static void RunPendingState(void)
+{
+    if (sPendingState == 0)
+        return;
+    char error[128];
+    const int slot = sPendingState > 0 ? sPendingState : -sPendingState;
+    const bool load = sPendingState < 0;
+    sPendingState = 0;
+    if (load ? LoadState(slot, error, sizeof(error)) : SaveState(slot, error, sizeof(error))) {
+        Toast(load ? "State %d loaded" : "State %d saved", slot);
+        Port_Log(load ? "state %d loaded" : "state %d saved", slot);
+    } else {
+        Toast("State %d: %s", slot, error);
+        Port_Log("state %d: %s", slot, error);
     }
-    ApplyVideoConfig();
-    if (sAudio)
-        SDL_ResumeAudioStreamDevice(sAudio);
-    for (int i = 0; i < MAX_FINGERS; i++)
-        sFingers[i].down = false;
-    sInputLatch = true;
-    sFastForwardHeld = false;
-    sPrevValid = false;
-    sAudioQueued = 0;
-    sLastPresentNs = 0;
-    sNextFrameNs = SDL_GetTicksNS();
 }
 
 void Port_HostFrameBoundary(void)
@@ -1550,19 +1630,19 @@ void Port_HostFrameBoundary(void)
 #ifdef FE8_TEST_HARNESS
     if (Harness_Active()) {
         Harness_Boundary();
+        RunPendingState();
+        // The scenario harness keeps driving game frames while the menu is
+        // open, so menu steps and screen captures can run without blocking.
+        if (sMenuRequested) {
+            sMenuRequested = false;
+            if (sMenuReady) {
+                BeginMenuSession();
+            }
+        }
         return;
     }
 #endif
-    if (sPendingState != 0) {
-        char error[128];
-        const int slot = sPendingState > 0 ? sPendingState : -sPendingState;
-        const bool load = sPendingState < 0;
-        sPendingState = 0;
-        if (load ? LoadState(slot, error, sizeof(error)) : SaveState(slot, error, sizeof(error)))
-            Toast(load ? "State %d loaded" : "State %d saved", slot);
-        else
-            Toast("State %d: %s", slot, error);
-    }
+    RunPendingState();
     if (sMenuRequested) {
         sMenuRequested = false;
         if (sMenuReady)
@@ -1692,7 +1772,14 @@ bool Port_HostInit(const PortHostConfig* cfg)
 #else
     SDL_snprintf(sSavePath, sizeof(sSavePath), "%sfe8%s.sav", sPrefPath ? sPrefPath : "", sRegionSuffix);
 #endif
-    SDL_snprintf(sConfigPath, sizeof(sConfigPath), "%ssettings.ini", sPrefPath ? sPrefPath : "");
+    SDL_snprintf(sDataDir, sizeof(sDataDir), "%s", sPrefPath ? sPrefPath : "");
+#ifdef FE8_TEST_HARNESS
+    // Scenario runs keep settings.ini and save states in the run directory so
+    // they never read or change the player's own files.
+    if (scenarioPath)
+        SDL_snprintf(sDataDir, sizeof(sDataDir), "%s/", scenarioOut);
+#endif
+    SDL_snprintf(sConfigPath, sizeof(sConfigPath), "%ssettings.ini", sDataDir);
     PortConfig_Defaults(&sConfig);
     if (!PortConfig_Load(&sConfig, sConfigPath))
         PortConfig_Save(&sConfig, sConfigPath); // first run: write the defaults
@@ -1836,12 +1923,145 @@ static bool IsFastForwardButton(SDL_GamepadButton button)
     return button != SDL_GAMEPAD_BUTTON_INVALID && button == sConfig.bindings[PORT_INPUT_FAST_FORWARD].button;
 }
 
+#ifdef __vita__
+// Fast-forward bound to an analog stick direction: active while past the same
+// dead zone used for gameplay axis bindings.
+static bool FastForwardAxisDown(void)
+{
+    const PortBinding* ff = &sConfig.bindings[PORT_INPUT_FAST_FORWARD];
+    if (!sGamepad || ff->axis == SDL_GAMEPAD_AXIS_INVALID)
+        return false;
+    const int v = SDL_GetGamepadAxis(sGamepad, ff->axis);
+    const int threshold = 32767 * sConfig.stickDeadzone / 100;
+    return (ff->axisSign > 0 && v > threshold) || (ff->axisSign < 0 && v < -threshold);
+}
+
+// Hold uses the thresholded axis level; Toggle flips once per threshold
+// crossing (not once per frame while the stick stays held).
+static void UpdateVitaFastForwardAxis(bool axisBound, bool axisDown, bool* held)
+{
+    if (sConfig.fastForwardToggle) {
+        if (axisBound && axisDown && !sFastForwardAxisHeld)
+            sFastForwardOn = !sFastForwardOn;
+    } else if (axisBound && axisDown) {
+        *held = true;
+    }
+    sFastForwardAxisHeld = axisBound && axisDown;
+}
+#endif
+
+#if defined(__vita__) && defined(FE8_TEST_HARNESS)
+// Scenario press tokens x/X/y/Y simulate right-stick directions for the
+// configured fast-forward axis binding on the Vita test target.
+static bool HarnessFastForwardAxisDown(uint16_t keys)
+{
+    const PortBinding* ff = &sConfig.bindings[PORT_INPUT_FAST_FORWARD];
+    if (ff->axisSign > 0) {
+        if (ff->axis == SDL_GAMEPAD_AXIS_RIGHTX)
+            return (keys & HARNESS_AXIS_RIGHTX_POS) != 0;
+        if (ff->axis == SDL_GAMEPAD_AXIS_RIGHTY)
+            return (keys & HARNESS_AXIS_RIGHTY_POS) != 0;
+    } else if (ff->axisSign < 0) {
+        if (ff->axis == SDL_GAMEPAD_AXIS_RIGHTX)
+            return (keys & HARNESS_AXIS_RIGHTX_NEG) != 0;
+        if (ff->axis == SDL_GAMEPAD_AXIS_RIGHTY)
+            return (keys & HARNESS_AXIS_RIGHTY_NEG) != 0;
+    }
+    return false;
+}
+#endif
+
+#ifdef __vita__
+// Physical controller buttons as GBA key bits, independent of the user's
+// remapping (used for menu and save-state combos).
+static uint16_t GamepadComboKeys(SDL_Gamepad* pad)
+{
+    uint16_t keys = 0;
+    if (!pad)
+        return 0;
+    if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK))
+        keys |= PORT_KEY_SELECT;
+    if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START))
+        keys |= PORT_KEY_START;
+    if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER))
+        keys |= PORT_KEY_L;
+    if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER))
+        keys |= PORT_KEY_R;
+    if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_UP))
+        keys |= PORT_KEY_UP;
+    if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_DOWN))
+        keys |= PORT_KEY_DOWN;
+    if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_LEFT))
+        keys |= PORT_KEY_LEFT;
+    if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT))
+        keys |= PORT_KEY_RIGHT;
+    const SDL_GamepadButton a = sConfig.bindings[PORT_INPUT_A].button;
+    const SDL_GamepadButton b = sConfig.bindings[PORT_INPUT_B].button;
+    if (a != SDL_GAMEPAD_BUTTON_INVALID && SDL_GetGamepadButton(pad, a))
+        keys |= PORT_KEY_A;
+    if (b != SDL_GAMEPAD_BUTTON_INVALID && SDL_GetGamepadButton(pad, b))
+        keys |= PORT_KEY_B;
+    return keys;
+}
+#endif
+
+#if defined(__vita__) || defined(FE8_TEST_HARNESS)
+// Controller combos, edge-triggered (Vita, and test harness): menu opens with
+// L+R+Select on Vita (plus the existing Select+Start), L+R+Up saves a state and
+// L+R+Down loads one. Scenario key presses use the same combos on every test
+// build. Returns true while a combo is held, so it doesn't reach the game.
+static bool UpdateControllerHotkeys(uint16_t keys, bool allowMenuCombo)
+{
+    const uint16_t lr = PORT_KEY_L | PORT_KEY_R;
+    bool menu = false;
+    bool save = false;
+    bool load = false;
+
+    if (allowMenuCombo) {
+        if ((keys & lr) == lr && (keys & PORT_KEY_SELECT))
+            menu = true;
+        // Select+Start (not A+B+Select+Start: that is the game's soft reset).
+        if ((keys & (PORT_KEY_SELECT | PORT_KEY_START)) == (PORT_KEY_SELECT | PORT_KEY_START) &&
+            !(keys & (PORT_KEY_A | PORT_KEY_B)))
+            menu = true;
+    }
+    if (!PortMenu_IsOpen()) {
+        save = (keys & (lr | PORT_KEY_UP)) == (lr | PORT_KEY_UP);
+        load = (keys & (lr | PORT_KEY_DOWN)) == (lr | PORT_KEY_DOWN);
+    }
+    if (menu && !sPrevMenuCombo)
+        sMenuRequested = true;
+    if (save && !sPrevSaveCombo)
+        sPendingState = sStateSlot;
+    if (load && !sPrevLoadCombo)
+        sPendingState = -sStateSlot;
+    sPrevMenuCombo = menu;
+    sPrevSaveCombo = save;
+    sPrevLoadCombo = load;
+    return menu || save || load;
+}
+#endif
+
 static bool PumpEvents(void)
 {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         if (Screen2Event(&e))
             continue;
+#ifdef FE8_TEST_HARNESS
+        // The scenario harness renders the menu in its normal frame loop;
+        // pointer/touch events still go to ImGui while it is open.
+        if (Harness_Active() && PortMenu_IsOpen()) {
+            if (e.type == SDL_EVENT_QUIT)
+                return false;
+            if (e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && e.window.windowID == SDL_GetWindowID(sWindow))
+                return false;
+            if (e.type == SDL_EVENT_GAMEPAD_ADDED)
+                OpenFirstGamepad();
+            PortMenu_HandleEvent(&e);
+            continue;
+        }
+#endif
         switch (e.type) {
         case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
         case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:
@@ -2114,8 +2334,19 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
         SDL_UpdateTexture(sTexture, NULL, abgr, width * (int)sizeof(uint32_t));
         sFrameShownNs = SDL_GetTicksNS();
         DrawScene(true, 1.0f);
+#ifdef FE8_TEST_HARNESS
+        if (Harness_Active() && PortMenu_IsOpen()) {
+            PortMenu_SetTestKeys(Harness_Keys());
+            PortMenu_Render();
+            if (!PortMenu_IsOpen())
+                FinishMenuSession();
+        } else if (PortMenu_IsOpen()) {
+            PortMenu_Render();
+        }
+#else
         if (PortMenu_IsOpen())
             PortMenu_Render();
+#endif
         bool presented = false;
 #ifdef __vita__
         if (screenCapture) {
@@ -2198,8 +2429,32 @@ static bool PresentAgain(void)
 uint16_t Port_HostPollKeys(void)
 {
 #ifdef FE8_TEST_HARNESS
-    if (Harness_Active())
-        return Harness_Keys();
+    if (Harness_Active()) {
+        const uint16_t rawKeys = Harness_Keys();
+        const uint16_t keys = rawKeys & PORT_KEY_MASK;
+        if (PortMenu_IsOpen())
+            return 0; // game stays paused while the scenario drives the menu
+#ifdef __vita__
+        {
+            bool held = false;
+            const PortBinding* ff = &sConfig.bindings[PORT_INPUT_FAST_FORWARD];
+            UpdateVitaFastForwardAxis(ff->axis != SDL_GAMEPAD_AXIS_INVALID,
+                                      HarnessFastForwardAxisDown(rawKeys), &held);
+            sFastForwardHeld = held;
+        }
+#endif
+        if (UpdateControllerHotkeys(keys, true))
+            sInputLatch = true;
+        if (sInputLatch) {
+            if (keys != 0)
+                return 0;
+            sInputLatch = false;
+        }
+#ifdef FE8_VITA_TEST
+        LogFastForwardState();
+#endif
+        return keys;
+    }
 #endif
     const bool* kb = SDL_GetKeyboardState(NULL);
     uint16_t keys = 0;
@@ -2223,9 +2478,21 @@ uint16_t Port_HostPollKeys(void)
 
     {
         const PortBinding* ff = &sConfig.bindings[PORT_INPUT_FAST_FORWARD];
-        sFastForwardHeld = (ff->key != SDL_SCANCODE_UNKNOWN && kb[ff->key]) ||
-                           (sGamepad && ff->button != SDL_GAMEPAD_BUTTON_INVALID && SDL_GetGamepadButton(sGamepad, ff->button));
+        bool held = (ff->key != SDL_SCANCODE_UNKNOWN && kb[ff->key]) ||
+                    (sGamepad && ff->button != SDL_GAMEPAD_BUTTON_INVALID && SDL_GetGamepadButton(sGamepad, ff->button));
+#ifdef __vita__
+        // The Vita has no clickable R3 stick, so Controls also offers analog
+        // stick directions. Hold uses the axis level; Toggle flips once per
+        // threshold crossing instead of repeating while held.
+        UpdateVitaFastForwardAxis(ff->axis != SDL_GAMEPAD_AXIS_INVALID, FastForwardAxisDown(), &held);
+#endif
+        sFastForwardHeld = held;
     }
+
+#ifdef __vita__
+    if (UpdateControllerHotkeys(GamepadComboKeys(sGamepad), true))
+        sInputLatch = true;
+#endif
 
     keys |= TouchKeys();
 
@@ -2251,6 +2518,9 @@ uint16_t Port_HostPollKeys(void)
         sLastKeys = keys;
         Port_Log("input keys=0x%03x", (unsigned)keys);
     }
+#endif
+#ifdef FE8_VITA_TEST
+    LogFastForwardState();
 #endif
     return keys;
 }
