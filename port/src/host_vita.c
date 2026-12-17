@@ -50,6 +50,9 @@ static VitaInputSeg sInputSegs[VITA_INPUT_SEGMENTS];
 static int sInputSegCount;
 static bool sInputScript;
 static int sDumpCount;
+static unsigned sAudioPeak;
+static unsigned long long sAudioAbsSum;
+static unsigned long long sAudioSampleCount;
 #endif
 
 static void MakeRegionLower(const char* name, char out[4])
@@ -465,6 +468,16 @@ void Port_HostQueueAudio(const int16_t* samples, int frames)
 {
     if (sAudioPort < 0)
         return;
+#ifdef FE8_VITA_TEST
+    for (int i = 0; i < frames * 2; i++) {
+        int v = samples[i];
+        unsigned mag = (unsigned)(v < 0 ? -v : v);
+        if (mag > sAudioPeak)
+            sAudioPeak = mag;
+        sAudioAbsSum += mag;
+    }
+    sAudioSampleCount += (unsigned long long)frames * 2;
+#endif
     while (frames > 0) {
         int room = VITA_AUDIO_GRAIN - sAudioFrames;
         int take = frames < room ? frames : room;
@@ -586,8 +599,18 @@ void Port_HostWaitFrame(void)
     if (rc < 0)
         Port_Log("sceDisplayWaitVblankStart failed: 0x%08x", (unsigned)rc);
     sHostFrames++;
-    if (sHostFrames == 1 || (sHostFrames % 600) == 0)
+    if (sHostFrames == 1 || (sHostFrames % 600) == 0) {
         Port_Log("host frames=%llu", (unsigned long long)sHostFrames);
+#ifdef FE8_VITA_TEST
+        Port_Log("audio window: peak=%u avg=%llu samples=%llu",
+            sAudioPeak,
+            sAudioSampleCount ? sAudioAbsSum / sAudioSampleCount : 0,
+            sAudioSampleCount);
+        sAudioPeak = 0;
+        sAudioAbsSum = 0;
+        sAudioSampleCount = 0;
+#endif
+    }
 }
 
 void Port_HostRumble(float low, float high, float pulse, int pulseMs)

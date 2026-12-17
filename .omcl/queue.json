@@ -339,7 +339,7 @@
             "exit_code": 0,
             "duration_sec": 177.34,
             "status": "DONE",
-            "summary": "The Windows EU headless executable completed 600 frames and exited with code 0. All ten 240×160 P6 dumps had full RGB payloads and non-uniform pixels. Live checks confirmed all eight GBA regions at their fixed hardware addresses and the executable at 0x10000000. A separate scripted run confirmed that the game clock reset and execution continued. No runtime fixes were needed. The save, frames, and logs are in gitignored build-headless-eu/.",
+            "summary": "The Windows EU headless executable completed 600 frames and exited with code 0. All ten 240Ã—160 P6 dumps had full RGB payloads and non-uniform pixels. Live checks confirmed all eight GBA regions at their fixed hardware addresses and the executable at 0x10000000. A separate scripted run confirmed that the game clock reset and execution continued. No runtime fixes were needed. The save, frames, and logs are in gitignored build-headless-eu/.",
             "files_changed": [],
             "checks_run": [
               {
@@ -830,7 +830,7 @@
               {
                 "command": "build-eu/fe8.exe with the EU ROM and FE8_SYNC_LOG=1",
                 "passed": true,
-                "notes": "All seven launch cases booted and closed cleanly. Silent cases ran at 58.90–58.94 fps with zero queued audio. The unset, empty, and 0 cases ran at 58.99–59.00 fps with active audio queues."
+                "notes": "All seven launch cases booted and closed cleanly. Silent cases ran at 58.90â€“58.94 fps with zero queued audio. The unset, empty, and 0 cases ran at 58.99â€“59.00 fps with active audio queues."
               },
               {
                 "command": "build-headless-eu/fe8_headless.exe --rom <EU ROM> --frames 600",
@@ -901,7 +901,7 @@
               {
                 "command": "python3 - (seven-case Windows SDL launch smoke test)",
                 "passed": true,
-                "notes": "All seven launches accepted the EU ROM, sustained 58.9–59.0 fps, and exited cleanly. Silent cases reported a 0.0 ms audio queue. Normal, empty-value, and zero-value cases each queued 29.1 ms on the default playback device. Playback was verified through SDL queue telemetry. The harness removed its temporary directories and left no game processes running."
+                "notes": "All seven launches accepted the EU ROM, sustained 58.9â€“59.0 fps, and exited cleanly. Silent cases reported a 0.0 ms audio queue. Normal, empty-value, and zero-value cases each queued 29.1 ms on the default playback device. Playback was verified through SDL queue telemetry. The harness removed its temporary directories and left no game processes running."
               },
               {
                 "command": "ConvertFrom-Json .omcl/queue.json via Get-Content; git diff --check",
@@ -989,7 +989,7 @@
             "exit_code": 0,
             "duration_sec": 375.34,
             "status": "DONE",
-            "summary": "Completed the design-first specification for the right-side Unit panel. It defines exact layouts for 284–320 px frames, preserves the native 240 px map area, and specifies forecast handling, automatic collapse, snapshot data flow, save-state compatibility, settings, and headless PPM verification. No gameplay source was modified. Runtime verification is planned for implementation.",
+            "summary": "Completed the design-first specification for the right-side Unit panel. It defines exact layouts for 284â€“320 px frames, preserves the native 240 px map area, and specifies forecast handling, automatic collapse, snapshot data flow, save-state compatibility, settings, and headless PPM verification. No gameplay source was modified. Runtime verification is planned for implementation.",
             "files_changed": [
               "docs/DESIGN-WIDESCREEN-UNIT-PANEL.md"
             ],
@@ -1152,7 +1152,7 @@
               {
                 "command": "python -u build-eu/panel-sdl-smoke.py on; python -u build-eu/panel-sdl-smoke.py",
                 "passed": true,
-                "notes": "Verified both saved preference values in SDL, the Video checkbox display, and the 240×160 native-map save thumbnail. The smoke test set the preference through an isolated settings file."
+                "notes": "Verified both saved preference values in SDL, the Video checkbox display, and the 240Ã—160 native-map save thumbnail. The smoke test set the preference through an isolated settings file."
               },
               {
                 "command": "git diff --check; build-headless-eu/fe8_pacing_test.exe",
@@ -1311,7 +1311,7 @@
       "id": "E4-01",
       "phase": "Phase 4: Engage-Style Combat Indicators",
       "title": "Add Engage-style threat highlight and animated thin attack indicator arrows when hovering movement destination",
-      "description": "Implement Fire Emblem Engage-style enemy threat indicators during player unit movement selection (src/playerphase.c / PlayerPhase_RangeDisplayIdle and port overlay rendering).\n\nBehavior & Approved Visual Spec:\n- While a player unit is selected for movement (`PlayerPhase_RangeDisplayIdle`, `gActiveUnit` valid) and the player hovers a valid destination tile in movement range (`gBmMapMovement[y][x] < 120`):\n  1. Identify all visible enemy units (respecting fog of war, passability, enemy movement + usable weapon min/max attack ranges — without mutating GBA's active `gBmMapMovement`/`gBmMapRange` buffers!) that can attack the hovered destination tile on the next enemy phase.\n  2. Highlight each threatening enemy's tile with a subtle crimson tint + border, and draw a crisp crimson corner reticle on the hovered destination tile.\n  3. Draw a sleek, **thin** Engage-style quadratic Bezier attack indicator arc from each threatening enemy's tile to the hovered destination tile:\n     - **1 px bright crimson core** `(255, 58, 52)` + **1 px 4-neighbor dark outline** `(85, 10, 16)` + compact crisp pixel arrowhead.\n     - **Animated flowing pulse ticks**: warm-gold highlight segments `(255, 200, 135)` march smoothly along the arc from the enemy toward the hovered tile driven by `Port_FrameCount()`.\n- Work cleanly in both standard 4:3 and widescreen views (and alongside the diegetic Unit sidebar — clip overlay strictly to the map viewport `[0, mapWidth)` so arrows never draw over the sidebar!).\n- Do not mutate GBA game state or break save states (all threat-calculation scratch state stays outside save-state sections via `#pragma clang section bss = \"\" data = \"\"`).\n- Expose a persistent toggle (`engage_indicators` / **Threat indicators**, default `true`) in settings.ini (`port/src/config.c`) and the ImGui Video/Gameplay menu (`port/src/menu.cpp`).",
+      "description": "Implement Fire Emblem Engage-style enemy threat indicators during player unit movement selection (src/playerphase.c / PlayerPhase_RangeDisplayIdle and port overlay rendering).\n\nBehavior & Approved Visual Spec:\n- While a player unit is selected for movement (`PlayerPhase_RangeDisplayIdle`, `gActiveUnit` valid) and the player hovers a valid destination tile in movement range (`gBmMapMovement[y][x] < 120`):\n  1. Identify all visible enemy units (respecting fog of war, passability, enemy movement + usable weapon min/max attack ranges â€” without mutating GBA's active `gBmMapMovement`/`gBmMapRange` buffers!) that can attack the hovered destination tile on the next enemy phase.\n  2. Highlight each threatening enemy's tile with a subtle crimson tint + border, and draw a crisp crimson corner reticle on the hovered destination tile.\n  3. Draw a sleek, **thin** Engage-style quadratic Bezier attack indicator arc from each threatening enemy's tile to the hovered destination tile:\n     - **1 px bright crimson core** `(255, 58, 52)` + **1 px 4-neighbor dark outline** `(85, 10, 16)` + compact crisp pixel arrowhead.\n     - **Animated flowing pulse ticks**: warm-gold highlight segments `(255, 200, 135)` march smoothly along the arc from the enemy toward the hovered tile driven by `Port_FrameCount()`.\n- Work cleanly in both standard 4:3 and widescreen views (and alongside the diegetic Unit sidebar â€” clip overlay strictly to the map viewport `[0, mapWidth)` so arrows never draw over the sidebar!).\n- Do not mutate GBA game state or break save states (all threat-calculation scratch state stays outside save-state sections via `#pragma clang section bss = \"\" data = \"\"`).\n- Expose a persistent toggle (`engage_indicators` / **Threat indicators**, default `true`) in settings.ini (`port/src/config.c`) and the ImGui Video/Gameplay menu (`port/src/menu.cpp`).",
       "depends_on": [],
       "target_files": [
         "src/playerphase.c",
@@ -1440,7 +1440,7 @@
       "id": "E4-02",
       "phase": "Phase 4: Engage-Style Combat Indicators",
       "title": "Add danger ! badge and red tinge on enemies holding weapons effective against the moving unit",
-      "description": "When the player selects a unit to move (PlayerPhase_RangeDisplayIdle), visually warn about weapon effectiveness threats:\n- Inspect every visible enemy unit's equipped weapon AND all held inventory items (slots 0..UNIT_ITEM_COUNT-1) that the enemy can wield, checking effectiveness against the currently selected moving unit (`gActiveUnit`) using `IsItemEffectiveAgainst(item, gActiveUnit)` (src/bmitem.c) and weapon usability (`CanUnitUseWeapon`).\n- For every matching visible enemy on screen:\n  1. Draw a crisp GBA-style **5×9 gold/red danger `!` badge** with dark outline floating right above the enemy's head, with a gentle 1 px vertical bob driven by `Port_FrameCount()` (clipped cleanly to the map viewport `[0, mapWidth)`).\n  2. Apply a subtle **red tinge** to that enemy's map sprite while the player unit is selected to move.\n- Clear both the `!` badge and red tinge immediately when movement is cancelled or completed.\n- Keep all tracking state outside save-state sections, work in both 4:3 and widescreen, and honor the Threat indicators option in settings.ini / ImGui options.",
+      "description": "When the player selects a unit to move (PlayerPhase_RangeDisplayIdle), visually warn about weapon effectiveness threats:\n- Inspect every visible enemy unit's equipped weapon AND all held inventory items (slots 0..UNIT_ITEM_COUNT-1) that the enemy can wield, checking effectiveness against the currently selected moving unit (`gActiveUnit`) using `IsItemEffectiveAgainst(item, gActiveUnit)` (src/bmitem.c) and weapon usability (`CanUnitUseWeapon`).\n- For every matching visible enemy on screen:\n  1. Draw a crisp GBA-style **5Ã—9 gold/red danger `!` badge** with dark outline floating right above the enemy's head, with a gentle 1 px vertical bob driven by `Port_FrameCount()` (clipped cleanly to the map viewport `[0, mapWidth)`).\n  2. Apply a subtle **red tinge** to that enemy's map sprite while the player unit is selected to move.\n- Clear both the `!` badge and red tinge immediately when movement is cancelled or completed.\n- Keep all tracking state outside save-state sections, work in both 4:3 and widescreen, and honor the Threat indicators option in settings.ini / ImGui options.",
       "depends_on": [
         "E4-01"
       ],
@@ -1484,7 +1484,7 @@
             "exit_code": 0,
             "duration_sec": 700.21,
             "status": "DONE",
-            "summary": "Added a bobbing 5×9 danger badge and a subtle red sprite tint for visible enemies carrying a usable weapon effective against the selected unit. Both warnings honor the existing Threat indicators option and clear as soon as movement is cancelled or confirmed. The existing reach arrows remain available, and the tint leaves GBA palette RAM and save states intact.",
+            "summary": "Added a bobbing 5Ã—9 danger badge and a subtle red sprite tint for visible enemies carrying a usable weapon effective against the selected unit. Both warnings honor the existing Threat indicators option and clear as soon as movement is cancelled or confirmed. The existing reach arrows remain available, and the tint leaves GBA palette RAM and save states intact.",
             "files_changed": [
               "include/port/threat.h",
               "include/port/widescreen.h",
@@ -1570,7 +1570,7 @@
       "id": "T7-01",
       "phase": "Phase 7: Automated Campaign & Scenario Test Harness",
       "title": "Design scriptable headless scenario, party-editor, and campaign cutscene-sweep test harness",
-      "description": "Write docs/DESIGN-TEST-HARNESS.md specifying a fully customizable headless test harness built on `fe8_headless` (`port/src/host_headless.c`) + a Python orchestration runner (`tools/port/test_harness.py`) so we can rapidly test any map, party/item interaction, and full-campaign cutscene progression without manual playtesting.\n\nCapabilities to design:\n1. **Scenario & Save Setup (`--scenario <file.json>`)**:\n   - Generate or load a clean `.sav` and warp directly into any chapter (`chapter_id`, difficulty, route, gold, turn, animations on/off, widescreen/panel/threat-indicator flags).\n   - Declarative **unit/party editor** applied at chapter start (or frame N): add/recruit any character (`charId`, `classId`, `level`, `exp`, `hp/pow/skl/spd/def/res/lck/con/mov`, weapon ranks, up to 5 items with custom uses, `(x, y)` coordinates, faction) and edit existing map units/enemies (e.g., equip an enemy with a Horseslayer or Longbow to test effective-weapon indicators, or set boss HP=1).\n2. **Turn-1 Auto-Win & Campaign Cutscene Sweep**:\n   - Programmatically trigger chapter victory cleanly (via FE8's chapter-end / victory event hook) and fast-forward through opening cutscenes, world map transitions, chapter intros, popups, and ending cutscenes to catch NULL-deref segfaults, broken EU `MSG_ID` popups, and proc hangs across all chapters.\n   - **Map-trigger recruitment accounting**: explicitly handle characters normally recruited via map events (Talk, Visit, Turn, Area triggers — e.g., Ross, Garcia, Neimi, Colm, Lute, Artur, Joshua, etc.) by supporting both (a) invoking/exercising map recruit/village events when desired and (b) auto-recruiting chapter-eligible characters into the blue army before victory so downstream cutscenes/supports/chapters have a realistic roster.\n3. **Diagnostics & Regression Assertions**:\n   - On crash or timeout, report exact chapter, frame, active proc stack, and `gdb`/symbolized backtrace.\n   - Support scripted assertions (reach chapter X, no crash over N frames, unit exists/stats/items match, popup text capture, PPM frame dump).\n4. Keep all harness code cleanly isolated from normal SDL gameplay and outside save-state sections.",
+      "description": "Write docs/DESIGN-TEST-HARNESS.md specifying a fully customizable headless test harness built on `fe8_headless` (`port/src/host_headless.c`) + a Python orchestration runner (`tools/port/test_harness.py`) so we can rapidly test any map, party/item interaction, and full-campaign cutscene progression without manual playtesting.\n\nCapabilities to design:\n1. **Scenario & Save Setup (`--scenario <file.json>`)**:\n   - Generate or load a clean `.sav` and warp directly into any chapter (`chapter_id`, difficulty, route, gold, turn, animations on/off, widescreen/panel/threat-indicator flags).\n   - Declarative **unit/party editor** applied at chapter start (or frame N): add/recruit any character (`charId`, `classId`, `level`, `exp`, `hp/pow/skl/spd/def/res/lck/con/mov`, weapon ranks, up to 5 items with custom uses, `(x, y)` coordinates, faction) and edit existing map units/enemies (e.g., equip an enemy with a Horseslayer or Longbow to test effective-weapon indicators, or set boss HP=1).\n2. **Turn-1 Auto-Win & Campaign Cutscene Sweep**:\n   - Programmatically trigger chapter victory cleanly (via FE8's chapter-end / victory event hook) and fast-forward through opening cutscenes, world map transitions, chapter intros, popups, and ending cutscenes to catch NULL-deref segfaults, broken EU `MSG_ID` popups, and proc hangs across all chapters.\n   - **Map-trigger recruitment accounting**: explicitly handle characters normally recruited via map events (Talk, Visit, Turn, Area triggers â€” e.g., Ross, Garcia, Neimi, Colm, Lute, Artur, Joshua, etc.) by supporting both (a) invoking/exercising map recruit/village events when desired and (b) auto-recruiting chapter-eligible characters into the blue army before victory so downstream cutscenes/supports/chapters have a realistic roster.\n3. **Diagnostics & Regression Assertions**:\n   - On crash or timeout, report exact chapter, frame, active proc stack, and `gdb`/symbolized backtrace.\n   - Support scripted assertions (reach chapter X, no crash over N frames, unit exists/stats/items match, popup text capture, PPM frame dump).\n4. Keep all harness code cleanly isolated from normal SDL gameplay and outside save-state sections.",
       "depends_on": [],
       "target_files": [
         "docs/DESIGN-TEST-HARNESS.md"
@@ -1660,7 +1660,7 @@
       "id": "T7-02",
       "phase": "Phase 7: Automated Campaign & Scenario Test Harness",
       "title": "Implement headless scenario/party editor, turn-1 auto-win hooks, and Python test runner",
-      "description": "Implement the harness designed in docs/DESIGN-TEST-HARNESS.md:\n- Add headless-only scenario/party/unit-editing and turn-1 auto-win / chapter-recruitment hooks in `port/src/host_headless.c` and a headless-only `port/game/harness_game.c` (compiled only into `fe8_headless`, zero impact on SDL `fe8.exe` or save states).\n- Add `tools/port/test_harness.py` (stdlib Python) supporting:\n  - Running individual JSON scenarios (custom chapter, custom party/stats/items/positions, scripted inputs, PPM dumps, assertions).\n  - Running a full multi-chapter campaign sweep (auto-winning on turn 1, fast-forwarding cutscenes & world map, recruiting chapter characters, capturing `gdb` backtrace automatically on any crash).\n- Include starter scenario configs (e.g. effective-weapon indicator test, map-anim combat test, Prologue→Ch3 cutscene sweep) in `tools/port/scenarios/`.",
+      "description": "Implement the harness designed in docs/DESIGN-TEST-HARNESS.md:\n- Add headless-only scenario/party/unit-editing and turn-1 auto-win / chapter-recruitment hooks in `port/src/host_headless.c` and a headless-only `port/game/harness_game.c` (compiled only into `fe8_headless`, zero impact on SDL `fe8.exe` or save states).\n- Add `tools/port/test_harness.py` (stdlib Python) supporting:\n  - Running individual JSON scenarios (custom chapter, custom party/stats/items/positions, scripted inputs, PPM dumps, assertions).\n  - Running a full multi-chapter campaign sweep (auto-winning on turn 1, fast-forwarding cutscenes & world map, recruiting chapter characters, capturing `gdb` backtrace automatically on any crash).\n- Include starter scenario configs (e.g. effective-weapon indicator test, map-anim combat test, Prologueâ†’Ch3 cutscene sweep) in `tools/port/scenarios/`.",
       "depends_on": [
         "T7-01"
       ],
@@ -2135,7 +2135,7 @@
               {
                 "criterion": "Player, enemy-phase, and scripted map battles show forecast stats and live HP.",
                 "passed": false,
-                "evidence": "Player and enemy-phase captures showed both combatants and live HP. In the player fixture, the overlay showed 16/40 HP at frame 3958 and 0/0 at frames 3959–3960 before either unit took damage. Later captures matched the vanilla HP window at 10/25. The snapshot reuses the forecast formulas for ordinary weapon combat. The scripted map-battle path was inspected in source, but the runtime probes did not verify it."
+                "evidence": "Player and enemy-phase captures showed both combatants and live HP. In the player fixture, the overlay showed 16/40 HP at frame 3958 and 0/0 at frames 3959â€“3960 before either unit took damage. Later captures matched the vanilla HP window at 10/25. The snapshot reuses the forecast formulas for ordinary weapon combat. The scripted map-battle path was inspected in source, but the runtime probes did not verify it."
               },
               {
                 "criterion": "Unavailable attacks show dashes, and the readout clears when the map animation ends.",
@@ -2145,7 +2145,7 @@
               {
                 "criterion": "The 4:3 and undocked layouts keep the map readable, and the docked layout shows the matchup with weapon names and icons.",
                 "passed": false,
-                "evidence": "The sampled 4:3 and undocked widescreen overlays left the combatants and vanilla HP window readable. The 284×160 docked capture omitted both icons and clipped Iron Sword to Iron Swo. A confirmed full ekrBattle capture kept the sidebar blank."
+                "evidence": "The sampled 4:3 and undocked widescreen overlays left the combatants and vanilla HP window readable. The 284Ã—160 docked capture omitted both icons and clipped Iron Sword to Iron Swo. A confirmed full ekrBattle capture kept the sidebar blank."
               },
               {
                 "criterion": "The option defaults on, persists in settings.ini, and disables the readout when turned off.",
@@ -2160,7 +2160,7 @@
               {
                 "criterion": "The explicit scenario and the full starter set pass their image assertions.",
                 "passed": true,
-                "evidence": "The explicit run passed both pinned PPM hashes at 240×160 and 284×160. The starter run passed all six runs, including the no-counter capture and the existing effective-weapon SHA-256 assertion."
+                "evidence": "The explicit run passed both pinned PPM hashes at 240Ã—160 and 284Ã—160. The starter run passed all six runs, including the no-counter capture and the existing effective-weapon SHA-256 assertion."
               },
               {
                 "criterion": "Both Windows EU builds pass, the fixed memory model is preserved, and the diff leaves POSIX paths and tracked artifacts alone.",
@@ -2280,7 +2280,7 @@
               {
                 "criterion": "Both pinned map-battle captures and the whole starter set pass",
                 "passed": true,
-                "evidence": "The independent starter run passed 6/6, including the effective-weapon hash, both new display modes, and the no-counter variant. The explicit map-anim-stats run passed 2/2 with the pinned 240×160 and 284×160 SHA-256 assertions."
+                "evidence": "The independent starter run passed 6/6, including the effective-weapon hash, both new display modes, and the no-counter variant. The explicit map-anim-stats run passed 2/2 with the pinned 240Ã—160 and 284Ã—160 SHA-256 assertions."
               },
               {
                 "criterion": "Both Windows builds succeed and preserve the fixed memory model",
@@ -2387,7 +2387,7 @@
               {
                 "criterion": "The native and undocked overlay avoids the combatants and vanilla HP window, and docked mode shows the live card while preserving the blank full-battle sidebar",
                 "passed": false,
-                "evidence": "The inspected 240×160 and undocked 284×160 captures kept the units and vanilla HP window readable. The pinned docked capture showed both fighters, and the confirmed full battle had a blank sidebar. The docked renderer rejects every one-fighter snapshot, so a single-actor item effect receives no card."
+                "evidence": "The inspected 240Ã—160 and undocked 284Ã—160 captures kept the units and vanilla HP window readable. The pinned docked capture showed both fighters, and the confirmed full battle had a blank sidebar. The docked renderer rejects every one-fighter snapshot, so a single-actor item effect receives no card."
               },
               {
                 "criterion": "Map battle stats defaults on, persists in settings.ini, toggles from ImGui, and disables the feature when off",
@@ -2402,7 +2402,7 @@
               {
                 "criterion": "Both pinned map-battle captures and all starter runs pass",
                 "passed": true,
-                "evidence": "The explicit scenario passed both SHA-256 assertions at 240×160 and 284×160. The independent starter run passed 6/6, including the unchanged effective-weapon image hash and the no-counter variant."
+                "evidence": "The explicit scenario passed both SHA-256 assertions at 240Ã—160 and 284Ã—160. The independent starter run passed 6/6, including the unchanged effective-weapon image hash and the no-counter variant."
               },
               {
                 "criterion": "Both Windows builds succeed and preserve the fixed memory model",
@@ -2544,7 +2544,7 @@
               {
                 "criterion": "The new scenario passes both pinned PPM hashes, and every starter scenario passes.",
                 "passed": true,
-                "evidence": "The explicit run passed 2 of 2 and --starter passed 6 of 6, including the effective-weapon hash and the no-counter variant. Independent hashing of the PPM pixel payloads matched the pinned 240×160 and 284×160 SHA-256 values."
+                "evidence": "The explicit run passed 2 of 2 and --starter passed 6 of 6, including the effective-weapon hash and the no-counter variant. Independent hashing of the PPM pixel payloads matched the pinned 240Ã—160 and 284Ã—160 SHA-256 values."
               },
               {
                 "criterion": "Both EU builds pass, fixed Windows addresses and POSIX build paths are preserved, and no ROMs or output files are tracked.",
@@ -2663,7 +2663,7 @@
               {
                 "criterion": "The new scenario passes both pinned PPM hashes, and all starter scenarios including the effective-weapon hash still pass.",
                 "passed": true,
-                "evidence": "All six starter runs passed, including effective-weapon and the no-counter variant. The separate scenario invocation passed both pinned captures at 240×160 and 284×160."
+                "evidence": "All six starter runs passed, including effective-weapon and the no-counter variant. The separate scenario invocation passed both pinned captures at 240Ã—160 and 284Ã—160."
               },
               {
                 "criterion": "Both Windows EU builds succeed.",
@@ -2759,7 +2759,7 @@
               {
                 "criterion": "The overlay avoids combatants and the vanilla HP window, docked widescreen shows the matchup card, and full animations retain a blank sidebar.",
                 "passed": false,
-                "evidence": "The standard captures showed a clear native overlay and a docked matchup card. The placement calculation has zero legal positions for its fixed 112×37 box with combatants at viewport positions (112,32) and (112,112) and the vanilla HP window occupying rows 64–103. FE8 selects row 64 for that vertical separation, so the overlay is omitted. GDB confirmed the full-animation path at frame 2011, and all 111 sampled docked frames matched with the feature on and off."
+                "evidence": "The standard captures showed a clear native overlay and a docked matchup card. The placement calculation has zero legal positions for its fixed 112Ã—37 box with combatants at viewport positions (112,32) and (112,112) and the vanilla HP window occupying rows 64â€“103. FE8 selects row 64 for that vertical separation, so the overlay is omitted. GDB confirmed the full-animation path at frame 2011, and all 111 sampled docked frames matched with the feature on and off."
               },
               {
                 "criterion": "Map battle stats defaults on, persists in settings.ini, toggles in ImGui, and disables the feature completely when off.",
@@ -2779,7 +2779,7 @@
               {
                 "criterion": "The explicit stats scenario and all starter scenarios pass their pinned image assertions.",
                 "passed": true,
-                "evidence": "The explicit run passed both pinned SHA-256 captures at 240×160 and 284×160. All six starter runs passed, including the no-counter capture and the unchanged effective-weapon image hash."
+                "evidence": "The explicit run passed both pinned SHA-256 captures at 240Ã—160 and 284Ã—160. All six starter runs passed, including the no-counter capture and the unchanged effective-weapon image hash."
               },
               {
                 "criterion": "Both EU builds succeed, fixed-address constraints are preserved, POSIX plumbing is unchanged, and no ROMs or build artifacts are tracked.",
@@ -2829,7 +2829,7 @@
             "exit_code": 0,
             "duration_sec": 599.93,
             "status": "DONE",
-            "summary": "Fixed the Monster Stone map-effect crash, added a compact overlay that clears the combatants and vanilla HP window in long-range fights, and made HP tracking use the restored window proc’s initialization phase. Added pinned regressions for all three fixes, including restores during startup and mid-hit. Both EU builds and all harness runs passed. Existing image hashes stayed unchanged. The new regressions run explicitly outside the starter set. SDL frame blending was outside this headless verification.",
+            "summary": "Fixed the Monster Stone map-effect crash, added a compact overlay that clears the combatants and vanilla HP window in long-range fights, and made HP tracking use the restored window procâ€™s initialization phase. Added pinned regressions for all three fixes, including restores during startup and mid-hit. Both EU builds and all harness runs passed. Existing image hashes stayed unchanged. The new regressions run explicitly outside the starter set. SDL frame blending was outside this headless verification.",
             "files_changed": [
               "include/mapanim.h",
               "include/port/mapbattle.h",
@@ -3077,12 +3077,12 @@
               {
                 "criterion": "Each combatant gets a centered item and stat column in 4:3 and undocked widescreen.",
                 "passed": true,
-                "evidence": "The four layout PPMs show Iron Sword under Cutthroat and Rapier under Eirika, aligned with their vanilla halves. Each 66×46 column has a text-only item row, a cream rule, and separate HIT, MT, and CRT rows with right-aligned values. The code matches fighters to infobox halves through gManimSt."
+                "evidence": "The four layout PPMs show Iron Sword under Cutthroat and Rapier under Eirika, aligned with their vanilla halves. Each 66Ã—46 column has a text-only item row, a cream rule, and separate HIT, MT, and CRT rows with right-aligned values. The code matches fighters to infobox halves through gManimSt."
               },
               {
                 "criterion": "Columns use the specified vertical spacing, preserve the HP numbers, and avoid the fighters.",
                 "passed": false,
-                "evidence": "In both layout modes, the upper columns start at y=108 below the HP-number tab at y=106. The lower columns occupy y=10–55 with two clear rows before the visible window. At frame 4110 of the long-range fixture, the left column covers part of Cutthroat's rendered sprite. In a Chapter 2 melee probe with Eirika at (6,4) and Cutthroat at (6,5), both columns are absent at frame 4200 while the HP window is fully visible."
+                "evidence": "In both layout modes, the upper columns start at y=108 below the HP-number tab at y=106. The lower columns occupy y=10â€“55 with two clear rows before the visible window. At frame 4110 of the long-range fixture, the left column covers part of Cutthroat's rendered sprite. In a Chapter 2 melee probe with Eirika at (6,4) and Cutthroat at (6,5), both columns are absent at frame 4200 while the HP window is fully visible."
               },
               {
                 "criterion": "The overlay omits unit names, HP, and weapon icons, and the four layout captures show clean text.",
@@ -3109,7 +3109,7 @@
               {
                 "severity": "major",
                 "file": "port/src/map_battle_stats.c:30",
-                "description": "The collision check uses a 16×16 map tile, which misses pixels drawn by the animated fighter. The long-range fixture at frame 4110 visibly cuts into Cutthroat's sprite when the overlay is enabled. Placement also discards both columns when either column fails the bounds or collision check, even when the other half has room.",
+                "description": "The collision check uses a 16Ã—16 map tile, which misses pixels drawn by the animated fighter. The long-range fixture at frame 4110 visibly cuts into Cutthroat's sprite when the overlay is enabled. Placement also discards both columns when either column fails the bounds or collision check, even when the other half has room.",
                 "required_fix": "Check the rendered fighter extents, including animation offsets and weapon pixels. Try the opposite side only when the preferred placement is off-screen, and preserve any unobstructed column when the other cannot fit safely. Add regression coverage for the long-range sprite and the constrained melee placement before repinning the captures."
               },
               {
@@ -3211,7 +3211,7 @@
               {
                 "criterion": "Column layout, vanilla side assignment, and text",
                 "passed": true,
-                "evidence": "The frame 4087 and 4730 captures in 4:3 and undocked widescreen show two 66 × 46 columns centered on the vanilla halves, with Iron Sword under or above Cutthroat and Rapier under or above Eirika. Each column has an item name, cream rule, and separate HIT, MT, and CRT rows with right-aligned values. Cutthroat is fully visible in the vanilla window. The columns contain no unit name, HP, or weapon icon."
+                "evidence": "The frame 4087 and 4730 captures in 4:3 and undocked widescreen show two 66 Ã— 46 columns centered on the vanilla halves, with Iron Sword under or above Cutthroat and Rapier under or above Eirika. Each column has an item name, cream rule, and separate HIT, MT, and CRT rows with right-aligned values. Cutthroat is fully visible in the vanilla window. The columns contain no unit name, HP, or weapon icon."
               },
               {
                 "criterion": "Placement, fallback, and no overlap with fighters or the vanilla window",
@@ -3350,9 +3350,9 @@
             "summary": "Both EU builds and all 17 requested scenario runs passed. The captures confirm the redesigned layout and the docked marquee. A frame-by-frame check found that the columns appear one frame after the vanilla HP window finishes opening.",
             "acceptance_checks": [
               {
-                "criterion": "Both display modes show a column centered on each combatant’s vanilla HP-window half, with item text, a rule, and separate HIT, MT, and CRT rows.",
+                "criterion": "Both display modes show a column centered on each combatantâ€™s vanilla HP-window half, with item text, a rule, and separate HIT, MT, and CRT rows.",
                 "passed": true,
-                "evidence": "The 240×160 and 284×160 layout captures show 66×46 columns aligned with Cutthroat on the left and Eirika on the right. Each column has the faction stripe, cream rule, and right-aligned values. The undocked captures shift both columns 22 pixels with the map viewport."
+                "evidence": "The 240Ã—160 and 284Ã—160 layout captures show 66Ã—46 columns aligned with Cutthroat on the left and Eirika on the right. Each column has the faction stripe, cream rule, and right-aligned values. The undocked captures shift both columns 22 pixels with the map viewport."
               },
               {
                 "criterion": "Upper and lower placement maintains the specified spacing and avoids the HP window and fighters.",
@@ -3367,7 +3367,7 @@
               {
                 "criterion": "Values, no-counter handling, single-actor effects, restore, option toggle, frame blending, and the docked card preserve E4-03 behavior.",
                 "passed": true,
-                "evidence": "The no-counter capture shows an item dash and three stat dashes. Monster Stone shows HIT 90 with MT and CRT dashes. Independent Vulnerary runs show one centered column in native and undocked modes. Startup and mid-hit save/load pairs match byte for byte within the current build. The option-off comparison removes exactly the column rectangles. Docked captures across frames 4080–4132 show both text fields scrolling, and the original docked hash still passes. The save-state format, serialized region list, and SDL blend invalidation path are unchanged in the diff. Desktop frame blending was checked in source."
+                "evidence": "The no-counter capture shows an item dash and three stat dashes. Monster Stone shows HIT 90 with MT and CRT dashes. Independent Vulnerary runs show one centered column in native and undocked modes. Startup and mid-hit save/load pairs match byte for byte within the current build. The option-off comparison removes exactly the column rectangles. Docked captures across frames 4080â€“4132 show both text fields scrolling, and the original docked hash still passes. The save-state format, serialized region list, and SDL blend invalidation path are unchanged in the diff. Desktop frame blending was checked in source."
               },
               {
                 "criterion": "Columns appear when the vanilla HP window opens and disappear with it.",
@@ -3389,8 +3389,8 @@
               {
                 "severity": "major",
                 "file": "port/game/screen2_game.c:795",
-                "description": "The opening gate waits for the HP-update repeat to start. MapInfoBoxShake disables the opening clip and calls Proc_Break one frame earlier, so the fully open vanilla window renders for one frame without its columns. The independent captures reproduce the gap at frames 4669–4670.",
-                "required_fix": "Make the attached columns eligible on the frame when the vanilla opening clip is disabled. Preserve the docked card’s existing displayed-HP timing. Pin the last clipped frame and the first fully open frame so the scenario verifies that the columns appear on the latter."
+                "description": "The opening gate waits for the HP-update repeat to start. MapInfoBoxShake disables the opening clip and calls Proc_Break one frame earlier, so the fully open vanilla window renders for one frame without its columns. The independent captures reproduce the gap at frames 4669â€“4670.",
+                "required_fix": "Make the attached columns eligible on the frame when the vanilla opening clip is disabled. Preserve the docked cardâ€™s existing displayed-HP timing. Pin the last clipped frame and the first fully open frame so the scenario verifies that the columns appear on the latter."
               }
             ],
             "blocked_reason": null,
@@ -3751,6 +3751,11 @@
             "error": null
           },
           "reviewer": null
+        },
+        {
+          "event": "facilitator_note",
+          "timestamp": "2026-12-17T01:49:47Z",
+          "note": "Superseded by V5-08 (m4a ROM pointers), V5-09 (suspend resume) and V5-10 (re-verify resume + battle). Left blocked for the record; work checkpointed in 2db5951."
         }
       ],
       "total_duration_sec": 6857.66
@@ -3761,7 +3766,7 @@
       "title": "Document PS Vita build, ROM installation, and hardware testing guide",
       "description": "Add docs/VITA.md documenting VitaSDK setup, VPK build commands, copying the player's EU/US ROM to ux0:data/super-sacred-stones/, controls, widescreen/960x544 notes, and hardware/Vita3K testing steps.",
       "depends_on": [
-        "V5-02"
+        "V5-10"
       ],
       "target_files": [
         "docs/VITA.md"
@@ -3880,7 +3885,7 @@
               {
                 "criterion": "Build and archive checks identify the current Vita EU VPK, and both existing Windows builds are checked.",
                 "passed": true,
-                "evidence": "`ninja -C build-headless-eu -j4` and `ninja -C build-eu -j4` both ended with 'ninja: no work to do'. `cmake --build build-vita-eu` rebuilt build-vita-eu/fe8.vpk (1,136,250 bytes, mtime 17:58:45), and the zip check passed with entries ['sce_sys/param.sfo','eboot.bin'] and testzip None. My sha1sum was 836ee17e6bd9…, which does not match the implementor's cited 64b12495…; likely a zip-timestamp difference from the rebuild (my check did not establish the cause), but the audit should cite the hash it actually verified."
+                "evidence": "`ninja -C build-headless-eu -j4` and `ninja -C build-eu -j4` both ended with 'ninja: no work to do'. `cmake --build build-vita-eu` rebuilt build-vita-eu/fe8.vpk (1,136,250 bytes, mtime 17:58:45), and the zip check passed with entries ['sce_sys/param.sfo','eboot.bin'] and testzip None. My sha1sum was 836ee17e6bd9â€¦, which does not match the implementor's cited 64b12495â€¦; likely a zip-timestamp difference from the rebuild (my check did not establish the cause), but the audit should cite the hash it actually verified."
               },
               {
                 "criterion": "The report cites concrete boot/map/save evidence and accurately distinguishes test script, firmware and hardware coverage, including whether the run returned to player control after Resume Chapter.",
@@ -4377,9 +4382,220 @@
             "error": null
           },
           "reviewer": null
+        },
+        {
+          "event": "facilitator_note",
+          "timestamp": "2026-12-17T01:49:47Z",
+          "note": "Superseded by V5-08 (m4a ROM pointers), V5-09 (suspend resume) and V5-10 (re-verify resume + battle). Left blocked for the record; work checkpointed in 2db5951."
         }
       ],
       "total_duration_sec": 912.65
+    },
+    {
+      "id": "V5-08",
+      "phase": "Phase 5: PlayStation Vita port",
+      "title": "Translate m4a ROM pointers on Vita so SoundMain stops reading raw GBA addresses",
+      "description": "On Vita, SoundMainRAM (port/game/m4a_asm.c:107/215/244, inlined into SoundMain:386) faults reading 0x0835b8a6: a channel's wave/sample pointer still holds a GBA ROM bus address taken from song, voicegroup or wave-data tables in ROM. Find where m4a loads those 32-bit pointers (song header tracks, voice/tone tables, wave data, keysplit/drumkit tables, MPlayStart/ply_voice/ChnVolSetAsm paths) and translate them to native storage on FE8_VITA at the point they are read from ROM data, so the mixer only ever dereferences native pointers. Keep pointer fields that the engine stores as 32-bit values consistent (translate on use, or store and translate back via Port_NativeToGba) - pick one approach and apply it uniformly. Guard every change with FE8_VITA (or the existing Vita translation helpers) so Windows/Linux/macOS/Android behaviour is byte-for-byte unchanged. Use the existing API in include/port/platform.h (Port_GbaToNative, Port_NativeToGba, PORT_ROM_ADDR, etc.) rather than inventing a parallel one. Build the test VPK per packaging/vita/README.md (FE8_VITA_TEST=ON) and run it in the ignored portable Vita3K workspace with bounded timeouts; kill Vita3K afterwards. Map every crash PC to a source line (arm-vita-eabi-addr2line on the ELF) and include it in the report. Do not commit, push, or edit .omcl state.",
+      "depends_on": [
+        "V5-06"
+      ],
+      "target_files": [
+        "port/game/m4a_asm.c",
+        "src/m4a.c",
+        "include/gba/m4a_internal.h",
+        "port/src/host_vita.c"
+      ],
+      "acceptance_criteria": [
+        "Test VPK with audio enabled runs from boot through the title screen, New Game and at least 60 s of the Prologue opening event/map (music and SFX playing) on a fresh Vita3K process with no invalid-read/abort in the log; report build hash, controls used and log excerpt.",
+        "No remaining raw 0x08xxxxxx dereferences in the m4a mixer path on Vita: report the list of pointer load sites changed. Audible correctness is not required to be sample-exact; silence or obvious garbage on a channel must be reported.",
+        "Windows headless and SDL builds still compile and the headless EU 600-frame smoke run is unchanged."
+      ],
+      "verification_commands": [
+        "cmake --build build-vita-eu",
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "competent",
+        "rationale": "DeepSeek V4.1 Flash implements; Sonnet reviews."
+      },
+      "max_attempts": 2,
+      "status": "done",
+      "attempts": 1,
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T01:49:54Z",
+          "finished_at": "2026-12-17T02:15:03Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\V5-08\\attempt_1",
+          "implementor": {
+            "runner": "opencode",
+            "model": "opencode-go/deepseek-v4.1-flash#high",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 1469.59,
+            "status": "DONE",
+            "summary": "Implemented uniform Vita m4a pointer handling using the existing Port_GbaToNative/Port_NativeToGba API. On FE8_VITA, pointer fields now consistently store GBA-bus-address identifiers: M4A_GET translates on every dereference (SoundMainRAM chan->wav/chan->cp, MidiKeyToFreq wave pointers, ply_voice mplayInfo->tone, ply_note keysplit/drumkit tone lookups, cmd streams, CgbSound channels->wp, CmdPtr), while M4A_SET/M4A_ADDR now convert host pointers back with Port_NativeToGba so channel/track/player links, wave sample cursors, and memAccArea stay canonical. Song-header comparisons in src/m4a.c now translate both sides with M4A_GET (lines 157/178/193/204). Pointer store sites affected by the macro change: include/gba/m4a_internal.h:22-31; port/game/m4a_asm.c:172,285,347,407,409,411,960,1006,1015,1078-1080; src/m4a.c:131,392,396,400,607,625,626,650. Added FE8_VITA_TEST-only audio output telemetry in port/src/host_vita.c (peak/average/sample count per 600-frame window) with release behavior unchanged. Built test VPK SHA-1 c1e2967bcaa4f82c1dabdde79fa5cb61a1d72ef5 and release VPK SHA-1 e5d1d5aec70342794e9331faa2c72faec2224e05. Test VPK ran on a fresh portable Vita3K process for 148 s with controller script using A, START, DOWN and LEFT (126 segments, 8508 frames): boot/language/health/logo/title -> New Game -> Prologue opening event for >73 s with music and SFX-triggering A inputs. Log had 0 invalid-read/invalid_access/exception/FATAL/abort lines (no crash PCs occurred, so no addr2line mappings were needed). Audio port 1 opened at 48000 Hz; telemetry showed continuous non-silent stereo output, e.g. frame 5400 peak=10269 avg=1696, frame 6600 peak=12539 avg=2059, frame 8400 peak=20790 avg=1949 over 964380 samples per window. Excerpt: 'input script: 126 segments (8508 frames), 0 malformed lines', 'ROM EU OK', 'display present OK at 960 pitch', 'host frames=8400', 'audio window: peak=20790 avg=1949 samples=964380'. No silence or gross clipping was observed in telemetry; audible output was not acoustically sampled. Windows EU headless 600-frame smoke run completed cleanly with exit 0 ('ROM EU OK (32768 KiB)', 'headless: stopped after 600 frames', 10 frame dumps).",
+            "files_changed": [
+              "include/gba/m4a_internal.h",
+              "port/src/host_vita.c",
+              "src/m4a.c"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-vita-eu",
+                "passed": true,
+                "notes": "Release Vita EU target built cleanly; fe8.vpk SHA-1 e5d1d5aec70342794e9331faa2c72faec2224e05."
+              },
+              {
+                "command": "cmake --build build-vita-test-eu",
+                "passed": true,
+                "notes": "FE8_VITA_TEST=ON Vita EU VPK built cleanly; fe8.vpk SHA-1 c1e2967bcaa4f82c1dabdde79fa5cb61a1d72ef5."
+              },
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "Windows headless EU build succeeded with no warnings/errors."
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "Windows SDL EU build succeeded with no warnings/errors."
+              },
+              {
+                "command": "build-headless-eu/fe8_headless.exe --rom <EU ROM> --frames 600 --dump-every 60 --out build-headless-eu/v508-frames",
+                "passed": true,
+                "notes": "Exit 0; 'ROM EU OK (32768 KiB)', 600 frames completed, 10 frame dumps produced."
+              },
+              {
+                "command": "python3 build-vita-eu/v507_run.py build-vita-test-eu/fe8.vpk build-vita-test-eu/v508_prologue3.txt 148 build-vita-test-eu/v508_prologue3.log",
+                "passed": true,
+                "notes": "Fresh Vita3K run: 126 input segments / 8508 frames using A, START, DOWN, LEFT; boot through title/New Game/Prologue opening event >60 s; 15 frame dumps; 0 invalid-access/abort/exception lines; audio active and non-silent throughout (peak 10269-20790, avg 1145-2163 per 600-frame window); Vita3K terminated afterward."
+              },
+              {
+                "command": "grep -a -c -E 'Invalid|invalid_access|EXCEPTION|FATAL|abort' build-vita-test-eu/v508_prologue3.log",
+                "passed": true,
+                "notes": "Result 0; no crash PCs to map with arm-vita-eabi-addr2line."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 39.27,
+            "verdict": "APPROVE",
+            "summary": "The Vita m4a pointer change is consistent and guarded with FE8_VITA, and the Windows builds and the EU headless smoke run are unaffected. I did not rebuild the Vita VPKs (cmake isn't on this shell's PATH) and did not rerun Vita3K, so both rest on the implementor's log and on timestamps. M4A_GET translates GBA addresses to native on every dereference through Port_GbaToNative. M4A_SET and M4A_ADDR now convert host pointers back with Port_NativeToGba, so pointer fields always hold GBA-bus addresses. The song-header comparisons in src/m4a.c translate both sides. The non-Vita macro branch is unchanged, and m4a_asm.c already routes its dereferences through M4A_GET/CHAN/TRACK, so no raw 0x08xxxxxx dereference remains in the mixer path. The FE8_VITA_TEST-only audio telemetry in host_vita.c is guarded and does not change release behaviour. Saved logs and a fresh 600-frame headless run support the criteria below.",
+            "acceptance_checks": [
+              {
+                "criterion": "Test VPK runs boot to title, New Game and 60+ s of the Prologue with audio, no invalid-read/abort",
+                "passed": true,
+                "evidence": "I did not rerun Vita3K; I read the saved log build-vita-test-eu/v508_prologue3.log. Matches for invalid/exception/fatal/abort: 0. The log shows 126 input segments (8508 frames) and host frames reaching 8400. Audio opened at 48000 Hz, and per-window peak/avg were non-zero, e.g. peak=20790 avg=1949 at frame 8400. The test VPK SHA-1 c1e2967b... matches the report. The VPK was built after the last source edit (VPK 19:01:35, sources 19:01:13)."
+              },
+              {
+                "criterion": "No raw 0x08xxxxxx dereferences in the m4a mixer path on Vita; list of pointer load sites reported",
+                "passed": true,
+                "evidence": "I read the diff and grepped port/game/m4a_asm.c. Reads of chan->wav, chan->cp, track->cmdPtr, the tone tables, soundInfo->func/intp/plynote/MPlayJumpTable and the key-split tables all go through M4A_GET. Stores go through M4A_ADDR/M4A_SET (converted back to GBA addresses). The song-header comparisons in src/m4a.c are updated. The implementor listed the changed sites."
+              },
+              {
+                "criterion": "Windows headless and SDL builds still compile and the headless EU 600-frame smoke run is unchanged",
+                "passed": true,
+                "evidence": "After adding the ucrt64 bin directory to PATH, ninja -C build-headless-eu and ninja -C build-eu both reported no work to do, so both builds were up to date and I did not force a rebuild. The headless run with the EU ROM and --frames 600 exited 0 with 'ROM EU OK (32768 KiB)' and stopped after 600 frames. The Windows code path in m4a_internal.h is unchanged, so behaviour there is the same."
+              },
+              {
+                "criterion": "Crash PCs mapped to source lines via addr2line",
+                "passed": true,
+                "evidence": "There were no crashes in the log, so there are no PCs to map."
+              },
+              {
+                "criterion": "No tracked ROM or build artifacts; no .omcl edits by the implementor",
+                "passed": true,
+                "evidence": "git status shows only m4a_internal.h, host_vita.c and m4a.c as source changes, plus the .omcl files, which were already modified in the initial git status snapshot."
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "blocked_reason": null,
+      "total_duration_sec": 1508.93
+    },
+    {
+      "id": "V5-09",
+      "phase": "Phase 5: PlayStation Vita port",
+      "title": "Fix Vita suspend/resume: untranslated ROM data pointers and corrupted map state on load",
+      "description": "Resuming a suspended chapter on Vita fails. With a suspend made in-game it plays GAME OVER and then faults at 0x08a378bc (ClassIntro_Init src/opinfo.c:338 -> GetDataSize src/bmlib.c:145: a ROM table pointer dereferenced untranslated). With build-vita-eu/fe8_headless.sav it faults during load at 0x01010107 in MapAddInRange (src/bmidoten.c:460), i.e. a map row pointer or map size restored from save data is garbage. Diagnose the suspend save/load path (src/bmsave*.c, unit/chapter state restore, gBmMapSize and map row-pointer rebuild, any 32-bit pointer fields written to or read from SRAM such as unit->pCharacterData/pClassData, trap/event pointers) and fix the Vita translation at the boundary: pointers written to SRAM must be stored as GBA addresses, and pointers read back must be translated to native storage. Also fix the ClassIntro/GetDataSize ROM table dereference. Why GAME OVER fires on resume must be explained (likely a unit table restored with bad pointers/HP) and fixed. Guard every change with FE8_VITA (or the existing Vita translation helpers) so Windows/Linux/macOS/Android behaviour is byte-for-byte unchanged. Use the existing API in include/port/platform.h (Port_GbaToNative, Port_NativeToGba, PORT_ROM_ADDR, etc.) rather than inventing a parallel one. Build the test VPK per packaging/vita/README.md (FE8_VITA_TEST=ON) and run it in the ignored portable Vita3K workspace with bounded timeouts; kill Vita3K afterwards. Map every crash PC to a source line (arm-vita-eabi-addr2line on the ELF) and include it in the report. Do not commit, push, or edit .omcl state.",
+      "depends_on": [
+        "V5-08"
+      ],
+      "target_files": [
+        "src/bmsave.c",
+        "src/bmsave-lib.c",
+        "src/bmidoten.c",
+        "src/opinfo.c",
+        "src/bmlib.c",
+        "port/src/host_vita.c"
+      ],
+      "acceptance_criteria": [
+        "Primary: on the current test VPK, start a New Game, reach Prologue player phase, move the cursor, Suspend, close Vita3K, launch a fresh Vita3K process, Resume Chapter, and move the cursor/select a unit to prove player control. Screenshot before suspend and after resume (same map, same unit positions, no GAME OVER). Report the controls/script used.",
+        "Secondary (report, do not block on): loading the desktop-made fe8_headless.sav on Vita - state the outcome; SRAM saves use the GBA format so it should ideally load too.",
+        "The opinfo.c/bmlib.c ROM table fault is fixed at its source, not by skipping the class intro.",
+        "Windows headless and SDL builds still compile; desktop suspend/resume behaviour is unchanged."
+      ],
+      "verification_commands": [
+        "cmake --build build-vita-eu",
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "competent",
+        "rationale": "DeepSeek V4.1 Flash implements; Sonnet reviews."
+      },
+      "max_attempts": 2,
+      "status": "pending",
+      "attempts": 0,
+      "history": []
+    },
+    {
+      "id": "V5-10",
+      "phase": "Phase 5: PlayStation Vita port",
+      "title": "Re-verify Vita resume and map/animated battle, fixing residual crashes",
+      "description": "Re-run the V5-07 verification on the build containing V5-08 and V5-09. (1) Suspend/resume round trip on fresh Vita3K processes with cursor-movement proof after reload. (2) Fight one battle on the Prologue map with battle animations ON (exercises EfxStatusUnitMain / src/banim-*), and one with animations OFF (map battle with the HIT/MT/CRT overlay). If a crash reproduces, map the PC to source, fix it if the cause is a Vita pointer-translation gap of the same kind as V5-08/V5-09 (keep fixes small and FE8_VITA-guarded), otherwise stop and report the concrete blocker. Do not infer a crash is fixed because a script skipped the relevant event. Guard every change with FE8_VITA (or the existing Vita translation helpers) so Windows/Linux/macOS/Android behaviour is byte-for-byte unchanged. Use the existing API in include/port/platform.h (Port_GbaToNative, Port_NativeToGba, PORT_ROM_ADDR, etc.) rather than inventing a parallel one. Build the test VPK per packaging/vita/README.md (FE8_VITA_TEST=ON) and run it in the ignored portable Vita3K workspace with bounded timeouts; kill Vita3K afterwards. Map every crash PC to a source line (arm-vita-eabi-addr2line on the ELF) and include it in the report. Do not commit, push, or edit .omcl state.",
+      "depends_on": [
+        "V5-09"
+      ],
+      "target_files": [
+        "port/src/host_vita.c",
+        "src/banim-ekrstatus.c",
+        "packaging/vita/README.md"
+      ],
+      "acceptance_criteria": [
+        "Suspend/resume: evidence from both Vita3K processes (screenshots + log) showing player control after resume.",
+        "One animated battle and one map-animation battle complete and return to the map with no invalid read; screenshots of each battle mid-animation and of the map afterward. Visual fidelity only needs to be recognisably correct (no corruption of the sprites/HP bars); pixel-exact comparison with desktop is not required.",
+        "Any residual issue is reported with build hash, controls, and mapped source location. Physical-hardware testing is out of scope; state that evidence is emulator-only.",
+        "Windows headless and SDL builds still compile."
+      ],
+      "verification_commands": [
+        "cmake --build build-vita-eu",
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "competent",
+        "rationale": "DeepSeek V4.1 Flash implements; Sonnet reviews."
+      },
+      "max_attempts": 2,
+      "status": "pending",
+      "attempts": 0,
+      "history": []
     }
   ]
 }

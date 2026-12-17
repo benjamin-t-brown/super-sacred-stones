@@ -154,7 +154,7 @@ void m4aSongNumStartOrChange(u16 n)
     const struct Song *song = &songTable[n];
     const struct MusicPlayer *mplay = &mplayTable[song->ms];
 
-    if (MPLAY_INFO(mplay)->songHeader != song->header)
+    if (M4A_GET(struct SongHeader *, MPLAY_INFO(mplay)->songHeader) != M4A_GET(struct SongHeader *, song->header))
     {
         MPlayStart(MPLAY_INFO(mplay), M4A_GET(struct SongHeader *, song->header));
     }
@@ -175,7 +175,7 @@ void m4aSongNumStartOrContinue(u16 n)
     const struct Song *song = &songTable[n];
     const struct MusicPlayer *mplay = &mplayTable[song->ms];
 
-    if (MPLAY_INFO(mplay)->songHeader != song->header)
+    if (M4A_GET(struct SongHeader *, MPLAY_INFO(mplay)->songHeader) != M4A_GET(struct SongHeader *, song->header))
         MPlayStart(MPLAY_INFO(mplay), M4A_GET(struct SongHeader *, song->header));
     else if ((MPLAY_INFO(mplay)->status & MUSICPLAYER_STATUS_TRACK) == 0)
         MPlayStart(MPLAY_INFO(mplay), M4A_GET(struct SongHeader *, song->header));
@@ -190,7 +190,7 @@ void m4aSongNumStop(u16 n)
     const struct Song *song = &songTable[n];
     const struct MusicPlayer *mplay = &mplayTable[song->ms];
 
-    if (MPLAY_INFO(mplay)->songHeader == song->header)
+    if (M4A_GET(struct SongHeader *, MPLAY_INFO(mplay)->songHeader) == M4A_GET(struct SongHeader *, song->header))
         m4aMPlayStop(MPLAY_INFO(mplay));
 }
 
@@ -201,7 +201,7 @@ void m4aSongNumContinue(u16 n)
     const struct Song *song = &songTable[n];
     const struct MusicPlayer *mplay = &mplayTable[song->ms];
 
-    if (MPLAY_INFO(mplay)->songHeader == song->header)
+    if (M4A_GET(struct SongHeader *, MPLAY_INFO(mplay)->songHeader) == M4A_GET(struct SongHeader *, song->header))
         MPlayContinue(MPLAY_INFO(mplay));
 }
 

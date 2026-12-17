@@ -20,12 +20,18 @@
 #ifdef PLATFORM_PC
 #define M4A_PTR(type)    u32
 #ifdef FE8_VITA
+/* Pointer fields keep the GBA-bus-address convention everywhere: values read
+ * from ROM are already GBA addresses, and host pointers stored into a field
+ * are converted back with Port_NativeToGba so every dereference goes through
+ * M4A_GET (Port_GbaToNative) uniformly. */
 #define M4A_GET(type, x) ((type)Port_GbaToNative((unsigned int)(x)))
+#define M4A_SET(p)       ((u32)Port_NativeToGba((const void *)(uintptr_t)(p)))
+#define M4A_ADDR(p)      ((u32)Port_NativeToGba((const void *)(uintptr_t)(p)))
 #else
 #define M4A_GET(type, x) ((type)(uintptr_t)(x))
-#endif
 #define M4A_SET(p)       ((u32)(uintptr_t)(p))
 #define M4A_ADDR(p)      ((u32)(uintptr_t)(p))
+#endif
 #else
 #define M4A_PTR(type)    type
 #define M4A_GET(type, x) (x)

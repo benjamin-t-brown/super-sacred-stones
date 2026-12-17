@@ -127,6 +127,76 @@
       "attempts": 0,
       "blocked_reason": null,
       "history": []
+    },
+    {
+      "id": "V5-11",
+      "phase": "Phase 5: PlayStation Vita port",
+      "title": "Skip startup splashes on Vita (language, health, logo) straight to the save menu",
+      "description": "The Windows build skips the startup sequence via GameControl_TrySkipStartup (src/gamecontrol.c, guarded by PLATFORM_PC && _WIN32, driven by Port_HostSkipIntro from settings.ini). The Vita build has no equivalent, so every launch plays EU language select, health/safety screen, logo and title. Extend the guard to FE8_VITA and implement Port_HostSkipIntro in port/src/host_vita.c, default ON. Provide an off switch: holding a button at boot (e.g. hold SELECT while launching) plays the full startup, and the FE8_VITA_TEST input script can request either path. EU: if no language has ever been saved (fresh save file) the language select must still be shown once - skip only when a saved language exists, matching the Windows behaviour. Document the toggle in packaging/vita/README.md. Guard Vita-only code with FE8_VITA so Windows/Linux/macOS/Android behaviour is unchanged. Do not commit, push, or edit .omcl state.",
+      "depends_on": [
+        "V5-10"
+      ],
+      "target_files": [
+        "src/gamecontrol.c",
+        "port/src/host_vita.c",
+        "include/port/platform.h",
+        "packaging/vita/README.md"
+      ],
+      "acceptance_criteria": [
+        "On Vita3K, a test VPK with an existing save boots straight to the save menu with the main theme playing (screenshot + frame count from launch to save menu).",
+        "With no save file, EU still shows language select once, then skips on the next launch.",
+        "Holding the documented button at boot plays the full startup sequence.",
+        "Windows skip-intro behaviour and settings.ini key are unchanged; Windows headless and SDL builds compile."
+      ],
+      "verification_commands": [
+        "cmake --build build-vita-eu",
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "competent",
+        "rationale": "DeepSeek V4.1 Flash implements; Sonnet reviews."
+      },
+      "max_attempts": 2,
+      "status": "pending",
+      "attempts": 0,
+      "history": []
+    },
+    {
+      "id": "V5-12",
+      "phase": "Phase 5: PlayStation Vita port",
+      "title": "Hardware smoke test on the user's PS Vita via vitacompanion (resume, battles, perf)",
+      "description": "Run the V5-10 checks on real hardware. Read C:\\progs\\wiki\\ps-vita\\deploy-and-livearea.md first. The Vita runs vitacompanion at 192.168.0.148: FTP on port 1337, plain-text TCP commands on 1338 (quit/launch/uninstall <TITLEID>, nosleep, press/release). Title ID FE8GMEU01. STEP 0: check both ports with a 3 s connect timeout; if either is unreachable the Vita is asleep or off - stop immediately and report BLOCKED with 'Vita unreachable at 192.168.0.148, please wake it and leave it on the home screen'. Do not retry for long. Otherwise send 'nosleep'. Install the FE8_VITA_TEST=ON VPK once (upload to ux0:temp and 'promote', or extract to ux0:app/FE8GMEU01); later iterations: 'quit FE8GMEU01', upload eboot.bin over FTP, 'launch FE8GMEU01'. The EU ROM must be on the Vita at the path host_vita.c expects - upload the verified ROM there via FTP if missing (never commit it). Add to the FE8_VITA_TEST build only: a log file and a periodic/trigger-based framebuffer dump (e.g. BMP/PNG of the 240x160 GBA frame) under ux0:data/fe8/ plus an fps/frame-time line in the log, then pull them over FTP. Drive input via the existing input.txt script or vitacompanion press/release. Run: suspend/resume round trip with cursor proof after relaunch; one animated battle; one map-animation battle. On a crash, fetch the core dump from ux0:data/ (*.psp2dmp), decode it with vita-parse-core if available (otherwise report the raw PC and map it with arm-vita-eabi-addr2line), and report the source line. Do not uninstall or modify other apps, ur0:tai/config.txt, or plugins. Quit the app and leave the Vita on the home screen when done. Guard Vita-only code with FE8_VITA so Windows/Linux/macOS/Android behaviour is unchanged. Do not commit, push, or edit .omcl state.",
+      "depends_on": [
+        "V5-11"
+      ],
+      "target_files": [
+        "port/src/host_vita.c",
+        "packaging/vita/README.md",
+        "tools/vita/deploy.py"
+      ],
+      "acceptance_criteria": [
+        "A reusable deploy script (e.g. tools/vita/deploy.py) does quit/upload/launch against a configurable IP, with timeouts, and is documented in packaging/vita/README.md.",
+        "On hardware: suspend/resume round trip with player control after relaunch, plus one animated and one map-animation battle, each with pulled framebuffer dumps and log excerpts. Emulator evidence does not count for this task.",
+        "Report average and worst frame time over a 60 s map segment and over each battle; sub-60 fps or audio crackle is reported as a finding, not a failure.",
+        "If the Vita is unreachable, the task stops early with a clear BLOCKED reason rather than spending the attempt.",
+        "Release (FE8_VITA_TEST=OFF) build contains none of the dump/log hooks; Windows headless and SDL builds compile."
+      ],
+      "verification_commands": [
+        "cmake --build build-vita-eu",
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "smart",
+        "reviewer": "competent",
+        "rationale": "DeepSeek V4.1 Flash implements; Sonnet reviews."
+      },
+      "max_attempts": 2,
+      "status": "pending",
+      "attempts": 0,
+      "history": []
     }
   ]
 }
