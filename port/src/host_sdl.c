@@ -41,6 +41,7 @@
 #include <psp2/io/stat.h>
 #include <psp2/kernel/clib.h>
 #include <psp2/kernel/processmgr.h>
+#include <psp2/kernel/sysmem.h>
 #include <psp2/types.h>
 #endif
 
@@ -72,6 +73,11 @@ static uint64_t sSnapStart, sSnapEnd, sSnapStep;
 static unsigned sAudioPeak;
 static unsigned long long sAudioAbsSum;
 static unsigned long long sAudioSampleCount;
+static bool sPaceScenarios;
+static unsigned long long sPerfFrames, sPerfStartFrame;
+static uint64_t sPerfTotalNs, sPerfWorstNs, sPerfPrevNs;
+static unsigned long long sPerfSlowFrames;
+static unsigned sVitaAudioDry, sVitaAudioDropped;
 #endif
 
 static SDL_Window* sWindow;
@@ -1659,8 +1665,25 @@ int Port_HostSkipIntro(void)
 }
 #endif
 
+#ifdef __vita__
+// Free user/CDRAM/phycont memory, logged around renderer creation so a GXM
+// allocation failure can be traced to whatever consumed the budget.
+static void LogVitaMemory(const char* tag)
+{
+    SceKernelFreeMemorySizeInfo info;
+    memset(&info, 0, sizeof(info));
+    info.size = sizeof(info);
+    if (sceKernelGetFreeMemorySize(&info) >= 0)
+        Port_Log("free memory (%s): user=%d cdram=%d phycont=%d", tag, info.size_user, info.size_cdram,
+                 info.size_phycont);
+}
+#endif
+
 bool Port_HostInit(const PortHostConfig* cfg)
 {
+#ifdef __vita__
+    LogVitaMemory("startup");
+#endif
     const char* noAudio = SDL_getenv("FE8_NO_AUDIO");
     sNoAudio = noAudio && *noAudio && SDL_strcmp(noAudio, "0") != 0;
     sRomArgPath = NULL;
@@ -1757,6 +1780,7 @@ bool Port_HostInit(const PortHostConfig* cfg)
     }
 
 #ifdef __vita__
+    LogVitaMemory("after SDL_Init");
     sPrefPath = SDL_strdup(VITA_DATA_DIR "/");
 #else
     sPrefPath = SDL_GetPrefPath("fire-emblem-ss-recomp", "fe8");
@@ -1789,8 +1813,11 @@ bool Port_HostInit(const PortHostConfig* cfg)
     if (!SDL_CreateWindowAndRenderer("Fire Emblem: The Sacred Stones", VITA_SCREEN_W, VITA_SCREEN_H,
                                      SDL_WINDOW_FULLSCREEN, &sWindow, &sRenderer)) {
         Port_Log("SDL_CreateWindowAndRenderer: %s", SDL_GetError());
+        LogVitaMemory("renderer failed");
         return false;
     }
+    Port_Log("renderer: %s", SDL_GetRendererName(sRenderer));
+    LogVitaMemory("after renderer");
 #else
     const SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
                                   (sConfig.fullscreen ? SDL_WINDOW_FULLSCREEN : 0);
@@ -1836,9 +1863,25 @@ bool Port_HostInit(const PortHostConfig* cfg)
 #ifdef FE8_VITA_TEST
     if (!Harness_Active())
         LoadInputScript();
+    // Hardware performance runs may pace scenario runs in real time by staging
+    // this file (the default scenario mode skips pacing).
+    {
+        SceIoStat status;
+        memset(&status, 0, sizeof(status));
+        sPaceScenarios = sceIoGetstat(VITA_TEST_DIR "/realtime.txt", &status) >= 0;
+        if (sPaceScenarios)
+            Port_Log("scenario realtime pacing enabled");
+    }
 #endif
     return true;
 }
+
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+bool Port_HostScenarioPaced(void)
+{
+    return sPaceScenarios;
+}
+#endif
 
 void Port_HostShutdown(void)
 {
@@ -2312,9 +2355,47 @@ static bool ReadRendererOutput(uint32_t** pixels, int* width, int* height)
 }
 #endif
 
+#ifdef FE8_VITA_TEST
+void Port_HostPerfFlush(void)
+{
+    const unsigned long long end = (unsigned long long)Port_FrameCount();
+    if (sPerfFrames) {
+        const double avgMs = (double)sPerfTotalNs / 1e6 / (double)sPerfFrames;
+        Port_Log("perf window: start=%llu end=%llu frames=%llu avg_frame_ms=%.2f worst_frame_ms=%.2f slow_frames=%llu dry=%u dropped=%u",
+            sPerfStartFrame, end, sPerfFrames, avgMs,
+            (double)sPerfWorstNs / 1e6, sPerfSlowFrames,
+            sVitaAudioDry, sVitaAudioDropped);
+    }
+    sPerfStartFrame = end;
+    sPerfFrames = 0;
+    sPerfTotalNs = 0;
+    sPerfWorstNs = 0;
+    sPerfSlowFrames = 0;
+    sVitaAudioDry = 0;
+    sVitaAudioDropped = 0;
+}
+#endif
+
 bool Port_HostPresent(const uint32_t* abgr, int width, int height)
 {
     const PortWideLayout layout = Port_WideLastLayout();
+#ifdef FE8_VITA_TEST
+    {
+        const uint64_t now = SDL_GetTicksNS();
+        if (sPerfPrevNs) {
+            const uint64_t delta = now - sPerfPrevNs;
+            sPerfTotalNs += delta;
+            if (delta > sPerfWorstNs)
+                sPerfWorstNs = delta;
+            if (delta > 17500000ull)
+                sPerfSlowFrames++;
+            sPerfFrames++;
+        }
+        sPerfPrevNs = now;
+        if (sPerfFrames >= 15)
+            Port_HostPerfFlush();
+    }
+#endif
     if (!PumpEvents())
         return false;
 #ifdef FE8_TEST_HARNESS
@@ -2323,8 +2404,14 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
         if (!Harness_Present(abgr, width, height))
             return false;
         const bool screenCapture = Harness_ScreenCapturePending();
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+        // Real-time hardware runs present every frame so the GPU path is timed.
+        if (!sPaceScenarios && (Port_FrameCount() % 4) != 0 && !capture && !screenCapture)
+            return true;
+#else
         if ((Port_FrameCount() % 4) != 0 && !capture && !screenCapture)
             return true;
+#endif
         if (!SetFrameWidth(width))
             return false;
         memcpy(sLastFrame, abgr, (size_t)width * GBA_SCREEN_HEIGHT * sizeof(uint32_t));
@@ -2551,6 +2638,12 @@ void Port_HostQueueAudio(const int16_t* samples, int frames)
         sAudioDry += queuedBefore == 0;
         sAudioDropped += queuedBefore > maxQueued;
     }
+#ifdef FE8_VITA_TEST
+    if (queuedBefore == 0)
+        sVitaAudioDry++;
+    if (queuedBefore > maxQueued)
+        sVitaAudioDropped++;
+#endif
     if (queuedBefore > maxQueued)
         return;
     SDL_PutAudioStreamData(sAudio, samples, frames * 4);
@@ -2644,8 +2737,14 @@ static void VitaAfterFrame(void)
 void Port_HostWaitFrame(void)
 {
 #ifdef FE8_TEST_HARNESS
-    if (Harness_Active())
+    if (Harness_Active()) {
+#ifdef FE8_VITA_TEST
+        if (!sPaceScenarios)
+            return;
+#else
         return;
+#endif
+    }
 #endif
     const bool fast = FastForwarding();
     const uint64_t frameNs = fast ? GBA_FRAME_NS / (uint64_t)sConfig.fastForwardSpeed : GBA_FRAME_NS;

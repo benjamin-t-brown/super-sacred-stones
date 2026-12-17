@@ -17,6 +17,9 @@
 #include "port.h"
 #include "port_game.h"
 #include "port_screen2.h"
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+#include "port_harness.h"
+#endif
 
 #include "../ppu/include/cpu/mode1.h"
 #include "../ppu/include/virtuappu.h"
@@ -185,6 +188,16 @@ void Port_RunFrame(void)
     }
 
     // 2. Draw the frame. PreLine() replays scanline 0..159 events.
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+    if (Harness_Active() && !Harness_CapturePending() && !Port_HostScenarioPaced()) {
+        // Hardware scenarios run unpaced: keep scanline timing/IRQs but skip
+        // the expensive pixel render on frames the scenario does not capture.
+        for (int line = 0; line < GBA_SCREEN_HEIGHT; line++)
+            PreLine(line);
+        frame = virtuappu_frame_buffer;
+        width = GBA_SCREEN_WIDTH;
+    } else
+#endif
     frame = Port_WideRenderFrame(&width);
 
     // 3. Sound.

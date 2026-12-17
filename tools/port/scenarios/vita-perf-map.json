@@ -1,0 +1,499 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {
+    "source": "file",
+    "from_scenario": "vita-suspend-prologue.json",
+    "slot": 0
+  },
+  "start": {
+    "resume_suspend": true,
+    "animations": false
+  },
+  "limits": {
+    "frames": 4000,
+    "step_frames": 300,
+    "wall_seconds": 240
+  },
+  "steps": [
+    {
+      "id": "cursor-1",
+      "at": {
+        "frame": 40
+      },
+      "op": "press",
+      "keys": "R",
+      "frames": 10
+    },
+    {
+      "id": "cursor-2",
+      "at": {
+        "frame": 115
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 10
+    },
+    {
+      "id": "cursor-3",
+      "at": {
+        "frame": 190
+      },
+      "op": "press",
+      "keys": "L",
+      "frames": 10
+    },
+    {
+      "id": "cursor-4",
+      "at": {
+        "frame": 265
+      },
+      "op": "press",
+      "keys": "U",
+      "frames": 10
+    },
+    {
+      "id": "cursor-5",
+      "at": {
+        "frame": 340
+      },
+      "op": "press",
+      "keys": "R",
+      "frames": 10
+    },
+    {
+      "id": "cursor-6",
+      "at": {
+        "frame": 415
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 10
+    },
+    {
+      "id": "cursor-7",
+      "at": {
+        "frame": 490
+      },
+      "op": "press",
+      "keys": "L",
+      "frames": 10
+    },
+    {
+      "id": "cursor-8",
+      "at": {
+        "frame": 565
+      },
+      "op": "press",
+      "keys": "U",
+      "frames": 10
+    },
+    {
+      "id": "cursor-9",
+      "at": {
+        "frame": 640
+      },
+      "op": "press",
+      "keys": "R",
+      "frames": 10
+    },
+    {
+      "id": "cursor-10",
+      "at": {
+        "frame": 715
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 10
+    },
+    {
+      "id": "cursor-11",
+      "at": {
+        "frame": 790
+      },
+      "op": "press",
+      "keys": "L",
+      "frames": 10
+    },
+    {
+      "id": "cursor-12",
+      "at": {
+        "frame": 865
+      },
+      "op": "press",
+      "keys": "U",
+      "frames": 10
+    },
+    {
+      "id": "cursor-13",
+      "at": {
+        "frame": 940
+      },
+      "op": "press",
+      "keys": "R",
+      "frames": 10
+    },
+    {
+      "id": "cursor-14",
+      "at": {
+        "frame": 1015
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 10
+    },
+    {
+      "id": "cursor-15",
+      "at": {
+        "frame": 1090
+      },
+      "op": "press",
+      "keys": "L",
+      "frames": 10
+    },
+    {
+      "id": "cursor-16",
+      "at": {
+        "frame": 1165
+      },
+      "op": "press",
+      "keys": "U",
+      "frames": 10
+    },
+    {
+      "id": "cursor-17",
+      "at": {
+        "frame": 1240
+      },
+      "op": "press",
+      "keys": "R",
+      "frames": 10
+    },
+    {
+      "id": "cursor-18",
+      "at": {
+        "frame": 1315
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 10
+    },
+    {
+      "id": "cursor-19",
+      "at": {
+        "frame": 1390
+      },
+      "op": "press",
+      "keys": "L",
+      "frames": 10
+    },
+    {
+      "id": "cursor-20",
+      "at": {
+        "frame": 1465
+      },
+      "op": "press",
+      "keys": "U",
+      "frames": 10
+    },
+    {
+      "id": "cursor-21",
+      "at": {
+        "frame": 1540
+      },
+      "op": "press",
+      "keys": "R",
+      "frames": 10
+    },
+    {
+      "id": "cursor-22",
+      "at": {
+        "frame": 1615
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 10
+    },
+    {
+      "id": "cursor-23",
+      "at": {
+        "frame": 1690
+      },
+      "op": "press",
+      "keys": "L",
+      "frames": 10
+    },
+    {
+      "id": "cursor-24",
+      "at": {
+        "frame": 1765
+      },
+      "op": "press",
+      "keys": "U",
+      "frames": 10
+    },
+    {
+      "id": "cursor-25",
+      "at": {
+        "frame": 1840
+      },
+      "op": "press",
+      "keys": "R",
+      "frames": 10
+    },
+    {
+      "id": "cursor-26",
+      "at": {
+        "frame": 1915
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 10
+    },
+    {
+      "id": "cursor-27",
+      "at": {
+        "frame": 1990
+      },
+      "op": "press",
+      "keys": "L",
+      "frames": 10
+    },
+    {
+      "id": "cursor-28",
+      "at": {
+        "frame": 2065
+      },
+      "op": "press",
+      "keys": "U",
+      "frames": 10
+    },
+    {
+      "id": "cursor-29",
+      "at": {
+        "frame": 2140
+      },
+      "op": "press",
+      "keys": "R",
+      "frames": 10
+    },
+    {
+      "id": "cursor-30",
+      "at": {
+        "frame": 2215
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 10
+    },
+    {
+      "id": "cursor-31",
+      "at": {
+        "frame": 2290
+      },
+      "op": "press",
+      "keys": "L",
+      "frames": 10
+    },
+    {
+      "id": "cursor-32",
+      "at": {
+        "frame": 2365
+      },
+      "op": "press",
+      "keys": "U",
+      "frames": 10
+    },
+    {
+      "id": "cursor-33",
+      "at": {
+        "frame": 2440
+      },
+      "op": "press",
+      "keys": "R",
+      "frames": 10
+    },
+    {
+      "id": "cursor-34",
+      "at": {
+        "frame": 2515
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 10
+    },
+    {
+      "id": "cursor-35",
+      "at": {
+        "frame": 2590
+      },
+      "op": "press",
+      "keys": "L",
+      "frames": 10
+    },
+    {
+      "id": "cursor-36",
+      "at": {
+        "frame": 2665
+      },
+      "op": "press",
+      "keys": "U",
+      "frames": 10
+    },
+    {
+      "id": "cursor-37",
+      "at": {
+        "frame": 2740
+      },
+      "op": "press",
+      "keys": "R",
+      "frames": 10
+    },
+    {
+      "id": "cursor-38",
+      "at": {
+        "frame": 2815
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 10
+    },
+    {
+      "id": "cursor-39",
+      "at": {
+        "frame": 2890
+      },
+      "op": "press",
+      "keys": "L",
+      "frames": 10
+    },
+    {
+      "id": "cursor-40",
+      "at": {
+        "frame": 2965
+      },
+      "op": "press",
+      "keys": "U",
+      "frames": 10
+    },
+    {
+      "id": "cursor-41",
+      "at": {
+        "frame": 3040
+      },
+      "op": "press",
+      "keys": "R",
+      "frames": 10
+    },
+    {
+      "id": "cursor-42",
+      "at": {
+        "frame": 3115
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 10
+    },
+    {
+      "id": "cursor-43",
+      "at": {
+        "frame": 3190
+      },
+      "op": "press",
+      "keys": "L",
+      "frames": 10
+    },
+    {
+      "id": "cursor-44",
+      "at": {
+        "frame": 3265
+      },
+      "op": "press",
+      "keys": "U",
+      "frames": 10
+    },
+    {
+      "id": "cursor-45",
+      "at": {
+        "frame": 3340
+      },
+      "op": "press",
+      "keys": "R",
+      "frames": 10
+    },
+    {
+      "id": "cursor-46",
+      "at": {
+        "frame": 3415
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 10
+    },
+    {
+      "id": "cursor-47",
+      "at": {
+        "frame": 3490
+      },
+      "op": "press",
+      "keys": "L",
+      "frames": 10
+    },
+    {
+      "id": "cursor-48",
+      "at": {
+        "frame": 3565
+      },
+      "op": "press",
+      "keys": "U",
+      "frames": 10
+    },
+    {
+      "id": "cursor-49",
+      "at": {
+        "frame": 3640
+      },
+      "op": "press",
+      "keys": "R",
+      "frames": 10
+    },
+    {
+      "id": "cursor-50",
+      "at": {
+        "frame": 3715
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 10
+    },
+    {
+      "id": "cursor-51",
+      "at": {
+        "frame": 3790
+      },
+      "op": "press",
+      "keys": "L",
+      "frames": 10
+    },
+    {
+      "id": "finish",
+      "at": {
+        "frame": 3900
+      },
+      "op": "stop"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "resumed",
+      "kind": "reach_chapter",
+      "chapter_id": 2,
+      "by_frame": 300
+    },
+    {
+      "id": "stable",
+      "kind": "survive_frames",
+      "frames": 3900
+    }
+  ]
+}

@@ -10,6 +10,9 @@
 #include "bmtrick.h"
 #include "m4a.h"
 #include "soundwrapper.h"
+#ifdef FE8_TEST_HARNESS
+#include "port_harness.h"
+#endif
 #include "hardware.h"
 #include "proc.h"
 #include "mu.h"
@@ -137,6 +140,14 @@ void BattleGenerateRealInternal(struct Unit* actor, struct Unit* target) {
 
     EnableAllLightRunes();
 
+#ifdef FE8_TEST_HARNESS
+    // Test trace: the rounds BattleUnwind produced prove real combat ran.
+    Harness_BattleStarted(UNIT_CHAR_ID(&gBattleActor.unit),
+                          gBattleTarget.unit.pCharacterData ? UNIT_CHAR_ID(&gBattleTarget.unit) : -1,
+                          (int)(gBattleHitIterator - gBattleHitArray), gBattleActor.unit.curHP,
+                          gBattleTarget.unit.curHP);
+#endif
+
     BattleUnitTargetCheckCanCounter(&gBattleTarget);
     BattleUnitTargetSetEquippedWeapon(&gBattleTarget);
 
@@ -150,6 +161,11 @@ void BattleGenerateRealInternal(struct Unit* actor, struct Unit* target) {
 }
 
 void BattleApplyGameStateUpdates(void) {
+#ifdef FE8_TEST_HARNESS
+    Harness_BattleEnded(UNIT_CHAR_ID(&gBattleActor.unit),
+                        gBattleTarget.unit.pCharacterData ? UNIT_CHAR_ID(&gBattleTarget.unit) : -1,
+                        gBattleActor.unit.curHP, gBattleTarget.unit.curHP);
+#endif
     BattleApplyUnitUpdates();
     BattleApplyBallistaUpdates();
 

@@ -6,8 +6,10 @@ import argparse
 import concurrent.futures
 from contextlib import contextmanager, ExitStack
 import copy
+import ftplib
 import ctypes
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -846,6 +848,318 @@ def run_vita3k(directory, timeout):
         shutil.copytree(VITA3K_RUN, directory, dirs_exist_ok=True)
     if VITA3K_LOG.is_file():
         shutil.copyfile(VITA3K_LOG, directory / "vita3k.log")
+    # Vita3K intermittently dies with a fail-fast exit code while tearing the
+    # emulator down after the game has already written its terminal record;
+    # the trace, not the emulator's exit code, is the scenario's verdict.
+    trace = read_trace(directory / "trace.jsonl")
+    if status not in (None, 0) and trace and trace[-1].get("type") == "run_end":
+        status = trace[-1].get("status")
+    return status, diagnostic
+
+
+def load_vita_deploy():
+    path = REPO_ROOT / "tools" / "vita" / "deploy.py"
+    spec = importlib.util.spec_from_file_location("fe8_vita_deploy", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def trace_has_run_end(data):
+    for line in data.splitlines():
+        try:
+            record = json.loads(line.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            continue
+        if isinstance(record, dict) and record.get("type") == "run_end":
+            return True
+    return False
+
+
+VITA_PERF = re.compile(
+    r"perf window: start=(\d+) end=(\d+) frames=(\d+) avg_frame_ms=([0-9.]+) worst_frame_ms=([0-9.]+)"
+    r" slow_frames=(\d+) dry=(\d+) dropped=(\d+)")
+
+
+def vita_paced(args, name):
+    """--vita-realtime paces only the vita-perf-* scenarios; producers and
+    functional scenarios keep their unpaced budgets."""
+    return bool(args.vita_realtime) and name.startswith("vita-perf")
+
+
+def vita_perf_windows(directory, baselines=None):
+    """Parse this run's `perf window:` lines from the pulled Vita log.
+
+    The Vita log appends across launches, so baselines maps log file names to
+    the bytes that existed before this run; only newly appended data counts.
+    Each window covers frames (start, end]; the Vita closes windows on the
+    map_ready/battle_start/battle_end/run_end trace events.
+    """
+    windows = []
+    baselines = baselines or {}
+    for log_path in sorted(directory.glob("fe8_*.log")):
+        data = log_path.read_bytes()
+        old_path = directory / (log_path.name + ".old")
+        old = old_path.read_bytes() if old_path.is_file() else b""
+        baseline = baselines.get(log_path.name, b"")
+        old_baseline = baselines.get(log_path.name + ".old", b"")
+        if old != old_baseline and old.startswith(baseline):
+            # The log rotated during the run: the suffix of the previous
+            # file plus the fresh current log are this run's output.
+            data = old[len(baseline):] + data
+        elif baseline:
+            if data == baseline:
+                continue
+            if data.startswith(baseline):
+                data = data[len(baseline):]
+        for line in data.decode("utf-8", errors="replace").splitlines():
+            match = VITA_PERF.search(line)
+            if match:
+                windows.append({
+                    "start": int(match.group(1)), "end": int(match.group(2)),
+                    "frames": int(match.group(3)),
+                    "avg_ms": float(match.group(4)), "worst_ms": float(match.group(5)),
+                    "slow": int(match.group(6)), "dry": int(match.group(7)),
+                    "dropped": int(match.group(8)),
+                })
+    return windows
+
+
+def perf_segment(windows, start, end):
+    """Aggregate the windows covering frames (start, end] exactly.
+
+    The windows must be unique and contiguous from `start` to `end` with one
+    timed frame per game frame (paced runs present every frame); otherwise
+    a (None, reason) pair is returned.
+    """
+    if end <= start:
+        return None, "empty frame range"
+    chosen = sorted((w for w in windows if w["end"] > start and w["start"] < end),
+                    key=lambda w: (w["start"], w["end"]))
+    if not chosen:
+        return None, "no frame-time windows in range"
+    position = start
+    for w in chosen:
+        if w["start"] != position:
+            return None, f"frame-time windows have a gap or overlap at frame {position} (next window starts at {w['start']})"
+        if w["end"] > end:
+            return None, f"a frame-time window (frames {w['start']}-{w['end']}) crosses the boundary at frame {end}"
+        if abs(w["frames"] - (w["end"] - w["start"])) > 1:  # one present per frame, +/-1 at the flush edge
+            return None, f"window {w['start']}-{w['end']} timed {w['frames']} frames, not every frame"
+        position = w["end"]
+    if position != end:
+        return None, f"frame-time windows stop at frame {position}, range ends at {end}"
+    frames = sum(w["frames"] for w in chosen)
+    if not frames:
+        return None, "no timed frames"
+    total_ms = sum(w["avg_ms"] * w["frames"] for w in chosen)
+    return {
+        "start_frame": start, "end_frame": end, "frames": frames,
+        "seconds": round(total_ms / 1000.0, 2),
+        "avg_frame_ms": round(total_ms / frames, 3),
+        "worst_frame_ms": round(max(w["worst_ms"] for w in chosen), 3),
+        "slow_frames": sum(w["slow"] for w in chosen),
+        "audio_dry": sum(w["dry"] for w in chosen),
+        "audio_dropped": sum(w["dropped"] for w in chosen),
+    }, None
+
+
+VITA_PERF_MAP_SECONDS = 60.0
+
+
+def vita_perf_report(directory, name, trace, windows):
+    """Frame-time and audio numbers for a paced hardware run.
+
+    Map play spans map_ready to the first battle (or the end of the run);
+    each battle spans a battle_start/battle_end trace pair, whose battle_start
+    carries the number of combat rounds the engine generated. Returns a list
+    of failure messages and writes perf.json.
+    """
+    failures = []
+    report = {"name": name, "windows": len(windows), "map": None, "battles": []}
+    ready = next((r["frame"] for r in trace if r["type"] == "map_ready"), None)
+    end = next((r["frame"] for r in trace if r["type"] == "run_end"), None)
+    starts = [r for r in trace if r["type"] == "battle_start"]
+    ends = [r for r in trace if r["type"] == "battle_end"]
+    if not windows:
+        failures.append("perf: no frame-time windows in the Vita log (not a paced FE8_VITA_TEST run?)")
+    if ready is not None and end is not None:
+        map_end = min([r["frame"] for r in starts] + [end])
+        report["map"], why = perf_segment(windows, ready, map_end)
+        if report["map"] is None:
+            failures.append(f"perf: map play not fully covered: {why}")
+    used_ends = set()
+    for index, begin in enumerate(starts):
+        finish = next((e for e in ends if e["seq"] > begin["seq"] and e["seq"] not in used_ends), None)
+        if finish is None:
+            failures.append(f"perf: battle {index + 1} has no battle_end trace record")
+            continue
+        used_ends.add(finish["seq"])
+        entry = {"index": index + 1, "actor": begin.get("actor"), "target": begin.get("target"),
+                 "hits": begin.get("hits"), "start_frame": begin["frame"], "end_frame": finish["frame"]}
+        if not begin.get("hits"):
+            failures.append(f"perf: battle {index + 1} generated no combat rounds")
+        segment, why = perf_segment(windows, begin["frame"], finish["frame"])
+        if segment is None:
+            failures.append(f"perf: battle {index + 1} not fully covered: {why}")
+        else:
+            entry.update(segment)
+        report["battles"].append(entry)
+    if "battle" in name:
+        if not starts:
+            failures.append("perf: no battle_start trace record; combat did not run")
+        elif not any(b.get("hits") for b in report["battles"]):
+            failures.append("perf: no battle with combat rounds was timed")
+    if name.startswith("vita-perf-map"):
+        seconds = report["map"]["seconds"] if report["map"] else 0.0
+        if seconds < VITA_PERF_MAP_SECONDS:
+            failures.append(f"perf: map play covered {seconds:.1f} s of paced frames, "
+                            f"need {VITA_PERF_MAP_SECONDS:.0f} s")
+    (directory / "perf.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    def show(label, seg):
+        print(f"PERF {name} {label}: frames={seg['frames']} seconds={seg['seconds']} "
+              f"avg_frame_ms={seg['avg_frame_ms']:.2f} worst_frame_ms={seg['worst_frame_ms']:.2f} "
+              f"slow_frames={seg['slow_frames']} audio_dry={seg['audio_dry']} "
+              f"audio_dropped={seg['audio_dropped']}", flush=True)
+    if report["map"]:
+        show("map", report["map"])
+    for entry in report["battles"]:
+        if "frames" in entry:
+            show(f"battle {entry['index']} (hits={entry['hits']}, frames {entry['start_frame']}-{entry['end_frame']})",
+                 entry)
+    return failures
+
+
+def run_vita_hw(args, entry, directory, config=None):
+    """Stage a scenario on the Vita, launch it and poll run/ over FTP."""
+    vita = args.vita
+    deploy = args.vita_deploy
+    name = entry["name"]
+    config = entry["config"] if config is None else config
+    timeout = entry["timeout"]
+    stage = Path(tempfile.mkdtemp(prefix=f".{name}-upload-", dir=args.out))
+    log_start = len(vita.log)
+    # Symbolize crashes only against the ELF the deployed VPK was built from.
+    elf, elf_note = deploy.vpk_elf(args.vpk)
+    vita.note(f"crash symbolization ELF: {elf_note}" if elf else f"crash symbolization disabled: {elf_note}")
+    status, diagnostic = None, None
+    try:
+        (stage / "fixtures").mkdir(parents=True, exist_ok=True)
+        vita_config = copy.deepcopy(config)
+        save = vita_config.get("save")
+        if isinstance(save, dict) and save.get("source") == "file" and isinstance(save.get("path"), str):
+            fixture = Path(save["path"])
+            if not fixture.is_file():
+                raise OSError(f"missing save fixture {fixture}")
+            shutil.copyfile(fixture, stage / "fixtures" / fixture.name)
+            save["path"] = f"fixtures/{fixture.name}"
+        (stage / "scenario.json").write_text(
+            json.dumps(vita_config, indent=2) + "\n", encoding="utf-8")
+        settings_text = None
+        settings = config.get("settings")
+        if settings is not None:
+            settings_text = render_settings_file(settings)
+            (directory / "settings.initial.ini").write_text(
+                settings_text, encoding="utf-8", newline="\n")
+            (stage / "settings.ini").write_text(settings_text, encoding="utf-8", newline="\n")
+        try:
+            vita.quit_app()
+        except OSError:
+            pass
+        vita.ensure_dir(deploy.TEST_DIR)
+        vita.ensure_dir(deploy.FIXTURES_DIR)
+        vita.ensure_dir(deploy.RUN_DIR)
+        vita.clear_dir(deploy.RUN_DIR)
+        vita.clear_dir(deploy.FIXTURES_DIR)
+        vita.upload_file(stage / "scenario.json", deploy.TEST_DIR + "/scenario.json")
+        for fixture in sorted((stage / "fixtures").iterdir()):
+            vita.upload_file(fixture, deploy.FIXTURES_DIR + "/" + fixture.name)
+        if settings_text is not None:
+            vita.upload_bytes(settings_text.encode("utf-8"), deploy.RUN_DIR + "/settings.ini")
+        if vita_paced(args, name):
+            vita.upload_bytes(b"1\n", deploy.TEST_DIR + "/realtime.txt")
+        else:
+            vita.remove(deploy.TEST_DIR + "/realtime.txt")
+        before_dumps = set(vita.remote_crash_dumps())
+        before_logs = {}
+        for log_name in (deploy.ROM_NAME.replace(".gba", ".log"), "fe8_eu.log.old"):
+            data = vita.download_bytes(f"{deploy.DATA_DIR}/{log_name}")
+            if data is not None:
+                before_logs[log_name] = data
+        # Deploy installs the test VPK once, then quits, uploads eboot.bin
+        # and launches the app.
+        vita.deploy_vpk(args.vpk)
+        deadline = time.monotonic() + timeout
+        trace_complete = False
+        crashed = False
+        last_data = None
+        poll = 0
+        # Every FTP operation is capped to the wall time that remains, and a
+        # run_end that arrives after the deadline is never accepted.
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            try:
+                with vita.capped(deadline):
+                    if poll % 10 == 0:
+                        new_dumps = [dump for dump in vita.remote_crash_dumps() if dump not in before_dumps]
+                    else:
+                        new_dumps = []
+                    data = None if new_dumps else vita.download_bytes(deploy.RUN_DIR + "/trace.jsonl")
+            except (OSError, EOFError, ftplib.Error):
+                # Timed out or dropped: the session was reset, poll again
+                # while time remains.
+                poll += 1
+                continue
+            poll += 1
+            if time.monotonic() > deadline:
+                break
+            if new_dumps:
+                crashed = True
+                diagnostic = "native crash (crash dump)"
+                break
+            if data and data != last_data:
+                last_data = data
+                if trace_has_run_end(data):
+                    trace_complete = True
+                    break
+            pause = min(5.0, deadline - time.monotonic())
+            if pause > 0:
+                time.sleep(pause)
+        if trace_complete:
+            time.sleep(0.3)
+            vita.quit_app()
+        else:
+            if not crashed:
+                diagnostic = "wall timeout"
+            vita.quit_app()
+        if crashed or not trace_complete:
+            reports = vita.fetch_crash_dumps(directory, before_dumps, elf)
+            if reports:
+                diagnostic = "native crash (crash dump)"
+        vita.fetch_run(directory)
+        windows = vita_perf_windows(directory, before_logs)
+        (directory / "perf_windows.json").write_text(json.dumps(windows) + "\n", encoding="utf-8")
+        trace = read_trace(directory / "trace.jsonl")
+        terminal = trace[-1] if trace and trace[-1].get("type") == "run_end" else None
+        if trace_complete and terminal is not None:
+            status = terminal.get("status")
+            diagnostic = None
+        else:
+            status = None
+            if diagnostic is None:
+                diagnostic = "wall timeout"
+        (directory / "run.log").write_text(
+            "\n".join(vita.log[log_start:]) + "\n", encoding="utf-8")
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+        try:
+            vita.quit_app()
+        except OSError:
+            pass
     return status, diagnostic
 
 
@@ -886,6 +1200,8 @@ def execute(args, entry, dependency_dir=None):
             prepare_vita_test(config, directory)
             stage_settings(directory, VITA3K_RUN, config.get("settings"))
             status, diagnostic = run_vita3k(directory, timeout)
+        elif args.target == "vita-hw":
+            status, diagnostic = run_vita_hw(args, entry, directory, config)
         else:
             if args.target == "sdl":
                 stage_settings(directory, directory, config.get("settings"))
@@ -931,6 +1247,9 @@ def execute(args, entry, dependency_dir=None):
                     failures.append(f"{assertion['id']}: {error}")
         if not expected_status:
             failures.extend(record["message"] for record in trace if record["type"] == "error")
+        if args.target == "vita-hw" and vita_paced(args, name) and not expected_status:
+            windows = json.loads((directory / "perf_windows.json").read_text(encoding="utf-8"))
+            failures.extend(vita_perf_report(directory, name, trace, windows))
     except (OSError, ValueError, KeyError, InputError) as error:
         failures.append(str(error))
     elapsed = time.monotonic() - started
@@ -995,7 +1314,7 @@ def report(entry, directory, failures, elapsed):
 def run_entries(args, entries):
     if not entries:
         return False
-    workers = 1 if args.target == "vita3k" else min(args.jobs, len(entries))
+    workers = 1 if args.target in ("vita3k", "vita-hw") else min(args.jobs, len(entries))
     results = {}
     pending = list(entries)
     futures = {}
@@ -1042,13 +1361,18 @@ def run_entries(args, entries):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--target", choices=("headless", "sdl", "vita3k"), default="headless",
-                        help="test host: headless executable, desktop SDL executable, or portable Vita3K")
-    parser.add_argument("--exe", type=Path, help="fe8_headless or fe8 executable (not used for vita3k)")
+    parser.add_argument("--target", choices=("headless", "sdl", "vita3k", "vita-hw"), default="headless",
+                        help="test host: headless executable, desktop SDL executable, portable Vita3K, "
+                             "or a PS Vita running VitaCompanion (vita-hw)")
+    parser.add_argument("--exe", type=Path, help="fe8_headless or fe8 executable (not used for vita3k/vita-hw)")
     parser.add_argument("--rom", type=Path, help="ROM accepted by the selected build")
-    parser.add_argument("--vpk", type=Path, help="Vita VPK to install or refresh in portable Vita3K")
+    parser.add_argument("--vpk", type=Path, help="Vita test VPK to install or refresh (vita3k or vita-hw)")
     parser.add_argument("--install-vpk", action="store_true",
-                        help="install/refresh --vpk (or the test VPK) into portable Vita3K")
+                        help="install/refresh --vpk (or the test VPK) into portable Vita3K or Vita")
+    parser.add_argument("--ip", default=None,
+                        help="PS Vita IP for --target vita-hw (default FE8_VITA_IP or 192.168.0.148)")
+    parser.add_argument("--vita-realtime", action="store_true",
+                        help="pace --target vita-hw scenario runs in real time and log frame times")
     inputs = parser.add_mutually_exclusive_group(required=False)
     inputs.add_argument("--scenario", action="append", type=Path, help="scenario or sweep JSON (repeatable)")
     inputs.add_argument("--starter", action="store_true", help="run the bundled focused scenarios and early sweep")
@@ -1061,29 +1385,70 @@ def main():
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("--jobs must be positive")
+    if args.target == "vita-hw":
+        try:
+            deploy = load_vita_deploy()
+        except (ImportError, OSError) as error:
+            parser.error(str(error))
+        ip = args.ip or os.environ.get("FE8_VITA_IP", deploy.DEFAULT_IP)
+        vita = deploy.Vita(ip)
+        try:
+            vita.connect()
+        except (deploy.VitaUnreachable, OSError) as error:
+            message = str(error) if isinstance(error, deploy.VitaUnreachable) else deploy.BLOCKED_MESSAGE.format(ip=ip)
+            print(f"BLOCKED: {message}", flush=True)
+            return 2
+        args.ip = ip
+        args.vita = vita
+        args.vita_deploy = deploy
+        try:
+            vita.quit_app()
+        except OSError:
+            pass
     if (os.name == "nt" and args.target in ("sdl", "vita3k") and not args.visible
             and os.environ.get(TEST_DESKTOP_ENV) != TEST_DESKTOP):
         return relaunch_on_test_desktop()
-    if args.target != "vita3k":
-        if args.install_vpk or args.vpk:
-            parser.error("--vpk/--install-vpk are only used with --target vita3k")
-        if not args.exe:
-            parser.error("--exe is required for headless and sdl targets")
-        if not args.rom:
-            parser.error("--rom is required for headless and sdl targets")
-    if args.install_vpk:
+    if args.target == "vita-hw":
         vpk = args.vpk
         if vpk is None:
             if not DEFAULT_VPK.is_file():
                 parser.error(f"test VPK not found: {DEFAULT_VPK}; build build-vita-test-eu or pass --vpk PATH")
             vpk = DEFAULT_VPK
-        try:
-            installed = install_vpk(vpk)
-        except InputError as error:
-            parser.error(str(error))
-        print(f"installed {vpk.resolve()} -> {installed}", flush=True)
-        if not args.scenario and not args.starter and not args.campaign:
-            return 0
+        if not vpk.is_file():
+            parser.error(f"VPK not found: {vpk}")
+        args.vpk = vpk.resolve()
+    elif args.target != "vita3k":
+        if args.install_vpk or args.vpk:
+            parser.error("--vpk/--install-vpk are only used with --target vita3k or vita-hw")
+        if not args.exe:
+            parser.error("--exe is required for headless and sdl targets")
+        if not args.rom:
+            parser.error("--rom is required for headless and sdl targets")
+    if args.install_vpk:
+        if args.target == "vita-hw":
+            vpk = args.vpk
+            try:
+                args.vita.quit_app()
+                args.vita.install_vpk(vpk)
+            except (ValueError, RuntimeError, OSError) as error:
+                parser.error(str(error))
+            print(f"installed {vpk} -> {args.vita_deploy.APP_DIR}", flush=True)
+            if not args.scenario and not args.starter and not args.campaign:
+                args.vita.close()
+                return 0
+        else:
+            vpk = args.vpk
+            if vpk is None:
+                if not DEFAULT_VPK.is_file():
+                    parser.error(f"test VPK not found: {DEFAULT_VPK}; build build-vita-test-eu or pass --vpk PATH")
+                vpk = DEFAULT_VPK
+            try:
+                installed = install_vpk(vpk)
+            except InputError as error:
+                parser.error(str(error))
+            print(f"installed {vpk.resolve()} -> {installed}", flush=True)
+            if not args.scenario and not args.starter and not args.campaign:
+                return 0
     if args.target == "vita3k" and args.vpk and not args.install_vpk:
         try:
             installed = install_vpk(args.vpk)
@@ -1113,8 +1478,16 @@ def main():
                 parser.error(str(error))
         elif not VITA3K_ROM.is_file():
             parser.error(f"Vita ROM not found; pass --rom (expected {VITA3K_ROM})")
+    elif args.target == "vita-hw":
+        try:
+            if args.rom:
+                args.vita_deploy.verify_rom(args.rom, "eu")
+            args.vita.ensure_rom(args.rom)
+        except (ValueError, OSError, RuntimeError) as error:
+            args.vita.close()
+            parser.error(str(error))
     requested_gdb = args.gdb
-    if args.target == "vita3k":
+    if args.target in ("vita3k", "vita-hw"):
         args.gdb = None
     else:
         args.gdb = shutil.which(requested_gdb or "gdb")
@@ -1135,7 +1508,15 @@ def main():
         args.out.mkdir(parents=True, exist_ok=True)
     except (OSError, ValueError, InputError) as error:
         parser.error(str(error))
-    failed = run_entries(args, entries)
+    try:
+        failed = run_entries(args, entries)
+    finally:
+        if args.target == "vita-hw":
+            try:
+                args.vita.quit_app()
+            except OSError:
+                pass
+            args.vita.close()
     print(f"{len(entries)} run{'s' if len(entries) != 1 else ''} complete", flush=True)
     return int(failed)
 

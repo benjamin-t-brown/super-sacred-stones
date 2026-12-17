@@ -1,0 +1,150 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {
+    "source": "file",
+    "from_scenario": "vita-suspend-prologue.json",
+    "slot": 0
+  },
+  "start": {
+    "resume_suspend": true,
+    "animations": false,
+    "language": "en"
+  },
+  "limits": {
+    "frames": 1300,
+    "step_frames": 300,
+    "wall_seconds": 120
+  },
+  "steps": [
+    {
+      "id": "cursor-left",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "L",
+      "frames": 12
+    },
+    {
+      "id": "combat-fixture",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "edit_units",
+      "units": [
+        {
+          "op": "edit",
+          "select": {
+            "charId": 1,
+            "faction": "blue"
+          },
+          "x": 2,
+          "y": 2,
+          "ranks": {
+            "sword": 251
+          },
+          "items": [
+            {
+              "itemId": 9
+            }
+          ]
+        },
+        {
+          "op": "edit",
+          "select": {
+            "unitId": 129
+          },
+          "x": 2,
+          "y": 3,
+          "stats": {
+            "hp": 1
+          },
+          "items": []
+        }
+      ]
+    },
+    {
+      "id": "press-1",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "press-2",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "press-3",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "press-4",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "press-5",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "press-6",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "finish",
+      "at": {
+        "frame": 1200
+      },
+      "op": "stop"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "enemy-defeated",
+      "kind": "unit",
+      "at": {
+        "frame": 1200
+      },
+      "select": {
+        "unitId": 129
+      },
+      "exists": false
+    }
+  ]
+}

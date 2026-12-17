@@ -461,6 +461,10 @@ class must match the map state reported by the selected build.
   heartbeats so termination leaves a readable prefix. The runner verifies the
   final result and process exit code and writes `result.json` per run and a
   concise aggregate summary. Preserve stderr and the normalized scenario.
+- Emit `battle_start` (actor and target character IDs, the number of combat
+  rounds `BattleUnwind` generated, both HP values) when a real battle is
+  generated and `battle_end` when its results are applied, so a run can prove
+  combat ran and delimit its timing (`--vita-realtime` perf reports use them).
 - Capture popups from the actual draw path in `src/popup.c`,
   `src/popup2.c`, and any battle popup path used by the suite. Emit once per
   logical presentation with resolved IDs, source site or popup kind, language,

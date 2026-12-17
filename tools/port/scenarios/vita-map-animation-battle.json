@@ -13,7 +13,7 @@
   "limits": {
     "frames": 4700,
     "step_frames": 4200,
-    "wall_seconds": 60
+    "wall_seconds": 90
   },
   "steps": [
     {

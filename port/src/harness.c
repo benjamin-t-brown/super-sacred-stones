@@ -73,6 +73,13 @@ static FILE *OpenFresh(const char *path)
 
 static void Trace(const char *type)
 {
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+    // Frame-time windows end exactly on the trace events that delimit
+    // map play and battles, so no window straddles a boundary.
+    if (!strcmp(type, "map_ready") || !strcmp(type, "battle_start") ||
+        !strcmp(type, "battle_end") || !strcmp(type, "run_end"))
+        Port_HostPerfFlush();
+#endif
     fprintf(sRun.trace, "{\"type\":\"%s\",\"version\":1,\"seq\":%llu,\"frame\":%llu,\"chapter_id\":",
             type, (unsigned long long)++sRun.sequence, Frame());
     if (sRun.chapter < 0)
@@ -721,6 +728,26 @@ void Harness_EventEnded(unsigned address)
         return;
     Trace("event_end");
     fprintf(sRun.trace, ",\"event\":%u", address);
+    RecordEnd();
+}
+
+void Harness_BattleStarted(int actor, int target, int hits, int actor_hp, int target_hp)
+{
+    if (!sRun.active || !sRun.trace)
+        return;
+    Trace("battle_start");
+    fprintf(sRun.trace, ",\"actor\":%d,\"target\":%d,\"hits\":%d,\"actor_hp\":%d,\"target_hp\":%d",
+            actor, target, hits, actor_hp, target_hp);
+    RecordEnd();
+}
+
+void Harness_BattleEnded(int actor, int target, int actor_hp, int target_hp)
+{
+    if (!sRun.active || !sRun.trace)
+        return;
+    Trace("battle_end");
+    fprintf(sRun.trace, ",\"actor\":%d,\"target\":%d,\"actor_hp\":%d,\"target_hp\":%d",
+            actor, target, actor_hp, target_hp);
     RecordEnd();
 }
 

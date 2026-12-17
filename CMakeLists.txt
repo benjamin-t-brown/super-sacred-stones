@@ -425,10 +425,26 @@ elseif(FE8_HOST STREQUAL "vita")
         set(VITA_APP_NAME "FE8 Sacred Stones US")
     endif()
     set(VITA_VERSION "01.00")
-    vita_create_self(fe8_vita.self fe8_vita UNSAFE MEMSIZE 65536)
+    # No MEMSIZE (-m) or PHYCONT (-pm) flags: -m marks a "system mode" app with
+    # a fixed budget and no CDRAM, which left SDL's GXM renderer out of memory
+    # (see packaging/vita/README.md). UNSAFE keeps ux0:data access for the ROM.
+    vita_create_self(fe8_vita.self fe8_vita UNSAFE)
     vita_create_vpk(fe8.vpk ${VITA_TITLEID} fe8_vita.self
         VERSION ${VITA_VERSION}
         NAME "${VITA_APP_NAME}")
+    # Build-generated association of the ELF with the SELF inside the VPK,
+    # used by tools/vita/deploy.py to symbolize crashes only against the ELF
+    # that belongs to the deployed eboot.bin.
+    add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/fe8_vita.stamp
+        COMMAND ${CMAKE_COMMAND} -DELF=$<TARGET_FILE:fe8_vita>
+            -DSELF=${CMAKE_CURRENT_BINARY_DIR}/fe8_vita.self
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/fe8_vita.stamp
+            -P ${CMAKE_SOURCE_DIR}/packaging/vita/stamp.cmake
+        DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/fe8.vpk fe8_vita
+            ${CMAKE_SOURCE_DIR}/packaging/vita/stamp.cmake
+        VERBATIM)
+    add_custom_target(fe8_vita_stamp ALL
+        DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/fe8_vita.stamp)
     set(FE8_EXE fe8_vita)
 else()
     message(FATAL_ERROR "FE8_HOST must be sdl, headless or vita")

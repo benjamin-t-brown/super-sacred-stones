@@ -272,3 +272,130 @@ state are in ordinary `.bss`/`.data` (or `.rodata` for `_global_impure_ptr`)
 after or before the game bounds; `fe8_port`'s `sChannels`/`sApu` stay in the
 separate `fe8_state` snapshot section, and other port/host statics stay in
 ordinary `.bss`.
+
+## Physical Vita hardware target (`--target vita-hw`)
+
+`tools/vita/deploy.py` drives a PS Vita running VitaCompanion (v1.12):
+configurable via `--ip` or `FE8_VITA_IP` (default `192.168.0.148`). STEP 0
+probes both port `1337` (FTP) and port `1338` (commands) with a 3-second
+connect timeout; if either fails it stops with
+`BLOCKED: Vita unreachable at <ip>, please wake it and leave it on the home screen`.
+Otherwise it sends `nosleep on`.
+
+```sh
+python tools/vita/deploy.py --ip 192.168.0.148 --check
+python tools/vita/deploy.py --ip 192.168.0.148 --vpk build-vita-test-eu/fe8.vpk
+python tools/vita/deploy.py --install-only --vpk build-vita-test-eu/fe8.vpk
+```
+
+On first deployment `deploy.py` extracts the VPK locally, uploads it over FTP
+to `ux0:temp/FE8GMEU01`, and sends `promote ux0:temp/FE8GMEU01` (the app
+Title ID must be `FE8GMEU01`; other apps, `ur0:tai/config.txt` and plugins are
+never modified). Later deployments send `quit FE8GMEU01`, upload the new
+`eboot.bin` to `ux0:app/FE8GMEU01/eboot.bin`, and send `launch FE8GMEU01`.
+The ROM is verified against `fe8_eu.sha1` and uploaded to
+`ux0:data/super-sacred-stones/fe8_eu.gba` only when it is missing. A normal
+deployment leaves the launched app running; `--install-only` quits the app
+and leaves the Vita on the home screen. The shared scenario runner always
+quits `FE8GMEU01` when a run finishes (or times out), including on crashes.
+
+The shared scenario runner adds `--target vita-hw`:
+
+```sh
+python tools/port/test_harness.py --target vita-hw --ip 192.168.0.148 \
+  --rom "C:/path/to/Fire Emblem - The Sacred Stones (Europe).gba" \
+  --vpk build-vita-test-eu/fe8.vpk \
+  --scenario tools/port/scenarios/vita-suspend-prologue.json \
+  --scenario tools/port/scenarios/vita-resume-prologue.json \
+  --out build-vita-test-eu/hw-runs
+```
+
+For each run it clears `ux0:data/super-sacred-stones/test/run/`, uploads
+`scenario.json`, `fixtures/` and any staged `settings.ini` over FTP, deploys
+and launches the app, polls `run/` until `trace.jsonl` contains a `run_end`
+record or the scenario's `wall_seconds` expires, pulls `run/`, the frame
+capture dumps and `fe8_eu.log`, evaluates the same assertions as the desktop
+targets, and quits the app. On a crash it fetches newly created
+`ux0:data/*.psp2dmp` files (gzip-compressed ELF cores) and decodes them with
+`vita-parse-core` when present, otherwise extracts the saved PC and maps it
+with `arm-vita-eabi-addr2line`. The ELF used is never a fixed path: it is the
+`fe8_vita` next to the deployed `--vpk`, accepted only when the SHA-256 of that
+ELF, of the build's `fe8_vita.self` and of the VPK's `eboot.bin` all match the
+`fe8_vita.stamp` the build writes after packing the VPK
+(`packaging/vita/stamp.cmake`); otherwise symbolization is disabled, the raw
+crash PC is reported, and the log says why.
+
+Safety and timing rules of the runner:
+
+- The fast `eboot.bin` redeploy first reads the VPK's `sce_sys/param.sfo` and
+  refuses to touch the installed app unless `TITLE_ID` is `FE8GMEU01`.
+- Polling takes an absolute deadline: connect, login, every command and every
+  data transfer use the time that is left, a watchdog shuts the sockets at the
+  deadline, the session is dropped without QUIT after a timeout, and a
+  `run_end` retrieved after the deadline is never accepted. Artifact retrieval
+  and the final quit afterwards have their own normal timeouts.
+- **A fast redeploy does not change the app's memory budget.** The budget a
+  `vita-make-fself` flag such as `-m` asks for is applied when the app is
+  promoted, so after changing SELF flags (or whenever the startup log looks
+  wrong) run `tools/vita/deploy.py --force-install`.
+
+By default hardware scenarios run unpaced and skip the software PPU pixel
+render on non-capture frames (scanline IRQs and DMA still run), which keeps the
+whole V5-10 suite well inside its `wall_seconds`. `--vita-realtime` paces the
+`vita-perf-*` scenarios in real time (it stages `test/realtime.txt`): every
+frame is rendered and presented through the GXM renderer at 59.73 Hz. The
+`FE8_VITA_TEST` build logs `perf window:` lines (`start`/`end` frame, average
+and worst frame time, slow frames, audio queue dry/drop counts) to
+`fe8_eu.log`; a window closes after 15 frames and also exactly on every
+`map_ready`, `battle_start`, `battle_end` and `run_end` trace event, so none
+straddles a boundary. The runner takes only the lines appended by the current
+run, requires the windows of each segment to be unique and contiguous with one
+timed frame per game frame (otherwise the scenario fails), and attributes
+them to trace events: map play runs from `map_ready` to the first
+`battle_start`; each battle runs from a `battle_start` (which carries the
+number of combat rounds the engine generated) to its `battle_end`. It prints
+`PERF <scenario> map|battle N: frames=... seconds=... avg_frame_ms=...
+worst_frame_ms=... slow_frames=... audio_dry=... audio_dropped=...` and writes
+`perf.json`. `vita-perf-map` must cover 60 s of paced map frames; the
+`vita-perf-battle-*` scenarios fail unless a battle with combat rounds was
+timed. Run them with their producer:
+
+```sh
+python tools/port/test_harness.py --target vita-hw --vita-realtime --rom ... \
+  --vpk build-vita-test-eu/fe8.vpk --scenario tools/port/scenarios/vita-suspend-prologue.json \
+  --scenario tools/port/scenarios/vita-perf-map.json \
+  --scenario tools/port/scenarios/vita-perf-battle-anim.json \
+  --scenario tools/port/scenarios/vita-perf-battle-map.json --out build-vita-test-eu/hw-perf
+```
+
+### Rendering on hardware: GXM, and what had broken it
+
+The hardware build uses SDL3's GXM renderer on the real display (the startup
+log prints `renderer: VITA gxm` and the free-memory lines). Earlier hardware
+runs failed with `SCE_GXM_ERROR_OUT_OF_MEMORY` and logged
+`free memory: user=16777216 cdram=0 phycont=0`. The cause was not the GBA
+memory backend or the newlib heap but the SELF memory flags in
+`CMakeLists.txt`: `vita_create_self(... MEMSIZE 65536)` passes `-m 65536` to
+`vita-make-fself`, which makes the app a "system mode" app with a fixed 64 MiB
+budget and no CDRAM or physically contiguous memory. The ~54 MiB of static GBA
+regions then left ~10 MiB of user memory and none for the GPU. Measured on the
+Vita at app start (same code; only the SELF flags differ, each freshly
+promoted):
+
+| SELF flags | user free | cdram | phycont | renderer |
+| --- | --- | --- | --- | --- |
+| `-m 65536` (old) | 10 485 760 | 0 | 0 | `SDL_Init` fails (no heap) |
+| `-pm 16384` | 75 497 472 | 117 440 512 | 27 262 976 | GXM, ok |
+| none (now) | 75 497 472 | 117 440 512 | 27 262 976 | GXM, ok (94 371 840 cdram left after the renderer) |
+
+No newlib heap override, ROM-loading change or PPU/screen2 buffer reduction is
+needed. A second trap found on the way: `-s` (a safe eboot, i.e. dropping
+`UNSAFE`) blocks access to `ux0:data/super-sacred-stones`, so the ROM looks
+missing; keep `UNSAFE`. Release builds (`FE8_VITA_TEST=OFF`) compile out all
+harness, perf and dump hooks.
+
+Measured on the physical Vita with the GPU renderer (paced, 59.73 Hz target):
+map play (3855 frames, 153 s) averages 39.7 ms/frame with a 136 ms worst
+frame, the animated battle 41.9 ms (worst 128 ms) and the map-animation battle
+39.5 ms (worst 94 ms); every frame is slow (about 25 fps) and the audio queue
+runs dry on every frame. Sub-60 fps is a finding, not yet optimized.

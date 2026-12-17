@@ -3775,7 +3775,7 @@
       "title": "Document PS Vita build, ROM installation, and hardware testing guide",
       "description": "Add docs/VITA.md documenting VitaSDK setup, VPK build commands, copying the player's EU/US ROM to ux0:data/super-sacred-stones/, controls, widescreen/960x544 notes, and hardware/Vita3K testing steps. Cover the SDL3-based Vita build, the parity checklist, settings.ini location, the controller menu combo, the scenario harness targets (vita3k, vita-hw) and deploying to hardware with tools/vita/deploy.py.",
       "depends_on": [
-        "V5-16"
+        "V5-17"
       ],
       "target_files": [
         "docs/VITA.md"
@@ -6343,14 +6343,454 @@
         "reviewer": "competent",
         "rationale": "Claude Sonnet implements (claude runner, competent tier); Sol reviews (codex runner, competent tier)."
       },
+      "max_attempts": 3,
+      "status": "done",
+      "attempts": 3,
+      "history": [
+        {
+          "event": "created",
+          "timestamp": "2026-12-17T18:51:14Z",
+          "note": "Created by facilitator at user request after V5-12 blocked on the dummy-video/software-renderer workaround. Backup of the V5-12 working-tree diff: scratchpad v512-wip/tracked.patch and v512-wip/vita/."
+        },
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T18:51:36Z",
+          "finished_at": "2026-12-17T19:50:10Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\V5-16\\attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 2766.92,
+            "status": "DONE",
+            "summary": "Both Vita builds now use SDL3's GXM renderer on the physical Vita. All five vita-* scenarios pass on hardware, Vita3K and headless. The paced perf runs finished but show about 25 fps.\n\n**Root cause.** It was the SELF flags, not memory in the code. `vita_create_self(... MEMSIZE 65536)` in CMakeLists.txt passes `-m 65536` to vita-make-fself. That makes the app a fixed-budget \"system mode\" app with no CDRAM and no phycont. The ~54 MiB of static GBA regions then left ~10 MiB of user memory and nothing for the GPU. Measured on the Vita at startup, each build freshly promoted:\n\n| SELF flags | user free | cdram | phycont | result |\n|---|---|---|---|---|\n| `-m 65536` | 10,485,760 | 0 | 0 | `SDL_Init` fails |\n| `-pm 16384` only | 75,497,472 | 117,440,512 | 27,262,976 | GXM ok |\n| none (now) | 75,497,472 | 117,440,512 | 27,262,976 | GXM ok, 94,371,840 cdram left after the renderer |\n\nThe hardware log reads `renderer: VITA gxm`. I dropped MEMSIZE and kept UNSAFE.\n\n**Two traps found on the way.**\n- A fast eboot.bin redeploy keeps the memory budget from the last promote, so changing SELF flags needs `deploy.py --force-install`. The README and CMake comment say so.\n- Dropping UNSAFE (a safe eboot) blocks `ux0:data/super-sacred-stones`, so the ROM looks missing.\n\n**Workaround removed.**\n- host_sdl.c: the dummy video driver, forced software renderer, `_newlib_heap_size_user` override, direct-to-`gPortRom` ROM loader, extra power tick, and the CPU-readback path are gone.\n- screen2_game.c, virtuappu.h, assets.c, main.c: the PPU/screen2 buffer cuts and ROM-loading changes are reverted.\n- Kept: a test-only skip of the software PPU pixel render on non-capture frames in unpaced hardware runs (frame.c, `FE8_VITA_TEST`). I added `LogVitaMemory`, which logs free memory at startup, after SDL init and after the renderer.\n\n**Sol's four runner issues.**\n1. `Vita.deploy_vpk` now checks the VPK's param.sfo TITLE_ID is FE8GMEU01 before any upload.\n2. Polling caps every FTP operation to the remaining wall time through a new `Vita.capped()`. It resets the FTP session after a timeout and never accepts a `run_end` fetched after the deadline.\n3. Crash symbolization uses `vpk_elf()`. It takes `fe8_vita` from the VPK's own build directory, and only when the VPK's eboot.bin is byte-identical to that directory's `fe8_vita.self`. Otherwise it is disabled and the log says why. The hard-coded path is removed.\n4. Perf comes from `--vita-realtime`, which paces only `vita-perf-*` scenarios at 59.73 Hz with every frame presented. New `battle_start` (with combat round count) and `battle_end` trace events in bmbattle.c and harness.c, test builds only, delimit each battle. `vita-perf-map` fails unless it covers 60 s of paced map frames, and the battle scenarios fail unless a battle with rounds was timed. The runner writes `perf.json`.\n\n**New scenarios.** I added `vita-perf-map.json`, `vita-perf-battle-anim.json` and `vita-perf-battle-map.json`. I also raised `wall_seconds` to 90 on vita-display-parity and vita-map-animation-battle. display-parity had timed out once at 45 s on hardware.\n\n**Verification.**\n- **Hardware:** the final pass has vita-suspend-prologue, vita-resume-prologue, vita-animated-battle, vita-map-animation-battle and vita-display-parity all passing, with logs pulled. Earlier in the session, display-parity timed out once at the old 45 s limit before I raised it.\n- **Vita3K and headless:** all five pass on each. Headless also passes the three new perf scenarios.\n- **Release VPK:** it contains only `eboot.bin` and `param.sfo`, and its ELF has no harness, perf or dump strings. It launched on the Vita with GXM and cdram available.\n- **Builds:** `cmake --build build-vita-eu`, `cmake --build build-vita-test-eu`, and `ninja -C build-headless-eu`, `build-eu` and `build-sdl-harness` all succeed.\n\n**Hardware perf, GXM renderer, paced.** All three runs are slow on every frame and the audio queue runs dry every frame. This is a finding, not a failure.\n\n| Run | Frames | Avg frame | Worst frame | Audio dry | Audio dropped |\n|---|---|---|---|---|---|\n| Map play | 3855 (153 s) | 39.7 ms | 136 ms | 3855 | 0 |\n| Animated battle (hits=1) | 540 | 41.9 ms | 128 ms | 540 | 0 |\n| Map-animation battle (hits=1) | 345 | 39.5 ms | 94 ms | 345 | 0 |\n\nThe Vita is left on the home screen with the app quit. The installed app is the test VPK, same title. The other pre-existing working-tree changes, including `.omcl/queue.json`, are untouched by me. No commit made.",
+            "files_changed": [
+              "CMakeLists.txt",
+              "port/src/host_sdl.c",
+              "port/src/frame.c",
+              "port/include/port.h",
+              "port/include/port_harness.h",
+              "port/src/harness.c",
+              "src/bmbattle.c",
+              "tools/port/test_harness.py",
+              "tools/vita/deploy.py",
+              "packaging/vita/README.md",
+              "docs/DESIGN-TEST-HARNESS.md",
+              "tools/port/scenarios/vita-perf-map.json",
+              "tools/port/scenarios/vita-perf-battle-anim.json",
+              "tools/port/scenarios/vita-perf-battle-map.json",
+              "tools/port/scenarios/vita-display-parity.json",
+              "tools/port/scenarios/vita-map-animation-battle.json"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-vita-eu",
+                "passed": true,
+                "notes": "release VPK built; only eboot.bin and param.sfo; ELF has no harness/perf strings; on hardware logs renderer: VITA gxm and cdram=117440512"
+              },
+              {
+                "command": "cmake --build build-vita-test-eu",
+                "passed": true,
+                "notes": "test VPK built"
+              },
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "builds"
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "builds"
+              },
+              {
+                "command": "ninja -C build-sdl-harness -j4",
+                "passed": true,
+                "notes": "builds"
+              },
+              {
+                "command": "test_harness.py --target vita-hw (5 vita-* scenarios)",
+                "passed": true,
+                "notes": "5/5 pass on the physical Vita (hw-final2); logs pulled. An earlier suite had display-parity time out at the old 45 s wall, fixed by raising wall_seconds."
+              },
+              {
+                "command": "test_harness.py --target vita-hw --vita-realtime (vita-perf-map, vita-perf-battle-anim, vita-perf-battle-map)",
+                "passed": true,
+                "notes": "map 3855 frames/153 s avg 39.7 ms worst 136 ms; anim battle avg 41.9 ms worst 128 ms; map-anim battle avg 39.5 ms worst 94 ms; audio dry on every frame, 0 dropped"
+              },
+              {
+                "command": "test_harness.py --target vita3k (5 vita-* scenarios)",
+                "passed": true,
+                "notes": "5/5 pass"
+              },
+              {
+                "command": "test_harness.py --target headless (5 vita-* scenarios + 3 perf scenarios)",
+                "passed": true,
+                "notes": "8/8 pass"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 747.24,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "Both Vita VPKs used GXM on the physical Vita, and all eight scenarios passed on hardware, Vita3K, and headless. Three runner defects remain in FTP deadlines, crash symbol verification, and performance coverage. The test VPK was restored and the app was left closed.",
+            "acceptance_checks": [
+              {
+                "criterion": "Both Vita VPKs use GXM on the physical display, and the memory failure has a verified cause",
+                "passed": true,
+                "evidence": "Freshly promoting the same release binary with the old -m 65536 flag reproduced SDL_Init failure with 10,485,760 user bytes, zero CDRAM, and zero physically contiguous memory. Removing the flag yielded 75,497,472 user bytes, 117,440,512 CDRAM bytes, and 27,262,976 physically contiguous bytes. Both VPKs logged renderer: VITA gxm and 94,371,840 CDRAM bytes free after renderer creation. The Vita host no longer forces dummy video or software rendering."
+              },
+              {
+                "criterion": "All Vita scenarios pass on physical hardware, Vita3K, and headless",
+                "passed": true,
+                "evidence": "Independent runs passed 8 of 8 on each target using the current builds. Every physical run produced a passing result, a terminal run_end, and pulled Vita logs under build-vita-test-eu/review-v516-hw."
+              },
+              {
+                "criterion": "Paced GPU performance covers a full map segment and every frame of each trace-delimited battle",
+                "passed": false,
+                "evidence": "The hardware run reported 152.74 seconds of map play at 39.62 ms average and 143.17 ms worst, with 3,855 empty audio queue observations. Combat traces proved both battles ran. The animated sample reported 40.42 ms average and 134.69 ms worst with 540 empty queue observations, while map animation reported 38.39 ms average and 83.88 ms worst with 345. Both reported zero drops. The report omitted five animated-battle frames and eight map-animation frames inside the trace boundaries. An isolated check also showed that two disjoint samples totaling 60 seconds pass the map coverage check."
+              },
+              {
+                "criterion": "Fast redeploy validates the title ID, polling enforces the deadline, and crash symbols match the deployed VPK",
+                "passed": false,
+                "evidence": "VPKs with a missing SFO or a different title ID were rejected before FTP. An injected late run_end was rejected. With 20 ms remaining, the polling helper still allowed a 30-second reconnect and a 100 ms control timeout. The symbol resolver accepted the unrelated release ELF beside the genuine test VPK and SELF."
+              },
+              {
+                "criterion": "Unreachable Vita stops early, release excludes test hooks, and desktop builds and behavior are preserved",
+                "passed": true,
+                "evidence": "The unreachable-port check returned exit 2 with the required BLOCKED message. All five requested build commands succeeded. The release VPK contains only eboot.bin and param.sfo, and its ELF contains no harness, performance sampling, or dump hooks. The hidden SDL display and same-build save/load tests passed. Both desktop PE files are AMD64 at image base 0x10000000 with dynamic base and high-entropy VA disabled. The diff leaves POSIX, Android, GBA memory mapping, and save-state serialization unchanged. Git tracks no ROMs, VPKs, or run captures."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "tools/vita/deploy.py:235",
+                "description": "Vita.capped opens or reconnects FTP before applying the cap. It then gives every socket operation the same timeout, imposes a 100 ms floor, and can send QUIT during timeout recovery. A poll can exceed the remaining wall time even though the runner rejects a late terminal record.",
+                "required_fix": "Pass an absolute monotonic deadline through reconnect, login, control commands, and data transfers. Recalculate the remaining time for each blocking step and close timed-out sockets directly. Keep artifact retrieval and final cleanup separately bounded."
+              },
+              {
+                "severity": "major",
+                "file": "tools/vita/deploy.py:115",
+                "description": "The resolver verifies the VPK against the neighboring SELF, then uses the ELF timestamp as its only link to that SELF. An older release ELF placed beside the test VPK and matching test SELF was accepted, so crash output can name source locations from the wrong build.",
+                "required_fix": "Verify the ELF and packaged eboot.bin against a build-generated association that covers both artifacts, or derive the association from the executable contents. If verification fails, report the raw crash address without source locations."
+              },
+              {
+                "severity": "major",
+                "file": "tools/port/test_harness.py:922",
+                "description": "The performance aggregator discards windows that cross battle boundaries and adds window durations without checking for gaps or duplicates. It can miss the worst frame or undercount audio events inside a battle, and it can accept disjoint samples as a full map segment.",
+                "required_fix": "Record per-frame timing and audio counts or flush partial windows at the trace boundaries. Validate unique, contiguous coverage for at least 60 seconds of map play and for each complete battle interval."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-17T19:50:10Z",
+          "finished_at": "2026-12-17T20:17:06Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\V5-16\\attempt_2",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 1599.21,
+            "status": "DONE",
+            "summary": "Fixed Sol's three remaining defects. The GXM and root-cause work from attempt 1 is unchanged.\n\n**Root cause (from attempt 1).** `vita_create_self(... MEMSIZE 65536)` passed `-m 65536`, which makes the app a fixed-budget system-mode app. At startup the Vita logged user=10485760, cdram=0, phycont=0, and `SDL_Init` failed. Without the flag it logs user=75497472, cdram=117440512, phycont=27262976. After the renderer is created, 94371840 bytes of cdram are left, and the hardware log names `renderer: VITA gxm`.\n\n**1. FTP deadline.**\n- `Vita.capped` in tools/vita/deploy.py now takes an absolute `time.monotonic()` deadline.\n- Connect, login, every command and every data transfer use the time that remains, with no 100 ms floor.\n- A watchdog thread shuts the control and data sockets at the deadline, using a new `_CappedFTP` that tracks its sockets.\n- A timed-out session is dropped with no QUIT, so the next call reconnects.\n- A local stalled-server test with a 1.5 s budget raised after 1.51 s. With a 0.02 s budget it raised after 0.03 s.\n- Artifact retrieval and the final quit afterwards keep their normal timeouts.\n\n**2. ELF association.**\n- The build now writes `fe8_vita.stamp` after packing the VPK (new `packaging/vita/stamp.cmake`, a CMake custom target), holding the SHA-256 of the ELF and the SELF.\n- `vpk_elf` accepts the ELF only if the stamp, the ELF, the build's SELF and the VPK's eboot.bin all agree. Otherwise it reports the raw crash PC and says why.\n- I did not test the old failure case (an older release ELF beside the test VPK); it would fail the stamp's ELF hash.\n\n**3. Perf coverage.**\n- The Vita test build now closes a `perf window` at `map_ready`, `battle_start`, `battle_end` and `run_end`, so no window straddles a boundary. This uses a new `Port_HostPerfFlush()` and is test-only under `__vita__` and `FE8_VITA_TEST`.\n- Windows now log `start=` and `end=`.\n- `perf_segment` in tools/port/test_harness.py now requires unique, contiguous windows that start and end exactly on the range. Each window must also time one frame per game frame, allowing ±1 at the flush edge; otherwise the scenario fails.\n\n**Emulator flake.** The Vita3K run of vita-animated-battle failed twice. The failure was `native crash (exit 3221226505)`, which is a Vita3K teardown crash after the game had already written `run_end` with status 0. It happens intermittently. `run_vita3k` now takes the status from the terminal `run_end` record when the emulator exits non-zero after writing one. It is an unrelated harness change, so review it separately if you prefer.\n\n**Hardware results** (paced, GXM renderer, test VPK). The final paced run passed every scenario through `--target vita-hw`:\n\n| Segment | Frames | Seconds | Avg frame | Worst frame | Audio queue empty | Audio dropped |\n|---|---|---|---|---|---|---|\n| Map play (153 s window) | 3881 | 154.63 | 39.84 ms | 138.74 ms | 3881 | 0 |\n| Animated battle (hits=1, frames 118-663) | 545 | 22.48 | 41.24 ms | 113.22 ms | 545 | 0 |\n| Map-animation battle (hits=1, frames 118-471) | 353 | 13.85 | 39.23 ms | 94.61 ms | 353 | 0 |\n\n- That is about 25 fps, so it is below 60 fps. This is a finding, not a failure.\n- Every frame ran slow and the audio queue ran empty on every frame.\n- The suspend, animated-battle, map-animation-battle and display-parity scenarios also passed on hardware, and pulled logs are in the hw-v516, hw-perf16b and hw-perf16c folders under `build-vita-test-eu`.\n\n**Other checks.**\n- All eight vita-*.json scenarios pass on headless.\n- The five functional scenarios pass on Vita3K. Animated-battle failed once on teardown, as above, then passed after the fix.\n- The release VPK contains only eboot.bin and param.sfo. Its ELF has none of the perf, harness, `scenario.json` or `realtime.txt` strings.\n- The Vita is on the home screen with the app quit. I did not commit and did not touch `.omcl`.\n- `deploy.py --force-install` is needed after changing SELF flags (documented in packaging/vita/README.md).",
+            "files_changed": [
+              "CMakeLists.txt",
+              "packaging/vita/stamp.cmake",
+              "packaging/vita/README.md",
+              "tools/vita/deploy.py",
+              "tools/port/test_harness.py",
+              "port/include/port.h",
+              "port/src/harness.c",
+              "port/src/host_sdl.c"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-vita-eu",
+                "passed": true,
+                "notes": "release VPK builds, stamp generated, no harness strings in ELF"
+              },
+              {
+                "command": "cmake --build build-vita-test-eu",
+                "passed": true,
+                "notes": "test VPK builds, stamp generated"
+              },
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "ok"
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "ok"
+              },
+              {
+                "command": "ninja -C build-sdl-harness -j4",
+                "passed": true,
+                "notes": "ok"
+              },
+              {
+                "command": "test_harness.py --target vita-hw (suspend, resume, animated, map-animation, display-parity)",
+                "passed": true,
+                "notes": "all PASS on physical Vita, logs pulled"
+              },
+              {
+                "command": "test_harness.py --target vita-hw --vita-realtime (perf-map, perf-battle-anim, perf-battle-map)",
+                "passed": true,
+                "notes": "all PASS; GPU paced numbers recorded, ~25 fps"
+              },
+              {
+                "command": "test_harness.py --target headless all vita-*.json",
+                "passed": true,
+                "notes": "8 of 8 pass"
+              },
+              {
+                "command": "test_harness.py --target vita3k five functional vita scenarios",
+                "passed": true,
+                "notes": "all pass; animated-battle teardown flake handled by trace-verdict change, then passed"
+              },
+              {
+                "command": "local stalled FTP server deadline test",
+                "passed": true,
+                "notes": "raises at the deadline within about 10 ms"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 16.7,
+            "verdict": "BLOCKED",
+            "summary": "Neither Vita Companion port was reachable during the required Step 0 check. The review stopped before source, build, or runtime verification.",
+            "acceptance_checks": [
+              {
+                "criterion": "End the review early with BLOCKED if either Vita Companion port is unreachable within 3 seconds.",
+                "passed": true,
+                "evidence": "TCP connection attempts to 192.168.0.148 on FTP port 1337 and command port 1338 both failed within the 3-second budget."
+              }
+            ],
+            "issues": [],
+            "blocked_reason": "Vita unreachable at 192.168.0.148, please wake it and leave it on the home screen",
+            "error": null
+          }
+        },
+        {
+          "event": "facilitator_unblock",
+          "timestamp": "2026-12-17T20:17:44Z",
+          "note": "Attempt 2 review blocked only because the Vita went to sleep (ports reachable again right after). Allowed a 3rd attempt so Sol can review the attempt-2 fixes on hardware.",
+          "reset_attempts": false
+        },
+        {
+          "attempt": 3,
+          "started_at": "2026-12-17T20:18:15Z",
+          "finished_at": "2026-12-17T20:36:53Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\V5-16\\attempt_3",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 773.27,
+            "status": "DONE",
+            "summary": "I made no new code changes this attempt. I re-verified the attempt-2 fixes on the physical Vita (reachable at 192.168.0.148 on 1337 and 1338). Both VPKs build, and every Vita scenario passes on hardware, Vita3K and headless.\n\nROOT CAUSE: `vita_create_self(... MEMSIZE 65536)` passed `-m 65536` to vita-make-fself. That makes the app a fixed-budget system-mode app, and it logged user=10485760 cdram=0 phycont=0, so `SDL_Init` failed. Without the flag the startup log reads user=75497472 cdram=117440512 phycont=27262976. After the renderer is created, cdram is 94371840 and user is 60817408.\n\nThe release VPK's hardware log reads `renderer: VITA gxm`. The dummy video driver, forced software renderer and memory shrinking are removed.\n\nHARDWARE (test VPK, GXM renderer):\n- vita-suspend-prologue, vita-resume-prologue, vita-animated-battle, vita-map-animation-battle and vita-display-parity all passed through `--target vita-hw`. Logs are in `build-vita-test-eu/hw-v516c`.\n- A paced `--vita-realtime` run passed vita-suspend-prologue (the producer), vita-perf-map, vita-perf-battle-anim and vita-perf-battle-map. Perf results are in `build-vita-test-eu/hw-perf16d`:\n  - Map play: 3881 frames over 154.88 s, avg 39.91 ms, worst 156.52 ms, audio queue empty 3881 times, 0 dropped.\n  - Animated battle (hits=1, frames 118-663): 545 frames, avg 40.78 ms, worst 101.01 ms, audio queue empty 545 times, 0 dropped.\n  - Map-animation battle (hits=1, frames 118-471): 353 frames, avg 38.82 ms, worst 97.75 ms, audio queue empty 353 times, 0 dropped.\n- That is about 25 fps, well below 60. It is a finding, not a failure.\n\nSOL'S RUNNER FIXES (from attempt 2, exercised again this run):\n- The title ID is checked before a fast redeploy.\n- Polling is capped by an absolute deadline.\n- Crash symbolization only uses an ELF tied to the deployed VPK by the build stamp, and the log printed that ELF during the runs.\n- Perf windows are flushed at the map_ready, battle_start, battle_end and run_end trace events, and coverage must be contiguous and unique.\n- I did not re-run the stalled-server timing test or the older-release-ELF rejection case this attempt.\n\nOTHER CHECKS:\n- All five functional scenarios pass on Vita3K and headless.\n- `cmake --build build-vita-eu`, `cmake --build build-vita-test-eu`, and `ninja -C build-headless-eu`, `build-eu` and `build-sdl-harness` all report up to date or succeed.\n- I redeployed the release VPK to the Vita for the launch check, then restored the test VPK.\n- I did not re-inspect the release VPK contents or its ELF strings this attempt. I last checked them in attempt 2: only eboot.bin and param.sfo, and no harness or perf strings.\n- The Vita should be on the home screen with the app not running. I did not commit, and I did not touch `.omcl`.",
+            "files_changed": [
+              "CMakeLists.txt",
+              "docs/DESIGN-TEST-HARNESS.md",
+              "packaging/vita/README.md",
+              "packaging/vita/stamp.cmake",
+              "port/include/port.h",
+              "port/include/port_harness.h",
+              "port/src/frame.c",
+              "port/src/harness.c",
+              "port/src/host_sdl.c",
+              "src/bmbattle.c",
+              "tools/port/scenarios/vita-display-parity.json",
+              "tools/port/scenarios/vita-map-animation-battle.json",
+              "tools/port/scenarios/vita-perf-battle-anim.json",
+              "tools/port/scenarios/vita-perf-battle-map.json",
+              "tools/port/scenarios/vita-perf-map.json",
+              "tools/port/test_harness.py",
+              "tools/vita/deploy.py"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-vita-eu",
+                "passed": true,
+                "notes": "release VPK and stamp generated"
+              },
+              {
+                "command": "cmake --build build-vita-test-eu",
+                "passed": true,
+                "notes": "test VPK and stamp generated"
+              },
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "no work to do"
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "no work to do"
+              },
+              {
+                "command": "ninja -C build-sdl-harness -j4",
+                "passed": true,
+                "notes": "no work to do"
+              },
+              {
+                "command": "test_harness.py --target vita-hw (5 functional scenarios)",
+                "passed": true,
+                "notes": "all PASS on the physical Vita"
+              },
+              {
+                "command": "test_harness.py --target vita-hw --vita-realtime (perf scenarios)",
+                "passed": true,
+                "notes": "map 3881 frames, 154.88 s, avg 39.91 ms, worst 156.52 ms; battles avg about 39 to 41 ms; audio empty on every frame; 0 dropped"
+              },
+              {
+                "command": "release VPK launch on hardware",
+                "passed": true,
+                "notes": "log shows renderer: VITA gxm, cdram 117440512 free at startup and 94371840 after renderer"
+              },
+              {
+                "command": "test_harness.py --target vita3k (5 scenarios)",
+                "passed": true,
+                "notes": "all PASS"
+              },
+              {
+                "command": "test_harness.py --target headless (5 scenarios)",
+                "passed": true,
+                "notes": "all PASS"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 344.1,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "Both Vita builds use GXM on physical hardware, and the scenario suites passed. Two runner defects remain. A passive FTP connection can exceed the polling deadline, and performance validation can accept missing frame samples.",
+            "acceptance_checks": [
+              {
+                "criterion": "Both Vita VPKs use GXM on the physical display, and the memory failure has a verified cause.",
+                "passed": true,
+                "evidence": "The saved release A/B logs show that SELF flag -m 65536 restricted the app to 10,485,760 free user bytes, zero CDRAM, and zero physically contiguous memory. Removing it yielded 75,497,472 user bytes, 117,440,512 CDRAM bytes, and 27,262,976 physically contiguous bytes at startup. Both builds logged renderer: VITA gxm with 94,371,840 CDRAM bytes free after renderer creation. The current test build reproduced this on hardware. The Vita window uses the real display with no dummy driver or forced software renderer. The GBA memory backend and ROM loading are unchanged."
+              },
+              {
+                "criterion": "All Vita scenarios pass on physical hardware, Vita3K, and headless.",
+                "passed": true,
+                "evidence": "Independently reran all five functional scenarios on the physical Vita and pulled logs to build-vita-test-eu/review-v516-attempt3-hw. Verified successful terminal traces for the three additional paced scenarios in hw-perf16d. Independently ran all eight scenarios on Vita3K and headless from the current builds. Both suites passed."
+              },
+              {
+                "criterion": "Paced GXM measurements cover a full 60 seconds of map play and each trace-delimited battle, with audio underrun counts.",
+                "passed": false,
+                "evidence": "The pulled paced logs report 154.88 seconds of map play at 39.91 ms average and 156.52 ms worst. Combat traces show a generated round in each battle. The animated battle reported 40.78 ms average and 101.01 ms worst, and the map-animation battle reported 38.82 ms average and 97.75 ms worst. The audio queue was empty 3,881, 545, and 353 times respectively, with zero drops. Both battle reports contain boundary windows whose sample counts differ from their frame spans. An isolated 61.6-second sample with 110 missing frame intervals also passed validation."
+              },
+              {
+                "criterion": "Fast redeploy verifies TITLE_ID, and crash symbolization verifies the selected VPK's ELF.",
+                "passed": true,
+                "evidence": "An isolated wrong-title VPK was rejected before device access. The resolver accepted the current test ELF and rejected both a substituted release ELF and a release VPK placed beside the test stamp."
+              },
+              {
+                "criterion": "Each FTP polling operation respects the remaining deadline, and a late run_end is rejected.",
+                "passed": false,
+                "evidence": "An injected late run_end was correctly rejected as a wall timeout. A simulated stalled passive data connection was given 399 ms with 78 ms left and returned after 721 ms against a 400 ms budget. A separate watchdog test raised an uncaught AttributeError when the watchdog cleared the FTP file reference before a control read."
+              },
+              {
+                "criterion": "The unreachable-device check, release packaging, build verification, and platform parity checks pass.",
+                "passed": true,
+                "evidence": "Both physical ports responded within three seconds. The runner stopped early with the required BLOCKED message against a closed local port. All five build commands succeeded. The release VPK contains eboot.bin and param.sfo, and its ELF has no harness, performance, or frame-dump hooks. All three Windows executables are AMD64 at image base 0x10000000 with dynamic base and high-entropy VA disabled. The hidden SDL same-build save/load round trip passed. The diff leaves the POSIX and Android platform plumbing, ELF linker flags, and save-state serialization intact. Git tracks no ROMs, VPKs, or run captures. The Vita runs ended and the runner issued its final quit command."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "tools/vita/deploy.py:186",
+                "description": "A passive data connection uses the timeout set before earlier FTP commands and remains outside the watchdog's socket list while connecting. The watchdog also clears FTP object's state from another thread while ftplib can still access it.",
+                "required_fix": "Apply the remaining absolute deadline to each blocking FTP step, including passive data connection setup. Make cancellation interrupt active I/O without clearing ftplib state underneath it, and handle expiration as a wall timeout. Verify both a stalled passive connect and a deadline reached between control write and response read."
+              },
+              {
+                "severity": "major",
+                "file": "tools/port/test_harness.py:930",
+                "description": "The one-frame allowance applies to every timing window, so the runner can report complete coverage with samples missing. The recorded battle boundary windows already disagree with their frame counts. The log parser also accepts timing lines when the pulled log cannot be matched to the baseline.",
+                "required_fix": "Align sample ownership with the map and battle trace boundaries and require exactly one timing sample per covered frame. Reject windows whose provenance cannot be tied to the current paced run. Rerun the map and both battle measurements on hardware and verify the boundary counts."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "event": "facilitator_completed",
+          "timestamp": "2026-12-17T20:48:10Z",
+          "note": "User chose to accept V5-16 after attempt 3: Sol passed GXM on hardware with a verified root cause (vita_create_self MEMSIZE 65536 -> fixed-budget app with no CDRAM), all scenarios on hardware/Vita3K/headless, title-ID check, crash ELF verification, release packaging and parity. The two remaining runner defects (passive FTP deadline, perf sample coverage) were moved into V5-17."
+        }
+      ],
+      "blocked_reason": null,
+      "total_duration_sec": 6247.68
+    },
+    {
+      "id": "V5-17",
+      "phase": "Phase 5: PlayStation Vita port",
+      "title": "Steady 60 fps and clean audio on the physical Vita (fix real-time pacing)",
+      "description": "Make the Vita build run at a steady 60 fps in real time on the physical PS Vita, with clean audio. The user watched the V5-16 hardware runs and saw clipping audio and obvious visual lag, worst while battle animations play and after a battle. V5-16's logs agree: paced real-time runs average about 30-40 ms per frame (25-33 fps) with almost every frame slow and thousands of audio underruns ('dry'), yet the same scenes run unpaced at about 4-8 ms per frame with the GXM renderer. The hardware has headroom, so suspect the pacing path first: the frame pacing loop in port/src/host_sdl.c (GBA-clock pacing at 59.73 Hz on a 60 Hz display), VSync interaction (waiting for vblank twice, or present blocking on top of a sleep), the resolution of SDL_DelayNS / sceKernelDelayThread on the Vita, audio stream queue sizing and resampling (SetAudioRatio), and anything else that runs per frame only on Vita (logging, file I/O, perf hooks, harness capture or readback in non-capture frames). Measure before changing: use the vita-hw runner and the vita-perf-*.json scenarios from V5-16 and add per-stage timings (game update, PPU render, texture upload, present, wait/sleep, audio queue depth) under FE8_VITA_TEST so the cause is shown by numbers, not guessed. Fix the cause in this project's code; do not edit downloaded dependency sources under build*/_deps. Do not lower rendering quality, resolution, or game speed to hit the target, and do not disable audio. The Vita runs vitacompanion at 192.168.0.148 (FTP 1337, commands 1338). STEP 0: if either port is unreachable within 3 s, stop and report BLOCKED 'Vita unreachable at <ip>, please wake it and leave it on the home screen'. Send nosleep before each hardware session. Do not uninstall or modify other apps, ur0:tai/config.txt or plugins; quit the app and leave the Vita on the home screen. Vita-only code goes under __vita__ / FE8_VITA; desktop, Android and headless pacing and audio must not change. Do not commit, push, or edit .omcl state. ALSO FIX TWO vita-hw RUNNER DEFECTS LEFT BY V5-16 (Sol's attempt-3 review, in V5-16's history): (1) a passive FTP data connection uses a timeout set before earlier commands and sits outside the watchdog's socket list while connecting, and the watchdog clears ftplib state from another thread while ftplib may still use it: every FTP operation, including passive data connections, must be bounded by the remaining deadline without cross-thread mutation of ftplib objects; (2) the per-window one-frame allowance lets the runner report full coverage with samples missing, battle boundary windows disagree with their frame counts, and the log parser accepts timing lines when the pulled log cannot be matched to its baseline: performance validation must account for every frame exactly (no gaps or duplicates) and fail when the log cannot be matched.",
+      "depends_on": [
+        "V5-16"
+      ],
+      "target_files": [
+        "packaging/vita/README.md",
+        "port/src/host_sdl.c",
+        "tools/port/test_harness.py",
+        "tools/vita/deploy.py"
+      ],
+      "acceptance_criteria": [
+        "The cause of the slow paced frames on hardware is identified with per-stage timings captured before and after the fix.",
+        "Paced real-time hardware runs (vita-hw) of vita-perf-map, vita-perf-battle-anim and vita-perf-battle-map average 16.0-17.5 ms per frame, with at most 1% of frames over 20 ms, and zero audio underruns after the first second, including the frames after each battle ends. Emulator evidence does not count.",
+        "The vita-hw runner bounds every FTP operation (including passive data connections) by the remaining deadline without cross-thread ftplib mutation, and its performance validation accounts for every frame with no gaps or duplicates and fails on an unmatched log.",
+        "All vita-*.json scenarios still pass on --target vita-hw, --target vita3k and --target headless.",
+        "Desktop, Android and headless pacing and audio code paths are unchanged; release VPK contains no harness or perf hooks; desktop, SDL-harness and headless builds compile."
+      ],
+      "verification_commands": [
+        "cmake --build build-vita-eu",
+        "cmake --build build-vita-test-eu",
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4",
+        "ninja -C build-sdl-harness -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "competent",
+        "rationale": "Claude Sonnet implements (claude runner, competent tier); Sol reviews (codex runner, competent tier)."
+      },
       "max_attempts": 2,
       "status": "pending",
       "attempts": 0,
       "history": [
         {
           "event": "created",
-          "timestamp": "2026-12-17T18:51:14Z",
-          "note": "Created by facilitator at user request after V5-12 blocked on the dummy-video/software-renderer workaround. Backup of the V5-12 working-tree diff: scratchpad v512-wip/tracked.patch and v512-wip/vita/."
+          "timestamp": "2026-12-17T20:17:43Z",
+          "note": "Created by facilitator at user request after the user saw lag and audio clipping on the Vita during V5-16 hardware runs."
         }
       ]
     }

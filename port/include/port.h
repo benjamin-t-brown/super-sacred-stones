@@ -143,6 +143,12 @@ uint16_t Port_HostPollKeys(void);
 void Port_HostQueueAudio(const int16_t* samples, int frames);
 // Block until the next 1/59.73 s tick (no-op when running unthrottled).
 void Port_HostWaitFrame(void);
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+// True when a hardware scenario is paced in real time (test/realtime.txt).
+bool Port_HostScenarioPaced(void);
+// Close the current frame-time window (called at trace boundaries).
+void Port_HostPerfFlush(void);
+#endif
 // Rumble for this frame (port/src/rumble.c). low/high: strength 0..1 of the
 // low / high frequency motors of a gamepad, sent every frame. pulse > 0: a
 // vibration of that strength and length starts now (for vibrators that only

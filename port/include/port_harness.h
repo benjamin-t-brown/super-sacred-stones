@@ -85,6 +85,8 @@ void Harness_UnitMoved(int character, int before, int after);
 void Harness_Recruitment(int character, const char *result, const char *reason);
 void Harness_EventStarted(unsigned address, int execution);
 void Harness_EventEnded(unsigned address);
+void Harness_BattleStarted(int actor, int target, int hits, int actor_hp, int target_hp);
+void Harness_BattleEnded(int actor, int target, int actor_hp, int target_hp);
 void Harness_Language(int language);
 size_t Harness_PopupAppend(char *line, size_t capacity, size_t length, const char *text);
 void Harness_Popup(const char *line, const int *messages, size_t count);

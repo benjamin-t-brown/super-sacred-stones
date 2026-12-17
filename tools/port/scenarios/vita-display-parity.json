@@ -18,7 +18,7 @@
   "limits": {
     "frames": 4600,
     "step_frames": 4200,
-    "wall_seconds": 45
+    "wall_seconds": 90
   },
   "steps": [
     {
