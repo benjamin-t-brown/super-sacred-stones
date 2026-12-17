@@ -82,6 +82,10 @@ static bool sDeferredSavePending;
 #endif
 
 static void WriteSaveNow(const uint8_t *data, size_t size);
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+static bool sRealSavesUsed;
+static void VerifySaveFile(const uint8_t *data, size_t size);
+#endif
 
 static bool sTraceFinal; // the record being written is run_end
 
@@ -95,6 +99,12 @@ static void Trace(const char *type)
         !strcmp(type, "battle_end"))
         Port_HostPerfFlush();
     else if (!strcmp(type, "run_end")) {
+        if (sRealSavesUsed) {
+            // The writes ran on the background writer during the timed
+            // frames: wait for the newest one and check what is on the card.
+            Port_VitaWriteFlush();
+            VerifySaveFile(sDeferredSave, sDeferredSaveSize);
+        }
         if (sDeferredSavePending) {
             sDeferredSavePending = false;
             WriteSaveNow(sDeferredSave, sDeferredSaveSize);
@@ -276,6 +286,27 @@ void Harness_WriteSave(const uint8_t *data, size_t size)
 {
 #if defined(__vita__) && defined(FE8_VITA_TEST)
     if (Port_HostScenarioPaced() && !sRun.status) {
+        if (Port_HostScenarioRealSaves() && sRun.save_owned) {
+            // Real writes during timed frames: queue them for the background
+            // writer; the copy only serves the check at run_end.
+            if (sDeferredSaveSize != size) {
+                free(sDeferredSave);
+                sDeferredSave = malloc(size);
+                sDeferredSaveSize = sDeferredSave ? size : 0;
+            }
+            if (sDeferredSave) {
+                memcpy(sDeferredSave, data, size);
+                sRealSavesUsed = true;
+                Port_HostPerfNoteSave();
+                Port_VitaWriteFileAsync(sRun.save, data, size);
+                return;
+            }
+        }
+        if (Port_HostScenarioRealSaves()) {
+            // The first write creates the isolated file before frames are timed.
+            WriteSaveNow(data, size);
+            return;
+        }
         if (sDeferredSaveSize != size) {
             free(sDeferredSave);
             sDeferredSave = malloc(size);
@@ -290,6 +321,25 @@ void Harness_WriteSave(const uint8_t *data, size_t size)
 #endif
     WriteSaveNow(data, size);
 }
+
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+static void VerifySaveFile(const uint8_t *data, size_t size)
+{
+    FILE *file = fopen(sRun.save, "rb");
+    bool ok = file != NULL && data != NULL;
+    if (file) {
+        uint8_t chunk[4096];
+        for (size_t offset = 0; ok && offset < size; offset += sizeof(chunk)) {
+            size_t length = size - offset < sizeof(chunk) ? size - offset : sizeof(chunk);
+            ok = fread(chunk, 1, length, file) == length && !memcmp(chunk, data + offset, length);
+        }
+        ok = ok && fgetc(file) == EOF && !ferror(file);
+        fclose(file);
+    }
+    if (!ok && !sRun.status)
+        Harness_Fail(5, "the newest real save write is not what is on the card (%s)", sRun.save);
+}
+#endif
 
 static void WriteSaveNow(const uint8_t *data, size_t size)
 {

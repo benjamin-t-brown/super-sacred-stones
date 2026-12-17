@@ -3775,9 +3775,9 @@
       "id": "V5-03",
       "phase": "Phase 5: PlayStation Vita Port",
       "title": "Document PS Vita build, ROM installation, and hardware testing guide",
-      "description": "Add docs/VITA.md documenting VitaSDK setup, VPK build commands, copying the player's EU/US ROM to ux0:data/super-sacred-stones/, controls, widescreen/960x544 notes, and hardware/Vita3K testing steps. Cover the SDL3-based Vita build, the parity checklist, settings.ini location, the controller menu combo, the scenario harness targets (vita3k, vita-hw) and deploying to hardware with tools/vita/deploy.py. ALSO VERIFY PARITY ON THE PHYSICAL VITA: run tools/port/scenarios/sdl-menu-parity.json and savestate-combo.json with --target vita-hw (menu opens with the controller combo and changes settings.ini; L+R+Up/L+R+Down save and load a state), and confirm each 'Works' row of the packaging/vita/README.md parity checklist against hardware, correcting any row that does not hold. Vita at 192.168.0.148 via vitacompanion; STEP 0: if unreachable within 3 s, report BLOCKED 'Vita unreachable at <ip>, please wake it and leave it on the home screen'.",
+      "description": "Add docs/VITA.md documenting VitaSDK setup, VPK build commands, copying the player's EU/US ROM to ux0:data/super-sacred-stones/, controls, widescreen/960x544 notes, and hardware/Vita3K testing steps. Cover the SDL3-based Vita build, the parity checklist, settings.ini location, the controller menu combo, the scenario harness targets (vita3k, vita-hw) and deploying to hardware with tools/vita/deploy.py. ALSO VERIFY PARITY ON THE PHYSICAL VITA: run tools/port/scenarios/sdl-menu-parity.json and savestate-combo.json with --target vita-hw (menu opens with the controller combo and changes settings.ini; L+R+Up/L+R+Down save and load a state), and confirm each 'Works' row of the packaging/vita/README.md parity checklist against hardware, correcting any row that does not hold. Vita at 192.168.0.148 via vitacompanion; STEP 0: if unreachable within 3 s, report BLOCKED 'Vita unreachable at <ip>, please wake it and leave it on the home screen'. ALSO document the Vita save model in docs/VITA.md: the game saves only when it writes save data itself (automatic suspend saves at turns/combat, manual Suspend, chapter saves); the PS button only pauses; closing the app keeps the last save. Add a short 'hands-on checks for the player' list (agents cannot press the PS button): (a) mid-turn press PS, wait, wake: the game resumes exactly where it was and the log shows no save write; (b) end a turn so the game auto-saves, close the app, relaunch, Resume Chapter: play resumes at the start of that turn.",
       "depends_on": [
-        "V5-18"
+        "V5-19"
       ],
       "target_files": [
         "docs/VITA.md"
@@ -7228,13 +7228,437 @@
         "rationale": "Claude Sonnet implements (claude runner, competent tier); Sol reviews (codex runner, competent tier)."
       },
       "max_attempts": 2,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 2,
       "history": [
         {
           "event": "created",
           "timestamp": "2026-12-17T22:16:48Z",
           "note": "Created by facilitator with user approval from Sol's V5-17 attempt-3 review."
+        },
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T22:17:00Z",
+          "finished_at": "2026-12-17T22:52:02Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\V5-18\\attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 1422.16,
+            "status": "DONE",
+            "summary": "All five items are fixed and verified. The three paced perf scenarios meet the targets, and the new paced save scenario shows no slow frame and no underrun on the Vita.\n\nGAME (main.c, host_sdl.c, harness.c, port.h):\n- Log writer: the log thread and every flusher now take one drain mutex, so only one of them owns the batch buffer and the file at a time. Flush returns only after earlier lines are written. Port_VitaLogBlock goes through the same lock.\n- Stress check: tools/vita/check_log_stress.py stages test/logstress.txt. The test build then logs 4 threads x 300 numbered lines with concurrent flushes. On hardware, none were lost, duplicated or interleaved.\n- Save writes: on Vita they go to a background writer thread with a copied buffer and no longer block the frame loop. The thread writes `<file>.tmp` and renames it over the save, and a newer write replaces one that hasn't started, so the newest save is always the one on disk.\n- Quit and suspend: SDL quit, the end of Port_Main, and the terminating/background events flush the game's pending SRAM and wait for the writer. Startup falls back to a complete `.sav.tmp` if a write died mid-rename.\n- Paced save scenario: new tools/port/scenarios/vita-perf-save.json does 12 real suspend saves while paced. The runner stages test/realsaves.txt for it, so the harness sends writes to the real background writer. At run_end the run fails if the newest write isn't what is on the card. The perf report requires at least 5 real saves and no slow frame. The hardware run logged 14 real saves, 0 slow frames, worst frame 16.84 ms, 0 underruns.\n- Underruns are now logged by the frame they occur in (`perf dry frame:` lines).\n\nRUNNER:\n- FTP deadline: every read in `_CappedFTP` is bounded by the absolute deadline (control-connection lines and NLST listings). A new test, tools/vita/test_ftp_deadline.py, uses a local server that drips replies. The new code fails each case at 1.01 s against a 1 s deadline. The old code ran 10 to 16 s.\n- Perf report: it now validates every interval from map_ready to run_end, including before, between and after battles. The map figures merge those intervals. Underruns are counted by frame, and only frames 0-59 are exempt.\n- Strict log matching: an empty baseline can no longer prove a rotation. A rotated log needs a non-empty baseline that is a prefix of the rotated `.old`, and `.old` must differ from the pre-run `.old`. Baselines are now taken for every fe8_*.log and .log.old present before the run. I unit-checked these cases offline.\n- packaging/vita/README.md documents all of the above.\n\nRequired builds all succeeded:\n- `cmake --build build-vita-eu` (release) and `cmake --build build-vita-test-eu`.\n- `ninja` for build-headless-eu, build-eu and build-sdl-harness.\n- The release ELF contains no perf, harness or logstress strings.\n\nAll 9 vita-*.json scenarios (including vita-perf-save) pass on vita-hw, vita3k and headless. On hardware, the paced perf runs averaged 16.74 ms with 0 slow frames and 0 underruns:\n- vita-perf-map: 3881 frames.\n- vita-perf-battle-anim and vita-perf-battle-map.\n- vita-perf-save.\n\nI did not test quit/suspend flushing on hardware (the code is in place), and there is no separate before/after hardware comparison for the save stall. The Vita was left on the home screen with the app quit.",
+            "files_changed": [
+              "port/src/main.c",
+              "port/src/host_sdl.c",
+              "port/src/harness.c",
+              "port/include/port.h",
+              "tools/vita/deploy.py",
+              "tools/port/test_harness.py",
+              "tools/port/scenarios/vita-perf-save.json",
+              "tools/vita/test_ftp_deadline.py",
+              "tools/vita/check_log_stress.py",
+              "packaging/vita/README.md"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-vita-eu",
+                "passed": true,
+                "notes": "release VPK builds; no harness/perf/logstress strings in the ELF"
+              },
+              {
+                "command": "cmake --build build-vita-test-eu",
+                "passed": true,
+                "notes": "test VPK builds"
+              },
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "no warnings"
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "no warnings"
+              },
+              {
+                "command": "ninja -C build-sdl-harness -j4",
+                "passed": true,
+                "notes": "no warnings"
+              },
+              {
+                "command": "test_harness.py --target vita-hw --vita-realtime (suspend-prologue, perf-map, perf-battle-anim, perf-battle-map, perf-save)",
+                "passed": true,
+                "notes": "avg 16.74 ms, 0 slow frames, 0 underruns on all paced scenarios; perf-save logged 14 real saves"
+              },
+              {
+                "command": "test_harness.py --target vita-hw (all vita-*.json, unpaced)",
+                "passed": true,
+                "notes": "9/9 pass"
+              },
+              {
+                "command": "test_harness.py --target vita3k (all vita-*.json)",
+                "passed": true,
+                "notes": "9/9 pass"
+              },
+              {
+                "command": "test_harness.py --target headless (all vita-*.json)",
+                "passed": true,
+                "notes": "9/9 pass"
+              },
+              {
+                "command": "python tools/vita/check_log_stress.py (hardware)",
+                "passed": true,
+                "notes": "4 threads x 300 lines with concurrent flushes: none lost, duplicated or interleaved"
+              },
+              {
+                "command": "python tools/vita/test_ftp_deadline.py",
+                "passed": true,
+                "notes": "multi-line greeting, multi-line reply and dripped NLST all fail at ~1.01s against a 1s deadline; old code ran 10-16s"
+              },
+              {
+                "command": "offline unit check of vita_run_log_text / vita_perf_windows",
+                "passed": true,
+                "notes": "empty-baseline rotation rejected; proven rotation and plain append accepted; dry frames attributed per frame"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 679.86,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "All five builds passed, and the current build met the frame-time and audio targets on the physical Vita. Save durability and system suspend flushing remain incomplete. Independent tests also reproduced gaps in FTP deadline enforcement, per-interval performance validation, and strict log matching.",
+            "acceptance_checks": [
+              {
+                "criterion": "Single log drain owner and concurrent flush stress",
+                "passed": true,
+                "evidence": "The worker, explicit flush, and test block writer share one drain mutex through file output. I verified all 1,200 lines from four concurrent producers in the hardware capture, with no missing, duplicated, out-of-order, or interleaved lines. The stress hook delayed the combined scenario past its startup timeout, so I ran the paced save check separately."
+              },
+              {
+                "criterion": "Non-blocking Vita saves, durable ordering, and quit and suspend flushing",
+                "passed": false,
+                "evidence": "The standalone paced save run recorded 14 completed card writes and verified the final SRAM bytes. Across 1,841 measured frames it averaged 16.74 ms, peaked at 16.89 ms, and had zero underruns. The scenario exercises in-game suspend saves. Physical system suspend and quit during a pending write were not verified. Source review found a save-loss window and no Vita event source for the new suspend handlers."
+              },
+              {
+                "criterion": "Absolute FTP deadline, complete performance validation, and strict log matching",
+                "passed": false,
+                "evidence": "The three slow-server cases timed out at 1.01 s against a 1.0 s budget. A separate buffered reply succeeded at 200 ms against a 100 ms deadline. The report rejected missing tail coverage and counted a frame-60 underrun in a window starting at frame 55, but accepted a post-battle interval with 2% slow frames and accepted aggregate underruns with missing frame records. Strict matching rejected a changed non-empty rotated log with an empty baseline, but accepted an unrelated active log when an empty rotated file appeared."
+              },
+              {
+                "criterion": "Scenario parity, paced hardware targets, release package, and build compatibility",
+                "passed": true,
+                "evidence": "All nine scenarios passed on hardware, Vita3K, and headless. Vita3K's animated battle passed on retry with the existing emulator configuration in an isolated copy. The three original paced runs averaged 16.74 ms with zero slow frames and zero underruns, and I verified continuous coverage through run_end. All five builds and a same-build SDL save-state round trip passed. The release VPK matched its SELF and the ELF contained no harness, perf, or stress hooks. The Windows PE was AMD64 at 0x10000000 with relocations stripped and both ASLR flags clear. The diff preserved the fixed mappings, POSIX linker flags, and non-Vita runtime paths. No ROMs or build outputs were added."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/src/host_sdl.c:3583",
+                "description": "The writer removes the committed save before renaming the temporary file. If interrupted between those operations, startup loads the temporary file but leaves it as the only complete copy. The next write truncates that same file, so a second interruption can leave no recoverable save. The worker also discards failed writes, and its flush returns without reporting failure or timeout. The allocation-failure fallback can then start a synchronous write while the old worker is still active.",
+                "required_fix": "Preserve a recoverable committed copy throughout replacement and recovery. Track completion and failure for each save generation, retain or retry the newest failed write, and serialize the fallback with the worker even after a timeout. Verify recovery and ordering with interrupted and failed writes."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/host_sdl.c:2212",
+                "description": "Suspend flushing relies on SDL background and termination events. The SDL Vita backend used by this build does not emit those events, and the port adds no native Vita lifecycle notification. The in-game suspend scenario does not exercise this system path.",
+                "required_fix": "Wire the flush to Vita lifecycle notifications that run before the process is suspended or terminated. Verify on hardware that an immediately pending save survives system suspend and supported app exit."
+              },
+              {
+                "severity": "major",
+                "file": "tools/vita/deploy.py:210",
+                "description": "The control reader checks the deadline only when it needs another recv. Buffered lines bypass the check. With the complete reply already received and processing paused between lines, getresp returned successfully at 200 ms against a 100 ms deadline. Both new readers also accept a complete overlong line if its newline arrives in the same chunk.",
+                "required_fix": "Check the absolute deadline when consuming buffered lines and before returning a reply or listing. Apply the line-length limit to complete lines as well as partial lines. Add regressions for prebuffered replies, expired completion, and oversized lines."
+              },
+              {
+                "severity": "major",
+                "file": "tools/port/test_harness.py:1112",
+                "description": "The report checks coverage for each map interval but applies performance thresholds only to their aggregate. A post-battle interval with 2% slow frames passed when merged with a longer clean interval. The report also accepts a nonzero window underrun total with no corresponding frame records.",
+                "required_fix": "Apply the performance thresholds to each map interval before producing the aggregate. Reconcile window underrun totals with frame records and fail on missing or inconsistent evidence before applying the 60-frame exemption."
+              },
+              {
+                "severity": "major",
+                "file": "tools/port/test_harness.py:911",
+                "description": "Strict matching treats an absent rotated file and a present empty rotated file as the same baseline. With an empty active baseline and no pre-run rotated file, a newly present empty rotated file allowed an unrelated active log through the append branch. A failed download of a listed baseline is also silently treated as absence.",
+                "required_fix": "Track baseline presence separately from bytes and abort if a listed baseline cannot be read. Reject any rotation without positive evidence connecting the pulled files to the pre-run files or identifying the current run."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-17T22:52:02Z",
+          "finished_at": "2026-12-17T23:14:55Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\V5-18\\attempt_2",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 864.55,
+            "status": "DONE",
+            "summary": "I fixed the reviewer's findings in the save writer, the FTP deadline, the perf report and strict log matching. The suspend and power-off flush has not been tested on hardware, because a real suspend needs the PS button, which can't be pressed remotely. Hardware results: all 9 vita-*.json scenarios passed on vita-hw; the 3 perf scenarios and vita-perf-save were paced and averaged 16.74 ms with 0 slow frames and 0 underruns. All 9 also passed on vita3k and headless. The log stress check passed on hardware (4 threads x 300 lines, none lost, duplicated or interleaved). The save scenario logged 14 real card writes.\n\nGame (host_sdl.c):\n- **Replacement order:** a save now writes `<file>.tmp`, moves the committed file to `.bak`, renames the new file into place, then removes the backup. A complete copy exists at every step.\n- **Startup recovery:** if the save is missing, startup loads a full-size `.tmp`, else `.bak`, and renames it back into place.\n- **Failed writes:** each request has a generation number. A write that fails is kept and retried by the next flush, up to 3 times. Flush waits for all earlier requests and logs if it gives up.\n- **Ordering:** one I/O mutex now serializes the worker thread and the synchronous fallback, so they can't overlap or reorder.\n- **Suspend and power-off flush:** I added a Vita power callback (`scePowerRegisterCallback`, thread `fe8_power`) that drains the writer and the log. The SDL Vita backend never emits background or terminating events, and the Vita OS gives apps no other pre-suspend hook. Whether the callback fires on a real suspend is untested. A write in flight when the OS freezes the app is not covered, but the old save survives it.\n\nRunner:\n- **FTP deadline (`deploy.py`):** the absolute deadline is now checked when a buffered line is consumed and before `getresp` or a listing returns. Complete overlong lines are rejected too. `test_ftp_deadline.py` now also covers a pre-buffered reply, an expired deadline and an oversized line, and passes. The three slow-server cases still time out at 1.01 s against a 1 s deadline.\n- **Perf report (`test_harness.py`):** every map interval from `map_ready` to `run_end` is held to the average, slow-frame and underrun thresholds on its own, not just in aggregate. Each window's underrun total must equal its per-frame records, and only frames 0-59 are exempt.\n- **Log matching (`test_harness.py`):** strict matching now treats an absent baseline and an empty one as different, and rejects any rotation it can't prove. A listed baseline that can't be read aborts the run.\n- **Offline checks:** the new `tools/vita/test_run_evidence.py` covers these cases and passes.\n- **Stress script fix:** `check_log_stress.py` could stop on a stale log from an earlier run, so I made it require a `log stress begin` line first.\n\nThe README documents all of this. The release ELF contains no perf, logstress, realsaves or scenario strings. The Vita is on the home screen with the app quit. I did not touch other apps, `ur0:tai/config.txt` or plugins.\n\nI didn't commit or edit `.omcl` state.",
+            "files_changed": [
+              "port/src/host_sdl.c",
+              "tools/vita/deploy.py",
+              "tools/vita/test_ftp_deadline.py",
+              "tools/vita/test_run_evidence.py",
+              "tools/vita/check_log_stress.py",
+              "tools/port/test_harness.py",
+              "packaging/vita/README.md"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-vita-eu",
+                "passed": true,
+                "notes": "release VPK builds with no warnings; the ELF has no perf, logstress, realsaves or scenario strings"
+              },
+              {
+                "command": "cmake --build build-vita-test-eu",
+                "passed": true,
+                "notes": "test VPK builds"
+              },
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "nothing to rebuild"
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "host_sdl.c compiled and linked"
+              },
+              {
+                "command": "ninja -C build-sdl-harness -j4",
+                "passed": true,
+                "notes": "host_sdl.c compiled and linked"
+              },
+              {
+                "command": "python tools/vita/test_ftp_deadline.py",
+                "passed": true,
+                "notes": "3 slow-server cases time out at 1.01 s against a 1 s deadline; the 3 buffered, expired and oversized cases are rejected"
+              },
+              {
+                "command": "python tools/vita/test_run_evidence.py",
+                "passed": true,
+                "notes": "strict log matching and per-interval perf report checks all pass"
+              },
+              {
+                "command": "test_harness.py --target vita-hw --vita-realtime (suspend-prologue, perf-map, perf-battle-anim, perf-battle-map, perf-save)",
+                "passed": true,
+                "notes": "all pass; avg 16.74 ms, 0 slow frames, 0 underruns; perf-save logged 14 real card writes"
+              },
+              {
+                "command": "test_harness.py --target vita-hw (5 functional vita-* scenarios, unpaced)",
+                "passed": true,
+                "notes": "all pass"
+              },
+              {
+                "command": "test_harness.py --target vita3k and --target headless with all 9 vita-*.json",
+                "passed": true,
+                "notes": "9/9 pass on each target"
+              },
+              {
+                "command": "python tools/vita/check_log_stress.py --vpk build-vita-test-eu/fe8.vpk",
+                "passed": true,
+                "notes": "hardware: 4 threads x 300 lines, none lost, duplicated or interleaved"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 508.49,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "All five builds and all nine scenarios passed on physical Vita, Vita3K, and headless. The hardware runs met the pacing targets, including the scenario that wrote SRAM to the card. The save flush can still return before the replacement save is written, and the runner can accept incomplete evidence. I left the Vita on the home screen and made no tracked-file changes.",
+            "acceptance_checks": [
+              {
+                "criterion": "Single-owner Vita log draining and flush completion under concurrent load",
+                "passed": false,
+                "evidence": "The drain mutex serializes ownership of the batch buffer. A fresh hardware run with four threads, 300 lines per thread, and concurrent flushes produced all 1,200 lines exactly once, in order per thread, with no interleaving. The file writer still discards accepted bytes when an open or write fails, so Flush can return with lines unwritten."
+              },
+              {
+                "criterion": "Non-blocking Vita SRAM saves, durable ordering, and completion on quit and suspend",
+                "passed": false,
+                "evidence": "The paced hardware save run logged 14 successful card writes and verified the newest SRAM against a readback. Its 1,841 measured frames averaged 16.743 ms, with a 16.83 ms maximum and zero underruns. The generation race still allows early flush completion. Physical OS suspend and power-off were unverified."
+              },
+              {
+                "criterion": "Absolute deadlines for all FTP operations",
+                "passed": false,
+                "evidence": "All six deadline tests passed with an explicit cap. The slow greeting, reply, and listing timed out after 1.00–1.01 s against a 1 s cap. In a separate controlled test, the uncapped greeting used by the setup path completed in 1.239 s with a 0.150 s connect timeout. Baseline capture and final evidence retrieval also run outside the polling cap."
+              },
+              {
+                "criterion": "Continuous performance coverage, per-frame underrun accounting, and strict log matching",
+                "passed": false,
+                "evidence": "I verified contiguous hardware coverage through run_end for all three original paced scenarios, including both post-battle intervals. Offline, the parser accepted a report without map_ready and silently discarded an underrun record outside the parsed windows. It rejected the reported empty-baseline rotation case but also rejected a rotation whose .old matched the full nonempty active baseline byte for byte."
+              },
+              {
+                "criterion": "All Vita scenarios pass across targets and the three original paced scenarios meet hardware targets",
+                "passed": true,
+                "evidence": "All nine scenarios passed on each target from the current builds. Vita3K ran through the hidden harness using an isolated copy because the existing installation denied title replacement. The three paced scenarios averaged 16.742–16.743 ms with zero frames over 20 ms and zero underruns. Their worst frames were 16.94 ms for map, 17.96 ms for animated battle, and 16.86 ms for map battle."
+              },
+              {
+                "criterion": "Clean release VPK, successful builds, and preserved non-Vita behavior",
+                "passed": true,
+                "evidence": "All five requested build commands succeeded. The release VPK contained only eboot.bin and param.sfo, its eboot matched the rebuilt SELF, and the ELF had no harness, perf, real-save test, or log-stress hooks. The desktop PE was AMD64 at 0x10000000 with relocations stripped and both ASLR flags clear. The diff preserved the fixed mappings, POSIX linker flags, and save-state format. The same-build SDL save/load scenario passed, and no ROM or generated output was added to tracking."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/src/host_sdl.c:3735",
+                "description": "Enqueueing generation 3 over pending generation 2 advances the settled watermark to 2 before any replacement write succeeds. A concurrent flush targeting generation 2 can return while generation 1 is still writing and generation 3 is still queued. The synchronous fallback also marks a failed write settled and drops its data.",
+                "required_fix": "Advance the flush watermark only after a successful commit that covers the target generation. Retain the latest failed request for retry, propagate flush failure, and test coalescing during an in-flight write and a failed fallback write."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/host_sdl.c:1702",
+                "description": "The power callback waits for the queue as it exists at one instant. It neither captures dirty SRAM that the frame loop has yet to enqueue nor prevents later enqueues before suspension. The callback's delivery and completion before a real hardware suspend remain unverified.",
+                "required_fix": "Coordinate the Vita lifecycle with the game and writer so dirty SRAM is captured and outstanding writes reach durable storage before the transition completes. Verify ordinary quit and a physical suspend/resume with a save pending, then check the recovered SRAM."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/main.c:160",
+                "description": "The logger clears its queue before writing the batch. It ignores short writes and close errors, and drops the entire drained batch if opening the file fails. The drain mutex fixes the buffer race but cannot make those lines reach the file.",
+                "required_fix": "Check all write results, complete partial writes, retain unwritten data for retry, and report a failed flush if the file cannot be written."
+              },
+              {
+                "severity": "major",
+                "file": "tools/port/test_harness.py:1245",
+                "description": "Only the polling loop applies an absolute FTP deadline. Setup, pre-run baseline capture, and post-run evidence retrieval can still be prolonged by a server that sends each fragment within the per-read timeout.",
+                "required_fix": "Apply explicit absolute budgets to the FTP setup, staging, polling, and evidence-retrieval phases. Exercise those runner paths with a controlled slow server."
+              },
+              {
+                "severity": "major",
+                "file": "tools/port/test_harness.py:1105",
+                "description": "A paced report can pass without map_ready because coverage validation is skipped when a boundary is missing. Per-frame underrun records that belong to no parsed window are silently discarded, including records after the warm-up.",
+                "required_fix": "Require valid map_ready and run_end boundaries and account for each underrun record exactly once. Add regressions for missing boundaries and unassigned underruns."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/harness.c:300",
+                "description": "The paced save report counts requests before they are queued and checks only the final file after flushing at run_end. Coalesced requests or a writer that only completes during the final flush can satisfy the reported write count.",
+                "required_fix": "Record successful write completions against the measured frame range and require the scenario's minimum completed writes before run_end. Keep the final SRAM readback."
+              },
+              {
+                "severity": "major",
+                "file": "tools/port/test_harness.py:923",
+                "description": "Strict matching rejects a rotation on the first append when the changed .old exactly equals the nonempty active baseline. Also, deploy.py converts an FTP listing error into an empty listing, so strict matching can treat a failed baseline capture as confirmed absence.",
+                "required_fix": "Accept a first-append rotation when a changed .old proves the relationship to a nonempty baseline. Propagate baseline-listing errors and keep the rejection when an empty or absent baseline cannot establish the relationship."
+              },
+              {
+                "severity": "minor",
+                "file": "tools/vita/check_log_stress.py:77",
+                "description": "A complete begin/end pair from an earlier run can still satisfy polling and verification before the new process emits any stress lines.",
+                "required_fix": "Match the stress records to a pre-launch log baseline or a unique run identifier before verifying them."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "event": "facilitator_completed",
+          "timestamp": "2026-12-17T23:37:55Z",
+          "note": "User accepted V5-18 after attempt 2 (option A). Sol verified: all 9 scenarios pass on vita-hw/vita3k/headless, all five builds, release VPK clean, log drain race fixed (1,200-line stress clean), paced save run 14 card writes at 16.743 ms avg with zero underruns. Save/log reliability issues moved to V5-19 (with the user's save model: PS-button suspend only pauses); runner evidence items moved to V5-20."
+        }
+      ],
+      "blocked_reason": null,
+      "total_duration_sec": 3475.24
+    },
+    {
+      "id": "V5-19",
+      "phase": "Phase 5: PlayStation Vita port",
+      "title": "Vita save and log reliability; PS-button suspend only pauses",
+      "description": "Follow-up to V5-18 (read Sol's attempt-2 review in V5-18's history). USER'S SAVE MODEL (authoritative): the Vita build saves only when the game itself writes SRAM (automatic suspend saves at turn/combat points, manual Suspend, chapter saves). Pressing the PS button (system suspend) must ONLY pause: the OS freezes every thread, including the save writer, and an in-flight write simply finishes after wake. (1) Remove the Vita power callback (VitaPowerCallback / fe8_power thread in port/src/host_sdl.c) and the Vita SDL_EVENT_TERMINATING / WILL_ENTER_BACKGROUND / DID_ENTER_BACKGROUND save-flush handling; do not add any other suspend or background save hook. Keep the flush on an orderly quit (SDL_EVENT_QUIT / end of Port_Main). (2) Save writer correctness: a flush may report done only after a successful commit that covers its target generation (coalescing a newer request over a pending one must not advance the watermark); retain the latest failed write and retry it; propagate flush failure/timeout to the caller and log it; the synchronous fallback must stay serialized with the worker and must not mark a failed write settled. Keep the .tmp/.bak replacement so a power loss or crash at any point leaves a complete old or new save that startup recovers. Add an offline or test-build check that exercises coalescing during an in-flight write and a failed write. (3) Logger: check every write result, complete partial writes, keep unwritten data for retry when open/write fails, and report a failed flush. (4) The paced save scenario (vita-perf-save.json) must count successful write COMPLETIONS inside the measured frame range (not requests) and require the scenario's minimum before run_end; keep the final SRAM readback. Re-run it paced on hardware: no frame over 20 ms, zero underruns. The Vita runs vitacompanion at 192.168.0.148 (FTP 1337, commands 1338). STEP 0: if either port is unreachable within 3 s, stop and report BLOCKED 'Vita unreachable at <ip>, please wake it and leave it on the home screen'. Send nosleep before each hardware session. Do not uninstall or modify other apps, ur0:tai/config.txt or plugins; quit the app and leave the Vita on the home screen. Vita-only code goes under __vita__ / FE8_VITA; desktop, Android and headless behaviour must not change. Do not edit downloaded dependency sources under build*/_deps. Do not commit, push, or edit .omcl state.",
+      "depends_on": [
+        "V5-18"
+      ],
+      "target_files": [
+        "port/src/host_sdl.c",
+        "port/src/main.c",
+        "port/src/harness.c",
+        "tools/port/test_harness.py",
+        "packaging/vita/README.md"
+      ],
+      "acceptance_criteria": [
+        "The Vita build has no power callback and no background/terminating save flush; system suspend only pauses. Orderly quit still flushes pending writes.",
+        "A save flush returns success only after the newest covered generation is committed to the card; failed writes are retained and retried and failures are reported; the synchronous fallback is serialized with the worker; a crash or power loss at any step leaves a complete old or new save that startup recovers. An offline/test-build check covers coalescing during an in-flight write and a failed write.",
+        "Vita log writes check results, finish partial writes and retain unwritten data on failure; a failed flush is reported.",
+        "vita-perf-save.json counts successful write completions in the measured range and passes paced on hardware with no frame over 20 ms and zero underruns; all vita-*.json scenarios still pass on --target vita-hw, vita3k and headless; the three paced perf scenarios still average 16.0-17.5 ms with at most 1% of frames over 20 ms and zero underruns; the release VPK has no harness or perf hooks; desktop, SDL-harness and headless builds compile with unchanged non-Vita behaviour."
+      ],
+      "verification_commands": [
+        "cmake --build build-vita-eu",
+        "cmake --build build-vita-test-eu",
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4",
+        "ninja -C build-sdl-harness -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "competent",
+        "rationale": "Claude Sonnet implements (claude runner, competent tier); Sol reviews (codex runner, competent tier)."
+      },
+      "max_attempts": 2,
+      "status": "pending",
+      "attempts": 0,
+      "history": [
+        {
+          "event": "created",
+          "timestamp": "2026-12-17T23:37:55Z",
+          "note": "Created by facilitator with user approval (option A) from Sol's V5-18 attempt-2 review, with the user's save model."
+        }
+      ]
+    },
+    {
+      "id": "V5-20",
+      "phase": "Phase 5: PlayStation Vita port",
+      "title": "Vita runner evidence hardening (FTP budgets, perf report boundaries, strict log matching)",
+      "description": "Low-priority backlog from Sol's V5-18 attempt-2 review (read it in V5-18's history). Test-runner evidence hardening only; no game changes. (1) Apply explicit absolute FTP budgets to setup, pre-run baseline capture, staging, polling and evidence retrieval in tools/port/test_harness.py and tools/vita/deploy.py, exercised with a controlled slow server. (2) The paced perf report must require valid map_ready and run_end boundaries and account for every per-frame underrun record exactly once (regressions for missing boundaries and unassigned underruns). (3) Strict log matching: accept a first-append rotation when a changed .old proves the relationship to a nonempty baseline; propagate FTP listing errors instead of treating them as an empty listing; keep rejecting empty/absent baselines that cannot prove the relationship. (4) check_log_stress.py must tie stress records to a pre-launch baseline or a unique run id. The Vita runs vitacompanion at 192.168.0.148 (FTP 1337, commands 1338). STEP 0: if either port is unreachable within 3 s, stop and report BLOCKED 'Vita unreachable at <ip>, please wake it and leave it on the home screen'. Send nosleep before each hardware session. Do not uninstall or modify other apps, ur0:tai/config.txt or plugins; quit the app and leave the Vita on the home screen. Vita-only code goes under __vita__ / FE8_VITA; desktop, Android and headless behaviour must not change. Do not edit downloaded dependency sources under build*/_deps. Do not commit, push, or edit .omcl state.",
+      "depends_on": [
+        "V5-03"
+      ],
+      "target_files": [
+        "tools/port/test_harness.py",
+        "tools/vita/deploy.py",
+        "tools/vita/check_log_stress.py",
+        "tools/vita/test_run_evidence.py",
+        "tools/vita/test_ftp_deadline.py"
+      ],
+      "acceptance_criteria": [
+        "Every FTP phase of a vita-hw run is bounded by an explicit absolute budget, shown with a controlled slow-server test.",
+        "The perf report fails without valid map_ready/run_end boundaries and accounts for every underrun record exactly once, with offline regressions.",
+        "Strict log matching accepts a provable first-append rotation, rejects unprovable ones, and treats FTP listing errors as errors, with offline regressions; check_log_stress.py cannot pass on stale records.",
+        "All vita-*.json scenarios still pass on --target vita-hw, vita3k and headless."
+      ],
+      "verification_commands": [
+        "python tools/vita/test_ftp_deadline.py",
+        "python tools/vita/test_run_evidence.py"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "competent",
+        "rationale": "Claude Sonnet implements (claude runner, competent tier); Sol reviews (codex runner, competent tier)."
+      },
+      "max_attempts": 2,
+      "status": "pending",
+      "attempts": 0,
+      "history": [
+        {
+          "event": "created",
+          "timestamp": "2026-12-17T23:37:55Z",
+          "note": "Backlog split from V5-18 with user approval (option A)."
         }
       ]
     }

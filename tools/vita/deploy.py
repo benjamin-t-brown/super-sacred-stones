@@ -187,6 +187,7 @@ class _CappedFTP(ftplib.FTP):
     """
 
     def __init__(self):
+        self._rx = b""  # control-connection bytes read but not yet consumed
         super().__init__()
         self.conns: list[socket.socket] = []
         self.deadline: float | None = None
@@ -206,6 +207,39 @@ class _CappedFTP(ftplib.FTP):
         return super().connect(host, port, min(timeout, self._left()) if timeout != -999 else self._left(),
                                source_address)
 
+    def getline(self):
+        """One control-connection line, every recv bounded by the deadline.
+
+        ftplib reads through a buffered file whose socket timeout applies per
+        recv, so a server dripping a multi-line reply could run far past the
+        deadline; here the time that remains is re-read before each recv.
+        """
+        # Even a line that is already buffered is only returned while the
+        # deadline still holds.
+        self._left()
+        while b"\n" not in self._rx:
+            if len(self._rx) > self.maxline:
+                raise ftplib.Error(f"got more than {self.maxline} bytes")
+            if self.sock is None:
+                raise EOFError
+            self.sock.settimeout(self._left())
+            chunk = self.sock.recv(4096)
+            if not chunk:
+                raise EOFError
+            self._rx += chunk
+        raw, _, self._rx = self._rx.partition(b"\n")
+        if len(raw) > self.maxline:
+            raise ftplib.Error(f"got more than {self.maxline} bytes")
+        self._left()
+        line = (raw + b"\n").decode(self.encoding)
+        if self.debugging > 1:
+            print("*get*", self.sanitize(line))
+        if line[-2:] == "\r\n":
+            line = line[:-2]
+        elif line[-1:] in "\r\n":
+            line = line[:-1]
+        return line
+
     def putline(self, line):
         if self.sock is not None:
             self.sock.settimeout(self._left())
@@ -214,7 +248,9 @@ class _CappedFTP(ftplib.FTP):
     def getresp(self):
         if self.sock is not None:
             self.sock.settimeout(self._left())
-        return super().getresp()
+        resp = super().getresp()
+        self._left()  # a reply that completed past the deadline is a timeout
+        return resp
 
     def makepasv(self):
         result = super().makepasv()
@@ -258,19 +294,28 @@ class _CappedFTP(ftplib.FTP):
         if callback is None:
             callback = ftplib.print_line
         self.sendcmd("TYPE A")
-        with self.transfercmd(cmd) as conn, conn.makefile("r", encoding=self.encoding) as fp:
+        with self.transfercmd(cmd) as conn:
+            pending = b""
             while True:
+                # Listings are bounded chunk by chunk, not line by line: a
+                # slow server cannot stretch one readline past the deadline.
                 conn.settimeout(self._left())
-                line = fp.readline(self.maxline + 1)
-                if len(line) > self.maxline:
-                    raise ftplib.Error(f"got more than {self.maxline} bytes")
-                if not line:
+                chunk = conn.recv(8192)
+                if not chunk:
                     break
-                if line[-2:] == "\r\n":
-                    line = line[:-2]
-                elif line[-1:] == "\n":
-                    line = line[:-1]
-                callback(line)
+                pending += chunk
+                while b"\n" in pending:
+                    self._left()
+                    raw, _, pending = pending.partition(b"\n")
+                    if len(raw) > self.maxline:
+                        raise ftplib.Error(f"got more than {self.maxline} bytes")
+                    line = raw.decode(self.encoding)
+                    callback(line[:-1] if line.endswith("\r") else line)
+                if len(pending) > self.maxline:
+                    raise ftplib.Error(f"got more than {self.maxline} bytes")
+            if pending:
+                callback(pending.decode(self.encoding))
+        self._left()
         return self.voidresp()
 
     def abort_sockets(self) -> None:

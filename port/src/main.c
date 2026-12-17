@@ -177,8 +177,14 @@ static SceUID sLogQueueMutex = -1;
 static SceUID sLogWake = -1;
 static int sLogThreadState; /* 0 = not started, 1 = running, -1 = synchronous */
 
-// Writes whatever is queued (the caller may be the log thread or a flusher).
-static void VitaLogDrain(void)
+// Writes whatever is queued. Exactly one drainer at a time owns the batch
+// buffer and the file: the log thread and every flusher serialise on
+// sLogDrainMutex, so a flusher that gets the mutex after the thread finished
+// its batch sees everything queued before the flush already written (or
+// drains the rest itself).
+static SceUID sLogDrainMutex = -1;
+
+static void VitaLogDrainLocked(void)
 {
     static char batch[VITA_LOG_QUEUE_BYTES + 65];
     unsigned len;
@@ -199,6 +205,13 @@ static void VitaLogDrain(void)
     }
 }
 
+static void VitaLogDrain(void)
+{
+    sceKernelLockMutex(sLogDrainMutex, 1, NULL);
+    VitaLogDrainLocked();
+    sceKernelUnlockMutex(sLogDrainMutex, 1);
+}
+
 static int VitaLogThread(SceSize args, void* argp)
 {
     (void)args;
@@ -214,8 +227,9 @@ static int VitaLogThread(SceSize args, void* argp)
 static bool VitaLogStart(void)
 {
     sLogQueueMutex = sceKernelCreateMutex("fe8_log_queue", 0, 0, NULL);
+    sLogDrainMutex = sceKernelCreateMutex("fe8_log_drain", 0, 0, NULL);
     sLogWake = sceKernelCreateSema("fe8_log_wake", 0, 0, 1, NULL);
-    if (sLogQueueMutex < 0 || sLogWake < 0)
+    if (sLogQueueMutex < 0 || sLogDrainMutex < 0 || sLogWake < 0)
         return false;
     const SceUID thread = sceKernelCreateThread("fe8_log", VitaLogThread, 191, 32 * 1024, 0, 0, NULL);
     return thread >= 0 && sceKernelStartThread(thread, 0, NULL) >= 0;
@@ -254,8 +268,14 @@ static void Port_VitaLog(const char* line)
 // perf windows: a log line per window would stall the frames being timed).
 void Port_VitaLogBlock(const char* text, size_t len)
 {
-    Port_VitaLogFlush();
+    if (sLogThreadState != 1) {
+        VitaLogWrite(text, len, false);
+        return;
+    }
+    sceKernelLockMutex(sLogDrainMutex, 1, NULL);
+    VitaLogDrainLocked();
     VitaLogWrite(text, len, false);
+    sceKernelUnlockMutex(sLogDrainMutex, 1);
 }
 #endif
 #endif

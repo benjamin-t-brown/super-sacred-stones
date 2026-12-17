@@ -1,0 +1,232 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {
+    "source": "file",
+    "from_scenario": "vita-suspend-prologue.json",
+    "slot": 0
+  },
+  "start": {
+    "resume_suspend": true,
+    "animations": false
+  },
+  "limits": {
+    "frames": 2300,
+    "step_frames": 300,
+    "wall_seconds": 240
+  },
+  "steps": [
+    {
+      "id": "cursor-1",
+      "at": {
+        "frame": 60
+      },
+      "op": "press",
+      "keys": "R",
+      "frames": 6
+    },
+    {
+      "id": "save-1",
+      "at": {
+        "frame": 100
+      },
+      "op": "suspend"
+    },
+    {
+      "id": "cursor-2",
+      "at": {
+        "frame": 200
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 6
+    },
+    {
+      "id": "save-2",
+      "at": {
+        "frame": 240
+      },
+      "op": "suspend"
+    },
+    {
+      "id": "cursor-3",
+      "at": {
+        "frame": 340
+      },
+      "op": "press",
+      "keys": "L",
+      "frames": 6
+    },
+    {
+      "id": "save-3",
+      "at": {
+        "frame": 380
+      },
+      "op": "suspend"
+    },
+    {
+      "id": "cursor-4",
+      "at": {
+        "frame": 480
+      },
+      "op": "press",
+      "keys": "U",
+      "frames": 6
+    },
+    {
+      "id": "save-4",
+      "at": {
+        "frame": 520
+      },
+      "op": "suspend"
+    },
+    {
+      "id": "cursor-5",
+      "at": {
+        "frame": 620
+      },
+      "op": "press",
+      "keys": "R",
+      "frames": 6
+    },
+    {
+      "id": "save-5",
+      "at": {
+        "frame": 660
+      },
+      "op": "suspend"
+    },
+    {
+      "id": "cursor-6",
+      "at": {
+        "frame": 760
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 6
+    },
+    {
+      "id": "save-6",
+      "at": {
+        "frame": 800
+      },
+      "op": "suspend"
+    },
+    {
+      "id": "cursor-7",
+      "at": {
+        "frame": 900
+      },
+      "op": "press",
+      "keys": "L",
+      "frames": 6
+    },
+    {
+      "id": "save-7",
+      "at": {
+        "frame": 940
+      },
+      "op": "suspend"
+    },
+    {
+      "id": "cursor-8",
+      "at": {
+        "frame": 1040
+      },
+      "op": "press",
+      "keys": "U",
+      "frames": 6
+    },
+    {
+      "id": "save-8",
+      "at": {
+        "frame": 1080
+      },
+      "op": "suspend"
+    },
+    {
+      "id": "cursor-9",
+      "at": {
+        "frame": 1180
+      },
+      "op": "press",
+      "keys": "R",
+      "frames": 6
+    },
+    {
+      "id": "save-9",
+      "at": {
+        "frame": 1220
+      },
+      "op": "suspend"
+    },
+    {
+      "id": "cursor-10",
+      "at": {
+        "frame": 1320
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 6
+    },
+    {
+      "id": "save-10",
+      "at": {
+        "frame": 1360
+      },
+      "op": "suspend"
+    },
+    {
+      "id": "cursor-11",
+      "at": {
+        "frame": 1460
+      },
+      "op": "press",
+      "keys": "L",
+      "frames": 6
+    },
+    {
+      "id": "save-11",
+      "at": {
+        "frame": 1500
+      },
+      "op": "suspend"
+    },
+    {
+      "id": "cursor-12",
+      "at": {
+        "frame": 1600
+      },
+      "op": "press",
+      "keys": "U",
+      "frames": 6
+    },
+    {
+      "id": "save-12",
+      "at": {
+        "frame": 1640
+      },
+      "op": "suspend"
+    },
+    {
+      "id": "finish",
+      "at": {
+        "frame": 1860
+      },
+      "op": "stop"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "resumed",
+      "kind": "reach_chapter",
+      "chapter_id": 2,
+      "by_frame": 300
+    },
+    {
+      "id": "stable",
+      "kind": "survive_frames",
+      "frames": 1800
+    }
+  ]
+}

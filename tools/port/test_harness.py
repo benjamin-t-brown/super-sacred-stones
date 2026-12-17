@@ -878,6 +878,9 @@ def trace_has_run_end(data):
     return False
 
 
+VITA_PERF_DRY = re.compile(r"perf dry frame: index=(\d+) count=(\d+)")
+VITA_PERF_SAVES = re.compile(r"perf real saves: (\d+)")
+VITA_PERF_DRY_LOST = re.compile(r"perf dry frames lost: (\d+)")
 VITA_PERF = re.compile(
     r"perf window: start=(\d+) end=(\d+) frames=(\d+) avg_frame_ms=([0-9.]+) worst_frame_ms=([0-9.]+)"
     r" slow_frames=(\d+) dry=(\d+) dropped=(\d+)(?: total_ms=([0-9.]+))?")
@@ -906,17 +909,27 @@ def vita_run_log_text(directory, log_name, baselines, strict):
     old = old_path.read_bytes() if old_path.is_file() else b""
     base = baselines.get(log_name, b"")
     old_base = baselines.get(log_name + ".old", b"")
-    if data.startswith(base) and old == old_base:
+    # Presence is tracked apart from content: an absent file and an empty one
+    # are different pre-run states.
+    old_same_presence = old_path.is_file() == ((log_name + ".old") in baselines)
+    if data.startswith(base) and old == old_base and old_same_presence:
         return data[len(base):]
-    if old.startswith(base) and (old != old_base or not base):
-        return old[len(base):] + data
     if strict:
+        # A rotation is only believed when the rotated file provably is the
+        # pre-run log plus this run's lines: an empty or absent baseline is a
+        # prefix of everything, so it proves nothing and the log cannot be
+        # matched.
+        if (log_name in baselines and base and old_path.is_file() and old != old_base
+                and old.startswith(base) and len(old) > len(base)):
+            return old[len(base):] + data
         raise ValueError(f"{log_name}: the pulled log cannot be matched to its pre-run baseline "
                          f"({len(base)} B before, {len(data)} B now, {len(old)} B rotated)")
+    if old.startswith(base) and (old != old_base or not base):
+        return old[len(base):] + data
     return data
 
 
-def vita_perf_windows(directory, baselines=None, strict=False):
+def vita_perf_windows(directory, baselines=None, strict=False, meta=None):
     """Parse this run's `perf window:` lines from the pulled Vita log.
 
     Each window covers the frame samples with start <= index < end (one
@@ -926,6 +939,8 @@ def vita_perf_windows(directory, baselines=None, strict=False):
     be matched to its baseline or its windows overlap (duplicated frames).
     """
     windows = []
+    dry_frames = []
+    dry_lost = 0
     baselines = baselines or {}
     names = sorted(path.name for path in directory.glob("fe8_*.log"))
     if strict and not names:
@@ -936,6 +951,18 @@ def vita_perf_windows(directory, baselines=None, strict=False):
         except ValueError as error:
             return [], str(error)
         for line in data.decode("utf-8", errors="replace").splitlines():
+            dry = VITA_PERF_DRY.search(line)
+            if dry:
+                dry_frames.append((int(dry.group(1)), int(dry.group(2))))
+                continue
+            saves = VITA_PERF_SAVES.search(line)
+            if saves and meta is not None:
+                meta["real_saves"] = meta.get("real_saves", 0) + int(saves.group(1))
+                continue
+            lost = VITA_PERF_DRY_LOST.search(line)
+            if lost:
+                dry_lost += int(lost.group(1))
+                continue
             match = VITA_PERF.search(line)
             if match:
                 window = {
@@ -949,10 +976,15 @@ def vita_perf_windows(directory, baselines=None, strict=False):
                                       else window["avg_ms"] * window["frames"])
                 windows.append(window)
     windows.sort(key=lambda w: (w["start"], w["end"]))
+    for window in windows:
+        window["dry_frames"] = [(index, count) for index, count in dry_frames
+                                if window["start"] <= index < window["end"]]
     for before, after in zip(windows, windows[1:]):
         if after["start"] < before["end"]:
             return windows, (f"frame-time windows overlap or repeat: {before['start']}-{before['end']} "
                              f"and {after['start']}-{after['end']}")
+    if dry_lost:
+        return windows, f"{dry_lost} audio underrun frames were not recorded (the Vita's list overflowed)"
     return windows, None
 
 
@@ -979,6 +1011,10 @@ def perf_segment(windows, start, end):
         if w["frames"] != w["end"] - w["start"]:
             return None, (f"window {w['start']}-{w['end']} timed {w['frames']} of "
                           f"{w['end'] - w['start']} frames")
+        recorded = sum(count for _, count in w.get("dry_frames", []))
+        if recorded != w["dry"]:
+            return None, (f"window {w['start']}-{w['end']} reports {w['dry']} underruns but "
+                          f"{recorded} are recorded by frame")
         position = w["end"]
     if position != end:
         return None, f"frame-time windows stop at frame {position}, range ends at {end}"
@@ -991,7 +1027,10 @@ def perf_segment(windows, start, end):
         "worst_frame_ms": round(max(w["worst_ms"] for w in chosen), 3),
         "slow_frames": sum(w["slow"] for w in chosen),
         "audio_dry": sum(w["dry"] for w in chosen),
-        "audio_dry_after_first_second": sum(w["dry"] for w in chosen if w["start"] >= VITA_PERF_WARMUP_FRAMES),
+        # Underruns count in the frame they happened in; only the first
+        # VITA_PERF_WARMUP_FRAMES frames of the run are exempt.
+        "audio_dry_after_first_second": sum(count for w in chosen for index, count in w.get("dry_frames", [])
+                                            if index >= VITA_PERF_WARMUP_FRAMES),
         "audio_dropped": sum(w["dropped"] for w in chosen),
     }, None
 
@@ -1002,6 +1041,22 @@ VITA_PERF_AVG_MS = (16.0, 17.5)
 VITA_PERF_SLOW_MS = 20.0       # frames longer than this are "slow" (logged by the Vita)
 VITA_PERF_SLOW_FRACTION = 0.01
 VITA_PERF_WARMUP_FRAMES = 60   # audio underruns are tolerated during the first second
+
+
+def merge_segments(parts):
+    """One aggregate over several measured intervals."""
+    frames = sum(p["frames"] for p in parts)
+    total_ms = sum(p["avg_frame_ms"] * p["frames"] for p in parts)
+    return {
+        "start_frame": parts[0]["start_frame"], "end_frame": parts[-1]["end_frame"], "frames": frames,
+        "seconds": round(total_ms / 1000.0, 2),
+        "avg_frame_ms": round(total_ms / frames, 3),
+        "worst_frame_ms": max(p["worst_frame_ms"] for p in parts),
+        "slow_frames": sum(p["slow_frames"] for p in parts),
+        "audio_dry": sum(p["audio_dry"] for p in parts),
+        "audio_dry_after_first_second": sum(p["audio_dry_after_first_second"] for p in parts),
+        "audio_dropped": sum(p["audio_dropped"] for p in parts),
+    }
 
 
 def perf_segment_failures(label, seg):
@@ -1019,7 +1074,7 @@ def perf_segment_failures(label, seg):
     return failures
 
 
-def vita_perf_report(directory, name, trace, windows, error=None):
+def vita_perf_report(directory, name, trace, windows, error=None, meta=None):
     """Frame-time and audio numbers for a paced hardware run.
 
     Map play spans map_ready to the first battle (or the end of the run);
@@ -1038,18 +1093,44 @@ def vita_perf_report(directory, name, trace, windows, error=None):
         windows = []
     if not windows:
         failures.append("perf: no frame-time windows in the Vita log (not a paced FE8_VITA_TEST run?)")
-    if ready is not None and end is not None:
-        map_end = min([r["frame"] for r in starts] + [end])
-        report["map"], why = perf_segment(windows, ready, map_end)
-        if report["map"] is None:
-            failures.append(f"perf: map play not fully covered: {why}")
     used_ends = set()
+    battles = []
     for index, begin in enumerate(starts):
         finish = next((e for e in ends if e["seq"] > begin["seq"] and e["seq"] not in used_ends), None)
         if finish is None:
             failures.append(f"perf: battle {index + 1} has no battle_end trace record")
             continue
         used_ends.add(finish["seq"])
+        battles.append((index, begin, finish))
+    if ready is not None and end is not None:
+        # Everything from map_ready to run_end is timed: the map intervals
+        # before, between and after the battles, and each battle itself.
+        map_segments, position = [], ready
+        for _, begin, finish in sorted(battles, key=lambda b: b[1]["frame"]):
+            if begin["frame"] < position or finish["frame"] > end:
+                failures.append(f"perf: battle frames {begin['frame']}-{finish['frame']} do not nest in the run")
+                continue
+            if begin["frame"] > position:
+                map_segments.append((position, begin["frame"]))
+            position = finish["frame"]
+        if end > position:
+            map_segments.append((position, end))
+        parts = []
+        for first, last in map_segments:
+            segment, why = perf_segment(windows, first, last)
+            if segment is None:
+                failures.append(f"perf: map play frames {first}-{last} not fully covered: {why}")
+            else:
+                parts.append(segment)
+        report["map_intervals"] = parts
+        for part in parts:
+            failures.extend(perf_segment_failures(
+                f"map play frames {part['start_frame']}-{part['end_frame']}", part))
+        if parts and len(parts) == len(map_segments):
+            report["map"] = merge_segments(parts)
+        elif not map_segments:
+            failures.append("perf: no map play between map_ready and run_end")
+    for index, begin, finish in battles:
         entry = {"index": index + 1, "actor": begin.get("actor"), "target": begin.get("target"),
                  "hits": begin.get("hits"), "start_frame": begin["frame"], "end_frame": finish["frame"]}
         if not begin.get("hits"):
@@ -1065,6 +1146,18 @@ def vita_perf_report(directory, name, trace, windows, error=None):
             failures.append("perf: no battle_start trace record; combat did not run")
         elif not any(b.get("hits") for b in report["battles"]):
             failures.append("perf: no battle with combat rounds was timed")
+    if name.startswith("vita-perf-save"):
+        # Real save writes during timed frames: no frame may be slow and
+        # the audio may not underrun (past the first second), and the saves
+        # must really have gone through the background writer.
+        saves = (meta or {}).get("real_saves", 0)
+        report["real_saves"] = saves
+        if saves < 5:
+            failures.append(f"perf: only {saves} real save writes ran during the paced frames, need at least 5")
+        seg = report["map"]
+        if seg and (seg["slow_frames"] or seg["worst_frame_ms"] > VITA_PERF_SLOW_MS):
+            failures.append(f"perf: a frame took {seg['worst_frame_ms']:.1f} ms around the saves "
+                            f"({seg['slow_frames']} frames over {VITA_PERF_SLOW_MS:.0f} ms), none allowed")
     if name.startswith("vita-perf-map"):
         seconds = report["map"]["seconds"] if report["map"] else 0.0
         if seconds < VITA_PERF_MAP_SECONDS:
@@ -1140,12 +1233,22 @@ def run_vita_hw(args, entry, directory, config=None):
             vita.upload_bytes(b"1\n", deploy.TEST_DIR + "/realtime.txt")
         else:
             vita.remove(deploy.TEST_DIR + "/realtime.txt")
+        # vita-perf-save-* scenarios keep the harness from holding SRAM writes
+        # back: the game's saves go through the real background writer.
+        if vita_paced(args, name) and name.startswith("vita-perf-save"):
+            vita.upload_bytes(b"1\n", deploy.TEST_DIR + "/realsaves.txt")
+        else:
+            vita.remove(deploy.TEST_DIR + "/realsaves.txt")
         before_dumps = set(vita.remote_crash_dumps())
         before_logs = {}
-        for log_name in (deploy.ROM_NAME.replace(".gba", ".log"), "fe8_eu.log.old"):
+        # Every region's log and rotated log: a baseline missing for a file
+        # that existed would let a replaced log pass as an empty-baseline match.
+        for log_name in sorted(n for n in vita.listdir(deploy.DATA_DIR)
+                               if re.fullmatch(r"fe8_[a-z]+\.log(\.old)?", n)):
             data = vita.download_bytes(f"{deploy.DATA_DIR}/{log_name}")
-            if data is not None:
-                before_logs[log_name] = data
+            if data is None:
+                raise OSError(f"cannot read the pre-run baseline {deploy.DATA_DIR}/{log_name}")
+            before_logs[log_name] = data
         # Deploy installs the test VPK once, then quits, uploads eboot.bin
         # and launches the app.
         vita.deploy_vpk(args.vpk)
@@ -1199,9 +1302,11 @@ def run_vita_hw(args, entry, directory, config=None):
             if reports:
                 diagnostic = "native crash (crash dump)"
         vita.fetch_run(directory)
-        windows, windows_error = vita_perf_windows(directory, before_logs, strict=vita_paced(args, name))
+        meta = {}
+        windows, windows_error = vita_perf_windows(directory, before_logs, strict=vita_paced(args, name),
+                                                   meta=meta)
         (directory / "perf_windows.json").write_text(
-            json.dumps({"windows": windows, "error": windows_error}) + "\n", encoding="utf-8")
+            json.dumps({"windows": windows, "error": windows_error, "meta": meta}) + "\n", encoding="utf-8")
         trace = read_trace(directory / "trace.jsonl")
         terminal = trace[-1] if trace and trace[-1].get("type") == "run_end" else None
         if trace_complete and terminal is not None:
@@ -1308,7 +1413,8 @@ def execute(args, entry, dependency_dir=None):
             failures.extend(record["message"] for record in trace if record["type"] == "error")
         if args.target == "vita-hw" and vita_paced(args, name) and not expected_status:
             perf = json.loads((directory / "perf_windows.json").read_text(encoding="utf-8"))
-            failures.extend(vita_perf_report(directory, name, trace, perf["windows"], perf["error"]))
+            failures.extend(vita_perf_report(directory, name, trace, perf["windows"], perf["error"],
+                                              perf.get("meta")))
     except (OSError, ValueError, KeyError, InputError) as error:
         failures.append(str(error))
     elapsed = time.monotonic() - started

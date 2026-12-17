@@ -134,11 +134,37 @@ Runtime data is read from and written to `ux0:data/super-sacred-stones/`:
 
 - `fe8_eu.gba` or `fe8_us.gba` (region-matched ROM; missing ROMs show a
   friendly error screen with this path and the expected SHA-1)
-- `fe8_eu.sav` or `fe8_us.sav` (region-specific cartridge save)
+- `fe8_eu.sav` or `fe8_us.sav` (region-specific cartridge save). Save writes
+  never block a frame: the game's SRAM flush copies the data and a background
+  thread (`fe8_save`) writes `<file>.tmp`, moves the committed save to
+  `<file>.bak`, renames the new file into place and only then removes the
+  backup, so a complete copy exists at every instant and a reader never sees a
+  torn file. A newer write replaces one that has not started, so the newest
+  save is always the one on disk, in order. One I/O mutex serializes the
+  worker and the synchronous fallback (used when no thread or memory is
+  available), so they can never reorder. Each request has a generation number;
+  a write that fails is kept (not dropped) and retried by the next flush or
+  request, and a flush returns once every earlier request is written (or, after
+  3 retries of a failing card, logs that it gave up). Quitting
+  (`SDL_EVENT_QUIT`, end of `Port_Main`) flushes the game's pending SRAM and
+  waits for the writer. The SDL Vita backend never emits background/terminating
+  events, so suspend/power-off is hooked natively: a power callback
+  (`scePowerRegisterCallback`, thread `fe8_power`) drains the writer and the log
+  when the system announces a suspend. The Vita OS gives apps no other
+  pre-suspend notification (`sceAppMgrReceiveSystemEvent` only reports
+  resume), and a write already in flight while the system freezes the process
+  is not covered: that case is not verified on hardware (it needs the PS
+  button, which cannot be pressed remotely); the old committed copy survives it.
+  At the next start `fe8_*.sav` missing is recovered from a full-size
+  `.sav.tmp` (the finished newest write), else from `.sav.bak`, and the
+  recovered file is renamed back into place.
 - `settings.ini` (shared SDL frontend settings; created with defaults on first
   run, with `skip_intro = true` so boot goes straight to the save menu)
 - `fe8_eu.log` or `fe8_us.log` (region-specific boot log; bounded to 128 KiB
-  with a single `.old` rotation backup)
+  with a single `.old` rotation backup). Lines are queued and written by a
+  background thread; the thread and every `Port_VitaLogFlush` caller take one
+  drain mutex, so a single owner at a time holds the batch buffer and the file,
+  and a flush returns only after every line queued before it is written.
 
 ## Opt-in test build
 
@@ -355,18 +381,33 @@ and also exactly on every `map_ready`, `battle_start`, `battle_end` and
 memory and written in one block at `run_end`, with a `perf stages:` line every
 8 windows and a `perf slow frame:` line per frame over 20 ms (see below). The
 runner takes only the lines appended by the current run: the pulled log must
-extend the pre-run baseline (or, after one rotation, the rotated `.old` must),
-otherwise the scenario fails instead of guessing. Each segment must be covered
+extend the pre-run baseline (or, after one rotation, the rotated `.old` must
+extend a non-empty baseline and differ from the pre-run `.old`); an empty or
+absent baseline proves nothing (presence is tracked apart from content, so a
+newly appearing empty `.old` is also a change), so a rotated log without a
+pre-run file to match fails the scenario instead of guessing. Baselines are
+taken for every `fe8_*.log` and `.log.old` present before the run, and a
+listed baseline that cannot be read aborts the run. Each segment must be covered
 by windows that are contiguous and unique with `frames == end - start` exactly
 (no gap, no duplicate, no missing sample), and the scenario fails unless every
 paced segment averages 16.0-17.5 ms per frame, has at most 1% of frames over
-20 ms and no audio underruns after the first second. Segments are attributed
-to trace events: map play runs from `map_ready` to the first
-`battle_start`; each battle runs from a `battle_start` (which carries the
-number of combat rounds the engine generated) to its `battle_end`. It prints
+20 ms and no audio underruns after the first second. Underruns are counted by
+the frame they happened in (`perf dry frame: index=N count=K` lines); only the
+first 60 frames of the run are exempt, whatever window they fall in. Segments
+are attributed to trace events and together cover everything from `map_ready`
+to `run_end`: map play is every interval before, between and after the battles
+(each one checked for coverage, held to the same average/slow/underrun
+thresholds on its own, and merged into the `map` figures; each window's
+underrun total must equal its `perf dry frame:` records); each battle
+runs from a `battle_start` (which carries the number of combat rounds the
+engine generated) to its `battle_end`. It prints
 `PERF <scenario> map|battle N: frames=... seconds=... avg_frame_ms=...
 worst_frame_ms=... slow_frames=... audio_dry=... audio_dropped=...` and writes
-`perf.json`. `vita-perf-map` must cover 60 s of paced map frames; the
+`perf.json`. `vita-perf-save` suspends the game (a real SRAM write) 12 times while paced
+and stages `test/realsaves.txt`, so the harness does not hold the writes back:
+they go through the same background writer as normal play, the run fails if any
+frame is over 20 ms or underruns, and at `run_end` the newest write must be what
+is on the card. `vita-perf-map` must cover 60 s of paced map frames; the
 `vita-perf-battle-*` scenarios fail unless a battle with combat rounds was
 timed. Run them with their producer:
 
@@ -377,6 +418,17 @@ python tools/port/test_harness.py --target vita-hw --vita-realtime --rom ... \
   --scenario tools/port/scenarios/vita-perf-battle-anim.json \
   --scenario tools/port/scenarios/vita-perf-battle-map.json --out build-vita-test-eu/hw-perf
 ```
+
+FTP robustness: every read in `tools/vita/deploy.py` (greeting and multi-line
+replies, `NLST` listings, transfers) is bounded by the run's absolute deadline,
+not per recv. `python tools/vita/test_ftp_deadline.py` shows it against a local
+server that drips replies (each fragment well inside the old per-recv timeout). The deadline is also checked when an already-buffered line is consumed and before a reply or listing is returned, and complete over-long lines are rejected too (the same script covers prebuffered replies, an expired deadline and an oversized line). `python tools/vita/test_run_evidence.py` checks strict log matching and the per-interval perf report offline.
+
+The log writer's single drain owner is checked on hardware with
+`python tools/vita/check_log_stress.py --vpk build-vita-test-eu/fe8.vpk`: it
+stages `test/logstress.txt`, the test build then logs 4 threads x 300 numbered
+lines with concurrent flushes at startup, and the script verifies the pulled log
+holds every line once, in order and unbroken.
 
 ### Real-time pacing on hardware: what cost 30-45 ms per frame
 

@@ -75,7 +75,11 @@ static uint64_t sSnapStart, sSnapEnd, sSnapStep;
 static unsigned sAudioPeak;
 static unsigned long long sAudioAbsSum;
 static unsigned long long sAudioSampleCount;
-static bool sPaceScenarios;
+static bool sPaceScenarios, sRealSaves;
+static unsigned sRealSaveCount;
+#ifdef FE8_VITA_TEST
+static void VitaLogStress(void);
+#endif
 static unsigned long long sPerfFrames, sPerfStartFrame, sPerfLastFrame;
 static uint64_t sPerfTotalNs, sPerfWorstNs, sPerfPrevNs;
 static unsigned long long sPerfSlowFrames;
@@ -1690,10 +1694,46 @@ static void LogVitaMemory(const char* tag)
 }
 #endif
 
+#ifdef __vita__
+// The system tells an app about a coming suspend or power-off through a power
+// callback (the one hook that runs before the process is frozen; SDL's Vita
+// backend never turns it into SDL_EVENT_*_BACKGROUND). It drains the save
+// writer so everything the game already handed over is on the card.
+static int VitaPowerCallback(int notifyId, int notifyCount, int powerInfo, void* common)
+{
+    (void)notifyCount;
+    (void)common;
+    Port_Log("power callback: id=%d info=0x%x, flushing saves", notifyId, (unsigned)powerInfo);
+    Port_VitaWriteFlush();
+    Port_VitaLogFlush();
+    return 0;
+}
+
+static int VitaPowerThread(SceSize args, void* argp)
+{
+    (void)args;
+    (void)argp;
+    const SceUID cb = sceKernelCreateCallback("fe8_power_cb", 0, VitaPowerCallback, NULL);
+    if (cb >= 0 && scePowerRegisterCallback(cb) >= 0) {
+        for (;;)
+            sceKernelDelayThreadCB(100000);
+    }
+    return 0;
+}
+
+static void VitaStartPowerCallback(void)
+{
+    const SceUID thread = sceKernelCreateThread("fe8_power", VitaPowerThread, 0x10000100, 16 * 1024, 0, 0, NULL);
+    if (thread >= 0)
+        sceKernelStartThread(thread, 0, NULL);
+}
+#endif
+
 bool Port_HostInit(const PortHostConfig* cfg)
 {
 #ifdef __vita__
     LogVitaMemory("startup");
+    VitaStartPowerCallback();
     // Apps start at the power-saving 333 MHz; the software PPU needs the full
     // clocks to hold 60 fps. Same values the system's own games run at.
     scePowerSetArmClockFrequency(444);
@@ -1880,8 +1920,14 @@ bool Port_HostInit(const PortHostConfig* cfg)
         if (sPaceScenarios) {
             virtuappu_vita_paced = 1;
             Port_Log("scenario realtime pacing enabled");
+            sRealSaves = sceIoGetstat(VITA_TEST_DIR "/realsaves.txt", &status) >= 0;
+            if (sRealSaves)
+                Port_Log("scenario real save writes enabled");
         }
     }
+#endif
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+    VitaLogStress();
 #endif
 #ifdef FE8_TEST_HARNESS
     if (scenarioPath) {
@@ -1905,10 +1951,70 @@ bool Port_HostScenarioPaced(void)
 {
     return sPaceScenarios;
 }
+
+bool Port_HostScenarioRealSaves(void)
+{
+    return sRealSaves;
+}
+
+void Port_HostPerfNoteSave(void)
+{
+    sRealSaveCount++;
+}
+#endif
+
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+// Log stress check (staged as test/logstress.txt): four threads log numbered
+// lines while flushing concurrently; tools/vita/deploy.py --check-log-stress
+// verifies the log afterwards has every line exactly once, in order per thread.
+enum { STRESS_THREADS = 4, STRESS_LINES = 300 };
+static volatile int sStressDone;
+
+static int VitaStressThread(SceSize args, void* argp)
+{
+    const int id = *(const int*)argp;
+    (void)args;
+    for (int n = 0; n < STRESS_LINES; n++) {
+        Port_Log("stress t=%d n=%04d", id, n);
+        if (n % 7 == id)
+            Port_VitaLogFlush();
+        if (n % 40 == 0)
+            sceKernelDelayThread(1000);
+    }
+    __sync_fetch_and_add(&sStressDone, 1);
+    return 0;
+}
+
+static void VitaLogStress(void)
+{
+    static int ids[STRESS_THREADS] = { 0, 1, 2, 3 };
+    SceIoStat status;
+    memset(&status, 0, sizeof(status));
+    if (sceIoGetstat(VITA_TEST_DIR "/logstress.txt", &status) < 0)
+        return;
+    Port_Log("log stress begin threads=%d lines=%d", STRESS_THREADS, STRESS_LINES);
+    Port_VitaLogFlush();
+    for (int i = 0; i < STRESS_THREADS; i++) {
+        const SceUID t = sceKernelCreateThread("fe8_stress", VitaStressThread, 100 + i, 16 * 1024, 0, 0, NULL);
+        if (t >= 0)
+            sceKernelStartThread(t, sizeof(int), &ids[i]);
+        else
+            __sync_fetch_and_add(&sStressDone, 1);
+    }
+    for (int i = 0; i < 20000 && sStressDone < STRESS_THREADS; i++) {
+        Port_VitaLogFlush();
+        sceKernelDelayThread(1000);
+    }
+    Port_Log("log stress end");
+    Port_VitaLogFlush();
+}
 #endif
 
 void Port_HostShutdown(void)
 {
+#ifdef __vita__
+    Port_VitaWriteFlush();
+#endif
 #if defined(__vita__) && defined(FE8_VITA_TEST)
     Port_HostPerfWrite();
 #endif
@@ -2138,7 +2244,22 @@ static bool PumpEvents(void)
             sMeasuredHz = 0;
             UpdateDisplaySync();
             break;
+#ifdef __vita__
+        case SDL_EVENT_TERMINATING:
+        case SDL_EVENT_WILL_ENTER_BACKGROUND:
+        case SDL_EVENT_DID_ENTER_BACKGROUND:
+            // Suspending or being closed: everything the game saved must be
+            // on the card before the system may freeze or kill the app.
+            Port_FlushSave();
+            Port_VitaWriteFlush();
+            Port_VitaLogFlush();
+            break;
+#endif
         case SDL_EVENT_QUIT:
+#ifdef __vita__
+            Port_FlushSave();
+            Port_VitaWriteFlush();
+#endif
             return false;
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
             // With the second window open, closing the game's doesn't quit by itself.
@@ -2495,6 +2616,14 @@ enum { PERF_MAX_WINDOWS = 1024, PERF_STAGE_EVERY = 8 };
 static PerfWindow sPerfWindows[PERF_MAX_WINDOWS];
 static int sPerfWindowCount;
 static unsigned sPerfWindowsLost;
+// Audio underruns by the frame they happened in (the frame being presented).
+typedef struct DryFrame {
+    unsigned long long index;
+    unsigned count;
+} DryFrame;
+static DryFrame sDryFrames[128];
+static int sDryFrameCount;
+static unsigned sDryFramesLost;
 
 void Port_HostPerfFlush(void)
 {
@@ -2534,7 +2663,7 @@ void Port_HostPerfFlush(void)
 // Writes every closed window to the log (one block) and starts over.
 void Port_HostPerfWrite(void)
 {
-    static char text[PERF_MAX_WINDOWS * 170 + PERF_MAX_WINDOWS / PERF_STAGE_EVERY * 480 + 96 * 150 + 256];
+    static char text[PERF_MAX_WINDOWS * 170 + PERF_MAX_WINDOWS / PERF_STAGE_EVERY * 480 + 96 * 150 + 128 * 48 + 512];
     size_t len = 0;
     PerfWindow sum;
     int summed = 0;
@@ -2582,6 +2711,16 @@ void Port_HostPerfWrite(void)
             f->stageUs[PS_WAIT] / 1e3);
     }
     sSlowFrameCount = 0;
+    for (int i = 0; i < sDryFrameCount; i++)
+        len += (size_t)snprintf(text + len, sizeof(text) - len,
+            "perf dry frame: index=%llu count=%u\n", sDryFrames[i].index, sDryFrames[i].count);
+    sDryFrameCount = 0;
+    if (sDryFramesLost)
+        len += (size_t)snprintf(text + len, sizeof(text) - len, "perf dry frames lost: %u\n", sDryFramesLost);
+    sDryFramesLost = 0;
+    if (sRealSaveCount)
+        len += (size_t)snprintf(text + len, sizeof(text) - len, "perf real saves: %u\n", sRealSaveCount);
+    sRealSaveCount = 0;
     if (sPerfWindowsLost)
         len += (size_t)snprintf(text + len, sizeof(text) - len, "perf windows lost: %u\n", sPerfWindowsLost);
     sPerfWindowCount = 0;
@@ -2937,8 +3076,16 @@ void Port_HostQueueAudio(const int16_t* samples, int frames)
         sAudioDropped += queuedBefore > maxQueued;
     }
 #ifdef FE8_VITA_TEST
-    if (queuedBefore == 0)
+    if (queuedBefore == 0) {
         sVitaAudioDry++;
+        const unsigned long long frame = (unsigned long long)Port_FrameCount();
+        if (sDryFrameCount && sDryFrames[sDryFrameCount - 1].index == frame)
+            sDryFrames[sDryFrameCount - 1].count++;
+        else if (sDryFrameCount < (int)SDL_arraysize(sDryFrames))
+            sDryFrames[sDryFrameCount++] = (DryFrame){ frame, 1 };
+        else
+            sDryFramesLost++;
+    }
     if (queuedBefore > maxQueued)
         sVitaAudioDropped++;
 #endif
@@ -3450,6 +3597,218 @@ void Port_HostRomAccepted(const uint8_t* rom, size_t size)
 #endif
 }
 
+#ifdef __vita__
+// Save writes happen on a worker thread: opening, writing and renaming a file
+// on the memory card takes 50+ ms, which would stall the frame (and underrun
+// the audio) whenever the game saves. A request copies the data and returns;
+// a newer request for the same file replaces one that has not started yet, so
+// the newest data is always what ends up on disk, in order. The file is
+// written complete to <path>.tmp first and then renamed over the target, so a
+// reader never sees a torn file. Quit, suspend and the harness flush before
+// they proceed.
+typedef struct VitaFileWrite {
+    char path[1024];
+    uint8_t* data;
+    size_t size;
+    unsigned gen; /* request number; later requests have larger numbers */
+} VitaFileWrite;
+// Lock order: sVitaWriteIo, then sVitaWriteMutex. sVitaWriteIo is held for a
+// whole file write (worker or synchronous fallback), so two writes never run
+// at once and never land out of order. sVitaWriteMutex guards the queue state.
+static VitaFileWrite sVitaWritePending;
+static bool sVitaWriteHasPending, sVitaWriteBusy;
+static unsigned sVitaWriteQueuedGen;  /* newest request made */
+static unsigned sVitaWriteSettledGen; /* newest request that was written, replaced or given up on */
+static unsigned sVitaWriteFailedGen;  /* newest request whose last attempt failed and is retained */
+static SceUID sVitaWriteMutex = -1, sVitaWriteIo = -1, sVitaWriteWake = -1;
+static int sVitaWriteState; /* 0 = not started, 1 = thread running, -1 = synchronous */
+
+static bool VitaPathExists(const char* path)
+{
+    SceIoStat st;
+    return sceIoGetstat(path, &st) >= 0;
+}
+
+// Replaces w->path with the data without ever leaving the card without a
+// complete copy: the new data is written to <path>.tmp, the committed file is
+// moved to <path>.bak, the new file renamed into place, and only then is the
+// backup removed. Startup (Port_HostLoadSave) recovers from any interruption.
+static bool VitaWriteFileNow(const VitaFileWrite* w)
+{
+    char tmp[1040], bak[1040];
+    snprintf(tmp, sizeof(tmp), "%s.tmp", w->path);
+    snprintf(bak, sizeof(bak), "%s.bak", w->path);
+    SceUID fd = sceIoOpen(tmp, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0666);
+    if (fd < 0)
+        return false;
+    size_t done = 0;
+    bool ok = true;
+    while (ok && done < w->size) {
+        const int n = sceIoWrite(fd, w->data + done, (SceSize)(w->size - done));
+        if (n <= 0)
+            ok = false;
+        else
+            done += (size_t)n;
+    }
+    if (sceIoClose(fd) < 0)
+        ok = false;
+    if (!ok)
+        return false;
+    if (VitaPathExists(w->path)) {
+        sceIoRemove(bak);
+        if (sceIoRename(w->path, bak) < 0)
+            return false;
+    }
+    if (sceIoRename(tmp, w->path) < 0)
+        return false;
+    sceIoRemove(bak);
+    return true;
+}
+
+static int VitaWriteThread(SceSize args, void* argp)
+{
+    (void)args;
+    (void)argp;
+    for (;;) {
+        if (sceKernelWaitSema(sVitaWriteWake, 1, NULL) < 0)
+            break;
+        sceKernelLockMutex(sVitaWriteIo, 1, NULL);
+        sceKernelLockMutex(sVitaWriteMutex, 1, NULL);
+        if (!sVitaWriteHasPending) {
+            sceKernelUnlockMutex(sVitaWriteMutex, 1);
+            sceKernelUnlockMutex(sVitaWriteIo, 1);
+            continue;
+        }
+        VitaFileWrite job = sVitaWritePending;
+        sVitaWriteHasPending = false;
+        sVitaWriteBusy = true;
+        sceKernelUnlockMutex(sVitaWriteMutex, 1);
+        const bool ok = VitaWriteFileNow(&job);
+        if (ok)
+            Port_Log("save written: %s (%u bytes)", job.path, (unsigned)job.size);
+        else
+            Port_Log("can't write %s", job.path);
+        sceKernelLockMutex(sVitaWriteMutex, 1, NULL);
+        if (!ok && !sVitaWriteHasPending) {
+            // Keep the newest data for a retry (Port_VitaWriteFlush); a newer
+            // request, if one arrived meanwhile, already supersedes it.
+            sVitaWritePending = job;
+            sVitaWriteHasPending = true;
+            sVitaWriteFailedGen = job.gen;
+        } else {
+            free(job.data);
+            if (job.gen > sVitaWriteSettledGen)
+                sVitaWriteSettledGen = job.gen;
+        }
+        sVitaWriteBusy = false;
+        sceKernelUnlockMutex(sVitaWriteMutex, 1);
+        sceKernelUnlockMutex(sVitaWriteIo, 1);
+    }
+    return 0;
+}
+
+static bool VitaWriteStart(void)
+{
+    sVitaWriteMutex = sceKernelCreateMutex("fe8_save_queue", 0, 0, NULL);
+    sVitaWriteIo = sceKernelCreateMutex("fe8_save_io", 0, 0, NULL);
+    sVitaWriteWake = sceKernelCreateSema("fe8_save_wake", 0, 0, 1, NULL);
+    if (sVitaWriteMutex < 0 || sVitaWriteIo < 0 || sVitaWriteWake < 0)
+        return false;
+    const SceUID thread = sceKernelCreateThread("fe8_save", VitaWriteThread, 191, 32 * 1024, 0, 0, NULL);
+    return thread >= 0 && sceKernelStartThread(thread, 0, NULL) >= 0;
+}
+
+// Returns once every write queued before the call has been written, or after
+// retrying a failed one a few times and giving up (logged). A write that
+// failed stays queued, so a later flush or request still tries again.
+void Port_VitaWriteFlush(void)
+{
+    if (sVitaWriteState != 1)
+        return;
+    sceKernelLockMutex(sVitaWriteMutex, 1, NULL);
+    const unsigned target = sVitaWriteQueuedGen;
+    sceKernelUnlockMutex(sVitaWriteMutex, 1);
+    int retries = 0;
+    // Bounded so a wedged card cannot hang quit/suspend forever.
+    for (int i = 0; i < 20000; i++) {
+        sceKernelLockMutex(sVitaWriteMutex, 1, NULL);
+        const bool done = sVitaWriteSettledGen >= target;
+        const bool failed = !done && !sVitaWriteBusy && sVitaWriteHasPending && sVitaWriteFailedGen != 0
+            && sVitaWriteFailedGen >= target;
+        sceKernelUnlockMutex(sVitaWriteMutex, 1);
+        if (done)
+            return;
+        if (failed) {
+            if (retries++ >= 3) {
+                Port_Log("save flush gave up: write keeps failing");
+                return;
+            }
+            sceKernelSignalSema(sVitaWriteWake, 1);
+        }
+        sceKernelDelayThread(failed ? 20000 : 1000);
+    }
+    Port_Log("save flush timed out");
+}
+
+// Queues `data` for `path`; copies it, so the caller's buffer may change.
+void Port_VitaWriteFileAsync(const char* path, const uint8_t* data, size_t size)
+{
+    if (sVitaWriteState == 0)
+        sVitaWriteState = VitaWriteStart() ? 1 : -1;
+    VitaFileWrite job;
+    SDL_snprintf(job.path, sizeof(job.path), "%s", path);
+    job.size = size;
+    job.gen = 0;
+    job.data = sVitaWriteState == 1 ? malloc(size) : NULL;
+    if (!job.data) {
+        // No thread (or no memory): write synchronously rather than lose it.
+        // The io lock serializes this with the worker, and the newer data
+        // replaces whatever was still waiting.
+        if (sVitaWriteState == 1) {
+            sceKernelLockMutex(sVitaWriteIo, 1, NULL);
+            sceKernelLockMutex(sVitaWriteMutex, 1, NULL);
+            if (sVitaWriteHasPending) {
+                free(sVitaWritePending.data);
+                sVitaWriteHasPending = false;
+            }
+            job.gen = ++sVitaWriteQueuedGen;
+            sceKernelUnlockMutex(sVitaWriteMutex, 1);
+        }
+        job.data = (uint8_t*)data;
+        if (!VitaWriteFileNow(&job))
+            Port_Log("can't write %s", path);
+        if (sVitaWriteState == 1) {
+            sceKernelLockMutex(sVitaWriteMutex, 1, NULL);
+            sVitaWriteSettledGen = job.gen;
+            sVitaWriteFailedGen = 0;
+            sceKernelUnlockMutex(sVitaWriteMutex, 1);
+            sceKernelUnlockMutex(sVitaWriteIo, 1);
+        }
+        return;
+    }
+    memcpy(job.data, data, size);
+    sceKernelLockMutex(sVitaWriteMutex, 1, NULL);
+    if (sVitaWriteHasPending && strcmp(sVitaWritePending.path, job.path) != 0) {
+        // A different file is waiting: let it land first so no write is lost.
+        sceKernelUnlockMutex(sVitaWriteMutex, 1);
+        Port_VitaWriteFlush();
+        sceKernelLockMutex(sVitaWriteMutex, 1, NULL);
+    }
+    job.gen = ++sVitaWriteQueuedGen;
+    if (sVitaWriteHasPending) {
+        // Superseded before it started (or after a failed attempt).
+        free(sVitaWritePending.data);
+        if (sVitaWritePending.gen > sVitaWriteSettledGen)
+            sVitaWriteSettledGen = sVitaWritePending.gen;
+    }
+    sVitaWritePending = job;
+    sVitaWriteHasPending = true;
+    sVitaWriteFailedGen = 0;
+    sceKernelUnlockMutex(sVitaWriteMutex, 1);
+    sceKernelSignalSema(sVitaWriteWake, 1);
+}
+#endif
+
 void Port_HostLoadSave(uint8_t* data, size_t size)
 {
 #ifdef FE8_TEST_HARNESS
@@ -3460,12 +3819,33 @@ void Port_HostLoadSave(uint8_t* data, size_t size)
 #endif
     size_t len = 0;
     void* buf = SDL_LoadFile(sSavePath, &len);
-    if (!buf) {
 #ifdef __vita__
+    if (!buf) {
+        // A write that died between moving the old file aside and renaming the
+        // new one leaves complete copies beside it: prefer the finished
+        // <path>.tmp (full size), else the previous <path>.bak, and put the
+        // chosen one back as the save.
+        static const char* const kSuffix[] = { ".tmp", ".bak" };
+        for (int i = 0; i < 2 && !buf; i++) {
+            char alt[1040];
+            snprintf(alt, sizeof(alt), "%s%s", sSavePath, kSuffix[i]);
+            buf = SDL_LoadFile(alt, &len);
+            if (buf && len != size) {
+                SDL_free(buf);
+                buf = NULL;
+            }
+            if (buf && sceIoRename(alt, sSavePath) < 0)
+                Port_Log("can't restore %s", alt);
+        }
+    }
+    if (!buf) {
         Port_Log("no save yet: %s", sSavePath);
-#endif
         return;
     }
+#else
+    if (!buf)
+        return;
+#endif
     memcpy(data, buf, len < size ? len : size);
     SDL_free(buf);
 #ifdef __vita__
@@ -3483,19 +3863,19 @@ void Port_HostWriteSave(const uint8_t* data, size_t size)
         return;
     }
 #endif
-    if (!SDL_SaveFile(sSavePath, data, size)) {
-        Port_Log("can't write %s: %s", sSavePath, SDL_GetError());
-    } else {
 #ifdef __vita__
-        Port_Log("save written: %s (%u bytes)", sSavePath, (unsigned)size);
+    Port_VitaWriteFileAsync(sSavePath, data, size);
+#else
+    if (!SDL_SaveFile(sSavePath, data, size))
+        Port_Log("can't write %s: %s", sSavePath, SDL_GetError());
 #endif
-    }
 }
 
 static int HostMain(int argc, char** argv)
 {
     int status = Port_Main(argc, argv);
 #ifdef __vita__
+    Port_VitaWriteFlush();
     Port_VitaLogFlush();
 #endif
 #ifdef FE8_TEST_HARNESS
