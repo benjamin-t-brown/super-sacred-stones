@@ -2448,7 +2448,7 @@ uint8_t* Port_HostLoadRom(size_t* size, const char* error)
 #endif
 }
 
-#ifndef __vita__
+#if !defined(__vita__) && !defined(_WIN32)
 static void ApplyFimbulvetrWindowIcon(void)
 {
     if (!sWindow)
@@ -2480,7 +2480,11 @@ void Port_HostRomAccepted(const uint8_t* rom, size_t size)
     (void)rom;
     (void)size;
 #else
+#ifndef _WIN32
+    // Windows keeps the exe's icon resource (packaging/windows/fe8.ico), which
+    // SDL uses as the window icon by default.
     ApplyFimbulvetrWindowIcon();
+#endif
     // Keep a private copy so the player only picks the file once (on Android
     // the picked content:// URI is not readable after a restart).
     size_t len = 0;
