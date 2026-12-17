@@ -1,0 +1,206 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {
+    "source": "new",
+    "slot": 0
+  },
+  "start": {
+    "chapter_id": 2,
+    "animations": true,
+    "language": "en"
+  },
+  "limits": {
+    "frames": 4800,
+    "step_frames": 4200,
+    "wall_seconds": 75
+  },
+  "steps": [
+    {
+      "id": "combat-fixture",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "edit_units",
+      "units": [
+        {
+          "op": "edit",
+          "select": {
+            "charId": 1,
+            "faction": "blue"
+          },
+          "x": 2,
+          "y": 2,
+          "ranks": {
+            "sword": 251
+          },
+          "items": [
+            {
+              "itemId": 9
+            }
+          ]
+        },
+        {
+          "op": "edit",
+          "select": {
+            "unitId": 129
+          },
+          "x": 2,
+          "y": 3,
+          "stats": {
+            "hp": 1
+          },
+          "items": []
+        }
+      ]
+    },
+    {
+      "id": "select-eirika",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "confirm-tile",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "choose-attack",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "choose-weapon",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "confirm-target",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "battle-mid",
+      "at": {
+        "frame": 4300
+      },
+      "op": "dump_screen",
+      "name": "vita-anim-battle-mid"
+    },
+    {
+      "id": "battle-mid-frame",
+      "at": {
+        "frame": 4300
+      },
+      "op": "dump_ppm",
+      "name": "vita-anim-battle-mid-frame"
+    },
+    {
+      "id": "battle-map",
+      "at": {
+        "frame": 4600
+      },
+      "op": "dump_screen",
+      "name": "vita-anim-battle-map"
+    },
+    {
+      "id": "battle-map-frame",
+      "at": {
+        "frame": 4600
+      },
+      "op": "dump_ppm",
+      "name": "vita-anim-battle-map-frame"
+    },
+    {
+      "id": "finish",
+      "at": {
+        "frame": 4700
+      },
+      "op": "stop"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "prologue",
+      "kind": "reach_chapter",
+      "chapter_id": 2,
+      "by_frame": 4200
+    },
+    {
+      "id": "enemy-defeated",
+      "kind": "unit",
+      "at": {
+        "frame": 4600
+      },
+      "select": {
+        "unitId": 129
+      },
+      "exists": false
+    },
+    {
+      "id": "eirika-survives",
+      "kind": "unit",
+      "at": {
+        "frame": 4600
+      },
+      "select": {
+        "charId": 1,
+        "faction": "blue"
+      },
+      "equals": {
+        "x": 2,
+        "y": 2
+      }
+    },
+    {
+      "id": "battle-mid-capture",
+      "kind": "capture",
+      "name": "vita-anim-battle-mid"
+    },
+    {
+      "id": "battle-mid-frame",
+      "kind": "ppm",
+      "name": "vita-anim-battle-mid-frame",
+      "width": 240,
+      "height": 160
+    },
+    {
+      "id": "battle-map-capture",
+      "kind": "capture",
+      "name": "vita-anim-battle-map"
+    },
+    {
+      "id": "battle-map-frame",
+      "kind": "ppm",
+      "name": "vita-anim-battle-map-frame",
+      "width": 240,
+      "height": 160
+    }
+  ]
+}

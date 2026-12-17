@@ -171,7 +171,7 @@ In a `FE8_VITA_TEST=ON` build, ignored VitaFS files under
 
 The shared harness scenarios `tools/port/scenarios/vita-display-parity.json`
 (widescreen + unit panel + threat indicators + map battle stats, captured
-with `dump_screen`) and `tools/port/scenarios/vita-menu-parity.json` (opens
+with `dump_screen`) and `tools/port/scenarios/sdl-menu-parity.json` (opens
 the ImGui menu with L+R+SELECT, navigates to the Touch controls Show toggle
 with the D-pad, asserts the menu captures exist and verifies the controlled
 `settings.ini` value changes from `auto` to `on`) can be run on the desktop
@@ -185,13 +185,58 @@ cmake --build build-vita-test-eu
 python tools/port/test_harness.py --target vita3k --install-vpk \
   --vpk build-vita-test-eu/fe8.vpk \
   --scenario tools/port/scenarios/vita-display-parity.json \
-  --scenario tools/port/scenarios/vita-menu-parity.json \
+  --scenario tools/port/scenarios/sdl-menu-parity.json \
   --out build-vita-test-eu/parity-runs --jobs 1
 ```
 
 The desktop build uses the same scenario files with `--target sdl` (or
 `--target headless` for the compile/build checks); `dump_screen` output is
-written next to `trace.jsonl` in each run directory.
+written next to `trace.jsonl` in each run directory. The `sdl-` prefix marks
+`sdl-menu-parity.json` (like `savestate-combo.json`) as SDL frontend-only
+(`--target sdl` and `--target vita3k`): it opens and asserts the shared ImGui
+options menu and the resulting `settings.ini`, which the headless host does
+not implement. Every `vita-*.json` scenario passes on all three targets.
+
+The V5-10 scenarios cover the suspend/resume path and both battle renderers:
+
+- `vita-suspend-prologue.json` starts the Prologue (chapter 2), waits for
+  `map_ready`, moves the cursor right, captures the map and performs the
+  game's suspend save. Its SHA-256-pinned 240x160 capture verifies the moved
+  cursor before the game writes the suspend save.
+- `vita-resume-prologue.json` chains that save with `start.resume_suspend`,
+  captures the resumed map (the trace's `map_ready` cursor is the moved tile
+  `3,2`), moves the cursor back onto Eirika (`2,2`) and presses A to select
+  her, capturing the selection screen. Its unit assertion verifies Eirika's
+  restored state, and distinct SHA-256-pinned 240x160 captures verify the
+  restored-cursor map, the cursor moved onto Eirika, and her selection/movement
+  range display, so removing either the L or A press fails the scenario.
+- `vita-animated-battle.json` enables battle animations and uses
+  `edit_units` so the Prologue fight starts immediately, capturing the
+  animated battle mid-animation and the map after the battle. This exercises
+  the m4a sound-effect player table translation (`m4aMPlayImmInit`).
+- `vita-map-animation-battle.json` uses `edit_units` with animations off so
+  the map-animation fight starts immediately, capturing the mid-battle map
+  animation with the combatants' names and HP bars, and the map after the
+  battle.
+
+Select the suspend producer/consumer pair together so the runner passes the
+producer's `run.sav` to the resume scenario, and use `--jobs 1` on Vita3K:
+
+```sh
+python tools/port/test_harness.py --target vita3k --install-vpk \
+  --vpk build-vita-test-eu/fe8.vpk \
+  --scenario tools/port/scenarios/vita-suspend-prologue.json \
+  --scenario tools/port/scenarios/vita-resume-prologue.json \
+  --scenario tools/port/scenarios/vita-animated-battle.json \
+  --scenario tools/port/scenarios/vita-map-animation-battle.json \
+  --out build-vita-test-eu/v510-runs --jobs 1
+```
+
+Run the same scenario files on the headless build with `--target headless
+--exe build-headless-eu/fe8_headless.exe --rom <ROM>` and the same
+`--scenario` arguments. All `vita-*.json` scenarios (these four plus
+`vita-display-parity.json`) pass on both `--target vita3k` and `--target
+headless`.
 
 ## Link layout checks
 

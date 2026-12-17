@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {
+    "source": "new",
+    "slot": 0
+  },
+  "start": {
+    "chapter_id": 2,
+    "animations": false
+  },
+  "limits": {
+    "frames": 4300,
+    "step_frames": 4200,
+    "wall_seconds": 60
+  },
+  "steps": [
+    {
+      "id": "move-cursor",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "R",
+      "frames": 12
+    },
+    {
+      "id": "cursor-moved",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "dump_ppm",
+      "name": "vita-suspend-cursor"
+    },
+    {
+      "id": "suspend",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "suspend"
+    },
+    {
+      "id": "finish",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "stop"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "prologue",
+      "kind": "reach_chapter",
+      "chapter_id": 2,
+      "by_frame": 4200
+    },
+    {
+      "id": "eirika",
+      "kind": "unit",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "select": {
+        "charId": 1,
+        "faction": "blue"
+      },
+      "equals": {
+        "x": 2,
+        "y": 2
+      }
+    },
+    {
+      "id": "cursor-capture",
+      "kind": "ppm",
+      "name": "vita-suspend-cursor",
+      "width": 240,
+      "height": 160,
+      "sha256": "222259e0b2ee25c74156ef3cdef51de4134ee8e96b2b98d3ecf8b35bfc941443"
+    }
+  ]
+}

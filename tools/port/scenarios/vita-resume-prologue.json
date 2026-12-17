@@ -1,0 +1,154 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {
+    "source": "file",
+    "from_scenario": "vita-suspend-prologue.json",
+    "slot": 0
+  },
+  "start": {
+    "resume_suspend": true
+  },
+  "limits": {
+    "frames": 400,
+    "step_frames": 300,
+    "wall_seconds": 45
+  },
+  "steps": [
+    {
+      "id": "resumed-map",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "dump_screen",
+      "name": "vita-resumed-map"
+    },
+    {
+      "id": "resumed-map-frame",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "dump_ppm",
+      "name": "vita-resumed-map-frame"
+    },
+    {
+      "id": "move-cursor-left",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "L",
+      "frames": 12
+    },
+    {
+      "id": "cursor-moved",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "dump_ppm",
+      "name": "vita-resumed-cursor"
+    },
+    {
+      "id": "select-unit",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 15
+    },
+    {
+      "id": "unit-selected",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "dump_screen",
+      "name": "vita-resumed-selected"
+    },
+    {
+      "id": "unit-selected-frame",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "dump_ppm",
+      "name": "vita-resumed-selected-frame"
+    },
+    {
+      "id": "finish",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "stop"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "resumed",
+      "kind": "reach_chapter",
+      "chapter_id": 2,
+      "by_frame": 300
+    },
+    {
+      "id": "eirika",
+      "kind": "unit",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "select": {
+        "charId": 1,
+        "faction": "blue"
+      },
+      "equals": {
+        "x": 2,
+        "y": 2,
+        "stats": {
+          "hp": 16,
+          "maxHp": 16
+        }
+      }
+    },
+    {
+      "id": "resumed-map-capture",
+      "kind": "capture",
+      "name": "vita-resumed-map"
+    },
+    {
+      "id": "resumed-map-frame",
+      "kind": "ppm",
+      "name": "vita-resumed-map-frame",
+      "width": 240,
+      "height": 160,
+      "sha256": "5f6c5c6b8ead3459e7cdb7a3730d9511502fdee8df747a6c479aa3271b57d474"
+    },
+    {
+      "id": "cursor-capture",
+      "kind": "ppm",
+      "name": "vita-resumed-cursor",
+      "width": 240,
+      "height": 160,
+      "sha256": "8c00e1d9a0ecc0969a86cfffdd4452cf42afcb19245748c41fd041095e65c7a5"
+    },
+    {
+      "id": "selected-capture",
+      "kind": "capture",
+      "name": "vita-resumed-selected"
+    },
+    {
+      "id": "selected-frame",
+      "kind": "ppm",
+      "name": "vita-resumed-selected-frame",
+      "width": 240,
+      "height": 160,
+      "sha256": "a957edd78053679886750d06c28932abd1f968f7cefff53d85cc9e49db8c7325"
+    }
+  ]
+}
