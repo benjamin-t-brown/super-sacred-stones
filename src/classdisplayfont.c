@@ -384,6 +384,52 @@ struct ClassDisplayFont CONST_DATA gClassDisplayFontData[] = {
 };
 
 
+#ifdef REGION_EU
+// The EU ROM's own font table (EU 0x08b0cfe4, 56 entries of {u32 sprite, s8 xBase, s8 width, s8 yBase, pad})
+// has glyphs for O and the accented letters that the US table lacks. Lookup follows the EU code of
+// GetClassDisplayFontInfo (EU 0x080b4a64; table bases in its literal pool at 0x080b4a8c..0x080b4af8).
+struct EuClassDisplayFontEnt {
+    u32 sprite;
+    s8 xBase, width, yBase, pad;
+};
+
+extern struct EuClassDisplayFontEnt gEuClassDisplayFont[];     // EU 0x08b0cfe4, indexed by chr - 0x41 (A-Z), chr - 0x47 (a-z), chr - 0x49 (chr >= 0x80)
+extern struct EuClassDisplayFontEnt gEuClassDisplayFontMisc[]; // EU 0x08b0d184: '.', ''', '-', fallback
+
+struct ClassDisplayFont * GetClassDisplayFontInfo(char chr) {
+    static struct ClassDisplayFont sResult;
+    struct EuClassDisplayFontEnt * ent = NULL;
+    u8 c = chr;
+
+    if (c == 0x20) {
+        return NULL;
+    }
+
+    if ((u8)(c - 0x61) < 0x1A) {
+        ent = gEuClassDisplayFont + (c - 0x47);
+    } else if ((u8)(c - 0x41) < 0x1A) {
+        ent = gEuClassDisplayFont + (c - 0x41);
+    } else if (c >= 0x80) {
+        ent = gEuClassDisplayFont + (c - 0x49);
+    } else if (c == 0x2D) {
+        ent = gEuClassDisplayFontMisc + 2;
+    } else if (c == 0x27) {
+        ent = gEuClassDisplayFontMisc + 1;
+    } else if (c == 0x2E) {
+        ent = gEuClassDisplayFontMisc + 0;
+    }
+
+    if (ent == NULL || ent->sprite == 0) {
+        ent = gEuClassDisplayFontMisc + 3;
+    }
+
+    sResult.a = GBA_GET(u16 *, ent->sprite);
+    sResult.xBase = ent->xBase;
+    sResult.width = ent->width;
+    sResult.yBase = ent->yBase;
+    return &sResult;
+}
+#else
 struct ClassDisplayFont * GetClassDisplayFontInfo(char chr) {
 
     if ((u8)(chr - 0x61) < 0x1A) {
@@ -400,3 +446,4 @@ struct ClassDisplayFont * GetClassDisplayFontInfo(char chr) {
 
     return NULL;
 }
+#endif

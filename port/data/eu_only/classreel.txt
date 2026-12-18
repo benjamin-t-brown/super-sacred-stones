@@ -1,0 +1,5 @@
+# EU-only ROM data (see include/port/eu.h): name EU-address
+# The class reel glyph table of the US build is native (src/opinfo.c, raw US addresses); the EU ROM has its own.
+gUnknown_08A2F2C0   08b0c0f0   # literal pool of ClassIntro_Init (EU 0x080b3630)
+gEuClassDisplayFont      08b0cfe4   # class name font for the stats panel/class change; entries are read by GetClassDisplayFontInfo (EU 0x080b4a64), bases in its literal pool 0x080b4a8c/0x080b4aa4/0x080b4ab8 (each = this - 8*offset)
+gEuClassDisplayFontMisc  08b0d184   # '.', '\'', '-', fallback entries; literal pool of GetClassDisplayFontInfo (EU 0x080b4ad4, 0x080b4adc, 0x080b4af4, 0x080b4af8)

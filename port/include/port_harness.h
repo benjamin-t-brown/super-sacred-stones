@@ -57,7 +57,7 @@ typedef struct {
 typedef struct {
     int slot, chapter, difficulty, route, gold, turn, animations, language;
     int seed, sweep_route;
-    _Bool from_file, sweep, resume_suspend;
+    _Bool from_file, sweep, resume_suspend, title;
 } HarnessStart;
 
 // Host entry points.

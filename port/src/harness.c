@@ -645,7 +645,7 @@ void Harness_Boundary(void)
     if (config->start.sweep && idle && sRun.ready && !sRun.won && !Busy() && !milestone_blocked &&
         !Harness_CapturePending() && !sRun.status)
         Win(config->recruit, true);
-    if ((!sRun.ready || sRun.won) && frame - sRun.transition >= (unsigned)config->step_frames)
+    if (!config->start.title && (!sRun.ready || sRun.won) && frame - sRun.transition >= (unsigned)config->step_frames)
         Harness_Fail(4, "chapter transition exceeded its frame deadline");
     if (milestone_blocked && frame - sRun.transition >= (unsigned)config->step_frames)
         Harness_Fail(4, "map-ready step could not run before its frame deadline");
@@ -741,7 +741,7 @@ void Harness_CaptureScreen(const uint32_t *pixels, int width, int height)
 
 bool Harness_AutoAdvance(void)
 {
-    return sRun.active && !sRun.config.manual && !sRun.scripted && !sRun.status;
+    return sRun.active && !sRun.config.manual && !sRun.config.start.title && !sRun.scripted && !sRun.status;
 }
 
 uint16_t Harness_AutoKeys(uint16_t keys)

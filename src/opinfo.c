@@ -273,7 +273,13 @@ void sub_80B2A14(u8 charId, int x, int y, u16 xScale, u16 yScale, u8 offset)
     return;
 }
 
+#ifdef REGION_EU
+// the EU ROM's own table (EU 0x08b0c0f0, 32-bit ROM pointers, read by ClassIntro_Init)
+extern u32 gUnknown_08A2F2C0[];
+#else
 extern u8 * CONST_DATA gUnknown_08A2F2C0[];
+#endif
+
 
 //! FE8U = 0x080B2B8C
 void ClassIntro_Init(struct OpInfoEnterProc * proc)
@@ -335,7 +341,7 @@ void ClassIntro_Init(struct OpInfoEnterProc * proc)
 
     while (*str != '\0')
     {
-        Decompress(GBA_GET(u8 *, (gUnknown_08A2F2C0[*str] != NULL) ? gUnknown_08A2F2C0[*str] : gUnknown_08A2F2C0['X']), gGenericBuffer);
+        Decompress(GBA_GET(u8 *, (gUnknown_08A2F2C0[(u8)*str] != 0) ? gUnknown_08A2F2C0[(u8)*str] : gUnknown_08A2F2C0['X']), gGenericBuffer);
         Copy2dChr(gGenericBuffer, OBJ_CHR_ADDR(0x0) + ptr, 2, 4);
 
         str++;
@@ -1828,6 +1834,7 @@ struct ClassReelAnimScr CONST_DATA ClassReelScr_Gorgon[] =
     CR_END,
 };
 
+#ifndef REGION_EU
 u8 * CONST_DATA gUnknown_08A2F2C0[] =
 {
     NULL,
@@ -2087,6 +2094,7 @@ u8 * CONST_DATA gUnknown_08A2F2C0[] =
     NULL,
     NULL,
 };
+#endif
 
 struct ClassReelEnt CONST_DATA gClassReelData[65] =
 {

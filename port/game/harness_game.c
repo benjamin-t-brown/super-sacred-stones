@@ -219,7 +219,7 @@ static _Bool SeedWarp(int chapter)
 void Harness_GameBoot(struct GameCtrlProc *proc)
 {
     const HarnessStart *start = Harness_Options();
-    if (!start || Harness_Status())
+    if (!start || Harness_Status() || start->title)
         return;
 
     EnableKeyComboResetEN();

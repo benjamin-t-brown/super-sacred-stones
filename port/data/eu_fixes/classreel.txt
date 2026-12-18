@@ -1,0 +1,15 @@
+# Class reel data (src/opinfo.c) that map_rom.py maps wrongly or can't find.
+# Read from the literal pools of the EU ClassIntro_Init (pool 0x080b362c..0x080b373c)
+# and of the EU ClassStatsDisplay_Init (pool 0x080b48d8..0x080b48e8); every address was
+# also checked by comparing the data's bytes with the US ROM's.
+# name                            EU        where it was read
+gUnknown_08A37300                 08b14c2c  # literal pool of ClassIntro_Init (EU 0x080b362c); 32-byte palette just before the first glyph
+gUnknown_08A30780                 08b0db6c  # literal pool of ClassIntro_Init (EU 0x080b370c)
+Img_ClassReel_BigWeaponSprites    08b0d59c  # literal pool of ClassIntro_Init (EU 0x080b3710)
+Img_ClassReelFiligree             08b134d4  # literal pool of ClassIntro_Init (EU 0x080b3718)
+Tsa_ClassReelFiligree             08b13670  # literal pool of ClassIntro_Init (EU 0x080b371c)
+Img_ClassReel_NameBg              08b12e28  # literal pool of ClassIntro_Init (EU 0x080b3728)
+Tsa_ClassReel_NameBg              08b133bc  # literal pool of ClassIntro_Init (EU 0x080b3730)
+Pal_ClassReel_NameBg              08b134b4  # literal pool of ClassIntro_Init (EU 0x080b373c)
+Img_ClassReel_ClassNameLetters    08b13724  # literal pool of ClassStatsDisplay_Init (EU 0x080b48d8); LZ77-compressed in the EU ROM, header declares 0x3000 bytes decompressed
+Pal_ClassReel_ClassNameLetters    08b1490c  # literal pool of ClassStatsDisplay_Init (EU 0x080b48e8)

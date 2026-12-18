@@ -510,9 +510,14 @@ void Harness_Parse(Scenario *config, const Json *v, const char *path)
 
     const Json *start = JsonGet(v, "start");
     sPath = "$.start";
-    Object(start, "chapter_id difficulty route gold turn animations language resume_suspend");
+    Object(start, "chapter_id difficulty route gold turn animations language resume_suspend title");
     opts->resume_suspend = Flag(start, "resume_suspend", 0);
-    bool loaded = opts->from_file || opts->resume_suspend;
+    // title: boot the game normally (startup prompts, title, class reel, ...) instead of
+    // warping into a chapter; steps are then driven by exact frames.
+    opts->title = Flag(start, "title", 0);
+    if (opts->title && (opts->from_file || opts->resume_suspend || opts->sweep))
+        Invalid("title", JsonGet(start, "title"), "cannot be combined with a save file, resume_suspend or sweep");
+    bool loaded = opts->from_file || opts->resume_suspend || opts->title;
     opts->chapter = Int(start, "chapter_id", 0, 126, loaded ? -1 : -2);
     opts->difficulty = CHOICE(start, "difficulty", difficulty, loaded ? -1 : 1);
     int route = CHOICE(start, "route", HarnessRoutes, -1);
