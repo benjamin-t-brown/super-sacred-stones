@@ -660,20 +660,20 @@ void Harness_Boundary(void)
         Port_ExitToMain();
 }
 
-static void Capture(Step *step, const uint32_t *pixels, int width, int height)
+// Writes pixels as <name><suffix> (a binary PPM). The size comes from the
+// caller: dump_screen passes the renderer's output size (960 wide on Vita, any
+// size for a resized desktop window), so the row is sized from the capture.
+static bool WritePpm(const char *name, const char *suffix, const uint32_t *pixels, int width, int height)
 {
-    FILE *file = OpenOutput(step->name, ".ppm");
-    if (!file) {
-        Harness_Fail(5, "cannot create capture %s.ppm", step->name);
-        return;
-    }
-    // dump_screen passes the renderer's output size (960 wide on Vita, any size
-    // for a resized desktop window), so the row is sized from the capture.
     enum { MAX_CAPTURE_SIDE = 8192 };
     if (width <= 0 || height <= 0 || width > MAX_CAPTURE_SIDE || height > MAX_CAPTURE_SIDE) {
-        fclose(file);
-        Harness_Fail(5, "capture %s has invalid size %dx%d", step->name, width, height);
-        return;
+        Harness_Fail(5, "capture %s has invalid size %dx%d", name, width, height);
+        return false;
+    }
+    FILE *file = OpenOutput(name, suffix);
+    if (!file) {
+        Harness_Fail(5, "cannot create capture %s%s", name, suffix);
+        return false;
     }
     uint8_t *row = malloc((size_t)width * 3);
     bool ok = row && fprintf(file, "P6\n%d %d\n255\n", width, height) > 0;
@@ -688,10 +688,15 @@ static void Capture(Step *step, const uint32_t *pixels, int width, int height)
     }
     free(row);
     ok = fclose(file) == 0 && ok;
-    if (!ok) {
-        Harness_Fail(5, "failed writing capture %s.ppm", step->name);
+    if (!ok)
+        Harness_Fail(5, "failed writing capture %s%s", name, suffix);
+    return ok;
+}
+
+static void Capture(Step *step, const uint32_t *pixels, int width, int height)
+{
+    if (!WritePpm(step->name, ".ppm", pixels, width, height))
         return;
-    }
     Trace("ppm");
     fprintf(sRun.trace, ",\"name\":\"%s\",\"width\":%d,\"height\":%d", step->name, width, height);
     RecordEnd();
@@ -712,6 +717,11 @@ bool Harness_Present(const uint32_t *pixels, int width, int height)
         Step *step = &sRun.config.steps[i];
         if (step->op == DUMP && step->state == RUNNING)
             Capture(step, pixels, width, height);
+        // The game picture itself (panel, arrows, badges, boxes) beside the
+        // presented screen, which a host display queue can lag behind: the
+        // runner compares this one against the desktop capture.
+        if (step->op == DUMP_SCREEN && step->state == RUNNING)
+            WritePpm(step->name, ".frame.ppm", pixels, width, height);
     }
     if (Frame() > (unsigned)sRun.config.frames)
         Harness_Fail(4, "frame limit reached inside engine update");

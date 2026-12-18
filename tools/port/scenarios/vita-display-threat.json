@@ -1,0 +1,192 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {
+    "source": "new",
+    "slot": 0
+  },
+  "start": {
+    "chapter_id": 2,
+    "animations": false
+  },
+  "display": {
+    "widescreen": true,
+    "unit_panel": true,
+    "threat_indicators": true,
+    "map_battle_stats": true
+  },
+  "limits": {
+    "frames": 4800,
+    "step_frames": 4600,
+    "wall_seconds": 90
+  },
+  "steps": [
+    {
+      "id": "combat-fixture",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "edit_units",
+      "units": [
+        {
+          "op": "edit",
+          "select": {
+            "charId": 1,
+            "faction": "blue"
+          },
+          "x": 2,
+          "y": 2,
+          "ranks": {
+            "sword": 251
+          },
+          "items": [
+            {
+              "itemId": 9
+            }
+          ]
+        },
+        {
+          "op": "edit",
+          "select": {
+            "unitId": 129
+          },
+          "x": 2,
+          "y": 3,
+          "stats": {
+            "maxHp": 40,
+            "hp": 40
+          },
+          "items": [
+            {
+              "itemId": 1
+            }
+          ],
+          "ranks": {
+            "sword": 121
+          }
+        }
+      ]
+    },
+    {
+      "id": "select-unit",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "settle-selected",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 30
+    },
+    {
+      "id": "hover-left",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "L",
+      "frames": 6
+    },
+    {
+      "id": "hover-down",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 6
+    },
+    {
+      "id": "settle-hover",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 30
+    },
+    {
+      "id": "threat-destination-capture",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "dump_screen",
+      "name": "threat-destination"
+    },
+    {
+      "id": "hover-down-2",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 6
+    },
+    {
+      "id": "settle-hover-2",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 30
+    },
+    {
+      "id": "threat-destination-2-capture",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "dump_screen",
+      "name": "threat-destination-2"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "entered",
+      "kind": "reach_chapter",
+      "chapter_id": 2,
+      "by_frame": 4100
+    },
+    {
+      "id": "stable",
+      "kind": "survive_frames",
+      "frames": 4000
+    },
+    {
+      "id": "horseslayer",
+      "kind": "unit",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "select": {
+        "unitId": 129
+      },
+      "equals": {
+        "stats": {
+          "maxHp": 40,
+          "hp": 40
+        },
+        "items": [
+          {
+            "itemId": 1
+          }
+        ]
+      }
+    }
+  ]
+}

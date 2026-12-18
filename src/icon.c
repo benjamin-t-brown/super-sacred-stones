@@ -75,7 +75,7 @@ u16 GetIconTileIndex(int Index)
 
         RegisterDataMove(
             item_icon_tiles + (Index * 0x80),
-            (void*)(VRAM + (0x1FFE0 & (VRAM + 0x20 * GetIconGfxTileIndex(DrawnIconLookupTable[Index].Index)))),
+            (void*)(VRAM + (0x1FFE0 & (0x20 * GetIconGfxTileIndex(DrawnIconLookupTable[Index].Index)))),
             0x80
         );
 

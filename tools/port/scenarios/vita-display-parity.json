@@ -16,8 +16,8 @@
     "map_battle_stats": true
   },
   "limits": {
-    "frames": 4600,
-    "step_frames": 4200,
+    "frames": 4800,
+    "step_frames": 4600,
     "wall_seconds": 90
   },
   "steps": [
@@ -79,7 +79,16 @@
       "frames": 20
     },
     {
-      "id": "display-selection",
+      "id": "settle-selection",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 30
+    },
+    {
+      "id": "display-selection-capture",
       "at": {
         "chapter_id": 2,
         "milestone": "map_ready"
@@ -118,6 +127,24 @@
       "frames": 20
     },
     {
+      "id": "settle-forecast",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 30
+    },
+    {
+      "id": "display-forecast-capture",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "dump_screen",
+      "name": "display-forecast"
+    },
+    {
       "id": "attack-input-5",
       "at": {
         "chapter_id": 2,
@@ -128,9 +155,9 @@
       "frames": 20
     },
     {
-      "id": "display-battle",
+      "id": "display-battle-capture",
       "at": {
-        "frame": 4080
+        "frame": 4140
       },
       "op": "dump_screen",
       "name": "display-battle"
@@ -146,7 +173,7 @@
     {
       "id": "stable",
       "kind": "survive_frames",
-      "frames": 4200
+      "frames": 4000
     },
     {
       "id": "horseslayer",

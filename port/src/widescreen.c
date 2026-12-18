@@ -245,6 +245,33 @@ static bool MapDockDebounced(bool want)
     return sMapDock;
 }
 
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+// Advances the dock state for a frame whose pixels are not rendered (the Vita
+// scenario harness skips them between captures), so the debounce and dock
+// decisions on the next rendered frame are what a fully rendered run has.
+void Port_WideSkipFrame(void)
+{
+    if (sWidth == GBA_SCREEN_WIDTH)
+        return;
+    sFrameSet = false;
+    Port_WideGameFrame();
+    const bool mapDock = MapDockDebounced(sFrameSet && Port_WidePanelMapDockable());
+    const bool keepDocked = sUnitPanel && sWidth >= 284 && (Port_WidePanelDocked() || mapDock);
+    if (keepDocked && sFrameSet && sFrame.panelEligible) {
+        // The panel keeps the last unit shown while the cursor has none
+        // (a selected unit leaves the map's unit grid).
+        const struct PortS2State* panel = Port_S2UnitSnapshot();
+        if (panel && panel->onMap && panel->detail.valid) {
+            sLastDetail = panel->detail;
+            sHasLastDetail = true;
+        }
+    } else {
+        sHasLastDetail = false;
+    }
+    sPrevBlack = false;
+}
+#endif
+
 static const uint32_t* RenderLayout(int* width);
 
 const uint32_t* Port_WideRenderFrame(int* width)

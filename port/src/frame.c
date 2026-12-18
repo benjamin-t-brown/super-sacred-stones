@@ -203,6 +203,7 @@ void Port_RunFrame(void)
         // the expensive pixel render on frames the scenario does not capture.
         for (int line = 0; line < GBA_SCREEN_HEIGHT; line++)
             PreLine(line);
+        Port_WideSkipFrame();
         frame = virtuappu_frame_buffer;
         width = GBA_SCREEN_WIDTH;
     } else

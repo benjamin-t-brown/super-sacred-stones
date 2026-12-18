@@ -289,7 +289,7 @@ static void Steps(Scenario *config, const Json *array)
             MapTrigger(v, step);
             break;
         case PRESS: {
-            const char *keys = String(v, "keys", true);
+            const char *keys = String(v, "keys", false); // omitted keys: wait
             const char *accepted = "ABsSRLUDrlxXyY";
             if (keys && keys[strspn(keys, accepted)])
                 Invalid("keys", JsonGet(v, "keys"), "unknown key");

@@ -1,0 +1,197 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {
+    "source": "new",
+    "slot": 0
+  },
+  "start": {
+    "chapter_id": 2,
+    "animations": false
+  },
+  "display": {
+    "widescreen": true,
+    "unit_panel": false,
+    "threat_indicators": true,
+    "map_battle_stats": true
+  },
+  "settings": {
+    "video": {
+      "widescreen": "16:9",
+      "widescreen_unit_panel": false
+    }
+  },
+  "limits": {
+    "frames": 4380,
+    "step_frames": 4280,
+    "wall_seconds": 60
+  },
+  "steps": [
+    {
+      "id": "open-menu",
+      "at": {
+        "frame": 3900
+      },
+      "op": "press",
+      "keys": "lrs",
+      "frames": 5
+    },
+    {
+      "id": "page-down-1",
+      "at": {
+        "frame": 3930
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 5
+    },
+    {
+      "id": "page-down-2",
+      "at": {
+        "frame": 3950
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 5
+    },
+    {
+      "id": "page-down-3",
+      "at": {
+        "frame": 3970
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 5
+    },
+    {
+      "id": "open-video",
+      "at": {
+        "frame": 3990
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 5
+    },
+    {
+      "id": "item-down-1",
+      "at": {
+        "frame": 4010
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 5
+    },
+    {
+      "id": "item-down-2",
+      "at": {
+        "frame": 4030
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 5
+    },
+    {
+      "id": "item-down-3",
+      "at": {
+        "frame": 4050
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 5
+    },
+    {
+      "id": "item-down-4",
+      "at": {
+        "frame": 4070
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 5
+    },
+    {
+      "id": "item-down-5",
+      "at": {
+        "frame": 4090
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 5
+    },
+    {
+      "id": "item-down-6.desktop",
+      "at": {
+        "frame": 4110
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 5
+    },
+    {
+      "id": "toggle-panel",
+      "at": {
+        "frame": 4130
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 5
+    },
+    {
+      "id": "menu-video-capture",
+      "at": {
+        "frame": 4150
+      },
+      "op": "dump_screen",
+      "name": "menu-video"
+    },
+    {
+      "id": "close-menu",
+      "at": {
+        "frame": 4170
+      },
+      "op": "press",
+      "keys": "S",
+      "frames": 5
+    },
+    {
+      "id": "menu-panel-capture",
+      "at": {
+        "frame": 4210
+      },
+      "op": "dump_screen",
+      "name": "menu-panel"
+    },
+    {
+      "id": "finish",
+      "at": {
+        "frame": 4230
+      },
+      "op": "stop"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "entered",
+      "kind": "reach_chapter",
+      "chapter_id": 2,
+      "by_frame": 4330
+    },
+    {
+      "id": "menu-captured",
+      "kind": "capture",
+      "name": "menu-video"
+    },
+    {
+      "id": "panel-captured",
+      "kind": "capture",
+      "name": "menu-panel"
+    },
+    {
+      "id": "panel-persisted",
+      "kind": "settings",
+      "section": "video",
+      "key": "widescreen_unit_panel",
+      "initial": "false",
+      "value": "true"
+    }
+  ]
+}

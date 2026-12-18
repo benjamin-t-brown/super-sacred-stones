@@ -107,6 +107,9 @@ PortWideLayout Port_WideLastLayout(void);
 void Port_WideResetLayout(void);
 // Renders this frame's picture; *width is its width (Port_WideWidth()).
 const uint32_t* Port_WideRenderFrame(int* width);
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+void Port_WideSkipFrame(void);
+#endif
 
 // Movement-selection overlay. The buffer covers the map viewport only.
 void Port_ThreatSetEnabled(bool enabled);

@@ -75,9 +75,9 @@ entries explain the missing hardware or platform feature.
 | Video: Smooth filter (bilinear) | Works | Shared SDL texture scale mode. |
 | Video: Effect: None / LCD / CRT | Works | Shared render-target mask; honours the same setting as desktop. |
 | Video: Widescreen (Off / Auto / 16:10 / 16:9 / 2:1) | Works | Widescreen frames fill 960x544 when integer scaling is off; Off is centred 3:2. |
-| Video: Widescreen unit panel | Works | Shared unit panel renderer, including names/stats/icons. |
-| Video: Threat indicators | Works | Shared movement-selection overlay. |
-| Video: Map battle stats | Works | Shared HIT/MT/CRT box and sidebar card during map-only battles. |
+| Video: Widescreen unit panel | Works | Portrait, level, HP, stats and weapon of the selected/hovered unit, pixel-identical to the desktop frame on the physical Vita (`vita-display-panel`: friendly, selected, hovered enemy; `vita-display-parity`: selected unit). Enabling it in the options menu applies at once and persists `widescreen_unit_panel = true` (`sdl-display-menu`, hardware run). See "Display parity evidence". |
+| Video: Threat indicators | Works | Threat highlight and attack arrows on a hovered movement destination (`vita-display-threat`) and the `!` badge with red tinge on an enemy holding an effective weapon (`vita-display-danger`) match the desktop frame on hardware; the pre-battle forecast, including its weapon icons, matches too (`vita-display-parity`). |
+| Video: Map battle stats | Works | HIT/MT/CRT boxes and the panel BATTLE card of a map-animation battle match the desktop frame on hardware (`vita-display-parity`, capture `display-battle`). |
 | Video: Vertical sync (VSync) | Works | Shared SDL renderer VSync setting. |
 | Video: Match the game speed to the display | Works | Shared display-sync pacing and audio-ratio code (60 Hz on Vita). |
 | Video: Blend frames | Works | Shared frame blending on high-refresh/unsupported-rate displays. |
@@ -209,11 +209,96 @@ In a `FE8_VITA_TEST=ON` build, ignored VitaFS files under
 - `warp.txt` holds a chapter number and provides the same chapter warp as
   desktop `FE8_WARP`; malformed or truncated contents are logged and ignored.
 
+## Display parity evidence
+
+`vita-display-*.json` and `sdl-display-menu.json` capture each feature added on
+desktop at the moment it is visible, and `--target vita3k` / `--target vita-hw`
+fail the run unless the Vita draws it like the desktop does:
+
+| Scenario (capture) | Feature shown |
+| --- | --- |
+| `vita-display-panel` (`panel-friendly`, `panel-selected`, `panel-enemy`) | Unit panel on a friendly unit under the cursor, on a selected unit and on a hovered enemy |
+| `vita-display-threat` (`threat-destination`, `threat-destination-2`) | Threat highlight and attack arrows on a hovered movement destination with enemies in range |
+| `vita-display-danger` (`danger-badge`) | `!` badge and red tinge on an enemy with a weapon effective against the selected mounted unit |
+| `vita-display-parity` (`display-selection`, `display-forecast`, `display-battle`) | Panel on a selected unit, the pre-battle forecast, and a map-animation battle with HIT/MT/CRT boxes plus the panel BATTLE card |
+| `sdl-display-menu` (`menu-video`, `menu-panel`) | Panel enabled from the options menu (Video page), persisted in `settings.ini`, and shown after the menu closes |
+
+How the comparison works (`compare_with_reference` in `tools/port/test_harness.py`):
+
+- Every `dump_screen` step also writes `NAME.frame.ppm`, the 284x160 game
+  frame the renderer produced (panel, arrows, badges and boxes are drawn into
+  it). The runner runs the same scenario on the desktop SDL build
+  (`build-sdl-harness/fe8.exe`, `--reference-exe`) and compares each
+  `NAME.frame.ppm` with the desktop one. The Vita `NAME.ppm` (the 960x544
+  display read-back) is kept as visual evidence only: Vita3K's display queue
+  can hand back an older frame, so it is not what is compared.
+- A pixel differs when a channel differs by more than 40. The 44-column unit
+  panel and the map area must each differ in at most 0.5% of their pixels.
+- Small features cover far less than 0.5% of the frame (the danger badge is 35
+  pixels), so for every display feature a scenario turns on the runner also
+  runs the desktop with only that feature off. The pixels that differ between
+  the two desktop runs are the feature itself, and the Vita capture must match
+  the desktop on at least 90% of them. Feature pixels are compared with a
+  per-channel tolerance of 8, not 40, so the faint red enemy tint (about 150
+  pixels around the 35-pixel badge) counts as part of the feature. A capture that should show a feature
+  but whose desktop reference does not (`COMPARE_REQUIRED`) fails as a broken
+  scenario.
+- `--disable-feature unit_panel|threat_indicators|map_battle_stats` turns a
+  feature off in the Vita run only. Each such run fails: without the panel
+  `panel-*`/`display-*` differ in 88-93% of the panel columns, without threat
+  indicators `threat-destination` misses 154/154 arrow pixels and `danger-badge`
+  35/35, without map battle stats `display-battle` misses 4051/4051 box pixels.
+- Captures that must show the unit panel also fail unless the panel columns of
+  both the desktop and the Vita capture hold unit details (the cream portrait,
+  level, HP and stat text), so a blank dock cannot pass even when both hosts
+  show the same layout.
+- `--strip-tint` removes only the enemy tint from the Vita capture before the
+  comparison (the badge stays). `vita-display-danger --strip-tint` fails on
+  Vita3K and on the physical Vita with `threat_indicators drawn in 155 pixels
+  of the desktop capture, 120 differ`.
+- `--no-reference` skips the comparison; `--compare A.ppm B.ppm` runs it on two
+  files.
+- Steps whose id ends in `.desktop` / `.vita` run only on that kind of host (the
+  options menu lists Fullscreen on desktop only).
+
+Measured on the physical Vita (192.168.0.148, run directories
+`build-vita-test-eu/v21hw4/*`): every capture of all five scenarios has 0
+differing pixels of 45,440 against the desktop frame and every feature mask
+(35 danger-badge, 154/177 threat, 4051 battle-box pixels) matches 100%.
+`vita-display-danger --disable-feature threat_indicators` on the Vita fails
+with `threat_indicators drawn in 35 pixels of the desktop capture, 35 differ`.
+
+Normal-play evidence: a release VPK (`FE8_VITA_TEST=OFF`) has no input
+injection or capture, so it cannot be driven or screenshotted. The release
+build never takes the scenario frame-skip path, and `--vita-realtime` makes
+the test VPK render every frame like normal play too; the four vita-display
+scenarios and `sdl-display-menu` (panel enabled in the options menu,
+`widescreen_unit_panel = true` written to `settings.ini`, panel shown after the
+menu closes) pass the same comparison on the physical Vita in that mode
+(`build-vita-test-eu/hw-runs/*-3q1hzmmk`, `-jqo5kmbr`, `-8fallan1`,
+`-trb1b3q3`, `-k_se8qak`). The release VPK itself was only built, not driven.
+
+The paced hardware perf scenarios still average 16.74 ms with no frame over
+20 ms and no audio underruns.
+
+Causes found while doing this, all fixed:
+
+- Hardware scenario runs skip the pixel render on non-capture frames. The
+  widescreen layout state that carries from frame to frame (the dock debounce
+  and the last unit the panel shows while a selected unit has left the map's
+  unit grid) therefore never advanced, and the panel came out as an empty blue
+  box. `Port_WideSkipFrame` now advances that state on skipped frames. Normal
+  play renders every frame and was not affected; the staged `settings.ini`
+  value was never the cause (the harness applies `display.unit_panel` itself).
+- Forecast weapon icons were missing on the Vita: `src/icon.c` masked the icon
+  tile offset with the address of VRAM, which is only 128 KiB aligned at the
+  fixed GBA address. The offset alone is masked now (identical on desktop).
+
 ## Parity scenarios
 
 The shared harness scenarios `tools/port/scenarios/vita-display-parity.json`
 (widescreen + unit panel + threat indicators + map battle stats, captured
-with `dump_screen`) and `tools/port/scenarios/sdl-menu-parity.json` (opens
+with `dump_screen`; the other `vita-display-*` scenarios are listed above) and `tools/port/scenarios/sdl-menu-parity.json` (opens
 the ImGui menu with L+R+SELECT, navigates to the Touch controls Show toggle
 with the D-pad, asserts the menu captures exist and verifies the controlled
 `settings.ini` value changes from `auto` to `on`) can be run on the desktop

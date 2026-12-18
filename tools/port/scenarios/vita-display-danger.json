@@ -1,0 +1,136 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {
+    "source": "new",
+    "slot": 0
+  },
+  "start": {
+    "chapter_id": 2,
+    "gold": 3000,
+    "animations": false
+  },
+  "display": {
+    "widescreen": true,
+    "unit_panel": true,
+    "threat_indicators": true,
+    "map_battle_stats": true
+  },
+  "limits": {
+    "frames": 4800,
+    "step_frames": 4600,
+    "wall_seconds": 90
+  },
+  "steps": [
+    {
+      "id": "equip-enemy",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "edit_units",
+      "units": [
+        {
+          "op": "edit",
+          "select": {
+            "charId": 1,
+            "faction": "blue"
+          },
+          "classId": 6,
+          "stats": {
+            "con": 7,
+            "mov": 7
+          }
+        },
+        {
+          "op": "edit",
+          "select": {
+            "unitId": 129
+          },
+          "classId": 78,
+          "x": 5,
+          "y": 7,
+          "stats": {
+            "hp": 1
+          },
+          "ranks": {
+            "lance": 121
+          },
+          "items": [
+            {
+              "itemId": 27,
+              "uses": 9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settle-idle",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 30
+    },
+    {
+      "id": "select-mounted-unit",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "settle-selected",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 30
+    },
+    {
+      "id": "danger-badge-capture",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "dump_screen",
+      "name": "danger-badge"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "stable",
+      "kind": "survive_frames",
+      "frames": 4000
+    },
+    {
+      "id": "horseslayer",
+      "kind": "unit",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "select": {
+        "unitId": 129
+      },
+      "equals": {
+        "classId": 78,
+        "stats": {
+          "hp": 1
+        },
+        "items": [
+          {
+            "itemId": 27,
+            "uses": 9
+          }
+        ]
+      }
+    }
+  ]
+}

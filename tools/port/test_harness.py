@@ -40,6 +40,28 @@ VITA3K_TITLE_ID = "FE8GMEU01"
 VITA3K_ROM = VITA3K_DATA / "fe8_eu.gba"
 VITA3K_LOG = VITA3K_ROOT / "portable" / "vita3k.log"
 DEFAULT_VPK = REPO_ROOT / "build-vita-test-eu" / "fe8.vpk"
+DEFAULT_REFERENCE_EXE = REPO_ROOT / "build-sdl-harness" / "fe8.exe"
+# Captures of vita-display-* scenarios are compared against the desktop SDL
+# capture of the same step (see compare_captures).
+COMPARE_PREFIX = ("vita-display", "sdl-display")
+COMPARE_CHANNEL_DELTA = 40   # per-channel difference that makes a pixel "different"
+COMPARE_MAX_DIFFERENT = 0.005  # allowed fraction of different pixels per region
+COMPARE_FEATURE_MISS = 0.10   # allowed fraction of a feature's own pixels that differ
+COMPARE_FEATURE_DELTA = 8     # feature pixels are compared this finely, so the faint red enemy tint counts
+COMPARE_FEATURE_MIN_PIXELS = 6  # fewer pixels than this and a feature is not in the capture
+COMPARE_FEATURES = ("unit_panel", "threat_indicators", "map_battle_stats")
+# What each capture must show (checked on the desktop reference, so a broken
+# scenario cannot pass by showing nothing).
+# Captures whose panel is enabled at run time (so no feature-off reference exists).
+COMPARE_PANEL_CONTENT = ("menu-panel",)
+COMPARE_REQUIRED = {
+    "panel-friendly": ("unit_panel",), "panel-selected": ("unit_panel",), "panel-enemy": ("unit_panel",),
+    "display-selection": ("unit_panel",), "display-forecast": ("unit_panel",),
+    "display-battle": ("unit_panel", "map_battle_stats"),
+    "threat-destination": ("threat_indicators",), "threat-destination-2": ("threat_indicators",),
+    "danger-badge": ("threat_indicators",),
+}
+COMPARE_PANEL_WIDTH = 44     # right-hand unit panel columns of the 284x160 frame
 EXIT_TYPES = {2: "invalid input", 3: "runtime check", 4: "frame deadline", 5: "host I/O"}
 WINDOWS_THREAD_EXIT = re.compile(rb'^~"\[Thread .* exited with code (-?[0-9]+)\]\\n"$')
 
@@ -1327,10 +1349,209 @@ def run_vita_hw(args, entry, directory, config=None):
     return status, diagnostic
 
 
+def read_ppm(path):
+    data = Path(path).read_bytes()
+    fields, pos = [], 0
+    while len(fields) < 4:
+        while pos < len(data) and data[pos:pos + 1].isspace():
+            pos += 1
+        if pos >= len(data):
+            raise ValueError(f"{path}: incomplete PPM header")
+        if data[pos:pos + 1] == b"#":
+            pos = data.find(b"\n", pos)
+            if pos < 0:
+                raise ValueError(f"{path}: incomplete PPM header")
+            continue
+        end = pos
+        while end < len(data) and not data[end:end + 1].isspace():
+            end += 1
+        fields.append(data[pos:end])
+        pos = end
+    pos += 1
+    if fields[0] != b"P6" or fields[3] != b"255" or not (fields[1].isdigit() and fields[2].isdigit()):
+        raise ValueError(f"{path}: not a binary 8-bit PPM")
+    width, height = int(fields[1]), int(fields[2])
+    if len(data) - pos < width * height * 3:
+        raise ValueError(f"{path}: truncated PPM")
+    return width, height, data[pos:pos + width * height * 3]
+
+
+def for_host(config, target):
+    """Drop the steps meant for the other kind of host. A step whose id ends in
+    ".vita" runs only on the Vita targets and one ending in ".desktop" only on
+    the headless/sdl targets (and in the desktop reference run): the options
+    menu lists Fullscreen on desktop only, so the same page needs another
+    number of D-pad presses."""
+    drop = ".desktop" if target in ("vita3k", "vita-hw") else ".vita"
+    steps = config.get("steps")
+    if isinstance(steps, list):
+        config["steps"] = [step for step in steps
+                           if not (isinstance(step, dict) and str(step.get("id", "")).endswith(drop))]
+    return config
+
+
+def region_counts(actual, reference, mask=None, delta=COMPARE_CHANNEL_DELTA):
+    """Count pixels of two same-size PPMs that differ by more than
+    COMPARE_CHANNEL_DELTA in any channel, split into the unit panel columns and
+    the map area. With a mask (a set of pixel indexes) only those are counted.
+    Returns the counts and the set of differing pixel indexes."""
+    aw, ah, apx = read_ppm(actual)
+    rw, rh, rpx = read_ppm(reference)
+    if (aw, ah) != (rw, rh):
+        raise ValueError(f"capture sizes differ: {aw}x{ah} vs {rw}x{rh}")
+    panel_x = aw - COMPARE_PANEL_WIDTH if aw >= 284 else aw
+    counts = {"panel": [0, 0], "map": [0, 0]}
+    differing = set()
+    for index in range(aw * ah) if mask is None else sorted(mask):
+        a = index * 3
+        region = counts["panel" if index % aw >= panel_x else "map"]
+        region[1] += 1
+        if (abs(apx[a] - rpx[a]) > delta or abs(apx[a + 1] - rpx[a + 1]) > delta
+                or abs(apx[a + 2] - rpx[a + 2]) > delta):
+            region[0] += 1
+            differing.add(index)
+    return counts, differing
+
+
+def panel_has_content(path):
+    """Whether the unit panel columns of a capture show a unit (its cream text
+    and portrait), not just the empty blue window."""
+    width, height, px = read_ppm(path)
+    bright = 0
+    for y in range(8, height - 8):
+        for x in range(width - COMPARE_PANEL_WIDTH + 4, width - 4):
+            i = (y * width + x) * 3
+            bright += px[i] > 200 and px[i + 1] > 170
+    return bright >= 150
+
+
+def strip_tint(path, features, capture):
+    """Negative control (--strip-tint): rewrite the capture so the enemy tint
+    pixels (the feature pixels that differ from the feature-off desktop capture
+    by no more than COMPARE_CHANNEL_DELTA) are untinted while the badge stays."""
+    off = features.get("threat_indicators")
+    if off is None:
+        return
+    width, height, px = read_ppm(path)
+    _, _, off_px = read_ppm(off / f"{capture}.frame.ppm")
+    px = bytearray(px)
+    for i in range(width * height):
+        a = i * 3
+        delta = max(abs(px[a + c] - off_px[a + c]) for c in range(3))
+        if COMPARE_FEATURE_DELTA < delta <= COMPARE_CHANNEL_DELTA:
+            px[a:a + 3] = off_px[a:a + 3]
+    Path(path).write_bytes(f"P6\n{width} {height}\n255\n".encode() + bytes(px))
+
+
+def compare_captures(actual, reference, mask_features=None):
+    """Compare a Vita game-frame capture (NAME.frame.ppm, the 284x160 frame the
+    game drew, before the host scales it) with the desktop SDL capture of the
+    same scenario step.
+
+    A pixel differs when any channel differs by more than COMPARE_CHANNEL_DELTA.
+    The unit panel columns and the map area are judged separately, each failing
+    above COMPARE_MAX_DIFFERENT of its pixels, so a missing panel or battle card
+    fails the run. mask_features maps a feature name to the set of pixels the
+    desktop draws differently with that feature off (see compare_with_reference):
+    those pixels are the feature itself, and the capture must match the
+    reference on all but COMPARE_FEATURE_MISS of them, so a missing threat arrow,
+    danger badge or stats box fails even though it covers well under
+    COMPARE_MAX_DIFFERENT of the frame. Returns (failure text or None, stats)."""
+    counts, _ = region_counts(actual, reference)
+    stats = {name: {"different": c[0], "total": c[1], "fraction": round(c[0] / c[1], 5) if c[1] else 0.0}
+             for name, c in counts.items()}
+    problems = [f"{name} differs in {v['different']}/{v['total']} pixels ({v['fraction']:.2%} > {COMPARE_MAX_DIFFERENT:.1%})"
+                for name, v in stats.items() if v["total"] and v["fraction"] > COMPARE_MAX_DIFFERENT]
+    for feature, mask in sorted((mask_features or {}).items()):
+        feature_counts, _ = region_counts(actual, reference, mask, COMPARE_FEATURE_DELTA)
+        total = sum(c[1] for c in feature_counts.values())
+        missed = sum(c[0] for c in feature_counts.values())
+        stats[feature] = {"pixels": total, "different": missed}
+        if total and missed > total * COMPARE_FEATURE_MISS:
+            problems.append(f"{feature} drawn in {total} pixels of the desktop capture, {missed} differ")
+    return ("; ".join(problems) if problems else None), stats
+
+
+def run_reference(args, config, plan_config, directory, label):
+    """Run a scenario on the desktop SDL build; returns (run dir, error)."""
+    exe = args.reference_exe
+    rom = args.rom or (VITA3K_ROM if VITA3K_ROM.is_file() else None)
+    if exe is None or not exe.is_file() or rom is None:
+        return None, (f"reference comparison needs the desktop SDL build ({DEFAULT_REFERENCE_EXE}) and a ROM; "
+                      "pass --reference-exe/--rom or --no-reference")
+    reference = directory / label
+    reference.mkdir()
+    plan = directory / f"{label}.json"
+    plan.write_text(json.dumps(plan_config, indent=2) + "\n", encoding="utf-8")
+    stage_settings(directory, reference, config.get("settings"))
+    command = [str(exe), "--no-audio", "--rom", str(rom), "--scenario", str(plan), "--out", str(reference)]
+    status = run_bounded(command, reference, 180)
+    if status != 0:
+        return None, f"desktop {label} run failed (exit {status}); see {reference / 'run.log'}"
+    return reference, None
+
+
+def compare_with_reference(args, name, config, directory):
+    """Run the scenario on the desktop SDL build and compare every dump_screen
+    capture of the (Vita) run directory against it. For each display feature the
+    scenario turns on, a second desktop run with only that feature off gives
+    the pixels the feature draws in each capture. Returns failure strings."""
+    names = [step["name"] for step in config.get("steps", []) if step.get("op") == "dump_screen"]
+    if not names:
+        return []
+    reference, error = run_reference(args, config, config, directory, "reference")
+    if error:
+        return [error]
+    features = {}
+    display = config.get("display", {})
+    for feature in COMPARE_FEATURES:
+        if display.get(feature):
+            variant = copy.deepcopy(config)
+            variant["display"][feature] = False
+            off, error = run_reference(args, config, variant, directory, f"reference-no-{feature}")
+            if error:
+                return [error]
+            features[feature] = off
+    failures, report_rows = [], {}
+    for capture in names:
+        mine, theirs = directory / f"{capture}.frame.ppm", reference / f"{capture}.frame.ppm"
+        if not mine.is_file() or not theirs.is_file():
+            failures.append(f"{capture}: capture missing ({'run' if not mine.is_file() else 'reference'})")
+            continue
+        try:
+            masks = {}
+            for feature, off in features.items():
+                _, differing = region_counts(theirs, off / f"{capture}.frame.ppm", None, COMPARE_FEATURE_DELTA)
+                if len(differing) >= COMPARE_FEATURE_MIN_PIXELS:
+                    masks[feature] = differing
+            for feature in COMPARE_REQUIRED.get(capture, ()):
+                if feature in features and feature not in masks:
+                    failures.append(f"{capture}: the desktop capture does not show {feature}; fix the scenario")
+            if capture in COMPARE_PANEL_CONTENT or "unit_panel" in COMPARE_REQUIRED.get(capture, ()):
+                if not panel_has_content(theirs):
+                    failures.append(f"{capture}: the desktop capture shows no unit in the panel; fix the scenario")
+                elif not panel_has_content(mine):
+                    failures.append(f"{capture}: the panel shows no unit details (portrait, level, HP, stats)")
+            if args.strip_tint:
+                strip_tint(mine, features, capture)
+            problem, stats = compare_captures(mine, theirs, masks)
+        except (OSError, ValueError) as error:
+            problem, stats = str(error), None
+        report_rows[capture] = stats
+        if problem:
+            failures.append(f"{capture}: differs from the desktop SDL capture: {problem}")
+    (directory / "comparison.json").write_text(json.dumps(report_rows, indent=2) + "\n", encoding="utf-8")
+    return failures
+
+
 def execute(args, entry, dependency_dir=None):
     started = time.monotonic()
     name = entry["name"]
-    config = copy.deepcopy(entry["config"])
+    config = for_host(copy.deepcopy(entry["config"]), args.target)
+    reference_config = for_host(copy.deepcopy(entry["config"]), "sdl")
+    for feature in args.disable_feature or ():
+        # Proves the comparison catches a missing feature: only the Vita run loses it.
+        config.setdefault("display", {})[feature] = False
     timeout = entry["timeout"]
     directory = Path(tempfile.mkdtemp(prefix=f"{name}-", dir=args.out))
     trace, failures = [], []
@@ -1411,6 +1632,9 @@ def execute(args, entry, dependency_dir=None):
                     failures.append(f"{assertion['id']}: {error}")
         if not expected_status:
             failures.extend(record["message"] for record in trace if record["type"] == "error")
+        if (args.target in ("vita3k", "vita-hw") and not expected_status and not failures
+                and name.startswith(COMPARE_PREFIX) and not args.no_reference):
+            failures.extend(compare_with_reference(args, name, reference_config, directory))
         if args.target == "vita-hw" and vita_paced(args, name) and not expected_status:
             perf = json.loads((directory / "perf_windows.json").read_text(encoding="utf-8"))
             failures.extend(vita_perf_report(directory, name, trace, perf["windows"], perf["error"],
@@ -1536,8 +1760,22 @@ def main():
                         help="install/refresh --vpk (or the test VPK) into portable Vita3K or Vita")
     parser.add_argument("--ip", default=None,
                         help="PS Vita IP for --target vita-hw (default FE8_VITA_IP or 192.168.0.148)")
+    parser.add_argument("--reference-exe", type=Path, default=DEFAULT_REFERENCE_EXE,
+                        help="desktop SDL executable whose captures vita-display-* scenarios are compared "
+                             "against on vita3k/vita-hw (default build-sdl-harness/fe8.exe)")
+    parser.add_argument("--no-reference", action="store_true",
+                        help="skip the desktop reference comparison on vita3k/vita-hw")
+    parser.add_argument("--strip-tint", action="store_true",
+                        help="negative control: remove only the faint enemy tint from the Vita captures "
+                             "before comparing; the run must then fail")
+    parser.add_argument("--disable-feature", action="append", choices=COMPARE_FEATURES,
+                        help="turn a display feature off in the vita3k/vita-hw run only, to show that the "
+                             "desktop comparison fails without it (repeatable)")
+    parser.add_argument("--compare", nargs=2, metavar=("CAPTURE", "REFERENCE"), type=Path,
+                        help="compare two captures (.ppm) as the runner does and exit")
     parser.add_argument("--vita-realtime", action="store_true",
-                        help="pace --target vita-hw scenario runs in real time and log frame times")
+                        help="pace --target vita-hw vita-perf-* runs in real time and log frame times; vita-display-* "
+                             "runs are paced too, so every frame renders as in normal play (no perf checks)")
     inputs = parser.add_mutually_exclusive_group(required=False)
     inputs.add_argument("--scenario", action="append", type=Path, help="scenario or sweep JSON (repeatable)")
     inputs.add_argument("--starter", action="store_true", help="run the bundled focused scenarios and early sweep")
@@ -1548,6 +1786,11 @@ def main():
     parser.add_argument("--visible", action="store_true",
                         help="show Vita3K/SDL windows on the current desktop instead of the hidden test desktop")
     args = parser.parse_args()
+    if args.compare:
+        problem, stats = compare_captures(args.compare[0], args.compare[1])
+        print(json.dumps(stats))
+        print(f"FAIL: {problem}" if problem else "MATCH")
+        return 1 if problem else 0
     if args.jobs < 1:
         parser.error("--jobs must be positive")
     if args.target == "vita-hw":
@@ -1570,7 +1813,7 @@ def main():
             vita.quit_app()
         except OSError:
             pass
-    if (os.name == "nt" and args.target in ("sdl", "vita3k") and not args.visible
+    if (os.name == "nt" and args.target in ("sdl", "vita3k", "vita-hw") and not args.visible
             and os.environ.get(TEST_DESKTOP_ENV) != TEST_DESKTOP):
         return relaunch_on_test_desktop()
     if args.target == "vita-hw":
