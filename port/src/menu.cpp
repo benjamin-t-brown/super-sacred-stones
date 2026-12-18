@@ -616,6 +616,7 @@ void CaptureWindow()
             b.button = SDL_GAMEPAD_BUTTON_INVALID;
             b.axis = SDL_GAMEPAD_AXIS_INVALID;
             b.axisSign = 0;
+            b.keptButton[0] = '\0';
         }
         FinishCapture();
     }
@@ -719,11 +720,13 @@ bool CaptureEvent(const SDL_Event* e)
         b.button = (SDL_GamepadButton)e->gbutton.button;
         b.axis = SDL_GAMEPAD_AXIS_INVALID;
         b.axisSign = 0;
+        b.keptButton[0] = '\0';
         FinishCapture();
         return true;
     }
     if (e->type == SDL_EVENT_GAMEPAD_AXIS_MOTION && (e->gaxis.value > 24000 || e->gaxis.value < -24000)) {
         b.button = SDL_GAMEPAD_BUTTON_INVALID;
+        b.keptButton[0] = '\0';
         b.axis = (SDL_GamepadAxis)e->gaxis.axis;
         b.axisSign = e->gaxis.value > 0 ? 1 : -1;
         FinishCapture();

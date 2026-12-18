@@ -433,7 +433,7 @@ elseif(FE8_HOST STREQUAL "sdl2w")
                                                   IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
     set_target_properties(fe8_imgui PROPERTIES POSITION_INDEPENDENT_CODE OFF)
 
-    set(FE8_SDL2W_SOURCES port/src/host_sdl2w.cpp)
+    set(FE8_SDL2W_SOURCES port/src/host_sdl2w.cpp port/src/config.c)
     if(FE8_TEST_HARNESS)
         list(APPEND FE8_SDL2W_SOURCES port/src/harness.c port/src/harness_config.c port/src/harness_json.c)
     endif()
@@ -448,6 +448,7 @@ elseif(FE8_HOST STREQUAL "sdl2w")
     string(TOLOWER "${FE8_REGION}" FE8_REGION_LOWER)
     target_compile_definitions(fe8 PRIVATE FE8_ROM_REGION_LOWER="${FE8_REGION_LOWER}")
     target_compile_features(fe8 PRIVATE cxx_std_23)
+    target_compile_definitions(fe8 PRIVATE FE8_HOST_SDL2W=1)
     # Loading the Win32 GUI DLLs reserves low memory. Delay all SDL DLLs until
     # the GBA mappings exist: LLD delay-loads a DLL when it is linked directly
     # (SDL2_* pull in SDL2.dll at load time otherwise).

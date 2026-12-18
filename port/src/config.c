@@ -30,6 +30,46 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef FE8_HOST_SDL2W
+// settings.ini spells face buttons the SDL3 way (south/east/west/north).
+static const char* const sFaceNames[] = { "south", "east", "west", "north" };
+
+// SDL3's paddle names, in SDL2's paddle1..paddle4 order.
+static const char* const sPaddleNames[] = { "right_paddle1", "left_paddle1", "right_paddle2", "left_paddle2" };
+
+static SDL_GamepadButton ButtonFromString(const char* name)
+{
+    static const SDL_GamepadButton faces[] = { SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B,
+                                               SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y };
+    for (int i = 0; i < 4; i++) {
+        if (SDL_strcasecmp(name, sFaceNames[i]) == 0)
+            return faces[i];
+        if (SDL_strcasecmp(name, sPaddleNames[i]) == 0)
+            return (SDL_GamepadButton)(SDL_CONTROLLER_BUTTON_PADDLE1 + i);
+    }
+    return SDL_GameControllerGetButtonFromString(name);
+}
+
+static const char* ButtonToString(SDL_GamepadButton button)
+{
+    switch (button) {
+    case SDL_CONTROLLER_BUTTON_A: return "south";
+    case SDL_CONTROLLER_BUTTON_B: return "east";
+    case SDL_CONTROLLER_BUTTON_X: return "west";
+    case SDL_CONTROLLER_BUTTON_Y: return "north";
+    case SDL_CONTROLLER_BUTTON_PADDLE1:
+    case SDL_CONTROLLER_BUTTON_PADDLE2:
+    case SDL_CONTROLLER_BUTTON_PADDLE3:
+    case SDL_CONTROLLER_BUTTON_PADDLE4: return sPaddleNames[button - SDL_CONTROLLER_BUTTON_PADDLE1];
+    default: return SDL_GameControllerGetStringForButton(button);
+    }
+}
+#define SDL_GetGamepadAxisFromString SDL_GameControllerGetAxisFromString
+#define SDL_GetGamepadButtonFromString ButtonFromString
+#define SDL_GetGamepadStringForButton ButtonToString
+#define SDL_GetGamepadStringForAxis SDL_GameControllerGetStringForAxis
+#endif
+
 static const char* const sInputNames[PORT_INPUT_COUNT] = {
     "a", "b", "select", "start", "right", "left", "up", "down", "r", "l", "fast_forward",
 };
@@ -111,23 +151,23 @@ void PortConfig_DefaultBindings(PortConfig* cfg)
 #ifdef __vita__
         // PlayStation convention on the Vita: Cross (south) confirms as A,
         // Circle (east) cancels as B.
-        [PORT_INPUT_A] = { SDL_SCANCODE_X, SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_AXIS_INVALID, 0 },
-        [PORT_INPUT_B] = { SDL_SCANCODE_Z, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_AXIS_INVALID, 0 },
+        [PORT_INPUT_A] = { SDL_SCANCODE_X, SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_AXIS_INVALID, 0, "" },
+        [PORT_INPUT_B] = { SDL_SCANCODE_Z, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_AXIS_INVALID, 0, "" },
 #else
         // GBA A/B on the right face buttons, matching the GBA's layout:
         // A = east (B on Xbox, A on Nintendo-style pads), B = south.
-        [PORT_INPUT_A] = { SDL_SCANCODE_X, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_AXIS_INVALID, 0 },
-        [PORT_INPUT_B] = { SDL_SCANCODE_Z, SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_AXIS_INVALID, 0 },
+        [PORT_INPUT_A] = { SDL_SCANCODE_X, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_AXIS_INVALID, 0, "" },
+        [PORT_INPUT_B] = { SDL_SCANCODE_Z, SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_AXIS_INVALID, 0, "" },
 #endif
-        [PORT_INPUT_SELECT] = { SDL_SCANCODE_BACKSPACE, SDL_GAMEPAD_BUTTON_BACK, SDL_GAMEPAD_AXIS_INVALID, 0 },
-        [PORT_INPUT_START] = { SDL_SCANCODE_RETURN, SDL_GAMEPAD_BUTTON_START, SDL_GAMEPAD_AXIS_INVALID, 0 },
-        [PORT_INPUT_RIGHT] = { SDL_SCANCODE_RIGHT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_AXIS_LEFTX, +1 },
-        [PORT_INPUT_LEFT] = { SDL_SCANCODE_LEFT, SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_GAMEPAD_AXIS_LEFTX, -1 },
-        [PORT_INPUT_UP] = { SDL_SCANCODE_UP, SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_AXIS_LEFTY, -1 },
-        [PORT_INPUT_DOWN] = { SDL_SCANCODE_DOWN, SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_GAMEPAD_AXIS_LEFTY, +1 },
-        [PORT_INPUT_R] = { SDL_SCANCODE_S, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, +1 },
-        [PORT_INPUT_L] = { SDL_SCANCODE_A, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, +1 },
-        [PORT_INPUT_FAST_FORWARD] = { SDL_SCANCODE_TAB, SDL_GAMEPAD_BUTTON_RIGHT_STICK, SDL_GAMEPAD_AXIS_INVALID, 0 },
+        [PORT_INPUT_SELECT] = { SDL_SCANCODE_BACKSPACE, SDL_GAMEPAD_BUTTON_BACK, SDL_GAMEPAD_AXIS_INVALID, 0, "" },
+        [PORT_INPUT_START] = { SDL_SCANCODE_RETURN, SDL_GAMEPAD_BUTTON_START, SDL_GAMEPAD_AXIS_INVALID, 0, "" },
+        [PORT_INPUT_RIGHT] = { SDL_SCANCODE_RIGHT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_AXIS_LEFTX, +1, "" },
+        [PORT_INPUT_LEFT] = { SDL_SCANCODE_LEFT, SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_GAMEPAD_AXIS_LEFTX, -1, "" },
+        [PORT_INPUT_UP] = { SDL_SCANCODE_UP, SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_AXIS_LEFTY, -1, "" },
+        [PORT_INPUT_DOWN] = { SDL_SCANCODE_DOWN, SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_GAMEPAD_AXIS_LEFTY, +1, "" },
+        [PORT_INPUT_R] = { SDL_SCANCODE_S, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, +1, "" },
+        [PORT_INPUT_L] = { SDL_SCANCODE_A, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, +1, "" },
+        [PORT_INPUT_FAST_FORWARD] = { SDL_SCANCODE_TAB, SDL_GAMEPAD_BUTTON_RIGHT_STICK, SDL_GAMEPAD_AXIS_INVALID, 0, "" },
     };
 
     memcpy(cfg->bindings, defaults, sizeof(defaults));
@@ -253,6 +293,7 @@ static void ParseGamepadBinding(PortBinding* b, char* value)
     b->button = SDL_GAMEPAD_BUTTON_INVALID;
     b->axis = SDL_GAMEPAD_AXIS_INVALID;
     b->axisSign = 0;
+    b->keptButton[0] = '\0';
     for (char* tok = strtok(value, ","); tok; tok = strtok(NULL, ",")) {
         tok = Trim(tok);
         size_t len = strlen(tok);
@@ -271,6 +312,8 @@ static void ParseGamepadBinding(PortBinding* b, char* value)
         SDL_GamepadButton button = SDL_GetGamepadButtonFromString(tok);
         if (button != SDL_GAMEPAD_BUTTON_INVALID)
             b->button = button;
+        else if (b->button == SDL_GAMEPAD_BUTTON_INVALID && len < sizeof(b->keptButton))
+            memcpy(b->keptButton, tok, len + 1); // unknown to this SDL: keep it for saving
     }
 }
 
@@ -447,7 +490,9 @@ bool PortConfig_Save(const PortConfig* cfg, const char* path)
     fprintf(f, "\n[gamepad]\n");
     for (int i = 0; i < PORT_INPUT_COUNT; i++) {
         const PortBinding* b = &cfg->bindings[i];
-        const char* button = b->button != SDL_GAMEPAD_BUTTON_INVALID ? SDL_GetGamepadStringForButton(b->button) : NULL;
+        const char* button = b->button != SDL_GAMEPAD_BUTTON_INVALID ? SDL_GetGamepadStringForButton(b->button)
+                             : b->keptButton[0]                     ? b->keptButton
+                                                                    : NULL;
         const char* axis = b->axis != SDL_GAMEPAD_AXIS_INVALID ? SDL_GetGamepadStringForAxis(b->axis) : NULL;
         fprintf(f, "%s = ", sInputNames[i]);
         if (button)
