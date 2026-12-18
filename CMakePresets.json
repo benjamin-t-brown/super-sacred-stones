@@ -1,0 +1,30 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 22, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "windows",
+      "displayName": "Windows (sdl2w, MSYS2 UCRT64, EU)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-windows",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_ASM_COMPILER": "clang",
+        "FE8_HOST": "sdl2w",
+        "FE8_REGION": "eu",
+        "FE8_SDL2W_DIR": "C:/progs/sdl2w"
+      }
+    },
+    {
+      "name": "windows-harness",
+      "displayName": "Windows (sdl2w) with the scenario harness",
+      "inherits": "windows",
+      "binaryDir": "${sourceDir}/build-windows-harness",
+      "cacheVariables": {
+        "FE8_TEST_HARNESS": "ON"
+      }
+    }
+  ]
+}

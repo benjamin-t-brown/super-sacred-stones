@@ -271,6 +271,10 @@ Phases 1 to 5 are Windows x86-64 only. Each has a scenario gate.
    scenarios pass on the new host. Then delete `host_sdl.c`, SDL3, the SDL3
    ImGui backends, the Android build and the second-screen code. The Vita build stays
    broken until phase 7.
+
+   Through phases 1–3 the SDL3 host and its builds don't have to keep
+   working: `host_sdl.c` stays as the read-only reference for porting, and
+   only the headless build, its scenarios and the new presets must stay green.
 4. **GPU renderer core.** Snapshot, bands, BG/sprite caches, priority
    composition, rectangle windows, common blending and fades, overlays,
    widescreen; classifier and software fallback; oracle mode in the harness.

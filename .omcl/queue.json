@@ -30,7 +30,8 @@
     "Keep all test commands bounded in time and clean up any spawned GUI processes before returning.",
     "Launch the game and Vita3K only through tools/port/test_harness.py (it runs sdl/vita3k on a hidden desktop and mutes Vita3K so the user is not interrupted). Never start Vita3K.exe or fe8.exe directly, and never pass --visible.",
     "Phase 5 (Vita) tasks only: Vita parity: the Vita build shares the desktop SDL frontend. Any new or changed desktop feature (menu option, hotkey, settings.ini key, display or gameplay option) must also work on Vita, or be listed as N/A with a hardware reason in the parity checklist in packaging/vita/README.md, and the Vita builds (build-vita-eu, build-vita-test-eu) must compile.",
-    "Phase 8 (sdl2w port) tasks: follow docs/DESIGN-SDL2W-PORT.md. Windows x86-64 only (never build, run or measure Vita; the Vita parity rule does not apply); one thread (no threads of ours except the SDL_mixer Mix_HookMusic copy, no Asyncify); the new frontend uses only SDL2, SDL2_image/mixer/ttf/gfx, sdl2w and ImGui; sdl2w is edited only on branch fe8-port in C:/progs/sdl2w and must stay backward compatible with vortexxe; never edit C:/progs/vortexxe. Android and the desktop second window are being dropped."
+    "Phase 8 (sdl2w port) tasks: follow docs/DESIGN-SDL2W-PORT.md. Windows x86-64 only (never build, run or measure Vita; the Vita parity rule does not apply); one thread (no threads of ours except the SDL_mixer Mix_HookMusic copy, no Asyncify); the new frontend uses only SDL2, SDL2_image/mixer/ttf/gfx, sdl2w and ImGui; sdl2w is edited only on branch fe8-port in C:/progs/sdl2w and must stay backward compatible with vortexxe; never edit C:/progs/vortexxe. Android and the desktop second window are being dropped.",
+    "Phase 8 tasks: the SDL3 host and its builds (build-eu, build-sdl-harness, FE8_HOST=sdl) and the Vita build are not required to keep working while the port is in progress; only the headless build, its scenarios and the new sdl2w presets must stay green."
   ],
   "reviewer_rules": [
     "Verify via git diff that existing POSIX/Linux/Android behavior is preserved and no unintended files (ROMs, build artifacts, frame dumps) are tracked.",
@@ -41,7 +42,8 @@
     "Toolchains are not always on the reviewer shell PATH: prefix commands with `export PATH=/c/progs/msys2/ucrt64/bin:/c/progs/vitasdk/bin:$PATH VITASDK=/c/progs/vitasdk`. For Vita runtime criteria, rerun at least one Vita3K check yourself from the current tree (once the scenario runner exists, use it) instead of relying only on the implementor's logs.",
     "Launch the game and Vita3K only through tools/port/test_harness.py (it runs sdl/vita3k on a hidden desktop and mutes Vita3K so the user is not interrupted). Never start Vita3K.exe or fe8.exe directly, and never pass --visible.",
     "Phase 5 (Vita) tasks only: Vita parity: when a task adds or changes a desktop feature, check that the packaging/vita/README.md parity checklist was updated (works on Vita, or N/A with a hardware reason) and that the Vita builds compile; request changes otherwise.",
-    "Phase 8 (sdl2w port) tasks: verify against docs/DESIGN-SDL2W-PORT.md: Windows only (do not require Vita builds or parity rows), no new threads (grep for std::thread, SDL_CreateThread, OpenMP, pthread) besides the Mix_HookMusic copy, no Asyncify, frontend limited to SDL2/sdl2w/ImGui, sdl2w changes only on C:/progs/sdl2w branch fe8-port and backward compatible with vortexxe (C:/progs/vortexxe untouched)."
+    "Phase 8 (sdl2w port) tasks: verify against docs/DESIGN-SDL2W-PORT.md: Windows only (do not require Vita builds or parity rows), no new threads (grep for std::thread, SDL_CreateThread, OpenMP, pthread) besides the Mix_HookMusic copy, no Asyncify, frontend limited to SDL2/sdl2w/ImGui, sdl2w changes only on C:/progs/sdl2w branch fe8-port and backward compatible with vortexxe (C:/progs/vortexxe untouched).",
+    "Phase 8 tasks: the SDL3 host and its builds (build-eu, build-sdl-harness, FE8_HOST=sdl) and the Vita build are not required to keep working while the port is in progress; only the headless build, its scenarios and the new sdl2w presets must stay green."
   ],
   "defaults": {
     "max_attempts": 3
@@ -8681,7 +8683,7 @@
       "acceptance_criteria": [
         "cmake --preset windows && cmake --build build-windows produces fe8.exe linked against sdl2w and SDL2 (not SDL3); the PE image base is 0x10000000 with relocations stripped and ASLR flags clear, as for build-eu.",
         "The executable opens an sdl2w window and boots the game core without crashing for a bounded run on the hidden test desktop (through a harness-style bounded launch, never directly visible).",
-        "Existing build-eu (SDL3), build-headless-eu and build-sdl-harness still configure and build unchanged; headless scenarios still pass.",
+        "build-headless-eu still configures and builds; headless scenarios still pass. The SDL3 builds (build-eu, build-sdl-harness) are not required to keep working.",
         "Without FE8_SDL2W_DIR the configure step fetches sdl2w at the pinned commit."
       ],
       "verification_commands": [
@@ -8697,21 +8699,238 @@
         "rationale": "Claude Sonnet implements (claude runner); Sol reviews (codex runner)."
       },
       "max_attempts": 2,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 2,
       "history": [
         {
           "event": "created",
           "timestamp": "2026-12-18T06:04:00Z",
           "note": "Created by facilitator from docs/DESIGN-SDL2W-PORT.md with owner approval."
+        },
+        {
+          "attempt": 1,
+          "started_at": "2026-12-18T07:03:13Z",
+          "finished_at": "2026-12-18T07:13:45Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\P8-02\\attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 270.96,
+            "status": "DONE",
+            "summary": "Added FE8_HOST=sdl2w (Windows only; other platforms error out). sdl2w comes from FE8_SDL2W_DIR when set. Otherwise it is fetched at FE8_SDL2W_TAG=62129197, which is the fe8-port head and carries a TODO(owner) to push it. The fetch path was not tried, since that commit isn't pushed yet. sdl2w builds as a static lib with staged headers, as vortexxe does. ImGui is fetched at the existing tag with the imgui_impl_sdl2 and imgui_impl_sdlrenderer2 backends. The five SDL2 DLLs are linked directly and delay-loaded, because lld only delay-loads a directly linked DLL, and without it they load early and EWRAM can't be mapped (error 487). They are copied next to fe8.exe. New port/src/host_sdl2w.cpp implements every Port_Host* function as a minimal stub: an sdl2w GPU window with resizable and no intermediate, the software frame shown integer-scaled, keyboard polling, file-based ROM and save, and a `--frames N` bound; audio, menu and harness hooks are stubs. CMakePresets.json has `windows` and `windows-harness`. docs/DESKTOP.md documents the build. Verified: fe8.exe has ImageBase 0x10000000, DllCharacteristics 0x8100 (no DYNAMICBASE or high-entropy), no .reloc section, and SDL2 (not SDL3) in the delay-import table. A bounded 600- and 900-frame run on the hidden test desktop loaded the EU ROM and exited 0, using a throwaway launcher in C:\\progs\\msys2\\tmp that reuses test_harness's desktop and supervision helpers. I didn't run the headless scenarios. The headless, SDL3 and sdl-harness builds were already up to date, so ninja had nothing to rebuild; I did not re-run those scenarios. No threads were added.",
+            "files_changed": [
+              "CMakeLists.txt",
+              "CMakePresets.json",
+              "port/src/host_sdl2w.cpp",
+              "docs/DESKTOP.md"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --preset windows",
+                "passed": true,
+                "notes": "Configures with FE8_SDL2W_DIR=C:/progs/sdl2w; fetches ImGui."
+              },
+              {
+                "command": "cmake --build build-windows",
+                "passed": true,
+                "notes": "fe8.exe links sdl2w and SDL2, with SDL2 delay-loaded. PE base 0x10000000, DllCharacteristics 0x8100, no .reloc."
+              },
+              {
+                "command": "cmake --preset windows-harness && cmake --build build-windows-harness",
+                "passed": true,
+                "notes": "The harness preset configures and builds."
+              },
+              {
+                "command": "bounded hidden-desktop launch (throwaway script using test_harness helpers): fe8.exe <EU ROM> --frames 600 and 900",
+                "passed": true,
+                "notes": "Window opened, ROM EU OK, clean exit 0 after the frame bound."
+              },
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "No work to do (up to date); headless scenarios not re-run."
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "No work to do (up to date)."
+              },
+              {
+                "command": "ninja -C build-sdl-harness -j4",
+                "passed": true,
+                "notes": "No work to do (up to date)."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 360.37,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "Both Windows presets built, the SDL2 executable booted on the hidden test desktop, and all 24 applicable headless runs passed. The pinned commit is unavailable on GitHub. The new target can also inherit OpenMP, and its ROM loader uses an unchecked file length.",
+            "acceptance_checks": [
+              {
+                "criterion": "The Windows preset builds an AMD64 executable with sdl2w, SDL2, and the fixed PE memory model.",
+                "passed": true,
+                "evidence": "Both Windows presets configured and built. LLVM tools confirmed linked sdl2w Window symbols, delay imports for all five SDL2 libraries, and no SDL3 import. The ImGui archive contains both SDL2 backend objects. The PE image base is 0x10000000, relocations are stripped, and DLL characteristics are 0x8100 with both ASLR flags clear, matching build-eu."
+              },
+              {
+                "criterion": "The executable opens an sdl2w window and boots the game core on the hidden test desktop.",
+                "passed": true,
+                "evidence": "Using test_harness.py's hidden-desktop and process-supervision helpers, I observed the game process's own window on fe8-tests. It logged ROM EU OK for the verified EU ROM and exited with status 0 at the 600-frame bound."
+              },
+              {
+                "criterion": "The existing SDL3, headless, and SDL harness builds configure and build, and headless scenarios still pass.",
+                "passed": true,
+                "evidence": "I reconfigured build-eu, build-headless-eu, and build-sdl-harness and built each with Ninja. All 24 applicable headless runs passed, including both full campaign routes, suspend/resume, and save-state restoration. The SDL3 harness also passed its same-build save-state hotkey round trip."
+              },
+              {
+                "criterion": "A fresh configure without FE8_SDL2W_DIR fetches the pinned commit from GitHub.",
+                "passed": false,
+                "evidence": "The HTTPS clone failed in the review environment's Schannel backend. An independent GitHub API request returned 422 with 'No commit found' for 62129197da0c092a9a1ed7ee257f56d1d190f3e7. With a temporary local Git mirror, the same FetchContent branch configured successfully and checked out that exact SHA."
+              },
+              {
+                "criterion": "The new frontend stays single-threaded and preserves existing platform paths.",
+                "passed": false,
+                "evidence": "The diff preserves the existing host branches, POSIX paths, ELF linker flags, and save-state implementation. I found no thread creation or Asyncify in the new frontend or checked sdl2w library sources, and no tracked ROMs or build artifacts. However, the shared CMake OpenMP branch still applies to sdl2w and can enable the software PPU's parallel scanline loop when OpenMP is installed."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "CMakeLists.txt:54",
+                "description": "The documented placeholder matches the local fe8-port head, but GitHub cannot resolve it. A checkout without FE8_SDL2W_DIR cannot satisfy the remote-fetch criterion.",
+                "required_fix": "Have the owner publish the pinned commit or supply a published equivalent with the required fe8-port changes. Verify a fresh configure with FE8_SDL2W_DIR empty and no dependency cache or mirror."
+              },
+              {
+                "severity": "major",
+                "file": "CMakeLists.txt:216",
+                "description": "The sdl2w host inherits optional OpenMP linkage through fe8_port. On a machine where CMake finds OpenMP, the software PPU can run scanlines on worker threads. The reviewed build stayed serial because OpenMP was unavailable.",
+                "required_fix": "Exclude FE8_HOST=sdl2w from OpenMP discovery and linkage while preserving the existing behavior of the other hosts."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/host_sdl2w.cpp:187",
+                "description": "The ROM loader ignores seek errors and uses ftell's result without validation. If ftell returns -1 and the stream can still be read, the code allocates one byte and passes the negative length converted to size_t to fread. Oversized files can also trigger unnecessary allocation before the core rejects them.",
+                "required_fix": "Check both seeks and reject failed, empty, or oversized lengths before allocating or reading. Use the core's ROM size limit and pass only a validated length to fread."
+              },
+              {
+                "severity": "minor",
+                "file": "CMakePresets.json:2",
+                "description": "The presets declare CMake 3.22 as the minimum, but preset schema version 6 requires CMake 3.25.",
+                "required_fix": "Use schema version 3, which supports the fields these presets use, or declare and document CMake 3.25 as the preset minimum."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-18T07:13:45Z",
+          "finished_at": "2026-12-18T07:17:39Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\P8-02\\attempt_2",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 33.23,
+            "status": "DONE",
+            "summary": "Fixed three of the four review findings. The fourth, the unpublished sdl2w pin, can't be fixed from here. The five required verification commands all build. I did not re-run the bounded fe8.exe launch or the headless scenarios this attempt. The only changes since attempt 1's verified run are the two edits below and the preset schema version.\n\n- **OpenMP:** CMakeLists.txt now skips OpenMP discovery and linkage when FE8_HOST=sdl2w. The other hosts behave as before.\n- **ROM loader:** port/src/host_sdl2w.cpp now checks both seeks and rejects a ROM whose length is not positive or is over 32 MiB, before it allocates or reads.\n- **Presets:** CMakePresets.json uses schema version 3, which fits the declared CMake 3.22 minimum.\n- **Open: unpublished pin:** FE8_SDL2W_TAG=62129197 is the local fe8-port head, and GitHub can't resolve it yet. The configure step without FE8_SDL2W_DIR therefore can't fetch sdl2w until the owner pushes fe8-port. The TODO(owner) note stays in place, and I did not push, since that is outward-facing. That acceptance criterion stays unmet until the push.",
+            "files_changed": [
+              "CMakeLists.txt",
+              "CMakePresets.json",
+              "port/src/host_sdl2w.cpp",
+              "docs/DESKTOP.md"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --preset windows",
+                "passed": true,
+                "notes": "configured"
+              },
+              {
+                "command": "cmake --build build-windows",
+                "passed": true,
+                "notes": "fe8.exe relinked with the fixes"
+              },
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "builds"
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "builds"
+              },
+              {
+                "command": "ninja -C build-sdl-harness -j4",
+                "passed": true,
+                "notes": "builds"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 201.1,
+            "verdict": "BLOCKED",
+            "summary": "The Windows build, hidden-desktop boot, and existing-host regression checks passed. Approval is blocked until the repository owner publishes the pinned sdl2w commit.",
+            "acceptance_checks": [
+              {
+                "criterion": "The Windows preset builds fe8.exe with sdl2w and SDL2 and preserves the fixed PE image layout.",
+                "passed": true,
+                "evidence": "The Windows configure and build commands succeeded. The link rule includes libfe8_sdl2w.a, and the AMD64 executable delay-imports SDL2 and all four requested extensions. SDL3 is absent from its import table. llvm-readobj reported image base 0x10000000, RELOCS_STRIPPED, an empty relocation directory, and both DYNAMIC_BASE and HIGH_ENTROPY_VA clear, matching build-eu."
+              },
+              {
+                "criterion": "The executable opens an sdl2w window and boots the game core in a bounded hidden-desktop run.",
+                "passed": true,
+                "evidence": "The test harness's hidden-desktop launcher ran both Windows preset binaries with --frames 180 and a 25-second timeout per run. Both logged creation of a 720×480 sdl2w window, renderer initialization, successful EU ROM loading, and clean SDL shutdown with exit code 0."
+              },
+              {
+                "criterion": "The existing SDL3, headless, and SDL harness builds still configure and build, and headless scenarios pass.",
+                "passed": true,
+                "evidence": "All three existing build directories reconfigured successfully and passed the requested Ninja commands. Six headless starter runs and three suspend/resume runs passed. The SDL3 harness passed the same-build savestate-combo round trip. The diff preserves the existing POSIX and Android build paths, fixed GBA mappings, and save-state code. No ROMs, build outputs, or frame dumps were tracked."
+              },
+              {
+                "criterion": "A fresh configure without FE8_SDL2W_DIR fetches the pinned sdl2w commit from GitHub.",
+                "passed": false,
+                "evidence": "A fresh configure with -DFE8_SDL2W_DIR= cloned the GitHub repository, then failed with 'unable to read tree' for 62129197da0c092a9a1ed7ee257f56d1d190f3e7. Redirecting the fetch to the local sdl2w checkout for a separate diagnostic succeeded and checked out that exact commit."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "CMakeLists.txt:54",
+                "description": "The pinned fe8-port commit is available locally but cannot be checked out from the configured GitHub repository.",
+                "required_fix": "The sdl2w repository owner must publish the pinned commit. Then rerun a fresh configure with -DFE8_SDL2W_DIR= against GitHub and verify the fetched HEAD."
+              }
+            ],
+            "blocked_reason": "The remaining acceptance check requires the sdl2w owner to publish commit 62129197da0c092a9a1ed7ee257f56d1d190f3e7. Publishing is outside the authorized review scope.",
+            "error": null
+          }
         }
-      ]
+      ],
+      "total_duration_sec": 865.84,
+      "facilitator_note": "Accepted 2026-12-18: the remaining fetch check passed after the owner pushed sdl2w fe8-port (pin moved to fbfd94b): a fresh configure with FE8_SDL2W_DIR empty fetched fbfd94b and built fe8.exe."
     },
     {
       "id": "P8-03",
       "phase": "Phase 8: sdl2w port (Windows)",
       "title": "Per-frame step: AgbInit/AgbStep and GameStep with reset/quit jumps",
-      "description": "docs/DESIGN-SDL2W-PORT.md is the authoritative design; read it first and follow its decisions (sections 2, 3, 7 and 'sdl2w baseline and changes'). Implement design section 2 / phase 2. Split AgbMain (src/main.c) into AgbInit() (everything before the while(1)) and AgbStep() (one loop iteration: ExecMainUpdate, SoftResetIfKeyComboPressed, Port_S2Frame, Port_HostFrameBoundary), keeping AgbMain as AgbInit(); for(;;) AgbStep(); with identical behaviour for the headless, SDL3 and Vita hosts. Add a port entry point (e.g. Port_GameStep() in port/src/main.c) that runs AgbStep until exactly one frame has been produced by Port_RunFrame (bounded retries for update routines that produce no frame), with the soft-reset and quit setjmp points moved so that a SoftReset longjmp returns to it and the next call re-runs AgbInit, and quit ends cleanly. The four frame waits (src/bm.c:354, src/banim-ekrbattle.c:235, src/banim-ekrbattlestarting.c:95, src/sioerror.c:32) must remain the last statement of their routines; add a debug check that Port_RunFrame never runs twice inside one step. Use Port_GameStep from host_sdl2w's sdl2w loop callback (Window::startRenderLoop with setInitTimeMax(0)); Port_HostPresent there only records the frame, Port_HostWaitFrame is a no-op (VSync paces). Save states keep happening at Port_HostFrameBoundary. Windows x86-64 only: do not build, run or measure any Vita target and do not touch Vita-only code paths. Single thread: add no threads of any kind (no std::thread, SDL_CreateThread, OpenMP, worker pools) and no Asyncify; the only code allowed on another thread is the SDL_mixer Mix_HookMusic copy from G2. The new frontend may use only SDL2 2.32, SDL2_image/mixer/ttf/gfx, sdl2w and ImGui (SDL2 backends). Toolchain: export PATH=/c/progs/msys2/ucrt64/bin:$PATH. Test ROM: see context.eu_rom_path. Do not commit, push or edit .omcl state.",
+      "description": "docs/DESIGN-SDL2W-PORT.md is the authoritative design; read it first and follow its decisions (sections 2, 3, 7 and 'sdl2w baseline and changes'). Implement design section 2 / phase 2. Split AgbMain (src/main.c) into AgbInit() (everything before the while(1)) and AgbStep() (one loop iteration: ExecMainUpdate, SoftResetIfKeyComboPressed, Port_S2Frame, Port_HostFrameBoundary), keeping AgbMain as AgbInit(); for(;;) AgbStep(); with identical behaviour for the headless host (the SDL3 and Vita hosts need not keep building; do not spend effort on them). Add a port entry point (e.g. Port_GameStep() in port/src/main.c) that runs AgbStep until exactly one frame has been produced by Port_RunFrame (bounded retries for update routines that produce no frame), with the soft-reset and quit setjmp points moved so that a SoftReset longjmp returns to it and the next call re-runs AgbInit, and quit ends cleanly. The four frame waits (src/bm.c:354, src/banim-ekrbattle.c:235, src/banim-ekrbattlestarting.c:95, src/sioerror.c:32) must remain the last statement of their routines; add a debug check that Port_RunFrame never runs twice inside one step. Use Port_GameStep from host_sdl2w's sdl2w loop callback (Window::startRenderLoop with setInitTimeMax(0)); Port_HostPresent there only records the frame, Port_HostWaitFrame is a no-op (VSync paces). Save states keep happening at Port_HostFrameBoundary. Windows x86-64 only: do not build, run or measure any Vita target and do not touch Vita-only code paths. Single thread: add no threads of any kind (no std::thread, SDL_CreateThread, OpenMP, worker pools) and no Asyncify; the only code allowed on another thread is the SDL_mixer Mix_HookMusic copy from G2. The new frontend may use only SDL2 2.32, SDL2_image/mixer/ttf/gfx, sdl2w and ImGui (SDL2 backends). Toolchain: export PATH=/c/progs/msys2/ucrt64/bin:$PATH. Test ROM: see context.eu_rom_path. Do not commit, push or edit .omcl state.",
       "depends_on": [
         "P8-02"
       ],
@@ -8752,7 +8971,7 @@
       "id": "P8-04",
       "phase": "Phase 8: sdl2w port (Windows)",
       "title": "sdl2w host, part 1: video, input, audio, saves and harness hooks (software PPU)",
-      "description": "docs/DESIGN-SDL2W-PORT.md is the authoritative design; read it first and follow its decisions (sections 2, 3, 7 and 'sdl2w baseline and changes'). Implement design section 3 (first half) in port/src/host_sdl2w.cpp, porting behaviour from port/src/host_sdl.c (SDL3) to SDL2/sdl2w; keep host_sdl.c building and untouched. Present the software PPU frame (streaming texture) with window scale, fullscreen toggle, integer scaling, smooth filter, letterboxing and auto widescreen from the window shape, using sdl2w's resizable window and getSdlWindow() from P8-01. Input: controllerAsKeys=false; keyboard from raw scancodes and SDL_GameController from raw events, with the existing settings.ini [keyboard]/[gamepad] bindings, stick dead zone, fast-forward (hold/toggle, button or axis), hot-plug and rumble. Audio (G2): SDL_mixer keeps the device; Port_HostQueueAudio fills a ring buffer resampled to 44.1 kHz with the existing drift correction, drained by Mix_HookMusic under SDL_LockAudio. Pacing: VSync plus the existing display-sync code. ROM loading/validation, SRAM saves (synchronous, same .tmp/.bak replacement), settings.ini load/save. Port every FE8_TEST_HARNESS hook (scenario mode, staged settings in the run dir, dump_ppm, dump_screen via SDL_RenderReadPixels, virtual key presses) so tools/port/test_harness.py --target sdl --exe build-windows-harness/fe8.exe works; extend test_harness.py only if needed to select that exe. Windows x86-64 only: do not build, run or measure any Vita target and do not touch Vita-only code paths. Single thread: add no threads of any kind (no std::thread, SDL_CreateThread, OpenMP, worker pools) and no Asyncify; the only code allowed on another thread is the SDL_mixer Mix_HookMusic copy from G2. The new frontend may use only SDL2 2.32, SDL2_image/mixer/ttf/gfx, sdl2w and ImGui (SDL2 backends). Toolchain: export PATH=/c/progs/msys2/ucrt64/bin:$PATH. Test ROM: see context.eu_rom_path. Do not commit, push or edit .omcl state.",
+      "description": "docs/DESIGN-SDL2W-PORT.md is the authoritative design; read it first and follow its decisions (sections 2, 3, 7 and 'sdl2w baseline and changes'). Implement design section 3 (first half) in port/src/host_sdl2w.cpp, porting behaviour from port/src/host_sdl.c (SDL3) to SDL2/sdl2w; host_sdl.c is the read-only reference: do not edit it, but it need not keep building. Present the software PPU frame (streaming texture) with window scale, fullscreen toggle, integer scaling, smooth filter, letterboxing and auto widescreen from the window shape, using sdl2w's resizable window and getSdlWindow() from P8-01. Input: controllerAsKeys=false; keyboard from raw scancodes and SDL_GameController from raw events, with the existing settings.ini [keyboard]/[gamepad] bindings, stick dead zone, fast-forward (hold/toggle, button or axis), hot-plug and rumble. Audio (G2): SDL_mixer keeps the device; Port_HostQueueAudio fills a ring buffer resampled to 44.1 kHz with the existing drift correction, drained by Mix_HookMusic under SDL_LockAudio. Pacing: VSync plus the existing display-sync code. ROM loading/validation, SRAM saves (synchronous, same .tmp/.bak replacement), settings.ini load/save. Port every FE8_TEST_HARNESS hook (scenario mode, staged settings in the run dir, dump_ppm, dump_screen via SDL_RenderReadPixels, virtual key presses) so tools/port/test_harness.py --target sdl --exe build-windows-harness/fe8.exe works; extend test_harness.py only if needed to select that exe. Windows x86-64 only: do not build, run or measure any Vita target and do not touch Vita-only code paths. Single thread: add no threads of any kind (no std::thread, SDL_CreateThread, OpenMP, worker pools) and no Asyncify; the only code allowed on another thread is the SDL_mixer Mix_HookMusic copy from G2. The new frontend may use only SDL2 2.32, SDL2_image/mixer/ttf/gfx, sdl2w and ImGui (SDL2 backends). Toolchain: export PATH=/c/progs/msys2/ucrt64/bin:$PATH. Test ROM: see context.eu_rom_path. Do not commit, push or edit .omcl state.",
       "depends_on": [
         "P8-03"
       ],
@@ -8764,7 +8983,7 @@
       "acceptance_criteria": [
         "All tools/port/scenarios/*.json that pass on --target sdl with build-sdl-harness/fe8.exe today also pass with build-windows-harness/fe8.exe (list both results); menu-driven scenarios may be deferred to P8-05 and must be named.",
         "Keyboard and controller bindings from an existing settings.ini work; controller buttons never also act as keyboard keys; audio plays without underruns in a bounded run (log queue level), with no threads of ours besides the Mix_HookMusic copy.",
-        "Window resize, fullscreen toggle, integer scaling and auto widescreen behave as in the SDL3 build (compare dump_screen captures at two window sizes)."
+        "Window resize, fullscreen toggle, integer scaling and auto widescreen behave as the SDL3 host (host_sdl.c) did: compare dump_screen captures at two window sizes against the expected layout (an existing SDL3 exe may be used for comparison if one still runs, but rebuilding SDL3 is not required)."
       ],
       "verification_commands": [
         "cmake --build build-windows",

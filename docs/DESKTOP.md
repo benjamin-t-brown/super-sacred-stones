@@ -117,6 +117,32 @@ To launch the windowed app without a ROM argument, place `fe8_eu.gba` next to
 `fe8.exe` (use `fe8_us.gba` for a USA build) or select your ROM in the file picker.
 CMake copies `SDL3.dll` next to `fe8.exe` during the build.
 
+### Windows: sdl2w frontend (in progress)
+
+The SDL3 host is being replaced by one built on
+[sdl2w](https://github.com/benjamin-t-brown/sdl2w) and SDL2 (see
+`docs/DESIGN-SDL2W-PORT.md`). So far it opens an sdl2w window and shows the
+software PPU's frame (no menu, audio or save states yet). Install the SDL2
+packages in the UCRT64 shell, then use the `windows` preset:
+
+```sh
+pacman -S --needed mingw-w64-ucrt-x86_64-{SDL2,SDL2_image,SDL2_mixer,SDL2_ttf,SDL2_gfx}
+export PATH=/c/progs/msys2/ucrt64/bin:$PATH
+cmake --preset windows            # Release, EU, build-windows/
+cmake --build build-windows
+./build-windows/fe8.exe "$rom" [--frames N]   # --frames: quit after N frames
+```
+
+- `windows-harness` is the same with `FE8_TEST_HARNESS=ON` (`build-windows-harness/`).
+- sdl2w comes from `FE8_SDL2W_DIR` (the presets use the development checkout
+  `C:/progs/sdl2w`, branch `fe8-port`). Without it (`-DFE8_SDL2W_DIR=`) CMake
+  fetches sdl2w at the commit pinned in `FE8_SDL2W_TAG`; the pin is the
+  `fe8-port` head, which the owner still has to push.
+- Dear ImGui is fetched at the same tag as the SDL3 build, with its SDL2 and
+  SDL_Renderer backends compiled in (not used yet).
+- The SDL2 DLLs are delay-loaded and copied next to `fe8.exe`; the image is at
+  `0x10000000` with ASLR and relocations off, as for the SDL3 build.
+
 ## 3. Headless host: fast test loop without a window
 
 ```sh

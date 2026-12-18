@@ -11,7 +11,7 @@ cmake_minimum_required(VERSION 3.22)
 project(fire_emblem_ss_recomp C ASM)
 
 set(FE8_REGION "us" CACHE STRING "Game region: us, eu")
-set(FE8_HOST "sdl" CACHE STRING "Frontend: sdl, headless or vita")
+set(FE8_HOST "sdl" CACHE STRING "Frontend: sdl, sdl2w, headless or vita")
 if(VITA OR FE8_HOST STREQUAL "vita")
     option(FE8_VITA_TEST "Enable Vita test input/warp/frame-dump hooks (never enable for release)" OFF)
 elseif(FE8_VITA_TEST)
@@ -45,6 +45,12 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 set(FE8_SDL3_TAG "release-3.4.18" CACHE STRING "SDL3 version fetched when no SDL3 is installed")
 set(FE8_IMGUI_TAG "v1.92.9b" CACHE STRING "Dear ImGui version (options menu)")
+# sdl2w frontend (docs/DESIGN-SDL2W-PORT.md): a local checkout for development,
+# otherwise fetched at a pinned commit.
+set(FE8_SDL2W_DIR "" CACHE PATH "Local sdl2w checkout (branch fe8-port); empty = fetch the pinned commit")
+# Head of the fe8-port branch on github.com/benjamin-t-brown/sdl2w; move it
+# when that branch changes.
+set(FE8_SDL2W_TAG "fbfd94bafffb3c5a74553672c5ca18a7cf2a5a4c" CACHE STRING "sdl2w commit fetched when FE8_SDL2W_DIR is empty")
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE RelWithDebInfo)
@@ -206,7 +212,7 @@ if(VITA OR FE8_HOST STREQUAL "vita")
         target_compile_definitions(fe8_port PRIVATE FE8_VITA_TEST=1)
     endif()
 endif()
-if(NOT ANDROID AND NOT VITA AND NOT FE8_HOST STREQUAL "vita")
+if(NOT ANDROID AND NOT VITA AND NOT FE8_HOST STREQUAL "vita" AND NOT FE8_HOST STREQUAL "sdl2w")
     find_package(OpenMP COMPONENTS C)
     if(OpenMP_C_FOUND)
         target_link_libraries(fe8_port PRIVATE OpenMP::OpenMP_C)
@@ -361,6 +367,99 @@ elseif(FE8_HOST STREQUAL "sdl")
     else()
         target_link_libraries(${FE8_EXE} PRIVATE SDL3::SDL3)
     endif()
+elseif(FE8_HOST STREQUAL "sdl2w")
+    if(NOT WIN32)
+        message(FATAL_ERROR "FE8_HOST=sdl2w is only available on Windows so far")
+    endif()
+    enable_language(CXX)
+    include(FetchContent)
+    # sdl2w, as a static library the way vortexxe builds it, with its headers
+    # staged under <build>/generated_include/lib/sdl2w.
+    if(FE8_SDL2W_DIR)
+        set(FE8_SDL2W_ROOT "${FE8_SDL2W_DIR}")
+    else()
+        FetchContent_Declare(sdl2w_repo
+            GIT_REPOSITORY https://github.com/benjamin-t-brown/sdl2w.git
+            GIT_TAG ${FE8_SDL2W_TAG})
+        FetchContent_MakeAvailable(sdl2w_repo)
+        set(FE8_SDL2W_ROOT "${sdl2w_repo_SOURCE_DIR}")
+    endif()
+    if(NOT EXISTS "${FE8_SDL2W_ROOT}/src/lib/Window.cpp")
+        message(FATAL_ERROR "sdl2w not found at ${FE8_SDL2W_ROOT}")
+    endif()
+    set(FE8_SDL2W_STAGED "${CMAKE_BINARY_DIR}/generated_include")
+    file(COPY "${FE8_SDL2W_ROOT}/src/lib/" DESTINATION "${FE8_SDL2W_STAGED}/lib/sdl2w"
+         FILES_MATCHING PATTERN "*.h")
+    find_path(FE8_SDL2_INCLUDE_DIR SDL.h PATH_SUFFIXES SDL2 REQUIRED)
+    add_library(fe8_sdl2w STATIC
+        ${FE8_SDL2W_ROOT}/src/lib/Window.cpp
+        ${FE8_SDL2W_ROOT}/src/lib/Draw.cpp
+        ${FE8_SDL2W_ROOT}/src/lib/Logger.cpp
+        ${FE8_SDL2W_ROOT}/src/lib/Store.cpp
+        ${FE8_SDL2W_ROOT}/src/lib/AssetLoader.cpp
+        ${FE8_SDL2W_ROOT}/src/lib/Events.cpp
+        ${FE8_SDL2W_ROOT}/src/lib/Animation.cpp
+        ${FE8_SDL2W_ROOT}/src/lib/L10n.cpp
+        ${FE8_SDL2W_ROOT}/src/lib/Init.cpp
+        ${FE8_SDL2W_ROOT}/src/lib/EmscriptenHelpers.cpp)
+    target_include_directories(fe8_sdl2w PRIVATE "${FE8_SDL2W_ROOT}/src/lib"
+                                       PUBLIC "${FE8_SDL2W_STAGED}" "${FE8_SDL2_INCLUDE_DIR}")
+    target_compile_features(fe8_sdl2w PUBLIC cxx_std_23)
+    target_compile_options(fe8_sdl2w PRIVATE -O2 -Wall)
+    set_target_properties(fe8_sdl2w PROPERTIES POSITION_INDEPENDENT_CODE OFF)
+    target_compile_options(fe8_sdl2w PRIVATE ${FE8_CODE_MODEL_FLAGS})
+
+    # Options menu: Dear ImGui with its SDL2 + SDL_Renderer backends (not used yet).
+    FetchContent_Declare(imgui
+        GIT_REPOSITORY https://github.com/ocornut/imgui.git
+        GIT_TAG ${FE8_IMGUI_TAG}
+        GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(imgui)
+    add_library(fe8_imgui STATIC
+        ${imgui_SOURCE_DIR}/imgui.cpp
+        ${imgui_SOURCE_DIR}/imgui_draw.cpp
+        ${imgui_SOURCE_DIR}/imgui_tables.cpp
+        ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+        ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl2.cpp
+        ${imgui_SOURCE_DIR}/backends/imgui_impl_sdlrenderer2.cpp)
+    target_include_directories(fe8_imgui PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends
+                                                ${FE8_SDL2_INCLUDE_DIR})
+    target_compile_definitions(fe8_imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS IMGUI_DISABLE_DEMO_WINDOWS
+                                               IMGUI_DISABLE_DEBUG_TOOLS)
+    target_compile_definitions(fe8_imgui PRIVATE IMGUI_DISABLE_WIN32_DEFAULT_CLIPBOARD_FUNCTIONS
+                                                  IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
+    set_target_properties(fe8_imgui PROPERTIES POSITION_INDEPENDENT_CODE OFF)
+
+    set(FE8_SDL2W_SOURCES port/src/host_sdl2w.cpp)
+    if(FE8_TEST_HARNESS)
+        list(APPEND FE8_SDL2W_SOURCES port/src/harness.c port/src/harness_config.c port/src/harness_json.c)
+    endif()
+    add_executable(fe8 ${FE8_SDL2W_SOURCES} packaging/windows/fe8.rc)
+    fe8_low_image(fe8)
+    set(FE8_EXE fe8)
+    if(FE8_TEST_HARNESS)
+        target_compile_definitions(fe8 PRIVATE FE8_TEST_HARNESS=1)
+    endif()
+    target_compile_options(fe8 PRIVATE $<$<COMPILE_LANGUAGE:C>:-std=gnu11> -Wall -Wextra)
+    target_compile_options(fe8 PRIVATE ${FE8_CODE_MODEL_FLAGS})
+    string(TOLOWER "${FE8_REGION}" FE8_REGION_LOWER)
+    target_compile_definitions(fe8 PRIVATE FE8_ROM_REGION_LOWER="${FE8_REGION_LOWER}")
+    target_compile_features(fe8 PRIVATE cxx_std_23)
+    # Loading the Win32 GUI DLLs reserves low memory. Delay all SDL DLLs until
+    # the GBA mappings exist: LLD delay-loads a DLL when it is linked directly
+    # (SDL2_* pull in SDL2.dll at load time otherwise).
+    get_filename_component(FE8_SDL2_BIN_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    set(FE8_SDL2_DLLS SDL2_image.dll SDL2_ttf.dll SDL2_mixer.dll libSDL2_gfx-1-0-0.dll SDL2.dll)
+    set(FE8_SDL2_DLL_PATHS)
+    foreach(dll ${FE8_SDL2_DLLS})
+        list(APPEND FE8_SDL2_DLL_PATHS "${FE8_SDL2_BIN_DIR}/${dll}")
+        target_link_options(fe8 PRIVATE "-Wl,--delayload=${dll}")
+        add_custom_command(TARGET fe8 POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${FE8_SDL2_BIN_DIR}/${dll}" "$<TARGET_FILE_DIR:fe8>"
+            VERBATIM)
+    endforeach()
+    target_link_libraries(fe8 PRIVATE fe8_port fe8_game fe8_port fe8_sdl2w fe8_imgui
+        ${FE8_SDL2_DLL_PATHS} delayimp)
 elseif(FE8_HOST STREQUAL "vita")
     if(NOT VITA)
         message(FATAL_ERROR "FE8_HOST=vita requires the VitaSDK CMake toolchain")
@@ -461,5 +560,5 @@ elseif(FE8_HOST STREQUAL "vita")
         DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/fe8_vita.stamp)
     set(FE8_EXE fe8_vita)
 else()
-    message(FATAL_ERROR "FE8_HOST must be sdl, headless or vita")
+    message(FATAL_ERROR "FE8_HOST must be sdl, sdl2w, headless or vita")
 endif()
