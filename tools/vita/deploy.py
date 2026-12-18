@@ -732,9 +732,11 @@ def decode_crash_dump(path: Path, elf: Path | None = None) -> str:
     # Fallback: psp2dmp is a gzip-compressed ELF core file. Its
     # THREAD_REG_INFO note is a 12-byte header, then per thread its UID and
     # r0-r15 (SP at 0x44, LR at 0x48, PC at 0x4C of the note). Map PC and LR to
-    # the linked ELF with addr2line. A data abort can be imprecise (the PC is a
-    # few instructions past the faulting access), so the registers are listed
-    # too: a raw 0x08xxxxxx value is an untranslated GBA ROM pointer.
+    # the linked ELF with addr2line. The system loads the app's code at a
+    # different base on each launch (MODULE_INFO has it), so addresses are
+    # moved back to the ELF's link address first. A data abort can be imprecise
+    # (the PC is a few instructions past the faulting access), so the registers
+    # are listed too: a raw 0x08xxxxxx value is an untranslated GBA ROM pointer.
     try:
         data = path.read_bytes()
         if data[:2] == b"\x1f\x8b":
@@ -744,6 +746,7 @@ def decode_crash_dump(path: Path, elf: Path | None = None) -> str:
     raw_pc = None
     raw_lr = None
     regs = None
+    text_base = None
     if data[:4] == b"\x7fELF" and len(data) >= 52:
         e_phoff = struct.unpack_from("<I", data, 28)[0]
         e_phentsize, e_phnum = struct.unpack_from("<HH", data, 42)
@@ -759,16 +762,17 @@ def decode_crash_dump(path: Path, elf: Path | None = None) -> str:
                 name = data[pos + 12:pos + 12 + namesz].rstrip(b"\0")
                 desc_off = pos + 12 + ((namesz + 3) // 4 * 4)
                 desc = data[desc_off:desc_off + descsz]
-                if name == b"THREAD_REG_INFO" and len(desc) >= 0x50:
+                if name == b"MODULE_INFO" and text_base is None:
+                    at = desc.find(b"fe8_vita\0")
+                    if at >= 0 and at + 0x38 <= len(desc):
+                        text_base = struct.unpack_from("<I", desc, at + 0x34)[0]
+                if name == b"THREAD_REG_INFO" and len(desc) >= 0x50 and raw_pc is None:
                     candidate = struct.unpack_from("<16I", desc, 0x10)
                     if 0x81000000 <= candidate[15] < 0x90000000:
                         regs = candidate
                         raw_pc = candidate[15] & ~1
                         raw_lr = candidate[14] & ~1
-                        break
                 pos = desc_off + ((descsz + 3) // 4 * 4)
-            if raw_pc is not None:
-                break
     if raw_pc is None:
         match = re.search(r"-0x([0-9a-fA-F]+)-", path.name)
         if match:
@@ -781,7 +785,20 @@ def decode_crash_dump(path: Path, elf: Path | None = None) -> str:
         candidate = Path(vitasdk) / "bin" / ("arm-vita-eabi-addr2line.exe" if os.name == "nt" else "arm-vita-eabi-addr2line")
         if candidate.is_file():
             addr2line = str(candidate)
+    delta = 0
+    if text_base is not None and elf and Path(elf).is_file():
+        image = Path(elf).read_bytes()
+        if image[:4] == b"\x7fELF":
+            phoff = struct.unpack_from("<I", image, 28)[0]
+            phentsize, phnum = struct.unpack_from("<HH", image, 42)
+            for index in range(phnum):
+                p_type, _off, p_vaddr = struct.unpack_from("<3I", image, phoff + index * phentsize)
+                if p_type == 1:
+                    delta = text_base - p_vaddr
+                    break
+
     def symbolize(address: int) -> str:
+        address -= delta
         if not (addr2line and elf and Path(elf).is_file()):
             return ""
         try:
@@ -793,6 +810,8 @@ def decode_crash_dump(path: Path, elf: Path | None = None) -> str:
             return f"addr2line failed: {error}"
 
     text = f"{path.name}: raw PC 0x{raw_pc:08x}"
+    if delta:
+        text += f" (code loaded at +0x{delta:x})"
     mapped = symbolize(raw_pc)
     if mapped:
         text += f" -> {mapped}"

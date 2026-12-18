@@ -144,6 +144,12 @@ if(VITA OR FE8_HOST STREQUAL "vita")
     # sections let packaging/vita/fe8_vita.ld collect only fe8_game archive
     # members into fe8_data/fe8_bss.
     target_compile_options(fe8_game PRIVATE $<$<COMPILE_LANGUAGE:C>:-fdata-sections>)
+    # GCC emits a file's globals in reverse order; the game overruns buffers
+    # into the next variable and indexes one side's buffer from the other's
+    # (gBanimScrLeft + 0x2A00), relying on the GBA's source-order layout, as
+    # the desktop (clang) build keeps it. Without this the enemy's battle
+    # animation read garbage and level-up screens crashed on the Vita.
+    target_compile_options(fe8_game PRIVATE $<$<COMPILE_LANGUAGE:C>:-fno-toplevel-reorder>)
 endif()
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|amd64")
     # The game's globals and ROM tables sit at their GBA addresses, which are

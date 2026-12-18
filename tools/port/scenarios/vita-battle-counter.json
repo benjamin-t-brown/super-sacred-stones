@@ -1,0 +1,189 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {
+    "source": "new",
+    "slot": 0
+  },
+  "start": {
+    "chapter_id": 2,
+    "animations": true,
+    "language": "en"
+  },
+  "limits": {
+    "frames": 6500,
+    "step_frames": 4200,
+    "wall_seconds": 150
+  },
+  "steps": [
+    {
+      "id": "combat-fixture",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "edit_units",
+      "units": [
+        {
+          "op": "edit",
+          "select": {
+            "charId": 1,
+            "faction": "blue"
+          },
+          "x": 2,
+          "y": 2,
+          "ranks": {
+            "sword": 251
+          },
+          "items": [
+            {
+              "itemId": 9
+            }
+          ]
+        },
+        {
+          "op": "edit",
+          "select": {
+            "unitId": 129
+          },
+          "x": 2,
+          "y": 3,
+          "stats": {
+            "maxHp": 30,
+            "hp": 30
+          },
+          "items": [
+            {
+              "itemId": 31
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "select-eirika",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "confirm-tile",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "choose-attack",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "choose-weapon",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "confirm-target",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "cap4300",
+      "at": {
+        "frame": 4300
+      },
+      "op": "dump_ppm",
+      "name": "cap4300"
+    },
+    {
+      "id": "cap4600",
+      "at": {
+        "frame": 4600
+      },
+      "op": "dump_ppm",
+      "name": "cap4600"
+    },
+    {
+      "id": "cap4900",
+      "at": {
+        "frame": 4900
+      },
+      "op": "dump_ppm",
+      "name": "cap4900"
+    },
+    {
+      "id": "cap5200",
+      "at": {
+        "frame": 5200
+      },
+      "op": "dump_ppm",
+      "name": "cap5200"
+    },
+    {
+      "id": "cap5500",
+      "at": {
+        "frame": 5500
+      },
+      "op": "dump_ppm",
+      "name": "cap5500"
+    },
+    {
+      "id": "cap5800",
+      "at": {
+        "frame": 5800
+      },
+      "op": "dump_ppm",
+      "name": "cap5800"
+    },
+    {
+      "id": "cap6100",
+      "at": {
+        "frame": 6100
+      },
+      "op": "dump_ppm",
+      "name": "cap6100"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "prologue",
+      "kind": "reach_chapter",
+      "chapter_id": 2,
+      "by_frame": 4200
+    },
+    {
+      "id": "survive",
+      "kind": "survive_frames",
+      "frames": 6400
+    }
+  ],
+  "display": {
+    "widescreen": true,
+    "unit_panel": true,
+    "threat_indicators": true,
+    "map_battle_stats": true
+  }
+}

@@ -63,6 +63,12 @@ int PortConfig_WideWidth(int widescreen, float screenAspect)
     switch (widescreen) {
     case PORT_WIDE_AUTO:
         width = (int)(160.0f * screenAspect + 0.5f);
+#ifdef __vita__
+        // 960x544 (30:17) is a hair narrower than 16:9 and gives 282, just
+        // short of the 284 the unit panel needs; use 16:9 (2 px letterbox).
+        if (width >= 280 && width < 284)
+            width = 284;
+#endif
         break;
     case PORT_WIDE_16_10: width = 256; break;
     case PORT_WIDE_16_9: width = 284; break; // 160 * 16 / 9 = 284.4
