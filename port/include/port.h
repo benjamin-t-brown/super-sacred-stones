@@ -149,8 +149,12 @@ bool Port_HostScenarioPaced(void);
 // True when a paced scenario must write its SRAM for real, through the
 // background save writer, instead of keeping it in memory (test/realsaves.txt).
 bool Port_HostScenarioRealSaves(void);
-// Count one real scenario save write (reported with the perf block).
-void Port_HostPerfNoteSave(void);
+// Save writes that completed (reached the card) since Port_HostPerfSaveBaseline;
+// the count is reported with the perf block ("perf real saves"). Call once,
+// at the end of the timed range.
+unsigned Port_HostPerfNoteSaveCompletions(void);
+// Start counting save completions here (the start of the graded frame range).
+void Port_HostPerfSaveBaseline(void);
 // Close the current frame-time window (called at trace boundaries).
 void Port_HostPerfFlush(void);
 // Write all closed windows (and per-stage timings) to the log in one block.
@@ -224,11 +228,15 @@ const char* Port_StateResultText(PortStateResult result);
 void Port_Log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 #ifdef FE8_VITA
 // Write the queued log lines now (the Vita logs from a background thread).
-void Port_VitaLogFlush(void);
+bool Port_VitaLogFlush(void);
 // Save-file writes run on a worker thread: these queue a copy of a file and
 // wait for the queue to reach the memory card (quit, suspend).
 void Port_VitaWriteFileAsync(const char* path, const uint8_t* data, size_t size);
-void Port_VitaWriteFlush(void);
+bool Port_VitaWriteFlush(void);
+#ifdef FE8_VITA_TEST
+// Writes that have really reached the memory card so far (test builds only).
+unsigned Port_VitaWriteCommitCount(void);
+#endif
 #endif
 _Noreturn void Port_Fatal(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 

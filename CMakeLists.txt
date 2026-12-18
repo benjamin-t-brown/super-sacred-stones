@@ -392,7 +392,7 @@ elseif(FE8_HOST STREQUAL "vita")
                                                IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
     target_link_libraries(fe8_imgui PUBLIC SDL3::SDL3)
 
-    set(FE8_SDL_SOURCES port/src/host_sdl.c port/src/config.c port/src/menu.cpp)
+    set(FE8_SDL_SOURCES port/src/host_sdl.c port/src/config.c port/src/menu.cpp port/src/save_writer.c)
     if(FE8_TEST_HARNESS)
         list(APPEND FE8_SDL_SOURCES port/src/harness.c port/src/harness_config.c port/src/harness_json.c)
     endif()

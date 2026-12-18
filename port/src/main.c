@@ -96,23 +96,19 @@ int Port_NewGameChapter(void)
 
 #ifdef FE8_VITA
 #define VITA_LOG_MAX_BYTES (128u * 1024u)
-// Appends `len` bytes (plus a newline when `newline`) to the region log,
-// rotating it to .old when it would pass VITA_LOG_MAX_BYTES.
+// Appends bytes to the region log, rotating it to .old when it would pass
+// VITA_LOG_MAX_BYTES. VitaLogEmit owns the file: it checks every write result,
+// finishes partial writes and keeps whatever did not reach the card for the
+// next attempt.
+enum { VITA_LOG_QUEUE_BYTES = 32 * 1024 };
 static SceUID sLogFileMutex = -1;
-static void VitaLogWriteLocked(const char* data, size_t len, bool newline);
+static char sLogRetry[2 * VITA_LOG_QUEUE_BYTES + 128]; /* unwritten data, oldest first */
+static size_t sLogRetryLen;
+static unsigned sLogWriteFailures; /* failed attempts, reported by the next success */
+static unsigned sLogDropped;      /* bytes that did not fit the retry buffer */
 
-static void VitaLogWrite(const char* data, size_t len, bool newline)
-{
-    if (sLogFileMutex < 0)
-        sLogFileMutex = sceKernelCreateMutex("fe8_log_file", 0, 0, NULL);
-    if (sLogFileMutex >= 0)
-        sceKernelLockMutex(sLogFileMutex, 1, NULL);
-    VitaLogWriteLocked(data, len, newline);
-    if (sLogFileMutex >= 0)
-        sceKernelUnlockMutex(sLogFileMutex, 1);
-}
-
-static void VitaLogWriteLocked(const char* data, size_t len, bool newline)
+// One open/append/close of `data`; returns how many bytes reached the file.
+static size_t VitaLogWriteChunk(const char* data, size_t len)
 {
     static bool sDirReady;
     static bool sSizeKnown;
@@ -143,7 +139,7 @@ static void VitaLogWriteLocked(const char* data, size_t len, bool newline)
         sSizeKnown = true;
     }
     bool truncate = false;
-    if (sLogBytes + len + (newline ? 1 : 0) > VITA_LOG_MAX_BYTES) {
+    if (sLogBytes + len > VITA_LOG_MAX_BYTES) {
         char oldPath[112];
         snprintf(oldPath, sizeof(oldPath), "%s.old", path);
         sceIoRemove(oldPath);
@@ -157,19 +153,90 @@ static void VitaLogWriteLocked(const char* data, size_t len, bool newline)
     SceUID fd = sceIoOpen(path,
         truncate ? (SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC)
                  : (SCE_O_WRONLY | SCE_O_CREAT | SCE_O_APPEND), 0666);
-    if (fd >= 0) {
-        sceIoWrite(fd, data, (SceSize)len);
-        if (newline)
-            sceIoWrite(fd, "\n", 1);
-        sceIoClose(fd);
-        sLogBytes += (unsigned)len + (newline ? 1u : 0u);
+    if (fd < 0)
+        return 0;
+    size_t done = 0;
+    while (done < len) {
+        const int n = sceIoWrite(fd, data + done, (SceSize)(len - done));
+        if (n <= 0)
+            break;
+        done += (size_t)n;
     }
+    if (sceIoClose(fd) < 0)
+        done = 0; /* unknown state: keep it all for a retry (may repeat) */
+    sLogBytes += (unsigned)done;
+    return done;
+}
+
+// Appends to the retained data. Bytes already accepted are never evicted: when
+// the buffer is full the newest bytes are dropped and counted, and the count
+// is written into the log (and makes the next flush report failure).
+static void VitaLogKeep(const char* data, size_t len)
+{
+    const size_t room = sizeof(sLogRetry) - sLogRetryLen;
+    const size_t take = len < room ? len : room;
+    memcpy(sLogRetry + sLogRetryLen, data, take);
+    sLogRetryLen += take;
+    sLogDropped += (unsigned)(len - take);
+}
+
+// Writes the retained data, then `data`. Returns false when anything is still
+// unwritten (it is kept and retried by the next call) or was lost since the
+// last call.
+static bool VitaLogEmit(const char* data, size_t len)
+{
+    if (sLogFileMutex < 0)
+        sLogFileMutex = sceKernelCreateMutex("fe8_log_file", 0, 0, NULL);
+    if (sLogFileMutex >= 0)
+        sceKernelLockMutex(sLogFileMutex, 1, NULL);
+    const bool lossSeen = sLogDropped != 0;
+    bool ok = true;
+    if (sLogRetryLen) {
+        const size_t n = VitaLogWriteChunk(sLogRetry, sLogRetryLen);
+        if (n < sLogRetryLen) {
+            memmove(sLogRetry, sLogRetry + n, sLogRetryLen - n);
+            sLogRetryLen -= n;
+            ok = false;
+        } else {
+            sLogRetryLen = 0;
+        }
+    }
+    if (ok && (sLogWriteFailures || sLogDropped)) {
+        char note[96];
+        const int m = snprintf(note, sizeof(note), "log: %u write failures, %u bytes lost\n", sLogWriteFailures,
+                               sLogDropped);
+        const size_t n = VitaLogWriteChunk(note, (size_t)m);
+        if (n > 0) {
+            // Whatever part of the notice did not land is retried ahead of the data.
+            sLogWriteFailures = 0;
+            sLogDropped = 0;
+            if (n < (size_t)m) {
+                VitaLogKeep(note + n, (size_t)m - n);
+                ok = false;
+            }
+        } else {
+            ok = false;
+        }
+    }
+    if (ok && len) {
+        const size_t n = VitaLogWriteChunk(data, len);
+        if (n < len) {
+            VitaLogKeep(data + n, len - n);
+            ok = false;
+        }
+    } else if (len) {
+        VitaLogKeep(data, len);
+    }
+    if (!ok)
+        sLogWriteFailures++;
+    if (sLogFileMutex >= 0)
+        sceKernelUnlockMutex(sLogFileMutex, 1);
+    return ok && !lossSeen;
 }
 
 // Log lines are queued and written by a low-priority thread: opening,
 // appending to and closing a file on the memory card takes ~45 ms, which is
 // three frames of stall (and an audio underrun) for every line the game logs.
-enum { VITA_LOG_QUEUE_BYTES = 32 * 1024 };
 static char sLogQueue[VITA_LOG_QUEUE_BYTES];
 static unsigned sLogQueued;
 static unsigned sLogLost;
@@ -184,7 +251,7 @@ static int sLogThreadState; /* 0 = not started, 1 = running, -1 = synchronous */
 // drains the rest itself).
 static SceUID sLogDrainMutex = -1;
 
-static void VitaLogDrainLocked(void)
+static bool VitaLogDrainLocked(void)
 {
     static char batch[VITA_LOG_QUEUE_BYTES + 65];
     unsigned len;
@@ -198,18 +265,19 @@ static void VitaLogDrainLocked(void)
         sLogLost = 0;
     }
     sceKernelUnlockMutex(sLogQueueMutex, 1);
-    if (len) {
-        batch[len] = '\0';
+    batch[len] = '\0';
+    if (len)
         sceClibPrintf("%s", batch);
-        VitaLogWrite(batch, len, false);
-    }
+    // Also retries data a previous failed write kept, even when nothing is new.
+    return VitaLogEmit(batch, len);
 }
 
-static void VitaLogDrain(void)
+static bool VitaLogDrain(void)
 {
     sceKernelLockMutex(sLogDrainMutex, 1, NULL);
-    VitaLogDrainLocked();
+    const bool ok = VitaLogDrainLocked();
     sceKernelUnlockMutex(sLogDrainMutex, 1);
+    return ok;
 }
 
 static int VitaLogThread(SceSize args, void* argp)
@@ -235,10 +303,12 @@ static bool VitaLogStart(void)
     return thread >= 0 && sceKernelStartThread(thread, 0, NULL) >= 0;
 }
 
-void Port_VitaLogFlush(void)
+// Returns false when log data is still not on the card (it stays retained).
+bool Port_VitaLogFlush(void)
 {
     if (sLogThreadState == 1)
-        VitaLogDrain();
+        return VitaLogDrain();
+    return VitaLogEmit(NULL, 0);
 }
 
 static void Port_VitaLog(const char* line)
@@ -246,8 +316,10 @@ static void Port_VitaLog(const char* line)
     if (sLogThreadState == 0)
         sLogThreadState = VitaLogStart() ? 1 : -1;
     if (sLogThreadState < 0) {
-        sceClibPrintf("%s\n", line);
-        VitaLogWrite(line, strlen(line), true);
+        char text[1100];
+        const int n = snprintf(text, sizeof(text), "%s\n", line);
+        sceClibPrintf("%s", text);
+        VitaLogEmit(text, (size_t)(n < (int)sizeof(text) ? n : (int)sizeof(text) - 1));
         return;
     }
     const unsigned len = (unsigned)strlen(line);
@@ -269,12 +341,12 @@ static void Port_VitaLog(const char* line)
 void Port_VitaLogBlock(const char* text, size_t len)
 {
     if (sLogThreadState != 1) {
-        VitaLogWrite(text, len, false);
+        VitaLogEmit(text, len);
         return;
     }
     sceKernelLockMutex(sLogDrainMutex, 1, NULL);
     VitaLogDrainLocked();
-    VitaLogWrite(text, len, false);
+    VitaLogEmit(text, len);
     sceKernelUnlockMutex(sLogDrainMutex, 1);
 }
 #endif

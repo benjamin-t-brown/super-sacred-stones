@@ -7611,36 +7611,386 @@
         "rationale": "Claude Sonnet implements (claude runner, competent tier); Sol reviews (codex runner, competent tier)."
       },
       "max_attempts": 2,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 2,
       "history": [
         {
           "event": "created",
           "timestamp": "2026-12-17T23:37:55Z",
           "note": "Created by facilitator with user approval (option A) from Sol's V5-18 attempt-2 review, with the user's save model."
+        },
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T23:38:05Z",
+          "finished_at": "2026-12-17T23:57:57Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\V5-19\\attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 722.97,
+            "status": "DONE",
+            "summary": "Removed the Vita power callback and the TERMINATING/BACKGROUND save flush, so a PS-button suspend only pauses. Orderly quit still flushes.\n\n- **Save writer:** the bookkeeping now lives in a new platform-neutral core, port/src/save_writer.c/.h, with generation numbers and a committed watermark. Coalescing over a pending request never advances the watermark. A failed write is retained and retried by the next flush or request. Port_VitaWriteFlush now returns bool: true only once the newest generation is committed, false (logged) after 3 failed retries or a timeout. The synchronous fallback runs under the IO lock, keeps a copy of a failed write for retry, and never marks it settled. The .tmp/.bak replacement and startup recovery are unchanged.\n- **Offline check:** tools/port/save_writer_test.c plus tools/port/save_writer_test.py cover coalescing during an in-flight write, a failed write retained and retried, a newer request superseding a failed one, and the synchronous fallback. The check passes.\n- **Logger (port/src/main.c):** every write result is checked and partial writes are completed. Unwritten data is kept in a retry buffer and written first on the next drain. Port_VitaLogFlush returns bool, false while data is unwritten. After a failure, the next successful write adds a \"write failures\" note to the log.\n- **Perf scenario:** the harness counts successful commits (Port_VitaWriteCommitCount) from the first timed frame and snapshots the count at run_end, before the flush. It fails the run if fewer than 5 completions landed, or if the flush fails. The final SRAM readback is kept.\n- **Docs:** packaging/vita/README.md describes the new save model, the logger behaviour and the offline check.\n- **Hardware (Vita at 192.168.0.148, nosleep on):**\n  - vita-perf-save, paced: worst frame 16.85 ms, 0 slow frames, 0 underruns, 14 write completions counted.\n  - The three paced perf scenarios averaged 16.74 ms with 0 slow frames and 0 underruns. The worst frame was 18.07 ms, in a battle.\n  - All five vita-*.json functional scenarios pass on vita-hw, vita3k and headless.\n- **Not done:** I did not explicitly check that the release VPK has no harness or perf hooks. I only confirmed build-vita-eu compiles; save_writer.c has no harness code.\n- **Warnings:** the builds print existing -Wformat-truncation warnings in second_screen.c. I did not touch that file.\n- **Cleanup:** no processes of mine are left running. The harness quit the app after each run.\n\nI did not edit .omcl or commit.",
+            "files_changed": [
+              "CMakeLists.txt",
+              "port/include/port.h",
+              "port/src/host_sdl.c",
+              "port/src/main.c",
+              "port/src/harness.c",
+              "port/src/save_writer.c",
+              "port/src/save_writer.h",
+              "tools/port/save_writer_test.c",
+              "tools/port/save_writer_test.py",
+              "tools/port/test_harness.py",
+              "packaging/vita/README.md"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-vita-eu",
+                "passed": true,
+                "notes": "release VPK builds; only pre-existing second_screen.c warnings"
+              },
+              {
+                "command": "cmake --build build-vita-test-eu",
+                "passed": true,
+                "notes": "no new warnings"
+              },
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": ""
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": ""
+              },
+              {
+                "command": "ninja -C build-sdl-harness -j4",
+                "passed": true,
+                "notes": ""
+              },
+              {
+                "command": "python3 -I tools/port/save_writer_test.py",
+                "passed": true,
+                "notes": "coalescing in flight, failed write retained and retried, synchronous fallback"
+              },
+              {
+                "command": "test_harness.py --target vita-hw --vita-realtime vita-suspend-prologue + vita-perf-save",
+                "passed": true,
+                "notes": "avg 16.74 ms, worst 16.85 ms, 0 slow frames, 0 underruns, 14 completions counted"
+              },
+              {
+                "command": "test_harness.py --target vita-hw (5 vita-*.json functional scenarios)",
+                "passed": true,
+                "notes": "all pass"
+              },
+              {
+                "command": "test_harness.py --target vita-hw --vita-realtime perf-map, perf-battle-anim, perf-battle-map",
+                "passed": true,
+                "notes": "avg 16.74 ms, 0 slow frames, 0 underruns, worst 18.07 ms"
+              },
+              {
+                "command": "test_harness.py --target headless and --target vita3k (5 vita-*.json functional scenarios)",
+                "passed": true,
+                "notes": "all pass on both"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 469.4,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "All five builds and all nine Vita scenarios passed on hardware, Vita3K, and headless. The hardware timing targets were met. Save and log failure handling, the paced save completion window, and release instrumentation still need changes.",
+            "acceptance_checks": [
+              {
+                "criterion": "PS-button suspend only pauses, and orderly quit still flushes SRAM",
+                "passed": true,
+                "evidence": "The source diff removes the Vita power callback and all three background and terminating event cases. SDL_EVENT_QUIT and the end of Port_Main still flush saves. Physical PS-button operation was not exercised."
+              },
+              {
+                "criterion": "Offline coverage of in-flight coalescing and failed writes",
+                "passed": true,
+                "evidence": "The supplied save_writer_test.py passed its in-flight coalescing, failed-write retention and retry, and synchronous fallback cases."
+              },
+              {
+                "criterion": "Flush success covers the target generation, failures are retained and retried, and saves survive interruption",
+                "passed": false,
+                "evidence": "The in-flight and synchronous write paths share an I/O lock. Separate fault probes showed a flush giving up after one actual write attempt and a flush succeeding after a failed write to another path was discarded. The replacement path lacks a checked durability barrier, and startup accepts a short primary save without trying the backup."
+              },
+              {
+                "criterion": "Log writes complete partial writes, retain unwritten bytes, and report failed flushes",
+                "passed": false,
+                "evidence": "The short-write loop advances by the bytes written. With opens forced to fail for three 32 KiB batches, recovery wrote 65,664 of 98,304 bytes and still reported a successful flush. The final quit path discards the flush result."
+              },
+              {
+                "criterion": "The paced save scenario requires five successful completions within the measured frame range and reads back SRAM",
+                "passed": false,
+                "evidence": "The hardware run reported 14 completions and produced a 65,536-byte run.sav with run_end status 0. Port_HostShutdown flushes before Harness_Close takes the completion snapshot, so the count can include writes completed after the last measured frame."
+              },
+              {
+                "criterion": "All nine Vita scenarios pass across the three targets and paced hardware meets the timing and audio limits",
+                "passed": true,
+                "evidence": "Nine scenarios passed on each of vita-hw, Vita3K, and headless. The four paced hardware runs averaged 16.743 ms with zero frames over 20 ms and zero underruns. The save run peaked at 16.93 ms. The other three peaked at 16.83, 18.05, and 16.83 ms."
+              },
+              {
+                "criterion": "The release VPK contains no harness or performance instrumentation",
+                "passed": false,
+                "evidence": "The release VPK contains eboot.bin and param.sfo, and eboot.bin matches the rebuilt SELF. The release ELF has no harness symbols or perf report strings but still contains Port_VitaWriteCommitCount, SaveWriter_CommitCount, and sCommits."
+              },
+              {
+                "criterion": "Builds, fixed-address Windows headers, non-Vita parity, and repository hygiene",
+                "passed": true,
+                "evidence": "All five requested build commands succeeded. The three Windows executables are AMD64 at 0x10000000 with relocations stripped and both ASLR flags clear. The diff preserves the fixed mappings, POSIX linker settings, Android paths, and save-state format. The same-build SDL savestate-combo passed. No ROMs or generated output were added to tracking."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/src/host_sdl.c:1983",
+                "description": "Shutdown drains the writer before Harness_Close records run_end. A write that finishes only because teardown waited can satisfy the five-completion minimum. The baseline also precedes map_ready, which begins the interval graded by the runner.",
+                "required_fix": "Tie completion accounting to both boundaries of the graded frame range. Capture the final count before teardown, then flush and verify the final SRAM. Add a check that a teardown-only completion cannot satisfy the minimum."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/save_writer.c:175",
+                "description": "The retry budget counts wake signals while a failed job is pending. A delayed worker can exhaust the budget before it starts a retry. The synchronous fallback can also discard a failed SRAM image if its second allocation fails.",
+                "required_fix": "Count completed retry attempts and apply the timeout while waiting for worker progress. Reserve storage for the latest SRAM image so an allocation failure followed by an I/O failure leaves it available for retry."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/save_writer.c:105",
+                "description": "A request for a different path ignores the result of flushing the previous path and discards its pending data. A fault probe kept path A failing, committed path B, and got a successful flush even though A never committed.",
+                "required_fix": "Only coalesce requests for the same destination. Preserve uncovered writes for other destinations or explicitly reject those requests and propagate the failure."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/host_sdl.c:3588",
+                "description": "The replacement reports success after close and rename and deletes the backup without establishing that file data and directory changes are durable. Startup only tries recovery when the primary cannot be opened and accepts any length from a readable primary.",
+                "required_fix": "Use checked Vita durability operations, keep the backup until the replacement is durable, and validate the primary before deciding whether to try the temporary file or backup."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/main.c:170",
+                "description": "Retry-buffer overflow evicts previously accepted bytes without recording the loss. A partial write of the failure notice also loses its unwritten suffix, and the shutdown caller ignores a failed log flush.",
+                "required_fix": "Preserve accepted bytes during an outage and handle capacity exhaustion explicitly. Route the failure notice through the same partial-write handling and surface a failed shutdown flush through an independent diagnostic."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/save_writer.c:22",
+                "description": "The release ELF still increments and exposes the completion counter used by the paced harness.",
+                "required_fix": "Compile the completion counter and accessor only into the test build, then verify the ELF and packaged eboot from a rebuilt release."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-17T23:57:57Z",
+          "finished_at": "2026-12-18T00:24:36Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\V5-19\\attempt_2",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 1114.37,
+            "status": "DONE",
+            "summary": "Fixed all six attempt-1 review findings. Everything passed except the Vita release VPK, which I only checked at the ELF: I did not unpack the rebuilt VPK.\n\n- **Completion window:** `Port_HostShutdown` now closes the harness first, so the `run_end` snapshot is taken before any flush. The count baseline moved from the first timed frame to the `map_ready` trace event (`Port_HostPerfSaveBaseline`).\n- **Counter in release:** the commit counter, `SaveWriter_CommitCount` and `Port_VitaWriteCommitCount` now exist only under `FE8_VITA_TEST` (or the offline test define). The release ELF has no `CommitCount`, `sCommits`, `Harness_` or `perf real` strings.\n- **Save writer** (`port/src/save_writer.c`, rewritten):\n  - There is one waiting job per path; a request for another file never discards a waiting one.\n  - Each job tracks the oldest request it covers (`firstGen`), and a flush succeeds only once every job covering its target has committed.\n  - A flush gives up after 3 failed attempts actually made during that flush, so a delayed worker no longer burns the budget. Waiting for the worker is bounded by the timeout.\n  - Fresh requests are written before retries of a failing file, so a failing file cannot starve the others.\n  - A failed inline write keeps its data, using a 128 KiB static reserve if malloc fails.\n- **Durability** (`VitaWriteFileNow`): the data is synced before the rename, the device is synced after it, and the `.bak` is removed only after that. If the final rename fails, the old save is restored. Startup now treats a missing or wrong-size primary as bad and tries `.tmp`, then `.bak`.\n- **Logger** (`port/src/main.c`): the retry buffer never evicts bytes it already accepted. Overflow is dropped and counted, written as a \"write failures, bytes lost\" notice, and makes the next flush return false once. A partial write of that notice keeps its suffix. A failed log flush at quit is reported on the debug console.\n- **Offline check** (`tools/port/save_writer_test.py`): it now also covers a failing file next to a healthy one, a stalled worker, an allocation failure, and a commit that only the flush makes. It passes.\n- **README:** `packaging/vita/README.md` describes the new save model, logger behaviour and completion window.\n- **Hardware** (Vita at 192.168.0.148, nosleep on, new test VPK installed):\n  - `vita-perf-save` paced: 13 and 14 completions counted, worst frame 16.86 ms, 0 slow frames, 0 underruns.\n  - All nine `vita-*.json` scenarios pass on vita-hw, vita3k and headless.\n  - The paced perf scenarios averaged 16.74 ms, 0 slow frames and no underruns. The worst frame was 18.09 ms, in `vita-perf-battle-anim`.\n- **Builds:** all five required builds succeed.\n- **Cleanup:** no fe8 or Vita3K processes are left running. I did not commit or touch `.omcl` state.\n- **Line endings:** my Python edit scripts initially mangled line endings and put a stray NUL into `host_sdl.c`. I fixed both, and the diff is back to normal size.",
+            "files_changed": [
+              "port/src/save_writer.c",
+              "port/src/save_writer.h",
+              "port/src/host_sdl.c",
+              "port/src/main.c",
+              "port/src/harness.c",
+              "port/include/port.h",
+              "tools/port/save_writer_test.c",
+              "tools/port/save_writer_test.py",
+              "packaging/vita/README.md"
+            ],
+            "checks_run": [
+              {
+                "command": "python tools/port/save_writer_test.py",
+                "passed": true,
+                "notes": "OK: coalescing in flight, failed write, sync fallback, other-path failure, stalled worker, allocation failure, completion snapshot"
+              },
+              {
+                "command": "cmake --build build-vita-eu",
+                "passed": true,
+                "notes": "release ELF has no CommitCount/sCommits/Harness_/perf strings; the packaged VPK was not unpacked"
+              },
+              {
+                "command": "cmake --build build-vita-test-eu",
+                "passed": true,
+                "notes": "ok"
+              },
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "ok"
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "ok"
+              },
+              {
+                "command": "ninja -C build-sdl-harness -j4",
+                "passed": true,
+                "notes": "ok"
+              },
+              {
+                "command": "test_harness.py --target vita-hw --vita-realtime (all 9 vita-*.json)",
+                "passed": true,
+                "notes": "all pass; perf-save 13-14 completions, worst 16.86 ms, 0 slow, 0 dry; other paced perf avg 16.74 ms, worst 18.09 ms, 0 slow, 0 dry"
+              },
+              {
+                "command": "test_harness.py --target vita3k (all vita-*.json)",
+                "passed": true,
+                "notes": "9 runs pass"
+              },
+              {
+                "command": "test_harness.py --target headless (all vita-*.json)",
+                "passed": true,
+                "notes": "9 runs pass"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 484.46,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "All five builds and all nine Vita scenarios passed on hardware, Vita3K, and headless. The paced runs met the timing and audio targets, and the release VPK passed inspection. Fault injection reproduced false success from save and log flushes, recovery of a torn save over an intact backup, and incorrect attribution of save completions at a timing boundary.",
+            "acceptance_checks": [
+              {
+                "criterion": "PS-button suspend only pauses and orderly quit still flushes",
+                "passed": true,
+                "evidence": "The diff removes the Vita power registration, callback thread, and SDL background and terminating flush cases. The orderly quit flushes remain. The physical PS button was not exercised."
+              },
+              {
+                "criterion": "Save flushes cover their target generation and failed writes remain retryable",
+                "passed": false,
+                "evidence": "An allocation-failure probe got a successful flush before the inline write began. A queue-saturation probe got a successful flush after one destination recovered even though a second destination never committed. The inline and worker paths share the I/O mutex."
+              },
+              {
+                "criterion": "Interrupted replacement recovers a complete old or new save",
+                "passed": false,
+                "evidence": "A fault probe forced replacement and rollback to fail, then simulated a retry whose failed sync left a full-size torn temporary file. Startup promoted the torn temporary file while an intact backup was available."
+              },
+              {
+                "criterion": "Offline coverage of in-flight coalescing and failed writes",
+                "passed": true,
+                "evidence": "The supplied save_writer_test.py passed its coalescing, failure and retry, fallback, stalled-worker, allocation-failure, and completion-snapshot cases."
+              },
+              {
+                "criterion": "Log writes handle partial writes, retain unwritten data, and report a failed flush",
+                "passed": false,
+                "evidence": "A probe verified exact recovery after an open failure and a partial write. A separate probe dropped 32,640 bytes during a longer outage. The background drain consumed the loss indication, and the next explicit flush returned success."
+              },
+              {
+                "criterion": "The paced save scenario counts successful completions within the measured frames and verifies final SRAM",
+                "passed": false,
+                "evidence": "The hardware run reported 13 completions, ended with status 0, and produced a 65,536-byte run.sav after the byte-for-byte readback. A boundary probe showed that a successful write was still absent from the counter while the writer was logging it, so a completion can be assigned to the wrong side of map_ready or run_end."
+              },
+              {
+                "criterion": "All nine scenarios pass on all three targets and paced hardware meets timing and audio limits",
+                "passed": true,
+                "evidence": "Nine scenarios passed on each of vita-hw, Vita3K, and headless. The save run averaged 16.743 ms and peaked at 16.85 ms. The other three paced runs each averaged 16.743 ms and peaked at 16.84, 17.90, and 16.82 ms. All four recorded zero frames over 20 ms and zero audio underruns. Vita3K ran through an isolated copy of the unchanged harness because the existing emulator title directory denied access."
+              },
+              {
+                "criterion": "The release VPK contains no harness or performance hooks",
+                "passed": true,
+                "evidence": "The rebuilt VPK contained only param.sfo and eboot.bin. The packaged eboot.bin matched the rebuilt release SELF byte for byte. The release ELF and VELF inspection found no harness, performance, save-completion counter, or power callback markers. The test build contained the expected instrumentation."
+              },
+              {
+                "criterion": "Required builds, Windows memory settings, non-Vita parity, and repository hygiene",
+                "passed": true,
+                "evidence": "All five requested builds succeeded. The three Windows executables were AMD64 at 0x10000000 with relocations stripped and both ASLR flags clear. The diff preserves the fixed mappings, POSIX linker settings, Android paths, and save-state format. The same-build SDL save-state round trip passed. No ROMs or build outputs were added to tracking, and the pre-existing .omcl change was left untouched."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/src/save_writer.c:181",
+                "description": "The synchronous fallback publishes its generation before taking the I/O lock, then leaves it absent from both the pending queue and the in-flight record until that lock is acquired. A flush in this gap returned success before the first write. In no-worker mode, a flush also calls the blocking write inline, so the polling timeout cannot bound that operation.",
+                "required_fix": "Make an inline request visible to flushes from the moment its generation is published through successful settlement. Keep I/O serialized and make the synchronous retry obey the flush deadline. Add a test that flushes during the handoff."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/save_writer.c:134",
+                "description": "A failed in-flight write is discarded if other requests refill all six slots. Only one discarded path is remembered. In a fault probe, A and B both failed under saturation. A later committed and cleared the single loss record, after which flush returned success even though B had never committed.",
+                "required_fix": "Reserve capacity to retain an in-flight job on failure or apply backpressure before accepting more destinations. Track unresolved failures by destination until a successful commit covers each one. Add the two-destination saturation case to the offline check."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/host_sdl.c:3734",
+                "description": "Startup prefers a full-size .tmp over a valid .bak even when the temporary file came from a failed sync. After replacement and rollback failures leave the primary absent, a retry can overwrite the temporary file and leave a full-length torn image that startup promotes over the intact backup.",
+                "required_fix": "Keep the last known-good backup recoverable and promote a temporary image only when recovery can establish that it is complete and committed. Add fault coverage for interrupted retry when the backup is the only known-good copy."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/main.c:192",
+                "description": "A background drain clears the dropped-byte count while emitting the loss notice and discards the failure return. After an outage overflows the retry buffer, an explicit flush can therefore report success even though accepted log data was lost.",
+                "required_fix": "Keep a separate loss indicator that survives background drains and is reported by an explicit flush. Exercise overflow, background recovery, and a subsequent explicit flush in that order."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/save_writer.c:170",
+                "description": "The worker logs a successful write before publishing its completion. The harness can snapshot during that logging call and shift a durable write across map_ready or run_end. The SDL quit handler can also drain the writer before the final snapshot.",
+                "required_fix": "Record successful completions at the commit boundary before logging, and take the final measurement before any quit path drains the writer. Test a commit at each boundary and keep the final SRAM readback after the snapshot."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "event": "facilitator_completed",
+          "timestamp": "2026-12-18T00:31:20Z",
+          "note": "User accepted V5-19 after attempt 2 (option A). Sol verified: power callback and background/terminating save flush removed (PS-button suspend only pauses), orderly quit flushes, all 9 scenarios pass on vita-hw/vita3k/headless, paced save run 16.743 ms avg / 16.85 ms worst / zero underruns, release VPK clean, all five builds. The five remaining fault-injection issues moved to V5-20."
         }
-      ]
+      ],
+      "blocked_reason": null,
+      "total_duration_sec": 2791.38
     },
     {
       "id": "V5-20",
       "phase": "Phase 5: PlayStation Vita port",
-      "title": "Vita runner evidence hardening (FTP budgets, perf report boundaries, strict log matching)",
-      "description": "Low-priority backlog from Sol's V5-18 attempt-2 review (read it in V5-18's history). Test-runner evidence hardening only; no game changes. (1) Apply explicit absolute FTP budgets to setup, pre-run baseline capture, staging, polling and evidence retrieval in tools/port/test_harness.py and tools/vita/deploy.py, exercised with a controlled slow server. (2) The paced perf report must require valid map_ready and run_end boundaries and account for every per-frame underrun record exactly once (regressions for missing boundaries and unassigned underruns). (3) Strict log matching: accept a first-append rotation when a changed .old proves the relationship to a nonempty baseline; propagate FTP listing errors instead of treating them as an empty listing; keep rejecting empty/absent baselines that cannot prove the relationship. (4) check_log_stress.py must tie stress records to a pre-launch baseline or a unique run id. The Vita runs vitacompanion at 192.168.0.148 (FTP 1337, commands 1338). STEP 0: if either port is unreachable within 3 s, stop and report BLOCKED 'Vita unreachable at <ip>, please wake it and leave it on the home screen'. Send nosleep before each hardware session. Do not uninstall or modify other apps, ur0:tai/config.txt or plugins; quit the app and leave the Vita on the home screen. Vita-only code goes under __vita__ / FE8_VITA; desktop, Android and headless behaviour must not change. Do not edit downloaded dependency sources under build*/_deps. Do not commit, push, or edit .omcl state.",
+      "title": "Vita runner evidence and save/log fault-path hardening (backlog)",
+      "description": "Low-priority backlog from Sol's V5-18 attempt-2 review (read it in V5-18's history). Test-runner evidence hardening only; no game changes. (1) Apply explicit absolute FTP budgets to setup, pre-run baseline capture, staging, polling and evidence retrieval in tools/port/test_harness.py and tools/vita/deploy.py, exercised with a controlled slow server. (2) The paced perf report must require valid map_ready and run_end boundaries and account for every per-frame underrun record exactly once (regressions for missing boundaries and unassigned underruns). (3) Strict log matching: accept a first-append rotation when a changed .old proves the relationship to a nonempty baseline; propagate FTP listing errors instead of treating them as an empty listing; keep rejecting empty/absent baselines that cannot prove the relationship. (4) check_log_stress.py must tie stress records to a pre-launch baseline or a unique run id. The Vita runs vitacompanion at 192.168.0.148 (FTP 1337, commands 1338). STEP 0: if either port is unreachable within 3 s, stop and report BLOCKED 'Vita unreachable at <ip>, please wake it and leave it on the home screen'. Send nosleep before each hardware session. Do not uninstall or modify other apps, ur0:tai/config.txt or plugins; quit the app and leave the Vita on the home screen. Vita-only code goes under __vita__ / FE8_VITA; desktop, Android and headless behaviour must not change. Do not edit downloaded dependency sources under build*/_deps. Do not commit, push, or edit .omcl state. ALSO (from Sol's V5-19 attempt-2 review, read it in V5-19's history; these need forced faults and do not occur in normal play): (5) port/src/save_writer.c: an inline/synchronous fallback request must be visible to flushes from the moment its generation is published, and its retry must obey the flush deadline; (6) a failed in-flight write must not be dropped when other requests fill the queue; track unresolved failures per destination (consider simplifying to one latest-snapshot slot per file); (7) startup recovery in port/src/host_sdl.c must not promote a .tmp of unproven completeness over an intact .bak; (8) port/src/main.c: the log loss indicator must survive background drains and be reported by the next explicit flush; (9) record save completions at the commit boundary before logging, and take the paced-save final measurement before any quit path drains the writer. Add offline fault coverage for each.",
       "depends_on": [
         "V5-03"
       ],
       "target_files": [
+        "port/src/host_sdl.c",
+        "port/src/main.c",
+        "port/src/save_writer.c",
+        "tools/port/save_writer_test.py",
         "tools/port/test_harness.py",
-        "tools/vita/deploy.py",
         "tools/vita/check_log_stress.py",
-        "tools/vita/test_run_evidence.py",
-        "tools/vita/test_ftp_deadline.py"
+        "tools/vita/deploy.py",
+        "tools/vita/test_ftp_deadline.py",
+        "tools/vita/test_run_evidence.py"
       ],
       "acceptance_criteria": [
         "Every FTP phase of a vita-hw run is bounded by an explicit absolute budget, shown with a controlled slow-server test.",
         "The perf report fails without valid map_ready/run_end boundaries and accounts for every underrun record exactly once, with offline regressions.",
         "Strict log matching accepts a provable first-append rotation, rejects unprovable ones, and treats FTP listing errors as errors, with offline regressions; check_log_stress.py cannot pass on stale records.",
-        "All vita-*.json scenarios still pass on --target vita-hw, vita3k and headless."
+        "All vita-*.json scenarios still pass on --target vita-hw, vita3k and headless.",
+        "The five V5-19 fault-path issues are fixed, each with an offline fault-injection regression; tools/port/save_writer_test.py passes."
       ],
       "verification_commands": [
         "python tools/vita/test_ftp_deadline.py",

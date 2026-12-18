@@ -140,31 +140,47 @@ Runtime data is read from and written to `ux0:data/super-sacred-stones/`:
   `<file>.bak`, renames the new file into place and only then removes the
   backup, so a complete copy exists at every instant and a reader never sees a
   torn file. A newer write replaces one that has not started, so the newest
-  save is always the one on disk, in order. One I/O mutex serializes the
-  worker and the synchronous fallback (used when no thread or memory is
-  available), so they can never reorder. Each request has a generation number;
-  a write that fails is kept (not dropped) and retried by the next flush or
-  request, and a flush returns once every earlier request is written (or, after
-  3 retries of a failing card, logs that it gave up). Quitting
-  (`SDL_EVENT_QUIT`, end of `Port_Main`) flushes the game's pending SRAM and
-  waits for the writer. The SDL Vita backend never emits background/terminating
-  events, so suspend/power-off is hooked natively: a power callback
-  (`scePowerRegisterCallback`, thread `fe8_power`) drains the writer and the log
-  when the system announces a suspend. The Vita OS gives apps no other
-  pre-suspend notification (`sceAppMgrReceiveSystemEvent` only reports
-  resume), and a write already in flight while the system freezes the process
-  is not covered: that case is not verified on hardware (it needs the PS
-  button, which cannot be pressed remotely); the old committed copy survives it.
+  save is always the one on disk, in order, and coalescing over a request that
+  never committed does not advance what a flush may report as covered, and a
+  request for another file never discards a waiting one (one waiting job per
+  file; fresh requests are written before retries of a failing file). One I/O mutex
+  serializes the worker and the synchronous fallback (used when no thread or
+  memory is available), so they can never reorder. Each request has a
+  generation number and a flush reports success (`true`) only after a write
+  covering its newest generation is committed to the card; a write that fails
+  is kept (not dropped) and retried by the next flush or request, and a flush
+  that still cannot commit after 3 retry attempts really made (or times out
+  waiting for the worker) logs it and returns `false`. A failed inline write
+  keeps its data (a static reserve when malloc fails). The core lives in `port/src/save_writer.c`;
+  `python tools/port/save_writer_test.py` builds an offline check of
+  coalescing during an in-flight write, failed writes and the synchronous
+  fallback, a failing file next to a healthy one, a stalled worker and an
+  allocation failure. The completion counter exists only in the test build.
+  Each write syncs the file data before the rename and the device after it,
+  and the backup is removed only afterwards. The card is written only when the game itself writes SRAM
+  (automatic suspend saves, manual Suspend, chapter saves) and on an orderly
+  quit (`SDL_EVENT_QUIT`, end of `Port_Main`), which flushes and waits for the
+  writer. There is deliberately no power callback or background/terminating
+  save hook: pressing the PS button only pauses the app, the OS freezes every
+  thread including the writer, and an in-flight write simply finishes after
+  wake.
   At the next start `fe8_*.sav` missing is recovered from a full-size
   `.sav.tmp` (the finished newest write), else from `.sav.bak`, and the
-  recovered file is renamed back into place.
+  recovered file is renamed back into place. A primary of the wrong size is
+  treated the same way.
 - `settings.ini` (shared SDL frontend settings; created with defaults on first
   run, with `skip_intro = true` so boot goes straight to the save menu)
 - `fe8_eu.log` or `fe8_us.log` (region-specific boot log; bounded to 128 KiB
   with a single `.old` rotation backup). Lines are queued and written by a
   background thread; the thread and every `Port_VitaLogFlush` caller take one
-  drain mutex, so a single owner at a time holds the batch buffer and the file,
-  and a flush returns only after every line queued before it is written.
+  drain mutex, so a single owner at a time holds the batch buffer and the file.
+  Every write result is checked, partial writes are completed, and data that
+  could not be written (open or write failure) is kept and retried first on the
+  next drain; a flush returns `false` while anything is still unwritten. The
+  retry buffer never evicts bytes it accepted: overflow is dropped, counted and
+  written as a `log: N write failures, M bytes lost` notice (a flush reports
+  failure once for it), and a failed flush at quit is reported on the debug
+  console.
 
 ## Opt-in test build
 
@@ -406,8 +422,12 @@ worst_frame_ms=... slow_frames=... audio_dry=... audio_dropped=...` and writes
 `perf.json`. `vita-perf-save` suspends the game (a real SRAM write) 12 times while paced
 and stages `test/realsaves.txt`, so the harness does not hold the writes back:
 they go through the same background writer as normal play, the run fails if any
-frame is over 20 ms or underruns, and at `run_end` the newest write must be what
-is on the card. `vita-perf-map` must cover 60 s of paced map frames; the
+frame is over 20 ms or underruns, at least 5 write completions (successful
+commits to the card, not requests) must land between the `map_ready` event and
+`run_end` (the count is snapshotted when `run_end` is traced, before the
+shutdown flush, so a write that only finishes because teardown waits cannot
+count) before
+`run_end`, and at `run_end` the newest write must be what is on the card. `vita-perf-map` must cover 60 s of paced map frames; the
 `vita-perf-battle-*` scenarios fail unless a battle with combat rounds was
 timed. Run them with their producer:
 

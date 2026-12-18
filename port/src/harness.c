@@ -84,6 +84,9 @@ static bool sDeferredSavePending;
 static void WriteSaveNow(const uint8_t *data, size_t size);
 #if defined(__vita__) && defined(FE8_VITA_TEST)
 static bool sRealSavesUsed;
+// Successful write completions the paced save scenario must show inside the
+// timed frames (tools/port/test_harness.py requires the same minimum).
+#define VITA_PERF_MIN_SAVES 5
 static void VerifySaveFile(const uint8_t *data, size_t size);
 #endif
 
@@ -96,13 +99,23 @@ static void Trace(const char *type)
     // Frame-time windows end exactly on the trace events that delimit
     // map play and battles, so no window straddles a boundary.
     if (!strcmp(type, "map_ready") || !strcmp(type, "battle_start") ||
-        !strcmp(type, "battle_end"))
+        !strcmp(type, "battle_end")) {
+        if (!strcmp(type, "map_ready"))
+            Port_HostPerfSaveBaseline();
         Port_HostPerfFlush();
+    }
     else if (!strcmp(type, "run_end")) {
         if (sRealSavesUsed) {
             // The writes ran on the background writer during the timed
-            // frames: wait for the newest one and check what is on the card.
-            Port_VitaWriteFlush();
+            // frames. Count the ones that completed (reached the card) in
+            // that range before flushing, so the flush cannot inflate it,
+            // then wait for the newest one and check what is on the card.
+            const unsigned completed = Port_HostPerfNoteSaveCompletions();
+            if (completed < VITA_PERF_MIN_SAVES && !sRun.status)
+                Harness_Fail(5, "only %u real save writes completed during the timed frames, need %u", completed,
+                             (unsigned)VITA_PERF_MIN_SAVES);
+            if (!Port_VitaWriteFlush() && !sRun.status)
+                Harness_Fail(5, "the save writer could not commit the newest write (%s)", sRun.save);
             VerifySaveFile(sDeferredSave, sDeferredSaveSize);
         }
         if (sDeferredSavePending) {
@@ -297,7 +310,6 @@ void Harness_WriteSave(const uint8_t *data, size_t size)
             if (sDeferredSave) {
                 memcpy(sDeferredSave, data, size);
                 sRealSavesUsed = true;
-                Port_HostPerfNoteSave();
                 Port_VitaWriteFileAsync(sRun.save, data, size);
                 return;
             }

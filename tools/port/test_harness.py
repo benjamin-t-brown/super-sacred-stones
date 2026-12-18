@@ -1153,7 +1153,7 @@ def vita_perf_report(directory, name, trace, windows, error=None, meta=None):
         saves = (meta or {}).get("real_saves", 0)
         report["real_saves"] = saves
         if saves < 5:
-            failures.append(f"perf: only {saves} real save writes ran during the paced frames, need at least 5")
+            failures.append(f"perf: only {saves} real save write completions landed in the paced frames, need at least 5")
         seg = report["map"]
         if seg and (seg["slow_frames"] or seg["worst_frame_ms"] > VITA_PERF_SLOW_MS):
             failures.append(f"perf: a frame took {seg['worst_frame_ms']:.1f} ms around the saves "
