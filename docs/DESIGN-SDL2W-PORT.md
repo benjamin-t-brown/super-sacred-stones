@@ -1,0 +1,332 @@
+# sdl2w port: GPU renderer and sdl2w host
+
+Replace the SDL3 frontend with one built on
+[sdl2w](https://github.com/benjamin-t-brown/sdl2w) (SDL2, C++23), and draw the
+GBA picture on the GPU instead of compositing every pixel on the CPU. The port
+is built and finished on Windows x86-64 first; Linux, PS Vita and the web
+(WebAssembly) follow. The SDL3 host (`port/src/host_sdl.c`) is removed once the
+new host reaches parity on Windows.
+
+Decided with the owner (2026-12-17):
+
+- GPU renderer plus sdl2w host; targets Windows, Linux, Vita and web; replace
+  SDL3 outright.
+- Everything on one thread: no game, render, worker, log or save threads of
+  our own, and no Asyncify.
+- Windows x86-64 first. The Vita is not built, tested or measured for frame
+  rate during development; it is ported at the end. That stays cheap as long
+  as the frontend uses only what vortexxe already uses on the Vita (SDL2,
+  SDL2_image/mixer/ttf/gfx, sdl2w, the SDL2 renderer); no Vita-specific APIs
+  in the frontend.
+- Android is dropped with SDL3 (and with it the AYN Thor second screen and
+  device vibration). The desktop second window is dropped too.
+- Every frame is drawn by the GPU renderer by the end of phase 5. The software
+  PPU stays only as the test oracle and for the headless build; the
+  per-frame fallback exists during development and is removed at phase 5.
+- Executed through the OMCL queue, one or more tasks per phase.
+
+## Where the port is today
+
+- `VBlankIntrWait()` calls `Port_RunFrame()` (`port/src/frame.c`), which runs
+  the VBlank interrupt, then 160 scanlines through the software PPU
+  (VirtuaPPU, `port/ppu/src/mode1.c`) with `PreLine()` applying HBlank DMA and
+  interrupts between lines, mixes sound, and calls `Port_HostPresent()` with
+  an ABGR frame. The game's call stack stays inside `AgbMain()`.
+- The game waits for a frame in exactly four places, each the last statement
+  of a main-update routine that `AgbMain`'s loop calls through
+  `ExecMainUpdate()`: `src/bm.c:354`, `src/banim-ekrbattle.c:235`,
+  `src/banim-ekrbattlestarting.c:95`, `src/sioerror.c:32`. The only other
+  waits are scanline busy-waits (Gleipnir) that finish inside a frame
+  (`Port_PollVCount`). One iteration of the `AgbMain` loop is one frame, and
+  save states already rely on that boundary.
+- The host interface is `port/include/port.h` (`Port_HostInit`, `Present`,
+  `PollKeys`, `QueueAudio`, `WaitFrame`, `LoadRom`, `LoadSave`/`WriteSave`,
+  `FrameBoundary`, perf and harness hooks). `host_sdl.c` (3,900 lines) adds
+  the ImGui options menu (`menu.cpp`), save states, hotkeys and controller
+  combos, touch controls, widescreen presentation, frame pacing, the second
+  window (dropped in this port) and the scenario-harness hooks. `host_headless.c` has no SDL.
+- Widescreen (`port/src/widescreen.c`) renders a frame up to 320 pixels wide;
+  the unit panel, threat arrows, danger badges and map battle stats are drawn
+  onto the finished frame by CPU code afterwards.
+- Memory: desktop maps the GBA regions at their bus addresses and links the
+  image below 4 GiB; ROM data symbols are absolute. The Vita keeps ordinary
+  memory and translates GBA pointers at typed boundaries (`GBA_GET`,
+  `Port_GbaTranslate`, section-relative aliases).
+
+## Target architecture
+
+```
+ [one thread]
+ sdl2w loop ─ GameStep() ─ one AgbMain iteration ─ ExecMainUpdate ─ VBlankIntrWait ─ Port_RunFrame
+                                                                       (PreLine per line, APU, snapshot)
+            ─ frontend: GpuPpu draw list (software PPU fallback) ─ overlays ─ ImGui ─ present
+```
+
+### 1. Build and dependencies
+
+- sdl2w comes in through CMake `FetchContent` pinned to a commit (not
+  `main`), compiled as a static library exactly as vortexxe does
+  (`../vortexxe/CMakeLists.txt`), with its headers staged under the build
+  tree.
+- Windows: MSYS2 UCRT64 packages (`SDL2`, `SDL2_image`, `SDL2_mixer`,
+  `SDL2_ttf`, `SDL2_gfx`; SDL2 2.32.10 is installed), the same compiler setup
+  as vortexxe's `windows` preset. Later targets use VitaSDK's SDL2 (2.32.8,
+  installed), the Emscripten ports (`-sUSE_SDL=2`) and Linux distribution
+  packages.
+- ImGui stays (same pinned tag) with `imgui_impl_sdl2` and
+  `imgui_impl_sdlrenderer2` instead of the SDL3 backends.
+- `CMakePresets.json` starts with `windows`; `linux`, `vita` and `wasm`
+  presets are added in their phases. The game library (`fe8_game`) and
+  `port/` C code build as today; the frontend becomes C++23 to match sdl2w.
+- The frontend uses only SDL2 and sdl2w APIs that vortexxe already uses on
+  every target. Anything missing (richer gamepad support, streaming audio,
+  `SDL_RenderGeometry` helpers, render-target read-back, a second window)
+  goes into sdl2w or this repository as listed in section 7.
+
+### 2. Who owns the loop: a per-frame step, one thread
+
+sdl2w's `Window::startRenderLoop` calls a callback once per frame, and on the
+web Emscripten requires exactly that shape (`emscripten_set_main_loop`). The
+game is turned into a step function instead of the frontend waiting inside the
+game:
+
+- `AgbMain` is split into `AgbInit()` (everything before the `while (1)`) and
+  `AgbStep()` (one loop iteration: `ExecMainUpdate()`,
+  `SoftResetIfKeyComboPressed()`, `Port_S2Frame()`,
+  `Port_HostFrameBoundary()`). The original `AgbMain` stays as
+  `AgbInit(); for (;;) AgbStep();` for the headless host and the harness.
+- `VBlankIntrWait()` still calls `Port_RunFrame()`, which runs the frame's
+  scanlines, sound and input and hands the frame to the frontend; it no longer
+  presents or waits itself. Because the four waits are the last statement of
+  their routine, returning from `AgbStep()` right after is exactly where the
+  game would have resumed.
+- The frontend's loop callback calls `GameStep()`: it runs `AgbStep()` until
+  one frame has been produced (a main-update routine that produces no frame
+  just runs again, with a bound), then renders, draws the menu and presents.
+  Pacing is VSync plus the existing display-rate code on desktop, and the
+  browser's animation frames on the web.
+- Soft reset and quit use `longjmp` today (`port/src/main.c`). The `setjmp`
+  points move into `GameStep()`: a reset jumps back there, which runs
+  `AgbInit()` on the next step; quit ends the loop. Plain `setjmp`/`longjmp`
+  inside one call works on every target, including wasm, without Asyncify.
+- The ImGui menu, harness hooks and save-state requests keep the existing
+  "request now, apply at the frame boundary" pattern (`RunPendingState`,
+  `sMenuRequested`), now naturally between steps.
+
+Threads that exist today and what happens to them:
+
+| Thread | Today | Plan |
+| --- | --- | --- |
+| Vita PPU workers (3 cores) | software PPU scanlines | removed; the GPU renderer does that work |
+| Vita log writer | keeps memory-card writes off the frame | removed; logs written synchronously through SDL file I/O (Vita frame rate is not a concern now; revisit at the Vita phase) |
+| Vita save writer | keeps SRAM writes off the frame | removed; saves written synchronously with the same `.tmp`/`.bak` replacement rules |
+| SDL audio | SDL's internal device thread | stays (SDL_mixer's). Our only code on it is the `Mix_HookMusic` copy out of a ring buffer the main thread fills (section 7, G2) |
+
+### 3. sdl2w host (`port/src/host_sdl2w.cpp`)
+
+Feature parity with today's SDL3 host on Windows, using a desktop parity
+checklist (the same rows as `packaging/vita/README.md`, desktop column):
+
+- window and renderer through `sdl2w::Window` (GPU mode); fullscreen, window
+  scale, integer scaling, smooth filter, LCD/CRT effect via render targets,
+  VSync and display-rate pacing (`SDL_RenderSetVSync`, the existing pacing
+  and audio-ratio code), frame blending;
+- input: keyboard, `SDL_GameController` (bindings, stick dead zone, rumble,
+  combos: L+R+Select / Select+Start menu, L+R+Up/Down states), touch pad and
+  its layout editor (mouse on desktop);
+- audio: `Port_HostQueueAudio` fills a ring buffer (resampled to SDL_mixer's
+  44.1 kHz with the existing drift correction) that SDL_mixer's
+  `Mix_HookMusic` callback drains (section 7, G2);
+- options menu (ImGui), settings.ini, saves, save states with thumbnails, ROM
+  loading and validation;
+- widescreen and the unit panel, threat indicators, map battle stats;
+- the options menu loses its second-screen and device-vibration settings
+  (`second_screen` and `[rumble] device` are still read from old settings
+  files and ignored);
+- every `FE8_TEST_HARNESS` hook (`dump_screen`, virtual menu input), so
+  `tools/port/test_harness.py --target sdl` keeps working; ported first, so
+  the scenarios guard the rest of the port.
+
+This phase keeps the software PPU: the host uploads its frame. It is the
+parity checkpoint at which SDL3 is deleted.
+
+### 4. GPU renderer (`port/gpu/`)
+
+The GBA picture is rebuilt each frame from video memory and drawn with the
+SDL2 renderer. SDL2 has no shaders, so palette lookup happens on the CPU when
+tiles are converted to textures, and everything else (scrolling, priority,
+flips, affine, blending, fades, windows) is done with textured quads, clip
+rectangles, render targets and blend modes.
+
+**Frame snapshot.** `Port_RunFrame` still runs `PreLine()` for every line
+(the game depends on its side effects) but skips pixel work; it records the
+I/O registers per line (as the software PPU already does), and VRAM,
+palette and OAM at the end of the frame.
+
+**Bands.** Consecutive lines with identical display registers form a band.
+A normal frame is one band; HBlank effects (wavy backgrounds, spotlights,
+per-line scroll in battle intros) give up to 160. Each band is drawn with a
+clip rectangle of its lines.
+
+**Textures and caches.**
+
+- *BG layers*: each text BG's whole tile map (256 or 512 pixels square) is
+  converted to an RGBA texture and kept until its map, the tiles it uses or
+  its palette entries change (detected by hashing those bytes each frame).
+  Scrolling is then only a source-rectangle change, so the map camera costs
+  nothing. Palette fades re-convert only the changed tiles and palette
+  banks, using a per-tile cache under the layer texture.
+- *Affine BG2*: the same, drawn with `SDL_RenderGeometry` using the band's
+  matrix; wrap-around draws the neighbouring copies.
+- *Sprites*: each OAM entry's pixels (tiles, palette bank, size) are
+  converted to a cached texture keyed by content; regular sprites are
+  copies with flips, affine and double-size sprites are geometry quads.
+- *Overlays*: widescreen extra columns, unit panel, threat arrows, danger
+  badges and map battle stats keep their CPU drawing code but draw into a
+  transparent overlay buffer that is uploaded and drawn last.
+
+**Composition.** For each band, draw priority 3 to 0: the enabled BGs of
+that priority (BG3 first), then the sprites of that priority (higher OAM
+index first). Backdrop colour first.
+
+**Effects, mapped to the GPU:**
+
+| GBA feature | GPU technique | Exact? |
+| --- | --- | --- |
+| BG scroll, flips, priority | source rects, flip flags, draw order | yes |
+| 4bpp/8bpp tiles, palettes | CPU conversion into cached textures | yes |
+| WIN0/WIN1 rectangles | per-layer clip rectangles | yes |
+| Alpha blend (BLDCNT/BLDALPHA), EVA+EVB=16 | 1st-target layers drawn with alpha EVA/16 over what is below | yes when the layer below is a 2nd target, else approximated |
+| Alpha blend, EVA+EVB≠16 | additive passes into a render target | approximated |
+| Brightness fade (BLDY) | black/white rectangle at EVY/16 after the target layers | yes when targets are contiguous in draw order |
+| Semi-transparent sprites | sprite drawn with alpha EVA/16 | as alpha blend |
+| Affine sprites and BG2 | `SDL_RenderGeometry` quads | yes up to sampling |
+| HBlank per-line changes | bands | yes |
+| Mosaic | render to a downscaled target, nearest upscale | approximated |
+| OBJ window | mask texture with modulate blending | approximated |
+| 5-bit colour precision | 8-bit blending | ±1 per channel |
+
+**Fallback, during development only.** Until phase 5 a classifier inspects
+each band; anything the GPU path does not implement yet renders that frame
+with the software PPU and uploads it, and the renderer reports the share of
+GPU frames per scenario. Phase 4 puts the map, menus, dialogue and map
+battles on the GPU; phase 5 covers everything else, including the effects the
+table marks as approximated (made exact or within the oracle's documented
+tolerance), and removes the fallback from the frontend.
+
+**Oracle.** The software PPU stays in the tree as the reference: headless
+builds use it, and a harness mode renders every captured frame both ways and
+compares them (exact match outside the documented ±1 colour tolerance, or a
+listed approximation). Scenarios fail on unexplained differences.
+
+### 5. Memory model per target
+
+| Target | Model |
+| --- | --- |
+| Windows, Linux | fixed GBA mappings and absolute symbols (unchanged) |
+| Vita | translated pointers and section-relative aliases (unchanged), `-fno-toplevel-reorder` |
+| Web | the Vita model, generalised from `FE8_VITA` to a `FE8_TRANSLATED_MEMORY` switch: wasm memory cannot be mapped at fixed addresses, and wasm-ld lacks absolute data symbols |
+
+### 6. Web specifics
+
+- Same per-frame step as desktop, driven by `emscripten_set_main_loop`
+  through sdl2w; single-threaded, no Asyncify, no special hosting headers.
+- The player provides the ROM through a file picker; it is checked by hash
+  and stored in IndexedDB (sdl2w's IDBFS support), with saves, save states
+  and settings alongside. Nothing from the ROM is shipped.
+- Audio starts on the first user gesture (browser autoplay rules).
+- Keyboard, gamepad (browser Gamepad API through SDL2) and touch.
+
+### 7. sdl2w gaps
+
+What sdl2w (`src/lib`, as vortexxe uses it) does today against what the port
+needs, and where each fix lives (decided 2026-12-17). Every sdl2w change is
+backward compatible: vortexxe builds and behaves the same without edits.
+
+| # | Gap | sdl2w today | Proposal |
+| --- | --- | --- | --- |
+| G1 | Gamepad | Turns controller 0's buttons into fake key presses (A→Space, B/L→Shift, X/R→Z, Y→Down, Back→RCtrl, Start→Return, left stick→arrows). Z is the game's B key and Return its Start, so the emulation collides with the keyboard bindings and hides which button was pressed. Raw events do reach `Events::setEventHandler`. | **Decided: sdl2w switch.** `Window2Params::controllerAsKeys` (default `true`, vortexxe unchanged) guards the controller-to-key translation for buttons, the left stick and the Vita joystick fallback; raw events still reach `Events::setEventHandler`. This game sets it `false` and keeps its own input layer (the existing keyboard and `[gamepad]` bindings, remapping capture, combos, dead zone, fast-forward axis, rumble), ported from SDL3's gamepad API to SDL2's GameController API. The keyboard path reads raw scancodes either way. |
+| G2 | Audio | `Window::init` opens SDL_mixer on the device (44.1 kHz stereo). The GBA mixer needs a continuous stream pushed every frame. SDL_mixer's only stream hook (`Mix_HookMusic`) calls our code on SDL's audio thread. | **Decided: no sdl2w change.** SDL_mixer keeps the device; the GBA stream goes through `Mix_HookMusic`. The main thread writes each frame's samples into a ring buffer (resampled to 44.1 kHz with the existing drift correction) under `SDL_LockAudio`; the hook only copies from that buffer. That copy is the one piece of our code on SDL's audio thread. |
+| G3 | Window, resize, fullscreen | No `SDL_Window*` getter; window not resizable; drawing always goes through a fixed `renderW`×`renderH` intermediate texture with `SDL_RenderSetLogicalSize`; the Vita path hard-codes 960×544 letterboxing. The port needs a resizable window, fullscreen toggle, window scale, integer scaling, auto widescreen from the window shape and the LCD/CRT effect at output resolution. | **Decided: sdl2w.** `getSdlWindow()`, a resizable flag, and an intermediate that follows the window size (or can be disabled so the host draws to the back buffer and presents). |
+| G4 | Event loop | `renderLoop` stops reading the event queue on focus gain/loss and quit (`break`), so the rest of that frame's events arrive a frame late and never reach the handler. | **Decided: sdl2w.** Process every event (bug fix). |
+| G5 | GPU drawing | Sprites, text, rects and lines; no geometry, custom blend modes, clip rectangles per draw, streaming textures or read-back. | This repository, on `Draw::getSdlRenderer()`: the GBA renderer is too specialised for a general library. Uses SDL2 core calls only (`SDL_RenderGeometry`, render targets, `SDL_RenderSetClipRect`, blend modes, `SDL_RenderReadPixels`). |
+| G6 | VSync toggle | `SDL_RENDERER_PRESENTVSYNC` always on. | This repository: `SDL_RenderSetVSync` on the renderer; no change. |
+| G7 | Start-up delay | `startRenderLoop` runs an init callback for 500 ms before the loop callback. | This repository: `setInitTimeMax(0)`; no change. |
+| G8 | Web saves | IDBFS mounted at `/sdl2wdata` with sync on load; no public "persist now". | **Decided: sdl2w, in the web phase.** A public sync call after writing saves, states and settings. |
+| G9 | Logging | Own `Logger`. | This repository keeps `Port_Log`; no change. |
+
+## Phases
+
+Phases 1 to 5 are Windows x86-64 only. Each has a scenario gate.
+
+1. **Build foundation (Windows).** sdl2w pinned and building with MSYS2
+   SDL2; `windows` preset; an empty sdl2w window. Gate: builds and opens a
+   window; existing headless build unaffected.
+2. **Per-frame step.** `AgbInit`/`AgbStep`, `GameStep` with the reset and
+   quit jumps, `Port_RunFrame` no longer presenting or waiting itself;
+   headless keeps the blocking loop. Gate: every headless scenario passes
+   unchanged, including suspend/resume chains and soft reset.
+3. **sdl2w host, software PPU (Windows).** Everything in section 3, harness
+   hooks first. Gate: the desktop parity checklist and all `sdl`-target
+   scenarios pass on the new host. Then delete `host_sdl.c`, SDL3, the SDL3
+   ImGui backends, the Android build and the second-screen code. The Vita build stays
+   broken until phase 7.
+4. **GPU renderer core.** Snapshot, bands, BG/sprite caches, priority
+   composition, rectangle windows, common blending and fades, overlays,
+   widescreen; classifier and software fallback; oracle mode in the harness.
+   Gate: oracle-clean on all scenarios; map, menus and map battles on the GPU
+   path.
+5. **GPU renderer, full coverage.** Affine BGs and sprites, HBlank-heavy
+   effects, mosaic, OBJ window, remaining blending cases; magic and battle
+   animation scenarios. Gate: oracle-clean, 100% GPU frames in every
+   scenario, fallback removed from the frontend.
+6. **Linux.** `linux` preset with distribution SDL2 packages. Gate: builds
+   and passes the `sdl`-target scenarios.
+7. **Vita.** `vita` preset modelled on vortexxe's; the existing Vita memory
+   model, packaging, LiveArea art and `deploy.py`; `vita3k`/`vita-hw` harness
+   targets on the new host. Gate: the Vita scenarios pass. Frame-rate work, if
+   any is needed, is a separate decision after this phase.
+8. **Web.** Translated-memory build for wasm, `wasm` preset, ROM picker and
+   IndexedDB storage, audio unlock, a `web` harness target in a headless
+   browser. Gate: boot to the map, a battle, save and reload.
+9. **Cleanup and docs.** Remove dead code paths and flags, update
+   `docs/PORT.md`, `docs/DESKTOP.md`, `packaging/vita/README.md`, add
+   `docs/WEB.md`.
+
+## Risks
+
+- **Effects the fixed-function renderer cannot express exactly** (blends
+  where the layer below is not a 2nd target, OBJ window, mosaic). Mitigated
+  by the oracle and the per-frame fallback; the cost of exactness is
+  measured per effect.
+- **Frame boundary assumptions.** The step model relies on frame waits being
+  the last statement of a main-update routine. A check (build-time grep or a
+  runtime assert that `Port_RunFrame` is never re-entered mid-step) keeps
+  future changes from breaking it.
+- **Vita build broken from phase 3 to phase 7.** Accepted; the Vita releases
+  already on hardware are unaffected, and only vortexxe-proven pieces are
+  used so the port back stays mechanical.
+- **Web memory model.** The translated model was proven only on the Vita;
+  wasm adds a different linker and no absolute symbols. Budget an
+  investigation task before phase 8.
+- **Browser autoplay restrictions.**
+- **Regression surface.** Every V5 parity feature moves to new code; the
+  existing scenarios are the safety net, so the harness hooks are ported
+  first, not last.
+- **sdl2w changes.** It is the owner's library; changes must not break
+  vortexxe. Pin and version them.
+
+## Open decisions
+
+1. **Where sdl2w changes are made.** sdl2w is pinned by commit through
+   `FetchContent`, so G1, G3, G4 (and later G8) must land in the sdl2w
+   repository before this repository can pin them. GitHub `main` is
+   `d75745d` (Vita support), which vortexxe uses; the checkout at
+   `C:/progs/sdl2w` is on `experiment/cpp-modules` (`8ac603a`), which lacks
+   the Vita commit. Proposed: a separate worktree on a new branch from
+   `main` (`git -C C:/progs/sdl2w worktree add C:/progs/sdl2w-fe8 -b fe8-port
+   origin/main`), so the experiment branch is untouched; a CMake option
+   `FE8_SDL2W_DIR` points this repository's build at it during development
+   (as vortexxe prefers a local `./sdl2w`); the owner reviews and pushes the
+   sdl2w commits, and the pin moves to them in the same phase. Agents edit
+   only that worktree, never `C:/progs/sdl2w` or `C:/progs/vortexxe`.
