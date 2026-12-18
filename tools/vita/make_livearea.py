@@ -115,6 +115,26 @@ def icon0():
     return base.convert("RGB")
 
 
+def livearea_bg():
+    """LiveArea background: brighter backdrop with the logo's dragons and gem
+    large and faded behind the start gate."""
+    img = backdrop(840, 500, 0.42, seed=3).convert("RGBA")
+    tint = Image.new("RGBA", img.size, (40, 90, 170, 60))
+    img.alpha_composite(tint)
+    logo = ribbon_logo()
+    w = 1000
+    logo = logo.resize((w, round(logo.height * w / logo.width)), Image.LANCZOS)
+    logo.putalpha(logo.getchannel("A").point(lambda a: a * 0.24))
+    img.alpha_composite(logo, ((img.width - w) // 2, (img.height - logo.height) // 2 - 10))
+    # Darken the edges so the system's frame and text stay readable.
+    vignette = Image.new("L", img.size, 0)
+    ImageDraw.Draw(vignette).rectangle((0, 0, img.width, img.height), fill=110)
+    ImageDraw.Draw(vignette).ellipse((-60, -40, img.width + 60, img.height + 40), fill=0)
+    vignette = vignette.filter(ImageFilter.GaussianBlur(60))
+    img = Image.composite(Image.new("RGBA", img.size, OUTER + (255,)), img, vignette)
+    return img.convert("RGB")
+
+
 def main():
     (OUT / "livearea/contents").mkdir(parents=True, exist_ok=True)
     files = {
@@ -123,7 +143,7 @@ def main():
         "pic0.png": place_logo(backdrop(960, 544, 0.48), 0.78, 0.48),
         # LiveArea background; the start gate sits over the middle, so keep
         # this decorative and the logo on the gate itself.
-        "livearea/contents/bg.png": backdrop(840, 500, 0.42, seed=3),
+        "livearea/contents/bg.png": livearea_bg(),
         "livearea/contents/startup.png": place_logo(backdrop(280, 158, 0.5, seed=5), 0.92, 0.5),
     }
     for name, img in files.items():

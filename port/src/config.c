@@ -102,10 +102,17 @@ void PortConfig_DefaultTouchLayout(PortConfig* cfg)
 void PortConfig_DefaultBindings(PortConfig* cfg)
 {
     static const PortBinding defaults[PORT_INPUT_COUNT] = {
+#ifdef __vita__
+        // PlayStation convention on the Vita: Cross (south) confirms as A,
+        // Circle (east) cancels as B.
+        [PORT_INPUT_A] = { SDL_SCANCODE_X, SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_AXIS_INVALID, 0 },
+        [PORT_INPUT_B] = { SDL_SCANCODE_Z, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_AXIS_INVALID, 0 },
+#else
         // GBA A/B on the right face buttons, matching the GBA's layout:
         // A = east (B on Xbox, A on Nintendo-style pads), B = south.
         [PORT_INPUT_A] = { SDL_SCANCODE_X, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_AXIS_INVALID, 0 },
         [PORT_INPUT_B] = { SDL_SCANCODE_Z, SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_AXIS_INVALID, 0 },
+#endif
         [PORT_INPUT_SELECT] = { SDL_SCANCODE_BACKSPACE, SDL_GAMEPAD_BUTTON_BACK, SDL_GAMEPAD_AXIS_INVALID, 0 },
         [PORT_INPUT_START] = { SDL_SCANCODE_RETURN, SDL_GAMEPAD_BUTTON_START, SDL_GAMEPAD_AXIS_INVALID, 0 },
         [PORT_INPUT_RIGHT] = { SDL_SCANCODE_RIGHT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_AXIS_LEFTX, +1 },

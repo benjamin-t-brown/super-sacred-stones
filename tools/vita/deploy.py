@@ -45,6 +45,7 @@ FIXTURES_DIR = TEST_DIR + "/fixtures"
 ROM_NAME = "fe8_eu.gba"
 APP_DIR = "ux0:app/" + TITLE_ID
 TEMP_APP_DIR = "ux0:temp/" + TITLE_ID
+APPMETA_DIR = "ur0:appmeta/" + TITLE_ID
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_VPK = REPO_ROOT / "build-vita-test-eu" / "fe8.vpk"
@@ -633,6 +634,26 @@ class Vita:
         time.sleep(1.5)
         if not self.exists(APP_DIR + "/eboot.bin"):
             raise RuntimeError(f"app {TITLE_ID} was not found at {APP_DIR} after promotion")
+        self.install_appmeta()
+
+    def install_appmeta(self) -> None:
+        """Copy the boot image and LiveArea art into ur0:appmeta.
+
+        Promoting over an installed title rewrites ur0:appmeta/<TITLEID> with
+        only icon0.png, so the system shows no boot image or LiveArea
+        background. The shell reads them from there after the next reboot.
+        """
+        app_sys = APP_DIR + "/sce_sys"
+        meta = APPMETA_DIR
+        files = ["pic0.png", "livearea/contents/bg.png", "livearea/contents/startup.png",
+                 "livearea/contents/template.xml"]
+        for name in files:
+            data = self.download_bytes(f"{app_sys}/{name}")
+            if data is None:
+                continue
+            self.ensure_dir(meta + "/" + name.rsplit("/", 1)[0] if "/" in name else meta)
+            self.upload_bytes(data, f"{meta}/{name}")
+        self.note(f"copied boot image and LiveArea art to {meta} (shown after a reboot)")
 
     def ftp_sync(self) -> None:
         self.open_ftp()
