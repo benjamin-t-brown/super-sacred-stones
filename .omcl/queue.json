@@ -8440,15 +8440,229 @@
         "rationale": "Claude Sonnet implements (claude runner); Sol reviews (codex runner)."
       },
       "max_attempts": 2,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 2,
       "history": [
         {
           "event": "created",
           "timestamp": "2026-12-18T06:04:00Z",
           "note": "Created by facilitator from docs/DESIGN-SDL2W-PORT.md with owner approval."
+        },
+        {
+          "attempt": 1,
+          "started_at": "2026-12-18T06:04:11Z",
+          "finished_at": "2026-12-18T06:10:36Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\P8-01\\attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 168.61,
+            "status": "DONE",
+            "summary": "Created branch fe8-port in C:/progs/sdl2w from main d75745d, with one commit (feef481) implementing G1, G3 and G4. G1: Window2Params::controllerAsKeys (default true) guards the controller button, left-stick and Vita joystick-fallback key synthesis, and raw events still reach Events::setEventHandler. G3: Window::getSdlWindow(), plus Window2Params::resizable (default false), windowSizedIntermediate (default false) and useIntermediate (default true). With windowSizedIntermediate the intermediate has no logical size and is recreated on SDL_WINDOWEVENT_SIZE_CHANGED via the new Draw::resizeIntermediate, so getRenderDims and getRenderSize follow the window. With useIntermediate=false the host draws to the back buffer and renderIntermediate only presents. The Vita path is unchanged (new options are ignored there). G4: the break on focus gain/loss is removed, so every queued event is processed and delivered; SDL_QUIT still breaks. A README section documents the options. Compatibility check: I copied vortexxe's CMakeLists.txt and src to a temp dir outside both repos, put the branch's src and web under its ./sdl2w, and built with cmake -G Ninja and clang (Release). It configured, compiled and linked VORTEXXE.exe with no source edits. Scratch test (not committed, run under SDL_VIDEODRIVER=dummy with DrawMode::CPU, because the dummy driver has no accelerated renderer): resizable=1; a pushed controller button down/up (raw types 0x651/0x652) reached the handler while no key was synthesized (isKeyPressed(\"Left\") was false); a keydown pushed after the focus-lost and focus-gained events was delivered in the same frame; resizing the window to 800x600 gave render dims of 800x600. The temp dir was removed. The sdl2w checkout's other branches, 2 stashes and untracked bmin/, src/bmin/ and src/modules/ are untouched, as is vortexxe.",
+            "files_changed": [
+              "README.md",
+              "src/lib/Window.h",
+              "src/lib/Window.cpp",
+              "src/lib/Draw.h",
+              "src/lib/Draw.cpp"
+            ],
+            "checks_run": [
+              {
+                "command": "git -C C:/progs/sdl2w log --oneline main..fe8-port",
+                "passed": true,
+                "notes": "feef481 only"
+              },
+              {
+                "command": "git -C C:/progs/sdl2w diff --stat main fe8-port",
+                "passed": true,
+                "notes": "5 files, 104 insertions, 25 deletions"
+              },
+              {
+                "command": "cmake -S vortexxe-copy -B b -G Ninja && cmake --build b (vortexxe copy against fe8-port sdl2w)",
+                "passed": true,
+                "notes": "compiled and linked VORTEXXE.exe, no vortexxe edits"
+              },
+              {
+                "command": "scratch t.exe (dummy video/audio, CPU renderer)",
+                "passed": true,
+                "notes": "raw controller events delivered with no synthesized key; events after focus changes delivered; resize to 800x600 reflected in render dims"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 216.69,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "The Windows AMD64 build and headless controller, focus, quit, and ordinary resize checks passed. Resize handling still recreates the intermediate for other windows’ events and uses window coordinates in place of output pixels. The focus-loop change also reaches Vita despite the requirement to preserve its default behavior.",
+            "acceptance_checks": [
+              {
+                "criterion": "G1, G3, and G4 are committed on fe8-port from main d75745d, with changes confined to the sdl2w checkout.",
+                "passed": true,
+                "evidence": "The requested git log showed one commit, feef481, whose parent is d75745d. The diff stat showed five files, 104 insertions, and 25 deletions. The reflog records branch creation from main. The two stashes and three named untracked directories are present, and vortexxe has a clean worktree. Review-time snapshots of refs, stash IDs, and worktree status matched. No pre-task file hashes were available for the untracked directories."
+              },
+              {
+                "criterion": "Default parameters preserve controller emulation, the fixed-size window, the fixed intermediate, and Vita behavior. vortexxe builds for Windows without source edits.",
+                "passed": false,
+                "evidence": "A scratch copy of vortexxe’s tracked sources built against sdl2w feef481 with MSYS2 UCRT64 Clang and Ninja. llvm-readobj confirmed IMAGE_FILE_MACHINE_AMD64. The SDL 2.32.10 dummy-driver test verified default button and both left-stick axis mappings, a non-resizable window, and a 320×240 intermediate. The source diff shows that focus events now fall through on Vita too. No Vita target was built or run."
+              },
+              {
+                "criterion": "controllerAsKeys=false suppresses synthesized keys while forwarding raw SDL events, and getSdlWindow() returns the underlying window.",
+                "passed": true,
+                "evidence": "The Windows scratch program matched the returned pointer to SDL_GetWindowFromID. Raw button down and up, both left-stick axes, and keyboard down and up reached the handler. Only the actual keyboard events invoked the key callbacks. Diff inspection confirmed that the flag also guards the Vita joystick fallback."
+              },
+              {
+                "criterion": "A resizable window keeps rendering correctly and its intermediate follows the output size.",
+                "passed": false,
+                "evidence": "The dummy-driver test resized from 640×480 to 800×600 and verified dimensions and lower-right pixel readback with and without an intermediate. A separate test showed that a size-change event for a second window destroyed and replaced the primary window’s intermediate. Both sizing paths also call SDL_GetWindowSize, which returns DPI-scaled coordinates when SDL_WINDOWS_DPI_SCALING is enabled on Windows."
+              },
+              {
+                "criterion": "The Windows render loop delivers queued events in the same frame across focus changes and preserves quit behavior.",
+                "passed": true,
+                "evidence": "The first frame received all ten queued focus, controller, and keyboard events in order. A separate quit check confirmed that the loop exited before running the frame callback and left the event after SDL_QUIT queued, matching baseline behavior."
+              },
+              {
+                "criterion": "The commit respects the Windows test scope, dependency and threading limits, and artifact restrictions.",
+                "passed": true,
+                "evidence": "The diff is limited to README.md and four sdl2w source and header files. It documents the new options and adds no dependency, thread, Asyncify setting, linker change, ROM, or build output. The scratch builds were removed, and the existing super-sacred-stones worktree changes were left untouched."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "C:/progs/sdl2w/src/lib/Window.cpp:383",
+                "description": "Window-sized mode handles size-change events for every SDL window. A headless two-window test confirmed that an event for the secondary window replaced the primary window’s intermediate even though its size stayed unchanged.",
+                "required_fix": "Filter size-change events by the owned window’s SDL ID and skip texture recreation when the output dimensions are unchanged. Keep forwarding the raw event."
+              },
+              {
+                "severity": "major",
+                "file": "C:/progs/sdl2w/src/lib/Window.cpp:215",
+                "description": "Initial and resize sizing use SDL_GetWindowSize. With SDL2’s Windows DPI scaling enabled, that can produce a 640×480 intermediate for an 800×600 renderer output, defeating output-resolution rendering.",
+                "required_fix": "Use renderer output pixels for intermediate creation and resize. Query the back-buffer size with the intermediate unbound so the query cannot return the old target size. Update both reported render sizes from the resulting pixel dimensions."
+              },
+              {
+                "severity": "major",
+                "file": "C:/progs/sdl2w/src/lib/Window.cpp:402",
+                "description": "The removal of the focus-event break also changes the Vita loop. With default parameters, Vita now forwards focus events and drains the following input in the same frame, although this task requires its default path to stay identical.",
+                "required_fix": "Preserve the baseline Vita focus handling while retaining same-frame event delivery on Windows. Keep the explicitly requested controllerAsKeys guard for the Vita joystick fallback."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-18T06:10:36Z",
+          "finished_at": "2026-12-18T06:14:25Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\P8-01\\attempt_2",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 69.97,
+            "status": "DONE",
+            "summary": "The three reviewer findings are fixed in a second commit, aafb557, on fe8-port in C:/progs/sdl2w; the first commit feef481 is unchanged, and main is still d75745d. (1) Size-change handling now only reacts to events whose windowID matches the owned window, and skips recreating the intermediate when the output size is unchanged. The raw event is still forwarded. (2) The initial intermediate size and the resize path now use SDL_GetRendererOutputSize. On resize the render target is unbound first, so the query returns the back-buffer size and not the old target's. renderWidth/renderHeight and the Draw render size follow those pixel dimensions. (3) The focus-gain/loss `break` is back under `#ifdef __vita__`, so Vita behaves as at baseline. Windows no longer breaks on focus events, so a keydown polled after a focus change is delivered in the same frame. The controllerAsKeys guard on the Vita joystick fallback is kept. Compatibility check: I copied vortexxe's tracked files (excluding its sdl2w) to a temp dir outside both repos, put the branch's sdl2w in it, and built with cmake, Ninja and clang (Release) on MSYS2 UCRT64. It compiled and linked VORTEXXE.exe with no vortexxe source edits. Scratch test under SDL_VIDEODRIVER=dummy with DrawMode::CPU, resizable=true, controllerAsKeys=false, windowSizedIntermediate=true: getSdlWindow() returned a non-null window, and render size went from 640x480 to 800x600 after SDL_SetWindowSize. A second SDL window resized to 120x120 did not change the primary's intermediate. I did not re-run the earlier controller-event and focus-ordering tests, and I did not test DPI scaling. Neither the test nor the temp dir is committed, and the temp dir is removed. No Vita target was built or run. The other branches, the stashes and the untracked bmin/, src/bmin/ and src/modules/ are untouched, and C:/progs/vortexxe is untouched.",
+            "files_changed": [
+              "C:/progs/sdl2w/src/lib/Window.h",
+              "C:/progs/sdl2w/src/lib/Window.cpp",
+              "C:/progs/sdl2w/src/lib/Draw.h",
+              "C:/progs/sdl2w/src/lib/Draw.cpp",
+              "C:/progs/sdl2w/README.md"
+            ],
+            "checks_run": [
+              {
+                "command": "git -C C:/progs/sdl2w log --oneline main..fe8-port",
+                "passed": true,
+                "notes": "aafb557 and feef481"
+              },
+              {
+                "command": "git -C C:/progs/sdl2w diff --stat main fe8-port",
+                "passed": true,
+                "notes": "5 files changed, 117 insertions, 24 deletions"
+              },
+              {
+                "command": "cmake -G Ninja + build of a vortexxe copy against the fe8-port sdl2w (clang, Release)",
+                "passed": true,
+                "notes": "VORTEXXE.exe linked with no vortexxe source edits"
+              },
+              {
+                "command": "scratch dummy-driver resize test (not committed)",
+                "passed": true,
+                "notes": "640x480 to 800x600 followed; a second window's resize event was ignored; getSdlWindow() non-null"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 158.49,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "The branch builds against unmodified vortexxe, and the Windows SDL2 test passed for raw input, focus ordering, quit, and ordinary resizing. A failed resize allocation discards the working render target, and the focus-loop change also affects existing POSIX builds.",
+            "acceptance_checks": [
+              {
+                "criterion": "G1, G3, and G4 are committed on fe8-port from main d75745d, with the other checkout state preserved.",
+                "passed": true,
+                "evidence": "The requested Git commands showed aafb557 and feef481 directly above d75745d and a five-file diff limited to README.md and four library files. The reflog records both task commits on fe8-port. Two existing stashes and the three named untracked directories are present. Vortexxe was clean before and after verification. No prior content snapshot was available for the untracked directories."
+              },
+              {
+                "criterion": "Default window and controller behavior is preserved, and vortexxe builds on Windows without source edits.",
+                "passed": true,
+                "evidence": "I built an archive of vortexxe HEAD with the committed fe8-port sources using MSYS2 UCRT64 Clang and Ninja. llvm-readobj confirmed VORTEXXE.exe is AMD64 PE/COFF. The default-mode probe confirmed a fixed-size window, a 320×240 intermediate in a 640×480 window, and controller button and stick key emulation. The Vita default paths were checked by inspection only."
+              },
+              {
+                "criterion": "Disabling controller key emulation preserves raw events, the getter returns the SDL window, and rendering survives resizing.",
+                "passed": false,
+                "evidence": "The SDL 2.32.10 dummy-driver probe verified the window handle, raw button and stick events without synthesized keys, and pixel readback after resizing from 640×480 to 800×600 in both intermediate and direct modes. A second window's resize left the main target unchanged. When the probe rejected the replacement texture allocation, the intermediate became null while both size getters advertised 800×600."
+              },
+              {
+                "criterion": "The Windows loop dispatches queued events in the same frame across focus changes and retains quit behavior.",
+                "passed": true,
+                "evidence": "The probe delivered focus gain, controller button and axis events, focus loss, and keyboard down and up in order before the first frame callback. SDL_QUIT stopped the loop before another frame callback."
+              },
+              {
+                "criterion": "Existing POSIX behavior is preserved, and the diff adds no prohibited dependencies, threads, or tracked artifacts.",
+                "passed": false,
+                "evidence": "The diff contains no linker changes, new dependencies, thread creation, Asyncify, ROMs, or build outputs. It restricts the old focus-event break to __vita__, changing default event dispatch on Linux, macOS, and Android."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "C:/progs/sdl2w/src/lib/Draw.cpp:258",
+                "description": "Resizing destroys the working intermediate before the replacement is created or bound. If allocation fails, rendering silently switches to the back buffer and Window records the failed size, so another event at that size cannot retry.",
+                "required_fix": "Create and bind the replacement before destroying the old texture. On failure, restore the previous target and dimensions, and leave the requested size eligible for retry. Update the Window dimensions only after the replacement succeeds."
+              },
+              {
+                "severity": "major",
+                "file": "C:/progs/sdl2w/src/lib/Window.cpp:413",
+                "description": "The focus-event break now runs only on Vita. This changes which events reach the handler and when they arrive on existing POSIX builds, despite the requirement to preserve their behavior in this Windows-only task.",
+                "required_fix": "Scope the G4 focus-event change to Windows and retain the baseline focus handling on existing POSIX targets. Update the README to describe the platform scope."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "event": "facilitator_completed",
+          "timestamp": "2026-12-18T07:03:06Z",
+          "note": "Owner approved facilitator fix after attempt 2. Sol verified G1/G3/G4 on C:/progs/sdl2w fe8-port (vortexxe builds unmodified, defaults unchanged, raw controller events without synthesized keys, resize in both intermediate modes, same-frame event delivery). Facilitator commit makes Draw::resizeIntermediate transactional (keeps the old texture and size on failure, retries on the next event). The G4 scope (all non-Vita platforms process every event; Vita keeps the old focus break) is the approved design, not a defect; the reviewer's objection came from an over-broad 'preserve POSIX behaviour' rule. Probe: 640x480 -> 800x600 intermediate resize on SDL's software renderer."
         }
-      ]
+      ],
+      "blocked_reason": null,
+      "total_duration_sec": 613.94
     },
     {
       "id": "P8-02",
