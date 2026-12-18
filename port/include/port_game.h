@@ -10,6 +10,9 @@ typedef void (*PortGameFunc)(void);
 
 // src/main.c — the game's entry point (never returns; SoftReset longjmps).
 void AgbMain(void);
+// AgbMain split in two: everything before the loop, and one loop iteration.
+void AgbInit(void);
+void AgbStep(void);
 
 // src/irq.c — IRQ handlers, in the order of the checks in src/crt0.s.
 extern PortGameFunc gIRQHandlers[14];

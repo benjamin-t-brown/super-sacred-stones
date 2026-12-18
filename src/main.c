@@ -26,7 +26,7 @@ const char gYearProjectCreated[] = "_2003";
 
 void StoreIRQToIRAM();
 
-void AgbMain()
+void AgbInit(void)
 {
     int sw_rst;
 
@@ -89,14 +89,24 @@ void AgbMain()
         Port_HostFrameBoundary();
 #endif
 
-    // perform the game loop.
-    while (1)
-    {
-        ExecMainUpdate();
-        SoftResetIfKeyComboPressed();
+}
+
+// One iteration of the game loop.
+void AgbStep(void)
+{
+    ExecMainUpdate();
+    SoftResetIfKeyComboPressed();
 #ifdef PLATFORM_PC
-        Port_S2Frame();
-        Port_HostFrameBoundary();
+    Port_S2Frame();
+    Port_HostFrameBoundary();
 #endif
-    };
+}
+
+void AgbMain()
+{
+    AgbInit();
+
+    // perform the game loop.
+    for (;;)
+        AgbStep();
 }

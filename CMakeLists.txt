@@ -48,8 +48,8 @@ set(FE8_IMGUI_TAG "v1.92.9b" CACHE STRING "Dear ImGui version (options menu)")
 # sdl2w frontend (docs/DESIGN-SDL2W-PORT.md): a local checkout for development,
 # otherwise fetched at a pinned commit.
 set(FE8_SDL2W_DIR "" CACHE PATH "Local sdl2w checkout (branch fe8-port); empty = fetch the pinned commit")
-# Head of the fe8-port branch on github.com/benjamin-t-brown/sdl2w; move it
-# when that branch changes.
+# fe8-port commit on github.com/benjamin-t-brown/sdl2w (merged to main in
+# 7c42e29); move it when the port needs newer sdl2w changes.
 set(FE8_SDL2W_TAG "fbfd94bafffb3c5a74553672c5ca18a7cf2a5a4c" CACHE STRING "sdl2w commit fetched when FE8_SDL2W_DIR is empty")
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
@@ -205,6 +205,9 @@ string(REGEX MATCH "^[0-9a-fA-F]+" FE8_ROM_SHA1 "${FE8_SHA1_LINE}")
 string(TOLOWER "${FE8_ROM_SHA1}" FE8_ROM_SHA1)
 target_compile_definitions(fe8_port PRIVATE
     FE8_ROM_SHA1="${FE8_ROM_SHA1}" FE8_ROM_REGION_NAME="${FE8_REGION_UPPER}")
+if(FE8_HOST STREQUAL "sdl2w")
+    target_compile_definitions(fe8_port PRIVATE FE8_HOST_SDL2W=1)
+endif()
 target_compile_options(fe8_port PRIVATE $<$<COMPILE_LANGUAGE:C>:-std=gnu11 -Wall -Wextra -Wno-unused-parameter>)
 if(VITA OR FE8_HOST STREQUAL "vita")
     target_compile_definitions(fe8_port PRIVATE FE8_VITA=1)

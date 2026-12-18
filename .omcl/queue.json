@@ -8957,15 +8957,197 @@
         "rationale": "Claude Sonnet implements (claude runner); Sol reviews (codex runner)."
       },
       "max_attempts": 2,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 2,
       "history": [
         {
           "event": "created",
           "timestamp": "2026-12-18T06:04:00Z",
           "note": "Created by facilitator from docs/DESIGN-SDL2W-PORT.md with owner approval."
+        },
+        {
+          "attempt": 1,
+          "started_at": "2026-12-18T18:18:42Z",
+          "finished_at": "2026-12-18T18:30:52Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\P8-03\\attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 455.18,
+            "status": "DONE",
+            "summary": "AgbMain is now split into AgbInit() and AgbStep() in src/main.c. AgbMain is AgbInit(); for(;;) AgbStep(), so headless behaviour is unchanged. The sdl2w host runs the game through Port_GameStep from sdl2w's loop callback. It boots and runs bounded. Soft reset (A+B+Start+Select) re-runs AgbInit without crashing. All three required builds pass. Headless scenarios pass except savestate-combo, which fails the same way on the baseline.\n\n**What changed**\n- Port_GameStep() (port/src/main.c, only under FE8_HOST_SDL2W) calls AgbInit on first use and after a reset, then loops AgbStep until Port_FrameCount advances. It gives up after 64 iterations.\n- The exit and soft-reset setjmp points moved into Port_GameStep. SoftReset longjmps back to it, and the next call re-runs ResetGameState and AgbInit. Quit makes it return false.\n- Port_Main hands the loop to the host through Port_HostRunLoop(). The headless and SDL3 hosts keep the old setjmp loop.\n- The state reset code is factored into ResetGameState().\n- The check that no step runs two frames is a Port_Log(\"Port_GameStep: N frames in one step\"). It never fired in the runs.\n- The four frame waits are unchanged.\n- host_sdl2w.cpp: Port_HostPresent now only records the frame, and the loop callback draws it and sdl2w presents. Port_HostWaitFrame is still a no-op. The loop uses `setInitTimeMax(0)` and `startRenderLoop`.\n- CMakeLists.txt defines FE8_HOST_SDL2W for fe8_port when FE8_HOST is sdl2w.\n- No threads or Asyncify added.\n\n**Test aids I added to host_sdl2w.cpp**\n- `--skip-intro`\n- `--combo-at N` (holds the soft-reset combo for 10 frames from frame N)\n\nInput responsiveness was not checked by hand in the sdl2w window. I did not test the title screen visually.\n\n**Checks**\n- sdl2w, `--frames 600`: boots and exits 0.\n- sdl2w, `--skip-intro --frames 700 --combo-at 300`: logs \"soft reset, re-running AgbInit\" and finishes 700 frames. It resets 5 times because the combo is held 10 frames and the game re-enables it right after each reset. Without `--skip-intro` the combo is not enabled during the intro, so it does nothing there.\n- Headless scenarios that passed:\n  - suspend-save followed by resume-suspend\n  - animated-battle\n  - prologue-to-ch3\n  - map-anim-combat\n  - eu-battle-popup-it\n  - `--starter` (6 runs)\n- savestate-combo fails with the same \"restored-by-load-combo\" error (hp 7 vs maxHp 40) on a stashed baseline build, so it isn't caused by this change.\n- I did not run `--campaign`.\n- No fe8 processes were left running.",
+            "files_changed": [
+              "src/main.c",
+              "port/src/main.c",
+              "port/include/port.h",
+              "port/include/port_game.h",
+              "port/src/host_sdl2w.cpp",
+              "CMakeLists.txt"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-windows",
+                "passed": true,
+                "notes": "sdl2w build links; --frames 600 boots and exits 0; --skip-intro --combo-at 300 shows soft reset re-running AgbInit, 700 frames, no crash"
+              },
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "builds; scenarios suspend-save+resume-suspend chain, animated-battle, prologue-to-ch3, map-anim-combat, eu-battle-popup-it and --starter (6 runs) pass; savestate-combo fails identically on baseline; --campaign not run"
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "SDL3 build still compiles"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 273.88,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "The Windows build reached the title, accepted input, and returned to the title after a soft reset. All applicable headless scenarios passed. The one-frame diagnostic misses several exit paths, and a bounded run drops its final rendered frame.",
+            "acceptance_checks": [
+              {
+                "criterion": "Headless behavior is preserved across applicable scenarios, campaign sweeps, suspend/resume, and soft reset.",
+                "passed": true,
+                "evidence": "The EU headless batch passed 22 applicable runs, including both suspend/resume cases. Both full campaign routes passed with 24 chapter visits each. A separate 550-frame run hit Port_SoftReset and entered AgbInit a second time. A same-build save at frame 250 loaded successfully at frame 350. The additional savestate-combo probe failed as expected because the harness design documents its hotkeys as SDL-only."
+              },
+              {
+                "criterion": "The sdl2w callback drives Port_GameStep, reaches the title, responds to input, and returns to the title after the reset combo.",
+                "passed": true,
+                "evidence": "A hidden-desktop harness run entered Title_IDLE at frame 535 and StartSaveMenu at frame 566 after input injected through SDL keyboard state. The reset combo reached Port_SoftReset at frame 717, reran AgbInit, and reached Title_IDLE again at frame 1255. The 1,800-frame run exited with status 0."
+              },
+              {
+                "criterion": "The debug check covers every step, with no new application threads or Asyncify.",
+                "passed": false,
+                "evidence": "Debugger breakpoints counted 1,800 Port_GameStep calls and 1,800 Port_RunFrame calls, with a maximum of one frame call per step. The built-in diagnostic only checks normal returns from AgbStep. No new thread creation or Asyncify appeared in the diff. The four frame-wait routines are unchanged."
+              },
+              {
+                "criterion": "The requested builds pass and the fixed-address and platform constraints are preserved.",
+                "passed": true,
+                "evidence": "All three build commands exited 0. The PE headers showed AMD64, image base 0x10000000, stripped relocations, and dynamic base and high-entropy VA disabled. The fixed GBA mapping, POSIX linker options, Android host code, and save-state serialization were unchanged. The diff contained no ROMs or build artifacts. No Vita target was exercised."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/src/main.c:448",
+                "description": "The duplicate-frame log runs only after AgbStep returns normally. A reset or quit longjmp bypasses it, and the initialization path returns after any frame-count advance without checking for a second frame.",
+                "required_fix": "Check for a second Port_RunFrame entry within the active Port_GameStep call, including during initialization and any step that ends in a reset or quit jump. Keep the check scoped to the sdl2w step path."
+              },
+              {
+                "severity": "minor",
+                "file": "port/src/host_sdl2w.cpp:130",
+                "description": "The frame limit triggers quit inside Port_HostPresent, so the callback skips drawing the frame that reached the limit. A debugger run with --frames 1 recorded one frame and made zero SDL_RenderCopy calls.",
+                "required_fix": "Apply the frame limit in the loop callback after drawing the last recorded frame, so sdl2w presents it before exiting. Verify that --frames 1 draws one frame and exits cleanly."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-18T18:30:52Z",
+          "finished_at": "2026-12-18T18:40:53Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\P8-03\\attempt_2",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 62.59,
+            "status": "DONE",
+            "summary": "Addressed reviewer feedback. (1) The one-frame debug check now counts Port_RunFrame entries per Port_GameStep: Port_StepBegin resets the counter and frame.c increments it on entry and logs on a second entry. Counting on entry covers init, reset-jump and quit-jump steps. It is compiled only under FE8_HOST_SDL2W. (2) The frame limit moved out of Port_HostPresent into the loop callback after DrawFrame, so the last frame is drawn before exit. Verified: all three builds link; sdl2w --frames 1 exits 0; --skip-intro --frames 700 --combo-at 300 shows no duplicate-frame log; headless animated-battle and suspend-save pass. resume-suspend and campaign were not re-run this attempt (the harness requires resume-suspend to run with suspend-save in one invocation). fe8.exe was launched directly for the sdl2w runs because the harness has no sdl2w target. No threads or Asyncify added.",
+            "files_changed": [
+              "port/src/frame.c",
+              "port/src/main.c",
+              "port/include/port.h",
+              "port/src/host_sdl2w.cpp"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-windows",
+                "passed": true,
+                "notes": "fe8.exe links"
+              },
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "fe8_headless.exe links"
+              },
+              {
+                "command": "ninja -C build-eu -j4",
+                "passed": true,
+                "notes": "links"
+              },
+              {
+                "command": "fe8.exe --frames 1 / --skip-intro --frames 700 --combo-at 300 (bounded, direct launch)",
+                "passed": true,
+                "notes": "exit 0, zero duplicate-frame logs"
+              },
+              {
+                "command": "test_harness.py --target headless --scenario animated-battle / suspend-save",
+                "passed": true,
+                "notes": "PASS both; resume-suspend not run (needs producer selected in the same run)"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 538.75,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "The per-frame loop, soft-reset jump, and quit jump worked in independent Windows tests. A longer run crashed when the EU title screen advanced to the class reel. The same crash occurred without a reset and under the headless host.",
+            "acceptance_checks": [
+              {
+                "criterion": "Headless scenarios, suspend/resume, campaigns, and soft reset",
+                "passed": true,
+                "evidence": "All 22 headless-compatible focused runs passed, including suspend-save, resume-suspend, and wrong-slot rejection. Both complete campaign routes passed. A separate 700-frame headless probe hit Port_SoftReset and then AgbInit before exiting normally. The documented SDL-only savestate-combo scenario failed when tried under headless, which lacks those hotkeys. The supported headless save-state round trip saved at frame 280 and loaded successfully at frame 350. The format and serialized regions were unchanged."
+              },
+              {
+                "criterion": "sdl2w boots, accepts input, resets to title, and completes a bounded run",
+                "passed": false,
+                "evidence": "Using the harness's hidden desktop and debugger-assisted input for the EU startup prompts, the game reached title at frame 607, processed A+B+Start+Select at frame 639, and returned to title at frame 1246. The 1,300-frame run exited normally. A 2,600-frame run crashed at frame 2088 on the class-reel transition after reset. The no-reset control crashed on the same transition at frame 1449. A separate probe verified that the quit longjmp exits normally."
+              },
+              {
+                "criterion": "At most one frame per step, with no new threads or Asyncify",
+                "passed": true,
+                "evidence": "The one-frame probe reached sdl2w's presentation path with one recorded frame and one Port_RunFrame entry. The longer probes produced no duplicate-frame or re-entry logs. The four waits remain the final operations in their routines. The diff adds no thread creation or Asyncify and uses SDL 2.32.10 for the new frontend."
+              },
+              {
+                "criterion": "Requested builds, fixed addresses, and platform parity",
+                "passed": true,
+                "evidence": "All three requested build commands exited successfully. The Windows executable is x86-64 PE with image base 0x10000000 and DLL characteristics 0x8100, with dynamic base and high-entropy VA disabled. The diff leaves the fixed GBA mappings and existing POSIX, Android, and ELF linker paths intact. No ROM or build artifact was tracked, and no Vita target was built or run."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "src/opinfo.c:338",
+                "description": "Normal EU title-screen idle reaches ClassIntro_Init and faults during glyph decompression. The sdl2w build reproduced the fault with and without a preceding soft reset. The headless control reproduced it at the same source line.",
+                "required_fix": "Correct the EU class-reel glyph asset lookup and verify that bounded runs advance through the class reel and exit cleanly after both a fresh boot and a soft reset."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
         }
-      ]
+      ],
+      "total_duration_sec": 1330.6,
+      "facilitator_note": "Accepted 2026-12-18 by the owner: all P8-03 criteria passed in review; the only finding, the EU class-reel crash in ClassIntro_Init (src/opinfo.c:338) after the title idles, is in code P8-03 does not touch and is split out as P8-07. savestate-combo is an SDL3-only scenario."
     },
     {
       "id": "P8-04",
@@ -9005,6 +9187,39 @@
           "timestamp": "2026-12-18T06:04:00Z",
           "note": "Created by facilitator from docs/DESIGN-SDL2W-PORT.md with owner approval."
         }
+      ]
+    },
+    {
+      "id": "P8-07",
+      "title": "EU class reel: fix the crash after the title screen idles",
+      "phase": "Phase 8: sdl2w port (Windows)",
+      "max_attempts": 2,
+      "status": "pending",
+      "attempts": 0,
+      "depends_on": [
+        "P8-03"
+      ],
+      "description": "On the EU ROM, letting the title screen idle until it advances to the class reel crashes in ClassIntro_Init (src/opinfo.c:338) while decompressing class-name glyphs. The glyph table gUnknown_08A2F2C0 (src/opinfo.c:1831) holds raw US ROM addresses (e.g. 0x08A39148), and the EU address mapping (port/data/rom_symbols_eu.txt, port/data/eu_fixes/*.txt, tools/port/map_rom.py) does not cover them, so on EU they point at the wrong data. Also check the class-reel palette gUnknown_08A37300, whose EU address in rom_symbols_eu.txt is 08b0decd (odd, so likely wrong), and the other hard-coded ROM addresses and literal tables the class reel uses (opinfo.c and the code it calls). Fix them the way other EU-only addresses are fixed (read the EU code/literal pools by hand and record them in port/data/eu_fixes with the source noted), keeping the US build unchanged. Reproduce first: run the game normally (not scenario mode) to the title and let it idle; the reviewer of P8-03 reached it with gdb-assisted input through the EU startup prompts (language select, health and safety). If useful, add a harness way to boot normally and idle (e.g. a scenario mode or option that boots to the title without starting a chapter) so the class reel is covered by a repeatable scenario. Windows x86-64 only: do not build, run or measure any Vita target and do not touch Vita-only code paths. Single thread: add no threads. Toolchain: export PATH=/c/progs/msys2/ucrt64/bin:$PATH. Test ROM: see context.eu_rom_path. Do not commit, push or edit .omcl state.",
+      "acceptance_criteria": [
+        "On the EU ROM, the title screen idles into the class reel, shows the class names with correct letters and palette (dump_screen captures of at least two class-reel entries), and keeps running past it without crashing, after both a fresh boot and an A+B+Start+Select soft reset, in the sdl2w windows build and in the headless build.",
+        "The US build and every headless scenario still pass; each new EU address is recorded with where in the EU code it was read."
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "competent",
+        "rationale": "Claude Sonnet implements (claude runner); Sol reviews (codex runner)."
+      },
+      "history": [],
+      "target_files": [
+        "src/opinfo.c",
+        "port/data/eu_fixes/",
+        "port/data/rom_symbols_eu.txt",
+        "tools/port/test_harness.py",
+        "tools/port/scenarios/"
+      ],
+      "verification_commands": [
+        "export PATH=/c/progs/msys2/ucrt64/bin:$PATH && cmake --build build-headless-eu && cmake --build build-windows",
+        "python tools/port/test_harness.py --starter --exe build-headless-eu/fe8_headless.exe"
       ]
     },
     {

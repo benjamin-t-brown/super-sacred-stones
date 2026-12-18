@@ -41,6 +41,17 @@ enum {
 static uint64_t sFrameCount;
 static bool sInFrame;
 
+#ifdef FE8_HOST_SDL2W
+// Debug check: Port_GameStep allows one Port_RunFrame entry per step, counted on
+// entry so that steps ending in a reset or quit jump are covered too.
+static uint32_t sStepEntries;
+
+void Port_StepBegin(void)
+{
+    sStepEntries = 0;
+}
+#endif
+
 uint64_t Port_FrameCount(void)
 {
     return sFrameCount;
@@ -181,6 +192,10 @@ void Port_RunFrame(void)
         return;
     }
     sInFrame = true;
+#ifdef FE8_HOST_SDL2W
+    if (++sStepEntries > 1)
+        Port_Log("Port_RunFrame ran %u times in one Port_GameStep", (unsigned)sStepEntries);
+#endif
 #if defined(__vita__) && defined(FE8_VITA_TEST)
     Port_HostPerfMark(PORT_PERF_START);
 #endif

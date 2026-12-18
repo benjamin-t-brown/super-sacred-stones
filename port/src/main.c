@@ -417,11 +417,73 @@ _Noreturn void Port_SoftReset(void)
     longjmp(sResetJump, 1);
 }
 
+// What the hardware does on power-up and on SoftReset.
+static void ResetGameState(void)
+{
+    const size_t dataSize = (size_t)(__stop_fe8_data - __start_fe8_data);
+
+    Port_FlushSave();
+    Port_RawCopy(__start_fe8_data, sInitialData, dataSize);
+    Port_RawZero(__start_fe8_bss, (size_t)(__stop_fe8_bss - __start_fe8_bss));
+    Port_RawZero(__start_ewram_data, (size_t)(__stop_ewram_data - __start_ewram_data));
+    Port_RawZero(__start_iwram_data, (size_t)(__stop_iwram_data - __start_iwram_data));
+    Port_MemReset();
+    Port_DmaReset();
+    Port_ApuReset();
+    Port_WideResetLayout();
+    Port_PpuInit();
+}
+
+#ifdef FE8_HOST_SDL2W
+// Frame budget of one step: an update routine that produces no frame just runs
+// again, but not forever.
+enum { GAME_STEP_MAX_ITERATIONS = 64 };
+
+static bool sNeedInit = true;
+
+// Runs the game until exactly one frame has been produced (one Port_RunFrame).
+// Returns false once the game has quit. The reset and quit setjmp points live
+// here: a SoftReset jumps back to this function and the next call re-runs
+// AgbInit; quit ends the loop.
+bool Port_GameStep(void)
+{
+    if (sQuit)
+        return false;
+    Port_StepBegin();
+    if (setjmp(sExitJump) != 0) {
+        sQuit = true;
+        return false;
+    }
+    if (setjmp(sResetJump) != 0) {
+        sNeedInit = true;
+        return true;
+    }
+    const uint64_t first = Port_FrameCount();
+    if (sNeedInit) {
+        sNeedInit = false;
+        if (Port_FrameCount() != 0)
+            Port_Log("Port_GameStep: soft reset, re-running AgbInit");
+        ResetGameState();
+        AgbInit();
+        if (Port_FrameCount() != first)
+            return true;
+    }
+    for (int i = 0; i < GAME_STEP_MAX_ITERATIONS; i++) {
+        AgbStep();
+        const uint64_t frames = Port_FrameCount() - first;
+        if (frames != 0) {
+            if (frames > 1)
+                Port_Log("Port_GameStep: %llu frames in one step", (unsigned long long)frames);
+            return true;
+        }
+    }
+    return true; // no frame this time (the host keeps its previous picture)
+}
+#endif
+
 int Port_Main(int argc, char** argv)
 {
     PortHostConfig cfg = { argc, argv };
-    const size_t dataSize = (size_t)(__stop_fe8_data - __start_fe8_data);
-
     if (!Port_MapGbaMemory())
         return 1;
     if (!Port_HostInit(&cfg)) {
@@ -450,6 +512,7 @@ int Port_Main(int argc, char** argv)
         }
     }
 
+    const size_t dataSize = (size_t)(__stop_fe8_data - __start_fe8_data);
     sInitialData = malloc(dataSize ? dataSize : 1);
     if (!sInitialData)
         Port_Fatal("out of memory");
@@ -459,22 +522,18 @@ int Port_Main(int argc, char** argv)
     memset(gPortSram, 0xFF, sizeof(gPortSram));
     Port_HostLoadSave(gPortSram, sizeof(gPortSram));
 
+#ifdef FE8_HOST_SDL2W
+    // The host owns the loop and calls Port_GameStep once per frame.
+    Port_HostRunLoop();
+#else
     if (setjmp(sExitJump) == 0) {
         // src/crt0.s: `bl AgbMain; b crt0` — and SoftReset starts over too.
         setjmp(sResetJump);
-        Port_FlushSave();
-        Port_RawCopy(__start_fe8_data, sInitialData, dataSize);
-        Port_RawZero(__start_fe8_bss, (size_t)(__stop_fe8_bss - __start_fe8_bss));
-        Port_RawZero(__start_ewram_data, (size_t)(__stop_ewram_data - __start_ewram_data));
-        Port_RawZero(__start_iwram_data, (size_t)(__stop_iwram_data - __start_iwram_data));
-        Port_MemReset();
-        Port_DmaReset();
-        Port_ApuReset();
-        Port_WideResetLayout();
-        Port_PpuInit();
+        ResetGameState();
         while (!sQuit)
             AgbMain();
     }
+#endif
 
     Port_FlushSave();
     Port_HostShutdown();

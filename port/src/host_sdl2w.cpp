@@ -9,6 +9,7 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <vector>
 
 #define SDL_MAIN_HANDLED
 #include <SDL2/SDL.h>
@@ -35,6 +36,41 @@ std::string sRomPath = "fe8_" FE8_ROM_REGION_LOWER ".gba";
 std::string sSavePath = "fe8_" FE8_ROM_REGION_LOWER ".sav";
 uint64_t sMaxFrames; // 0 = run until the window is closed
 uint64_t sPresented;
+bool sSkipIntro;
+uint64_t sComboAt; // test aid: hold A+B+Start+Select from this frame on (0 = off)
+std::vector<uint32_t> sFrame; // the frame Port_RunFrame produced during this step
+int sFrameW, sFrameH;
+bool sFrameFresh;
+
+void DrawFrame()
+{
+    if (sFrame.empty())
+        return;
+    if (!sTexture || sTexW != sFrameW || sTexH != sFrameH) {
+        if (sTexture)
+            SDL_DestroyTexture(sTexture);
+        sTexture = SDL_CreateTexture(sRenderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING,
+                                     sFrameW, sFrameH);
+        if (!sTexture)
+            return;
+        sTexW = sFrameW;
+        sTexH = sFrameH;
+    }
+    if (sFrameFresh) {
+        SDL_UpdateTexture(sTexture, nullptr, sFrame.data(), sFrameW * (int)sizeof(uint32_t));
+        sFrameFresh = false;
+    }
+    int outW, outH;
+    SDL_GetRendererOutputSize(sRenderer, &outW, &outH);
+    int scale = outH / sFrameH < outW / sFrameW ? outH / sFrameH : outW / sFrameW;
+    if (scale < 1)
+        scale = 1;
+    const SDL_Rect dst = { (outW - sFrameW * scale) / 2, (outH - sFrameH * scale) / 2, sFrameW * scale,
+                           sFrameH * scale };
+    SDL_SetRenderDrawColor(sRenderer, 0, 0, 0, 255);
+    SDL_RenderClear(sRenderer);
+    SDL_RenderCopy(sRenderer, sTexture, nullptr, &dst);
+}
 
 } // namespace
 
@@ -42,7 +78,7 @@ extern "C" {
 
 int Port_HostSkipIntro(void)
 {
-    return 0;
+    return sSkipIntro;
 }
 
 bool Port_HostInit(const PortHostConfig* cfg)
@@ -51,6 +87,10 @@ bool Port_HostInit(const PortHostConfig* cfg)
         const std::string a = cfg->argv[i];
         if (a == "--frames" && i + 1 < cfg->argc)
             sMaxFrames = strtoull(cfg->argv[++i], nullptr, 10);
+        else if (a == "--skip-intro")
+            sSkipIntro = true;
+        else if (a == "--combo-at" && i + 1 < cfg->argc)
+            sComboAt = strtoull(cfg->argv[++i], nullptr, 10);
         else if (a == "--save" && i + 1 < cfg->argc)
             sSavePath = cfg->argv[++i];
         else if (a == "--rom" && i + 1 < cfg->argc)
@@ -87,6 +127,18 @@ bool Port_HostInit(const PortHostConfig* cfg)
     return true;
 }
 
+void Port_HostRunLoop(void)
+{
+    sWindow->setInitTimeMax(0);
+    sWindow->startRenderLoop([] { return true; }, [] {}, [] {
+        if (!Port_GameStep())
+            return false;
+        DrawFrame();
+        // Frame limit applied after drawing, so the last frame is presented.
+        return !(sMaxFrames && sPresented >= sMaxFrames);
+    });
+}
+
 void Port_HostShutdown(void)
 {
     if (sTexture)
@@ -101,37 +153,12 @@ void Port_HostShutdown(void)
 
 bool Port_HostPresent(const uint32_t* abgr, int width, int height)
 {
-    SDL_Event ev;
-    while (SDL_PollEvent(&ev)) {
-        if (ev.type == SDL_QUIT)
-            return false;
-    }
-    if (!sTexture || sTexW != width || sTexH != height) {
-        if (sTexture)
-            SDL_DestroyTexture(sTexture);
-        sTexture = SDL_CreateTexture(sRenderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING,
-                                     width, height);
-        if (!sTexture)
-            return false;
-        sTexW = width;
-        sTexH = height;
-    }
-    SDL_UpdateTexture(sTexture, nullptr, abgr, width * (int)sizeof(uint32_t));
-
-    int outW, outH;
-    SDL_GetRendererOutputSize(sRenderer, &outW, &outH);
-    int scale = outH / height < outW / width ? outH / height : outW / width;
-    if (scale < 1)
-        scale = 1;
-    const SDL_Rect dst = { (outW - width * scale) / 2, (outH - height * scale) / 2, width * scale,
-                           height * scale };
-    SDL_SetRenderDrawColor(sRenderer, 0, 0, 0, 255);
-    SDL_RenderClear(sRenderer);
-    SDL_RenderCopy(sRenderer, sTexture, nullptr, &dst);
-    SDL_RenderPresent(sRenderer);
-
-    if (sMaxFrames && ++sPresented >= sMaxFrames)
-        return false;
+    // Only records the frame: the loop callback draws it (sdl2w presents).
+    sFrame.assign(abgr, abgr + (size_t)width * (size_t)height);
+    sFrameW = width;
+    sFrameH = height;
+    sFrameFresh = true;
+    ++sPresented;
     return true;
 }
 
@@ -149,6 +176,8 @@ uint16_t Port_HostPollKeys(void)
     if (k[SDL_SCANCODE_DOWN]) keys |= PORT_KEY_DOWN;
     if (k[SDL_SCANCODE_S]) keys |= PORT_KEY_R;
     if (k[SDL_SCANCODE_A]) keys |= PORT_KEY_L;
+    if (sComboAt && Port_FrameCount() >= sComboAt && Port_FrameCount() < sComboAt + 10)
+        keys |= PORT_KEY_A | PORT_KEY_B | PORT_KEY_START | PORT_KEY_SELECT;
     return keys;
 }
 

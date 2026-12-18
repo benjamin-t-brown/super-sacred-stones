@@ -126,6 +126,7 @@ bool Port_MapBattleDraw(uint32_t* frame, int pitch, int origin);
 // One GBA frame: VBlank IRQ, scanline render with HBlank/VCount IRQs,
 // present, input, pacing. Called from the game's Halt/VBlankIntrWait.
 void Port_RunFrame(void);
+void Port_StepBegin(void); // sdl2w: start of a Port_GameStep (one-frame debug check)
 uint64_t Port_FrameCount(void);
 
 // ---- host (frontend) interface: host_sdl.c / host_headless.c ---------------
@@ -135,6 +136,10 @@ typedef struct PortHostConfig {
 } PortHostConfig;
 
 int Port_Main(int argc, char** argv);
+// sdl2w host only: runs the game until one frame was produced (false = quit).
+bool Port_GameStep(void);
+// sdl2w host only: Port_Main hands the loop to the host, which calls Port_GameStep.
+void Port_HostRunLoop(void);
 
 bool Port_HostInit(const PortHostConfig* cfg);
 void Port_HostShutdown(void);
