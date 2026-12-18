@@ -316,17 +316,15 @@ Phases 1 to 5 are Windows x86-64 only. Each has a scenario gate.
 - **sdl2w changes.** It is the owner's library; changes must not break
   vortexxe. Pin and version them.
 
-## Open decisions
+## sdl2w baseline and changes
 
-1. **Where sdl2w changes are made.** sdl2w is pinned by commit through
-   `FetchContent`, so G1, G3, G4 (and later G8) must land in the sdl2w
-   repository before this repository can pin them. GitHub `main` is
-   `d75745d` (Vita support), which vortexxe uses; the checkout at
-   `C:/progs/sdl2w` is on `experiment/cpp-modules` (`8ac603a`), which lacks
-   the Vita commit. Proposed: a separate worktree on a new branch from
-   `main` (`git -C C:/progs/sdl2w worktree add C:/progs/sdl2w-fe8 -b fe8-port
-   origin/main`), so the experiment branch is untouched; a CMake option
-   `FE8_SDL2W_DIR` points this repository's build at it during development
-   (as vortexxe prefers a local `./sdl2w`); the owner reviews and pushes the
-   sdl2w commits, and the pin moves to them in the same phase. Agents edit
-   only that worktree, never `C:/progs/sdl2w` or `C:/progs/vortexxe`.
+- Baseline: sdl2w `main` at `d75745d` ("Add Vita bezel texture overlay
+  support…"), the commit vortexxe uses. The owner's checkout
+  `C:/progs/sdl2w` was updated to it on 2026-12-17 (it had been on
+  `experiment/cpp-modules`; that branch and its stashes are untouched).
+- G1, G3, G4 (and G8 in the web phase) are made on a branch `fe8-port` in
+  `C:/progs/sdl2w`, backward compatible with vortexxe. A CMake option
+  `FE8_SDL2W_DIR` builds this repository against that checkout during
+  development; otherwise `FetchContent` uses the pinned commit. The owner
+  reviews and pushes the sdl2w commits, and the pin moves to them in the
+  same phase. Agents edit only that branch, never `C:/progs/vortexxe`.
