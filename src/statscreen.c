@@ -1260,7 +1260,7 @@ void DisplayPageNameSprite(int pageid)
 
         PutSprite(4,
             sprite->x + gStatScreen.xDispOff, sprite->y + gStatScreen.yDispOff,
-            (const u16 *)(uintptr_t)sprite->sprite, 0x3240 + gEuPageNameChrOffsetLut[pageid] + 0xC00);
+            GBA_GET(const u16 *, sprite->sprite), 0x3240 + gEuPageNameChrOffsetLut[pageid] + 0xC00);
     }
 #else
     PutSprite(4,

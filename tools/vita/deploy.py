@@ -730,8 +730,11 @@ def decode_crash_dump(path: Path, elf: Path | None = None) -> str:
         except (OSError, subprocess.SubprocessError) as error:
             return f"{path.name}: vita-parse-core failed: {error}"
     # Fallback: psp2dmp is a gzip-compressed ELF core file. Its
-    # THREAD_REG_INFO note carries the saved ARM register block, including the
-    # faulting PC. Map the raw PC to the linked ELF with addr2line.
+    # THREAD_REG_INFO note is a 12-byte header, then per thread its UID and
+    # r0-r15 (SP at 0x44, LR at 0x48, PC at 0x4C of the note). Map PC and LR to
+    # the linked ELF with addr2line. A data abort can be imprecise (the PC is a
+    # few instructions past the faulting access), so the registers are listed
+    # too: a raw 0x08xxxxxx value is an untranslated GBA ROM pointer.
     try:
         data = path.read_bytes()
         if data[:2] == b"\x1f\x8b":
@@ -739,6 +742,8 @@ def decode_crash_dump(path: Path, elf: Path | None = None) -> str:
     except (OSError, gzip.BadGzipFile):
         data = b""
     raw_pc = None
+    raw_lr = None
+    regs = None
     if data[:4] == b"\x7fELF" and len(data) >= 52:
         e_phoff = struct.unpack_from("<I", data, 28)[0]
         e_phentsize, e_phnum = struct.unpack_from("<HH", data, 42)
@@ -754,10 +759,12 @@ def decode_crash_dump(path: Path, elf: Path | None = None) -> str:
                 name = data[pos + 12:pos + 12 + namesz].rstrip(b"\0")
                 desc_off = pos + 12 + ((namesz + 3) // 4 * 4)
                 desc = data[desc_off:desc_off + descsz]
-                if name == b"THREAD_REG_INFO" and len(desc) >= 0x4C:
-                    candidate = struct.unpack_from("<I", desc, 0x48)[0]
-                    if 0x81000000 <= candidate < 0x90000000:
-                        raw_pc = candidate & ~1
+                if name == b"THREAD_REG_INFO" and len(desc) >= 0x50:
+                    candidate = struct.unpack_from("<16I", desc, 0x10)
+                    if 0x81000000 <= candidate[15] < 0x90000000:
+                        regs = candidate
+                        raw_pc = candidate[15] & ~1
+                        raw_lr = candidate[14] & ~1
                         break
                 pos = desc_off + ((descsz + 3) // 4 * 4)
             if raw_pc is not None:
@@ -774,18 +781,28 @@ def decode_crash_dump(path: Path, elf: Path | None = None) -> str:
         candidate = Path(vitasdk) / "bin" / ("arm-vita-eabi-addr2line.exe" if os.name == "nt" else "arm-vita-eabi-addr2line")
         if candidate.is_file():
             addr2line = str(candidate)
-    mapped = ""
-    if addr2line and elf and Path(elf).is_file():
+    def symbolize(address: int) -> str:
+        if not (addr2line and elf and Path(elf).is_file()):
+            return ""
         try:
             result = subprocess.run(
-                [addr2line, "-f", "-C", "-e", str(elf), f"0x{raw_pc:08x}"],
+                [addr2line, "-f", "-C", "-e", str(elf), f"0x{address:08x}"],
                 capture_output=True, text=True, timeout=30)
-            mapped = (result.stdout + result.stderr).strip()
+            return (result.stdout + result.stderr).strip()
         except (OSError, subprocess.SubprocessError) as error:
-            mapped = f"addr2line failed: {error}"
+            return f"addr2line failed: {error}"
+
     text = f"{path.name}: raw PC 0x{raw_pc:08x}"
+    mapped = symbolize(raw_pc)
     if mapped:
         text += f" -> {mapped}"
+    if raw_lr is not None and 0x81000000 <= raw_lr < 0x90000000:
+        text += f"\n  LR 0x{raw_lr:08x}"
+        mapped = symbolize(raw_lr)
+        if mapped:
+            text += f" -> {mapped}"
+    if regs is not None:
+        text += "\n  " + " ".join(f"r{i}={value:08x}" for i, value in enumerate(regs[:13]))
     return text
 
 

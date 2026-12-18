@@ -1,0 +1,181 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {
+    "source": "new",
+    "slot": 0
+  },
+  "start": {
+    "chapter_id": 2,
+    "animations": false
+  },
+  "limits": {
+    "frames": 4700,
+    "step_frames": 4600,
+    "wall_seconds": 90
+  },
+  "steps": [
+    {
+      "id": "to-empty-1",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 12
+    },
+    {
+      "id": "to-empty-2",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 12
+    },
+    {
+      "id": "to-empty-3",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "R",
+      "frames": 12
+    },
+    {
+      "id": "terrain-help",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "r",
+      "frames": 60
+    },
+    {
+      "id": "terrain-help-capture",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "dump_ppm",
+      "name": "help-terrain"
+    },
+    {
+      "id": "terrain-help-close",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "B",
+      "frames": 20
+    },
+    {
+      "id": "back-to-unit-1",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "U",
+      "frames": 12
+    },
+    {
+      "id": "back-to-unit-2",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "U",
+      "frames": 12
+    },
+    {
+      "id": "back-to-unit-3",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "L",
+      "frames": 12
+    },
+    {
+      "id": "unit-help",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "r",
+      "frames": 90
+    },
+    {
+      "id": "unit-help-capture",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "dump_ppm",
+      "name": "help-unit"
+    },
+    {
+      "id": "stat-help",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "r",
+      "frames": 60
+    },
+    {
+      "id": "stat-help-capture",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "dump_ppm",
+      "name": "help-stat"
+    },
+    {
+      "id": "stat-help-next",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 20
+    },
+    {
+      "id": "stat-help-next-capture",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "dump_ppm",
+      "name": "help-stat-next"
+    },
+    {
+      "id": "finish",
+      "at": {
+        "chapter_id": 2,
+        "milestone": "map_ready"
+      },
+      "op": "stop"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "prologue",
+      "kind": "reach_chapter",
+      "chapter_id": 2,
+      "by_frame": 4600
+    }
+  ]
+}

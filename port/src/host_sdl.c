@@ -721,6 +721,54 @@ static int WantedFrameWidth(void)
     return PortConfig_WideWidth(sConfig.widescreen, h > 0 ? (float)w / h : 1.5f);
 }
 
+#ifdef __vita__
+// SDL's Vita renderer writes an upload straight into the texture's GPU memory
+// without waiting for the GPU, which can still be drawing an earlier frame from
+// it (SDL keeps up to 3 display buffers, 2 swaps pending). During a fade every
+// frame differs, so the screen showed a mix of two frames: flicker. Each frame
+// is uploaded into the least recently drawn of four textures instead.
+#define VITA_FRAME_TEXTURES 4
+static SDL_Texture* sFrameRing[VITA_FRAME_TEXTURES - 1]; // oldest first
+static int sFrameRingW;
+
+static void DestroyFrameRing(void)
+{
+    for (int i = 0; i < VITA_FRAME_TEXTURES - 1; i++) {
+        if (sFrameRing[i])
+            SDL_DestroyTexture(sFrameRing[i]);
+        sFrameRing[i] = NULL;
+    }
+    sFrameRingW = 0;
+}
+
+// Makes sTexture a texture the GPU is no longer reading, before an upload.
+static void RotateFrameTexture(void)
+{
+    if (sFrameRingW != sFrameW) {
+        DestroyFrameRing();
+        for (int i = 0; i < VITA_FRAME_TEXTURES - 1; i++) {
+            sFrameRing[i] = SDL_CreateTexture(sRenderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING,
+                                              sFrameW, GBA_SCREEN_HEIGHT);
+            if (!sFrameRing[i]) {
+                Port_Log("SDL_CreateTexture (frame ring): %s", SDL_GetError());
+                DestroyFrameRing();
+                sFrameRingW = sFrameW; // keep the single texture, don't retry every frame
+                return;
+            }
+        }
+        sFrameRingW = sFrameW;
+    }
+    if (!sFrameRing[0])
+        return;
+    SDL_Texture* next = sFrameRing[0];
+    for (int i = 0; i < VITA_FRAME_TEXTURES - 2; i++)
+        sFrameRing[i] = sFrameRing[i + 1];
+    sFrameRing[VITA_FRAME_TEXTURES - 2] = sTexture;
+    sTexture = next;
+    SDL_SetTextureScaleMode(sTexture, sConfig.smoothScaling ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
+}
+#endif
+
 // (Re)creates the game texture for a picture `width` pixels wide.
 static bool SetFrameWidth(int width)
 {
@@ -2024,6 +2072,9 @@ void Port_HostShutdown(void)
         SDL_DestroyAudioStream(sAudio);
     if (sGamepad)
         SDL_CloseGamepad(sGamepad);
+#ifdef __vita__
+    DestroyFrameRing();
+#endif
     SDL_DestroyTexture(sTexture);
     SDL_DestroyRenderer(sRenderer);
     SDL_DestroyWindow(sWindow);
@@ -2781,6 +2832,9 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
         sStageNs[PS_COPY] += SDL_GetTicksNS() - stageCopy;
         const uint64_t stageUp = SDL_GetTicksNS();
 #endif
+#ifdef __vita__
+        RotateFrameTexture();
+#endif
         SDL_UpdateTexture(sTexture, NULL, abgr, width * (int)sizeof(uint32_t));
         sFrameShownNs = SDL_GetTicksNS();
 #ifdef FE8_VITA_TEST
@@ -2863,6 +2917,11 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
     sLastLayout = layout;
 #ifdef FE8_VITA_TEST
     const uint64_t stageUp2 = SDL_GetTicksNS();
+#endif
+#ifdef __vita__
+    // Frame blending (never active at the Vita's 60 Hz) swaps its own pair.
+    if (!sPrevValid)
+        RotateFrameTexture();
 #endif
     SDL_UpdateTexture(sTexture, NULL, abgr, width * (int)sizeof(uint32_t));
 #ifdef FE8_VITA_TEST

@@ -143,7 +143,12 @@ void PortConfig_Defaults(PortConfig* cfg)
     cfg->fastForwardToggle = false;
     cfg->filter = PORT_FILTER_NONE;
     cfg->widescreen = PORT_WIDE_AUTO;
+#ifdef __vita__
+    // The Vita's 960x544 screen always has room beside the 3:2 picture.
+    cfg->widescreenUnitPanel = true;
+#else
     cfg->widescreenUnitPanel = false;
+#endif
     cfg->engageIndicators = true;
     cfg->mapBattleStats = true;
     cfg->syncToDisplay = false;
