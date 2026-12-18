@@ -429,9 +429,17 @@ elseif(FE8_HOST STREQUAL "vita")
     # a fixed budget and no CDRAM, which left SDL's GXM renderer out of memory
     # (see packaging/vita/README.md). UNSAFE keeps ux0:data access for the ROM.
     vita_create_self(fe8_vita.self fe8_vita UNSAFE)
+    # Bubble icon, boot image and LiveArea art come from
+    # tools/vita/make_livearea.py (8-bit indexed PNGs, as the installer needs).
+    set(VITA_SCE_SYS ${CMAKE_SOURCE_DIR}/packaging/vita/sce_sys)
     vita_create_vpk(fe8.vpk ${VITA_TITLEID} fe8_vita.self
         VERSION ${VITA_VERSION}
-        NAME "${VITA_APP_NAME}")
+        NAME "${VITA_APP_NAME}"
+        FILE ${VITA_SCE_SYS}/icon0.png sce_sys/icon0.png
+        FILE ${VITA_SCE_SYS}/pic0.png sce_sys/pic0.png
+        FILE ${VITA_SCE_SYS}/livearea/contents/bg.png sce_sys/livearea/contents/bg.png
+        FILE ${VITA_SCE_SYS}/livearea/contents/startup.png sce_sys/livearea/contents/startup.png
+        FILE ${VITA_SCE_SYS}/livearea/contents/template.xml sce_sys/livearea/contents/template.xml)
     # Build-generated association of the ELF with the SELF inside the VPK,
     # used by tools/vita/deploy.py to symbolize crashes only against the ELF
     # that belongs to the deployed eboot.bin.

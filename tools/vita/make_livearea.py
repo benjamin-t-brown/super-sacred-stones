@@ -1,0 +1,117 @@
+"""Generate the PS Vita bubble icon, boot image and LiveArea art.
+
+Builds every image from the project's own artwork (docs/images/logo.png and
+the desktop icon packaging/linux/fire-emblem-ss-recomp.png), never from ROM
+graphics, and writes them under packaging/vita/sce_sys/. The Vita installer
+rejects truecolor PNGs in sce_sys, so every file is saved as 8-bit indexed.
+
+Usage: python tools/vita/make_livearea.py
+"""
+import math
+import random
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFilter
+
+ROOT = Path(__file__).resolve().parents[2]
+LOGO = ROOT / "docs/images/logo.png"
+ICON = ROOT / "packaging/linux/fire-emblem-ss-recomp.png"
+OUT = ROOT / "packaging/vita/sce_sys"
+
+# Navy of the desktop icon: centre glow to edge.
+INNER = (26, 46, 92)
+OUTER = (8, 13, 30)
+GEM = (70, 150, 255)
+
+
+def backdrop(w, h, glow_y=0.45, seed=8):
+    """Radial navy gradient with a soft gem-blue glow and a few sparkles."""
+    img = Image.new("RGB", (w, h))
+    px = img.load()
+    cx, cy = w / 2, h * glow_y
+    rmax = math.hypot(max(cx, w - cx), max(cy, h - cy))
+    for y in range(h):
+        for x in range(w):
+            t = min(1.0, math.hypot(x - cx, (y - cy) * 1.25) / rmax)
+            t = t ** 0.8
+            px[x, y] = tuple(round(INNER[i] + (OUTER[i] - INNER[i]) * t) for i in range(3))
+    glow = Image.new("L", (w, h), 0)
+    r = min(w, h) * 0.32
+    ImageDraw.Draw(glow).ellipse((cx - r, cy - r, cx + r, cy + r), fill=70)
+    glow = glow.filter(ImageFilter.GaussianBlur(r * 0.45))
+    img = Image.composite(Image.new("RGB", (w, h), GEM), img, glow)
+    draw = ImageDraw.Draw(img)
+    rng = random.Random(seed)
+    for _ in range(w * h // 9000):
+        x, y = rng.randrange(w), rng.randrange(h)
+        s = rng.choice((1, 1, 1, 2))
+        c = rng.choice(((255, 214, 120), (190, 215, 255), (255, 240, 200)))
+        draw.rectangle((x, y, x + s - 1, y + s - 1), fill=c)
+        if s == 2 and rng.random() < 0.5:  # four-point twinkle
+            draw.line((x - 3, y, x + 4, y), fill=c)
+            draw.line((x, y - 3, x, y + 4), fill=c)
+    return img
+
+
+def place_logo(img, width_frac, centre_y_frac, shadow=True):
+    logo = Image.open(LOGO).convert("RGBA")
+    w = round(img.width * width_frac)
+    h = round(logo.height * w / logo.width)
+    if h > img.height * 0.9:
+        h = round(img.height * 0.9)
+        w = round(logo.width * h / logo.height)
+    logo = logo.resize((w, h), Image.LANCZOS)
+    x = (img.width - w) // 2
+    y = round(img.height * centre_y_frac - h / 2)
+    out = img.convert("RGBA")
+    if shadow:
+        sh = Image.new("RGBA", logo.size, (0, 0, 0, 0))
+        sh.putalpha(logo.getchannel("A").point(lambda a: a * 0.6))
+        sh = sh.filter(ImageFilter.GaussianBlur(max(2, w // 120)))
+        out.alpha_composite(sh, (x + max(1, w // 160), y + max(2, w // 100)))
+    out.alpha_composite(logo, (x, y))
+    return out.convert("RGB")
+
+
+def indexed(img):
+    return img.convert("RGB").quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+
+
+def icon0():
+    # The bubble is masked to a circle; fill the icon's transparent rounded
+    # corners with its own navy so no dark fringe shows inside the mask.
+    icon = Image.open(ICON).convert("RGBA").resize((128, 128), Image.LANCZOS)
+    base = Image.new("RGBA", icon.size, OUTER + (255,))
+    base.alpha_composite(icon)
+    return base.convert("RGB")
+
+
+def main():
+    (OUT / "livearea/contents").mkdir(parents=True, exist_ok=True)
+    files = {
+        "icon0.png": icon0(),
+        # Shown full screen while the app boots.
+        "pic0.png": place_logo(backdrop(960, 544, 0.48), 0.78, 0.48),
+        # LiveArea background; the start gate sits over the middle, so keep
+        # this decorative and the logo on the gate itself.
+        "livearea/contents/bg.png": backdrop(840, 500, 0.42, seed=3),
+        "livearea/contents/startup.png": place_logo(backdrop(280, 158, 0.5, seed=5), 0.92, 0.5),
+    }
+    for name, img in files.items():
+        indexed(img).save(OUT / name, optimize=True)
+        print(OUT / name, img.size)
+    (OUT / "livearea/contents/template.xml").write_text(
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<livearea style="a1" format-ver="01.00" content-rev="1">\n'
+        "  <livearea-background>\n"
+        "    <image>bg.png</image>\n"
+        "  </livearea-background>\n"
+        "  <gate>\n"
+        "    <startup-image>startup.png</startup-image>\n"
+        "  </gate>\n"
+        "</livearea>\n",
+        encoding="utf-8", newline="\n")
+
+
+if __name__ == "__main__":
+    main()
