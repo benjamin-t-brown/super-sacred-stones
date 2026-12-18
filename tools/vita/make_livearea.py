@@ -1,8 +1,8 @@
 """Generate the PS Vita bubble icon, boot image and LiveArea art.
 
-Builds every image from the project's own artwork (docs/images/logo.png and
-the desktop icon packaging/linux/fire-emblem-ss-recomp.png), never from ROM
-graphics, and writes them under packaging/vita/sce_sys/. The Vita installer
+Builds every image from the project's own artwork (docs/images/logo.png with
+its ribbon relettered, and the desktop exe icon packaging/windows/fe8.ico),
+never from ROM graphics, and writes them under packaging/vita/sce_sys/. The Vita installer
 rejects truecolor PNGs in sce_sys, so every file is saved as 8-bit indexed.
 
 Usage: python tools/vita/make_livearea.py
@@ -11,17 +11,24 @@ import math
 import random
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
 LOGO = ROOT / "docs/images/logo.png"
-ICON = ROOT / "packaging/linux/fire-emblem-ss-recomp.png"
 OUT = ROOT / "packaging/vita/sce_sys"
 
 # Navy of the desktop icon: centre glow to edge.
 INNER = (26, 46, 92)
 OUTER = (8, 13, 30)
 GEM = (70, 150, 255)
+
+# Ribbon lettering on docs/images/logo.png (x0, x1, y0, y1) and its rewrite.
+RIBBON_BOX = (186, 750, 327, 371)
+RIBBON_TEXT = "SUPER SACRED STONES"
+RIBBON_INK = (59, 33, 20)
+RIBBON_FONT = "C:/Windows/Fonts/segoeuib.ttf"
+# Desktop exe icon (Eirika); its largest entry becomes the bubble icon.
+WIN_ICON = ROOT / "packaging/windows/fe8.ico"
 
 
 def backdrop(w, h, glow_y=0.45, seed=8):
@@ -53,8 +60,29 @@ def backdrop(w, h, glow_y=0.45, seed=8):
     return img
 
 
-def place_logo(img, width_frac, centre_y_frac, shadow=True):
+def ribbon_logo():
+    """The logo with its ribbon text replaced by RIBBON_TEXT."""
     logo = Image.open(LOGO).convert("RGBA")
+    px = logo.load()
+    x0, x1, y0, y1 = RIBBON_BOX
+    # Repaint the old lettering from the parchment just above and below it,
+    # keeping the ribbon's vertical shading.
+    for x in range(x0, x1):
+        top, bottom = px[x, y0 - 1], px[x, y1]
+        for y in range(y0, y1):
+            t = (y - y0 + 1) / (y1 - y0 + 1)
+            px[x, y] = tuple(round(top[i] + (bottom[i] - top[i]) * t) for i in range(3)) + (255,)
+    draw = ImageDraw.Draw(logo)
+    cap = y1 - y0 - 10
+    font = ImageFont.truetype(RIBBON_FONT, cap * 4 // 3)
+    left, top_, right, bottom_ = draw.textbbox((0, 0), RIBBON_TEXT, font=font)
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    draw.text((cx - (left + right) / 2, cy - (top_ + bottom_) / 2), RIBBON_TEXT, font=font, fill=RIBBON_INK)
+    return logo
+
+
+def place_logo(img, width_frac, centre_y_frac, shadow=True):
+    logo = ribbon_logo()
     w = round(img.width * width_frac)
     h = round(logo.height * w / logo.width)
     if h > img.height * 0.9:
@@ -78,9 +106,10 @@ def indexed(img):
 
 
 def icon0():
-    # The bubble is masked to a circle; fill the icon's transparent rounded
-    # corners with its own navy so no dark fringe shows inside the mask.
-    icon = Image.open(ICON).convert("RGBA").resize((128, 128), Image.LANCZOS)
+    # Same Eirika portrait as the desktop exe icon.
+    ico = Image.open(WIN_ICON)
+    ico.size = max(ico.info["sizes"])
+    icon = ico.convert("RGBA").resize((128, 128), Image.LANCZOS)
     base = Image.new("RGBA", icon.size, OUTER + (255,))
     base.alpha_composite(icon)
     return base.convert("RGB")
