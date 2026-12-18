@@ -3777,7 +3777,7 @@
       "title": "Document PS Vita build, ROM installation, and hardware testing guide",
       "description": "Add docs/VITA.md documenting VitaSDK setup, VPK build commands, copying the player's EU/US ROM to ux0:data/super-sacred-stones/, controls, widescreen/960x544 notes, and hardware/Vita3K testing steps. Cover the SDL3-based Vita build, the parity checklist, settings.ini location, the controller menu combo, the scenario harness targets (vita3k, vita-hw) and deploying to hardware with tools/vita/deploy.py. ALSO VERIFY PARITY ON THE PHYSICAL VITA: run tools/port/scenarios/sdl-menu-parity.json and savestate-combo.json with --target vita-hw (menu opens with the controller combo and changes settings.ini; L+R+Up/L+R+Down save and load a state), and confirm each 'Works' row of the packaging/vita/README.md parity checklist against hardware, correcting any row that does not hold. Vita at 192.168.0.148 via vitacompanion; STEP 0: if unreachable within 3 s, report BLOCKED 'Vita unreachable at <ip>, please wake it and leave it on the home screen'. ALSO document the Vita save model in docs/VITA.md: the game saves only when it writes save data itself (automatic suspend saves at turns/combat, manual Suspend, chapter saves); the PS button only pauses; closing the app keeps the last save. Add a short 'hands-on checks for the player' list (agents cannot press the PS button): (a) mid-turn press PS, wait, wake: the game resumes exactly where it was and the log shows no save write; (b) end a turn so the game auto-saves, close the app, relaunch, Resume Chapter: play resumes at the start of that turn.",
       "depends_on": [
-        "V5-19"
+        "V5-21"
       ],
       "target_files": [
         "docs/VITA.md"
@@ -7965,6 +7965,52 @@
       ],
       "blocked_reason": null,
       "total_duration_sec": 2791.38
+    },
+    {
+      "id": "V5-21",
+      "phase": "Phase 5: PlayStation Vita port",
+      "title": "Vita visual parity for added features: unit panel, threat arrows, danger badge, battle stats",
+      "description": "Visual parity on the Vita for the features this project added on desktop: the widescreen right-side unit panel (S3-01..03), Engage-style threat highlight and attack arrows when hovering a movement destination (E4-01), the danger '!' badge and red tinge on enemies with effective weapons (E4-02), and the HIT/MT/CRT map battle stats overlay plus the panel's BATTLE card (E4-03/E4-04). FINDING (facilitator): in tools/port/scenarios/vita-display-parity.json the 'display-selection' capture on the physical Vita (build-vita-test-eu/hw-runs/vita-display-parity-84w6yiz_) and on Vita3K shows the right-side panel EMPTY (plain blue box) while the desktop SDL capture of the same step (build-sdl-harness/fac-v515/vita-display-parity-5caaq7_h) shows Eirika's portrait, level, HP, stats and weapon. The Vita battle capture does show the panel BATTLE card and the HIT/MT/CRT boxes. The Vita run's staged settings.ini has widescreen_unit_panel = false although the scenario sets display.unit_panel: true (port/src/harness_config.c applies it via Port_WideSetUnitPanel; port/src/host_sdl.c:772 also sets it from sConfig) - find the real cause. The scenario only asserts survival, so the parity checklist in packaging/vita/README.md marked these rows 'Works' without evidence. (1) Fix the unit panel's unit view on Vita, both under the harness and in normal play when the player enables the panel in the options menu (and it persists in settings.ini). (2) Extend the display parity coverage (new or updated vita-*.json scenarios, keep them passing on headless too) so each feature is captured at the moment it is visible: panel unit view on a selected unit and on a hovered enemy; hovering a movement destination with enemies in range (threat highlight + attack arrows); an enemy holding a weapon effective against the moving unit (danger badge + red tinge; see tools/port/scenarios/effective-weapon.json); the pre-battle forecast; a map-animation battle with HIT/MT/CRT boxes and the panel BATTLE card. (3) Make the evidence real: the runner must compare each Vita capture against the desktop SDL capture of the same scenario step (or assert feature-specific pixel regions/hashes) so that a missing panel, arrow, badge or stats box FAILS the run; document the comparison and its tolerance. Run on --target sdl, vita3k and vita-hw (physical Vita). (4) Fix any other parity gap this exposes and correct packaging/vita/README.md rows to match hardware evidence. The Vita runs vitacompanion at 192.168.0.148 (FTP 1337, commands 1338). STEP 0: if either port is unreachable within 3 s, stop and report BLOCKED 'Vita unreachable at <ip>, please wake it and leave it on the home screen'. Send nosleep before each hardware session. Do not uninstall or modify other apps, ur0:tai/config.txt or plugins; quit the app and leave the Vita on the home screen. Vita-only code goes under __vita__ / FE8_VITA; desktop, Android and headless behaviour must not change. Do not edit downloaded dependency sources under build*/_deps. Do not commit, push, or edit .omcl state.",
+      "depends_on": [
+        "V5-19"
+      ],
+      "target_files": [
+        "port/src/host_sdl.c",
+        "port/src/harness_config.c",
+        "port/src/widescreen.c",
+        "port/src/unit_panel.c",
+        "tools/port/test_harness.py",
+        "tools/port/scenarios/vita-display-parity.json",
+        "packaging/vita/README.md"
+      ],
+      "acceptance_criteria": [
+        "On the physical Vita the right-side panel shows the selected/hovered unit (portrait, level, HP, stats, weapon) like desktop, both under the harness and in normal play after enabling it in the options menu, and the setting persists in settings.ini.",
+        "Scenarios capture the panel unit view, threat highlight and attack arrows on a hovered destination, the danger badge/red tinge, the pre-battle forecast, and map battle HIT/MT/CRT plus the panel BATTLE card, and pass on --target sdl, vita3k and vita-hw (vita-*.json also on headless).",
+        "The runner compares Vita captures against desktop SDL captures (or feature-specific pixel checks) so a missing panel, arrow, badge or stats box fails the run; a deliberately disabled feature is shown to fail.",
+        "packaging/vita/README.md rows for these features cite hardware evidence; all five builds succeed; the paced perf scenarios still average 16.0-17.5 ms with at most 1% of frames over 20 ms and zero underruns on hardware; desktop behaviour is unchanged."
+      ],
+      "verification_commands": [
+        "cmake --build build-vita-eu",
+        "cmake --build build-vita-test-eu",
+        "ninja -C build-headless-eu -j4",
+        "ninja -C build-eu -j4",
+        "ninja -C build-sdl-harness -j4"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "competent",
+        "rationale": "Claude Sonnet implements (claude runner, competent tier); Sol reviews (codex runner, competent tier)."
+      },
+      "max_attempts": 2,
+      "status": "pending",
+      "attempts": 0,
+      "history": [
+        {
+          "event": "created",
+          "timestamp": "2026-12-18T00:34:18Z",
+          "note": "Created by facilitator with user approval after comparing Vita vs desktop captures of vita-display-parity.json (empty panel on Vita)."
+        }
+      ]
     },
     {
       "id": "V5-20",
