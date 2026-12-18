@@ -30,7 +30,7 @@
     "Keep all test commands bounded in time and clean up any spawned GUI processes before returning.",
     "Launch the game and Vita3K only through tools/port/test_harness.py (it runs sdl/vita3k on a hidden desktop and mutes Vita3K so the user is not interrupted). Never start Vita3K.exe or fe8.exe directly, and never pass --visible.",
     "Phase 5 (Vita) tasks only: Vita parity: the Vita build shares the desktop SDL frontend. Any new or changed desktop feature (menu option, hotkey, settings.ini key, display or gameplay option) must also work on Vita, or be listed as N/A with a hardware reason in the parity checklist in packaging/vita/README.md, and the Vita builds (build-vita-eu, build-vita-test-eu) must compile.",
-    "Phase 8 (sdl2w port) tasks: follow docs/DESIGN-SDL2W-PORT.md. Windows x86-64 only (never build, run or measure Vita; the Vita parity rule does not apply); one thread (no threads of ours except the SDL_mixer Mix_HookMusic copy, no Asyncify); the new frontend uses only SDL2, SDL2_image/mixer/ttf/gfx, sdl2w and ImGui; sdl2w is edited only on branch fe8-port in C:/progs/sdl2w and must stay backward compatible with vortexxe; never edit C:/progs/vortexxe. Android and the desktop second window are being dropped.",
+    "Phase 8 (sdl2w port) tasks: follow docs/DESIGN-SDL2W-PORT.md. Windows x86-64 only (never build, run or measure Vita; the Vita parity rule does not apply); one thread (no threads of ours except the SDL_mixer Mix_HookMusic copy, no Asyncify); the new frontend uses only SDL2, SDL2_image/mixer/ttf/gfx, sdl2w and ImGui; sdl2w is the bmin version (experiment/cpp-modules line, classic headers only) and is edited only on branch fe8-bmin in C:/progs/sdl2w; it must keep the pinned classic-header consumer carcer-wayward-world building; never edit C:/progs/vortexxe, zag2000, scoundrel, carcer-wayward-world or bmin (vortexxe, zag2000 and scoundrel are pinned to the std-type sdl2w d75745d). Android and the desktop second window are being dropped.",
     "Phase 8 tasks: the SDL3 host and its builds (build-eu, build-sdl-harness, FE8_HOST=sdl) and the Vita build are not required to keep working while the port is in progress; only the headless build, its scenarios and the new sdl2w presets must stay green."
   ],
   "reviewer_rules": [
@@ -42,7 +42,7 @@
     "Toolchains are not always on the reviewer shell PATH: prefix commands with `export PATH=/c/progs/msys2/ucrt64/bin:/c/progs/vitasdk/bin:$PATH VITASDK=/c/progs/vitasdk`. For Vita runtime criteria, rerun at least one Vita3K check yourself from the current tree (once the scenario runner exists, use it) instead of relying only on the implementor's logs.",
     "Launch the game and Vita3K only through tools/port/test_harness.py (it runs sdl/vita3k on a hidden desktop and mutes Vita3K so the user is not interrupted). Never start Vita3K.exe or fe8.exe directly, and never pass --visible.",
     "Phase 5 (Vita) tasks only: Vita parity: when a task adds or changes a desktop feature, check that the packaging/vita/README.md parity checklist was updated (works on Vita, or N/A with a hardware reason) and that the Vita builds compile; request changes otherwise.",
-    "Phase 8 (sdl2w port) tasks: verify against docs/DESIGN-SDL2W-PORT.md: Windows only (do not require Vita builds or parity rows), no new threads (grep for std::thread, SDL_CreateThread, OpenMP, pthread) besides the Mix_HookMusic copy, no Asyncify, frontend limited to SDL2/sdl2w/ImGui, sdl2w changes only on C:/progs/sdl2w branch fe8-port and backward compatible with vortexxe (C:/progs/vortexxe untouched).",
+    "Phase 8 (sdl2w port) tasks: verify against docs/DESIGN-SDL2W-PORT.md: Windows only (do not require Vita builds or parity rows), no new threads (grep for std::thread, SDL_CreateThread, OpenMP, pthread) besides the Mix_HookMusic copy, no Asyncify, frontend limited to SDL2/sdl2w/ImGui, sdl2w changes only on C:/progs/sdl2w branch fe8-bmin (bmin types, classic headers consumed; carcer-wayward-world kept building; vortexxe, zag2000, scoundrel, carcer-wayward-world and bmin untouched).",
     "Phase 8 tasks: the SDL3 host and its builds (build-eu, build-sdl-harness, FE8_HOST=sdl) and the Vita build are not required to keep working while the port is in progress; only the headless build, its scenarios and the new sdl2w presets must stay green."
   ],
   "defaults": {
@@ -9503,8 +9503,8 @@
       "title": "EU class reel: fix the crash after the title screen idles",
       "phase": "Phase 8: sdl2w port (Windows)",
       "max_attempts": 2,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 2,
       "depends_on": [
         "P8-03"
       ],
@@ -9518,7 +9518,236 @@
         "reviewer": "competent",
         "rationale": "Claude Sonnet implements (claude runner); Sol reviews (codex runner)."
       },
-      "history": [],
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-18T20:04:42Z",
+          "finished_at": "2026-12-18T20:18:06Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\P8-07\\attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 475.62,
+            "status": "DONE",
+            "summary": "The EU class reel now runs without crashing and shows correct letters and palette, in both the headless and sdl2w builds. The US starter scenarios still pass. I could not confirm the original crash because I never ran the unfixed build. Cause: the glyph table gUnknown_08A2F2C0 was a native table of raw US addresses, and ten class-reel symbols in rom_symbols_eu.txt had wrong EU addresses (including gUnknown_08A37300 and Img_ClassReel_ClassNameLetters). I found the correct EU addresses by comparing data bytes against the US ROM and confirmed them in the EU literal pools (ClassIntro_Init at 0x080b362c–0x080b373c, class-name display at 0x080b48d8/0x080b48e8). Fix: under REGION_EU, opinfo.c uses the EU ROM's own glyph table (EU 0x080b0c0f0) as an extern u32[] and indexes with (u8)*str; the US code is unchanged. The ten corrected addresses are recorded in port/data/eu_fixes/classreel.txt, the glyph table in port/data/eu_only/classreel.txt, and both are applied in rom_symbols_eu.txt. Harness: scenarios can set start.title:true to boot normally instead of warping into a chapter. The new tools/port/scenarios/eu-class-reel.json answers the EU startup prompts, idles into the class reel, dumps 7 screens, soft-resets with A+B+Start+Select at frame 7000, and dumps 3 more. It passes on headless EU and on the sdl2w build (build-windows-harness/fe8.exe, --target sdl). I viewed the captures: Lord, Paladin and Knight show correct letters and palette after both the fresh boot and the soft reset. The scenario's dump frames avoid ones the sdl2w renderer reads back as black, which fail that run. The --starter scenarios pass on EU headless and on a temporary US headless build (deleted afterwards). Nothing run on Vita; no threads added.",
+            "files_changed": [
+              "src/opinfo.c",
+              "port/data/rom_symbols_eu.txt",
+              "port/data/eu_fixes/classreel.txt",
+              "port/data/eu_only/classreel.txt",
+              "port/include/port_harness.h",
+              "port/src/harness_config.c",
+              "port/src/harness.c",
+              "port/game/harness_game.c",
+              "tools/port/scenarios/eu-class-reel.json"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-headless-eu && cmake --build build-windows",
+                "passed": true,
+                "notes": "Both built; no warnings or errors seen."
+              },
+              {
+                "command": "python tools/port/test_harness.py --starter --exe build-headless-eu/fe8_headless.exe",
+                "passed": true,
+                "notes": "All 6 scenarios pass."
+              },
+              {
+                "command": "python tools/port/test_harness.py --starter --exe build-headless-us/fe8_headless.exe (temporary US build, US ROM)",
+                "passed": true,
+                "notes": "All 6 scenarios pass; US build unchanged. Temporary build dir deleted."
+              },
+              {
+                "command": "test_harness.py --scenario tools/port/scenarios/eu-class-reel.json on build-headless-eu/fe8_headless.exe",
+                "passed": true,
+                "notes": "Passes; fresh boot and soft-reset class-reel captures viewed, letters and palette correct."
+              },
+              {
+                "command": "test_harness.py --target sdl --scenario tools/port/scenarios/eu-class-reel.json --exe build-windows-harness/fe8.exe",
+                "passed": true,
+                "notes": "Passes on the sdl2w build; captures viewed and match the headless ones."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 327.38,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "The EU class reel survives a fresh boot and soft reset on both Windows hosts. English class names and palettes rendered correctly, but the Spanish stats panel dropped the accented í from “Paladín” on both hosts.",
+            "acceptance_checks": [
+              {
+                "criterion": "The EU title idles into the class reel, displays correct class names and palettes, and runs past the reel after both a fresh boot and a soft reset on headless and sdl2w.",
+                "passed": false,
+                "evidence": "Both hosts captured Lord and Paladin before and after reset and reached the next intro after each reel in extended runs that stopped cleanly at frame 43000. The sdl2w log confirmed the soft reset reran AgbInit. In Spanish, both hosts rendered “Paladín” in the frame-5100 intro capture but omitted the í in the frame-5300 stats panel."
+              },
+              {
+                "criterion": "The US build and all applicable headless scenarios pass.",
+                "passed": true,
+                "evidence": "A fresh US headless build passed all six starter runs. EU headless passed all six starter runs, 18 additional runs including both campaign routes, and the class-reel scenario."
+              },
+              {
+                "criterion": "Every new EU address is recorded with its source in EU code.",
+                "passed": true,
+                "evidence": "All 11 recorded addresses matched the EU ROM words at the cited literal-pool offsets. These include the glyph table at 0x08B0C0F0 from 0x080B3630 and the intro palette at 0x08B14C2C from 0x080B362C."
+              },
+              {
+                "criterion": "Windows build, memory model, platform scope, and save-state checks pass.",
+                "passed": true,
+                "evidence": "The requested build commands and the sdl2w harness build succeeded. All three EU executables had AMD64 PE headers, image base 0x10000000, and dynamic-base and high-entropy-VA flags disabled. The diff left POSIX and ELF linker paths and save-state serialization intact, added no threads, and tracked no ROMs or generated artifacts. The same-build sdl2w save/load scenario restored HP from 7 to 40. No Vita target was exercised."
+              },
+              {
+                "criterion": "The original crash was reproduced in normal boot before the fix.",
+                "passed": false,
+                "evidence": "The implementor reported that they never ran the unfixed build. Direct ROM inspection confirmed that the old US glyph address 0x08A39148 points to different data in the EU ROM. That inspection establishes the bad lookup, while the pre-fix runtime reproduction remains undocumented."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "src/opinfo.c:1521",
+                "description": "The stats panel still calls GetClassDisplayFontInfo, whose lookup in src/classdisplayfont.c only handles ASCII letters and a period. The Spanish Paladin entry therefore loses í in the panel even though its intro title renders it correctly.",
+                "required_fix": "Check the EU class-name display routine for its localized glyph lookup and use the corresponding glyph data for the EU stats panel. Record any new EU addresses with their source locations and add a Spanish capture that verifies “Paladín” in both displays before and after reset."
+              },
+              {
+                "severity": "minor",
+                "file": "tools/port/scenarios/eu-class-reel.json",
+                "description": "The required normal-boot reproduction of the pre-fix crash is missing.",
+                "required_fix": "Run an isolated pre-fix Windows build through normal EU boot and record the crash frame, stack, and glyph pointer when the title idles into the reel."
+              },
+              {
+                "severity": "minor",
+                "file": "port/data/eu_fixes/classreel.txt:14",
+                "description": "The provenance header cites sub_808679C, which the repository identifies as an unused event-script routine. The graphics entry also says the asset is uncompressed in ROM, although the bytes at 0x08B13724 begin with a GBA LZ77 header declaring an output size of 0x3000.",
+                "required_fix": "Identify the actual EU class-reel routines in the provenance header, retain the verified literal-pool offsets, and describe 0x3000 as the decompressed size."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-18T20:18:06Z",
+          "finished_at": "2026-12-18T20:29:56Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\P8-07\\attempt_2",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 261.59,
+            "status": "DONE",
+            "summary": "The EU class reel now runs past the reel with correct class names and palette after a fresh boot and an A+B+Start+Select soft reset, in the headless and sdl2w builds. Both builds were rebuilt and the starter scenarios pass.\n\nI fixed the three reviewer points:\n\n1. **Spanish stats panel.** The panel was missing the í in \"Paladín\". The EU ROM has its own class-name font table (EU 0x08b0cfe4, 56 entries) that includes O and accented glyphs the US table lacks. Under REGION_EU, `GetClassDisplayFontInfo` in `src/classdisplayfont.c` now follows the EU routine's lookup (EU 0x080b4a64) and reads that ROM table. It uses the same indexing and fallback entries, and the US code is unchanged. I recorded the two new EU symbols with their literal-pool source addresses in `port/data/eu_only/classreel.txt`.\n2. **Pre-fix crash.** Reproduced: I built the HEAD sources in a separate build directory and ran the normal-boot `eu-class-reel` scenario. It crashed with SIGSEGV between frames 4200 and 4300, when the title idles into the reel. I did not capture a stack or the glyph pointer. The temporary build and backups are removed and the fix is restored.\n3. **Provenance header.** `port/data/eu_fixes/classreel.txt` now cites `ClassIntro_Init` (pool 0x080b362c–0x080b373c) and `ClassStatsDisplay_Init` (pool 0x080b48d8–0x080b48e8), and describes the letters graphic as LZ77-compressed with a 0x3000-byte decompressed size.\n\nI added `tools/port/scenarios/eu-class-reel-es.json`, which presses Down three times on the language prompt to pick Español. Captures on both hosts show the accent on the í in \"Paladín\", in the intro title and in the stats panel. I viewed the headless frame-5100 and frame-5300 captures and the sdl2w frames 5100 and 5300; I did not view the post-reset Spanish captures.\n\nI did not build or run a US build this attempt. The US path in `src/opinfo.c` and `src/classdisplayfont.c` is unchanged, and the only EU-wide risk is the `classchg-sel.c` callers of `GetClassDisplayFontInfo`, which I did not run. No threads added, nothing run on Vita, and no processes left running.",
+            "files_changed": [
+              "src/classdisplayfont.c",
+              "src/opinfo.c",
+              "port/data/rom_symbols_eu.txt",
+              "port/data/eu_fixes/classreel.txt",
+              "port/data/eu_only/classreel.txt",
+              "port/game/harness_game.c",
+              "port/include/port_harness.h",
+              "port/src/harness.c",
+              "port/src/harness_config.c",
+              "tools/port/scenarios/eu-class-reel.json",
+              "tools/port/scenarios/eu-class-reel-es.json"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-headless-eu && cmake --build build-windows",
+                "passed": true,
+                "notes": "both build cleanly"
+              },
+              {
+                "command": "python tools/port/test_harness.py --starter --target headless --exe build-headless-eu/fe8_headless.exe --rom <EU ROM> --out build-headless-eu/starter",
+                "passed": true,
+                "notes": "6/6 starter scenarios PASS on EU headless"
+              },
+              {
+                "command": "test_harness.py --scenario tools/port/scenarios/eu-class-reel.json (headless EU and sdl2w build-windows-harness/fe8.exe)",
+                "passed": true,
+                "notes": "PASS on both hosts"
+              },
+              {
+                "command": "test_harness.py --scenario tools/port/scenarios/eu-class-reel-es.json (headless EU and sdl2w)",
+                "passed": true,
+                "notes": "PASS on both hosts; Paladín with accent in intro and stats panel, viewed on both hosts"
+              },
+              {
+                "command": "pre-fix build (HEAD sources) with eu-class-reel.json",
+                "passed": true,
+                "notes": "reproduced SIGSEGV between frames 4200 and 4300 at the class reel; build removed afterwards"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 449.2,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "The EU class-reel fix works on Windows sdl2w and headless after both fresh boot and soft reset. The required starter suite passed. The broader headless suite still has failures that reproduced identically on unmodified HEAD, so the all-scenarios-pass criterion remains unmet.",
+            "acceptance_checks": [
+              {
+                "criterion": "EU headless displays the class reel after fresh boot and A+B+Start+Select reset, then continues without crashing.",
+                "passed": true,
+                "evidence": "Visually verified Lord and Paladin with intact lettering and palette at frames 4700 and 5300, and again at frames 11700 and 12100 after reset. The reset probe showed the reel at frame 6800 and the health-and-safety screen at frame 7050 after the combo at frame 7000. Extended runs reached the title screen at frame 15000 on fresh boot and the opening animation at frame 22000 after reset. Spanish captures also showed Paladín."
+              },
+              {
+                "criterion": "EU Windows sdl2w displays the class reel after fresh boot and A+B+Start+Select reset, then continues without crashing.",
+                "passed": true,
+                "evidence": "Visually verified the same Lord and Paladin entries on both boots and the accented Spanish lettering. The sdl2w run log confirmed a soft reset and reran AgbInit. Extended captures showed the title screen at frame 15000 on fresh boot and the opening animation at frame 22000 after reset."
+              },
+              {
+                "criterion": "The US build and every headless scenario pass.",
+                "passed": false,
+                "evidence": "Both US builds succeeded and the US sdl2w smoke test passed. EU headless passed 26 of 27 scenario runs, including all 6 starter runs and both campaign routes. US headless passed 18 of 21 runs. The save-state combo failed on both ROMs, and the Monster Stone and restore screenshot hashes failed on US. All four failures reproduced with identical results on isolated HEAD builds."
+              },
+              {
+                "criterion": "Every new EU ROM address has verifiable source provenance.",
+                "passed": true,
+                "evidence": "Read the recorded literal-pool words directly from the SHA-1-verified EU ROM. All ten eu_fixes addresses matched, including the palette at 0x08b14c2c. The glyph table pointer and the font table and punctuation bases in eu_only also matched their cited pools."
+              },
+              {
+                "criterion": "Windows memory layout, platform constraints, and save-state format are preserved.",
+                "passed": true,
+                "evidence": "PE headers for both Windows targets and EU headless showed AMD64, image base 0x10000000, relocations stripped, and dynamic-base and high-entropy flags clear. The diff leaves fixed-region mapping, POSIX and ELF linker paths, and save-state serialization unchanged. The EU sdl2w save/load combo passed within one build. No new threads, Vita changes, or tracked ROMs or build artifacts were found."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "tools/port/scenarios/savestate-combo.json",
+                "description": "On EU and US headless, frame 3990 still reports 7 HP after the load combo instead of the saved 40 HP. The scenario passes on sdl2w and fails identically on headless HEAD. Headless exposes frame-based save/load operations outside scenario mode.",
+                "required_fix": "Mark the hotkey scenario as desktop-only and verify the headless save/load round trip through its supported interface, or make the combo work in headless scenario mode."
+              },
+              {
+                "severity": "major",
+                "file": "tools/port/scenarios",
+                "description": "The post-action screenshot assertions in map-anim-stats-monster-stone.json and map-anim-stats-restore.json pass on EU and fail on US. Both US captures have the same hashes on HEAD and the reviewed tree.",
+                "required_fix": "Validate the US captures and use region-specific expectations, or declare those screenshot assertions EU-only in the suite."
+              },
+              {
+                "severity": "minor",
+                "file": "src/opinfo.c:277",
+                "description": "The comment gives the EU glyph table address as 0x080b0c0f0. The ROM literal and eu_only entry both give 0x08b0c0f0.",
+                "required_fix": "Correct the address in the comment."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
       "target_files": [
         "src/opinfo.c",
         "port/data/eu_fixes/",
@@ -9529,6 +9758,75 @@
       "verification_commands": [
         "export PATH=/c/progs/msys2/ucrt64/bin:$PATH && cmake --build build-headless-eu && cmake --build build-windows",
         "python tools/port/test_harness.py --starter --exe build-headless-eu/fe8_headless.exe"
+      ],
+      "total_duration_sec": 1513.99,
+      "facilitator_note": "Accepted 2026-12-18 (same basis the owner approved for P8-03): the class-reel fix passed every check on both hosts after fresh boot and soft reset, including Spanish lettering, with all ten EU addresses verified against the ROM. The only unmet criterion was every headless scenario passing; the four failures (savestate-combo on EU and US headless, US screenshot hashes in map-anim-stats-monster-stone and map-anim-stats-restore) reproduce identically on unmodified HEAD and are parked as P8-10. Facilitator fixed the glyph-table address typo in the opinfo.c comment."
+    },
+    {
+      "phase": "Phase 8: sdl2w port (Windows)",
+      "max_attempts": 2,
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "competent",
+        "rationale": "Claude Sonnet implements (claude runner); Sol reviews (codex runner)."
+      },
+      "status": "pending",
+      "attempts": 0,
+      "history": [],
+      "id": "P8-08",
+      "title": "sdl2w: merge main (Vita, GameController, fe8 port changes) into the bmin experiment/cpp-modules line",
+      "depends_on": [
+        "P8-04"
+      ],
+      "description": "docs/DESIGN-SDL2W-PORT.md is the authoritative design (read section 7 and 'sdl2w baseline and changes'). The owner moves the port to the bmin version of sdl2w. Work ONLY in C:/progs/sdl2w on a new branch `fe8-bmin` created from origin/experiment/cpp-modules (8ac603a). Leave that checkout's other branches, stashes and its untracked bmin/, src/bmin/, src/modules/ alone. Merge origin/main (7c42e29) into it and resolve every conflict so the branch has everything from both lines: from main the PS Vita target, GameController support, lazy fonts and LRU text cache (b7e5f29), the Vita bezel overlay and R-trigger mapping (d75745d), and the fe8 port changes (feef481, aafb557, 6212919, fbfd94b: Window2Params controllerAsKeys/resizable/windowSizedIntermediate/useIntermediate, Window::getSdlWindow, transactional Draw::resizeIntermediate, all queued events processed per frame with the Vita focus exception, size events filtered by window id); from experiment/cpp-modules its bmin types, dual API (classic headers and named modules) and runtime API improvements. Every merged feature must exist in BOTH the classic header form and the module form with bmin types (bmin::String, bmin::DynArray, bmin::Map, bmin::UniquePtr, ...) and identical behaviour; keep the existing experiment/cpp-modules APIs source compatible. Build with the branch's own Makefile (make -C src native, both classic and module libraries) against bmin at e60f65b (the head of bmin experiment/cpp-modules): clone https://github.com/benjamin-t-brown/bmin.git into a scratch directory outside all repos, check out e60f65b, and pass it with BMIN_REPO=...; also check the wasm target builds if emsdk is available (report if not). Prove compatibility for the pinned classic-header consumer carcer-wayward-world WITHOUT editing it: copy C:/progs/carcer-wayward-world to a scratch directory, point its .deps/sdl2w at the fe8-bmin branch (and its deps.lock entry at the branch head) in the copy only, and build it; report exactly how. Update README/INCLUDE.md for the merged options (Vita target, controllerAsKeys and the window options). Commit on fe8-bmin in C:/progs/sdl2w in logical commits (the merge commit plus any follow-ups). Windows x86-64 only: do not build, run or measure any Vita target, but carry Vita code paths through the merge intact (compiled out on Windows). Single thread: add no threads of any kind and no Asyncify. Toolchain: export PATH=/c/progs/msys2/ucrt64/bin:$PATH. Test ROM: see context.eu_rom_path. Never edit C:/progs/vortexxe, C:/progs/zag2000, C:/progs/scoundrel, C:/progs/carcer-wayward-world or any bmin checkout. Do not push. Do not edit .omcl state.",
+      "acceptance_criteria": [
+        "C:/progs/sdl2w branch fe8-bmin is based on experiment/cpp-modules (8ac603a) and has origin/main (7c42e29) as an ancestor; git diff --ignore-cr-at-eol shows no line-ending-only churn and text files keep LF.",
+        "make -C src native builds the classic and module libraries and the example/tests against bmin e60f65b with no new warnings; every main-line feature listed in the task (Vita code paths, GameController, lazy fonts/LRU text cache, bezel, controllerAsKeys, resizable/window-sized/no intermediate, getSdlWindow, transactional resize, per-frame event processing) is present in both the header and module forms.",
+        "A scratch copy of carcer-wayward-world, changed only to point at fe8-bmin, configures and builds."
+      ],
+      "target_files": [
+        "C:/progs/sdl2w/src/lib/",
+        "C:/progs/sdl2w/src/modules/",
+        "C:/progs/sdl2w/README.md",
+        "C:/progs/sdl2w/INCLUDE.md"
+      ],
+      "verification_commands": [
+        "git -C C:/progs/sdl2w log --oneline --graph -12 fe8-bmin",
+        "make -C C:/progs/sdl2w/src native BMIN_REPO=<scratch bmin at e60f65b>"
+      ]
+    },
+    {
+      "phase": "Phase 8: sdl2w port (Windows)",
+      "max_attempts": 2,
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "competent",
+        "rationale": "Claude Sonnet implements (claude runner); Sol reviews (codex runner)."
+      },
+      "status": "pending",
+      "attempts": 0,
+      "history": [],
+      "id": "P8-09",
+      "title": "Build the sdl2w host on the bmin sdl2w (classic headers)",
+      "depends_on": [
+        "P8-08"
+      ],
+      "description": "docs/DESIGN-SDL2W-PORT.md is the authoritative design (read 'sdl2w baseline and changes'). Switch FE8_HOST=sdl2w from sdl2w main to the bmin version: sdl2w branch fe8-bmin from P8-08 (C:/progs/sdl2w) plus bmin at e60f65b, consumed ONLY through the classic headers and static libraries (never named modules; keep CMAKE_CXX_SCAN_FOR_MODULES OFF). Model the CMake on C:/progs/carcer-wayward-world/CMakeLists.txt and its deps.lock (read them, do not edit them): pinned sdl2w and bmin commits, local checkouts selectable with FE8_SDL2W_DIR and a new FE8_BMIN_DIR (development: C:/progs/sdl2w on fe8-bmin, and a bmin checkout at e60f65b), otherwise fetched at the pinned commits; build the classic-header bundle (libsdl2w.a, libbmin.a and staged headers) from those sources. Pin sdl2w to the fe8-bmin head as a placeholder with a TODO(owner) to repin once it is merged and pushed. Update port/src/host_sdl2w.cpp (and anything else that touches sdl2w APIs) for the bmin-typed API. Keep everything else the same: same game library, memory model and FE8_IMAGE_BASE linking (PE at 0x10000000, ASLR off), presets windows and windows-harness, MSYS2 SDL2 libraries, ImGui SDL2 backends. Update docs/DESKTOP.md and the design doc's sdl2w section for the new dependency. Windows x86-64 only: do not build, run or measure any Vita target, but carry Vita code paths through the merge intact (compiled out on Windows). Single thread: add no threads of any kind and no Asyncify. Toolchain: export PATH=/c/progs/msys2/ucrt64/bin:$PATH. Test ROM: see context.eu_rom_path. Never edit C:/progs/vortexxe, C:/progs/zag2000, C:/progs/scoundrel, C:/progs/carcer-wayward-world or any bmin checkout. Do not push. Do not edit .omcl state.",
+      "acceptance_criteria": [
+        "cmake --preset windows && cmake --build build-windows and the windows-harness preset build fe8.exe against sdl2w fe8-bmin and bmin e60f65b through classic headers (no module BMIs), PE image base 0x10000000 with ASLR flags clear; a fresh configure with FE8_SDL2W_DIR and FE8_BMIN_DIR empty fetches the pinned bmin commit (the sdl2w pin may be unpublished until the owner pushes; report that check as pending if so).",
+        "All 34 in-scope sdl-target scenarios (every tools/port/scenarios file except campaign, vita-perf-*, sdl-display-menu and sdl-menu-parity, run with --jobs 4) pass on build-windows-harness/fe8.exe, and the headless build and its starter scenarios still pass."
+      ],
+      "target_files": [
+        "CMakeLists.txt",
+        "CMakePresets.json",
+        "port/src/host_sdl2w.cpp",
+        "docs/DESKTOP.md",
+        "docs/DESIGN-SDL2W-PORT.md"
+      ],
+      "verification_commands": [
+        "cmake --build build-windows",
+        "cmake --build build-windows-harness",
+        "python tools/port/test_harness.py --target sdl --exe build-windows-harness/fe8.exe --jobs 4 ..."
       ]
     },
     {
@@ -9537,7 +9835,7 @@
       "title": "sdl2w host, part 2: ImGui menu, save states, combos, touch, overlays, effects",
       "description": "docs/DESIGN-SDL2W-PORT.md is the authoritative design; read it first and follow its decisions (sections 2, 3, 7 and 'sdl2w baseline and changes'). Finish design section 3 in host_sdl2w.cpp: the ImGui options menu (port/src/menu.cpp) on imgui_impl_sdl2 + imgui_impl_sdlrenderer2 with every page except the dropped second-screen and device-vibration options; save states with thumbnails and F5/F8 hotkeys; controller combos (L+R+Select and Select+Start menu, L+R+Up/Down states), Esc/F1 menu, F11 fullscreen; touch controls and the layout editor (mouse on desktop); widescreen with the unit panel, threat indicators and map battle stats; LCD/CRT effect via render targets, VSync toggle (SDL_RenderSetVSync), display-rate sync and frame blending. Write a desktop parity checklist (docs/DESKTOP.md or a new section) listing every SDL3-host menu option, hotkey and settings.ini key with its status on the sdl2w host (Works, or Dropped by design: second screen, device vibration, Android). Windows x86-64 only: do not build, run or measure any Vita target and do not touch Vita-only code paths. Single thread: add no threads of any kind (no std::thread, SDL_CreateThread, OpenMP, worker pools) and no Asyncify; the only code allowed on another thread is the SDL_mixer Mix_HookMusic copy from G2. The new frontend may use only SDL2 2.32, SDL2_image/mixer/ttf/gfx, sdl2w and ImGui (SDL2 backends). Toolchain: export PATH=/c/progs/msys2/ucrt64/bin:$PATH. Test ROM: see context.eu_rom_path. Do not commit, push or edit .omcl state.",
       "depends_on": [
-        "P8-04"
+        "P8-09"
       ],
       "target_files": [
         "port/src/host_sdl2w.cpp",
@@ -9613,6 +9911,33 @@
           "timestamp": "2026-12-18T06:04:00Z",
           "note": "Created by facilitator from docs/DESIGN-SDL2W-PORT.md with owner approval."
         }
+      ]
+    },
+    {
+      "phase": "Phase 8: sdl2w port (Windows)",
+      "max_attempts": 2,
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "competent",
+        "rationale": "Claude Sonnet implements (claude runner); Sol reviews (codex runner)."
+      },
+      "id": "P8-10",
+      "title": "Pre-existing scenario failures: savestate-combo on headless, US screenshot hashes",
+      "status": "blocked",
+      "blocked_reason": "Parked 2026-12-18: pre-existing failures found in the P8-07 review, not urgent; unpark when wanted.",
+      "attempts": 0,
+      "history": [],
+      "depends_on": [],
+      "description": "Two groups of headless scenario failures that reproduce identically on unmodified code (found in the P8-07 review): (1) tools/port/scenarios/savestate-combo.json fails on EU and US headless (frame 3990 reports 7 HP after the load combo instead of the saved 40 HP) because the hotkey combo is a desktop feature; mark it desktop-only in the suite and cover the headless save/load round trip through its supported interface, or make the combo work in headless scenario mode. (2) the post-action screenshot assertions in map-anim-stats-monster-stone.json and map-anim-stats-restore.json pass on EU and fail on US; validate the US captures and use region-specific expectations or declare them EU-only. Toolchain: export PATH=/c/progs/msys2/ucrt64/bin:$PATH. Do not commit, push or edit .omcl state.",
+      "acceptance_criteria": [
+        "Every headless scenario passes on EU and US headless builds, with any region- or desktop-only scenarios declared as such in the suite and harness."
+      ],
+      "target_files": [
+        "tools/port/scenarios/",
+        "tools/port/test_harness.py"
+      ],
+      "verification_commands": [
+        "python tools/port/test_harness.py --exe build-headless-eu/fe8_headless.exe --scenario ..."
       ]
     }
   ]

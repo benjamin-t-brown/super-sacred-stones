@@ -322,13 +322,27 @@ Phases 1 to 5 are Windows x86-64 only. Each has a scenario gate.
 
 ## sdl2w baseline and changes
 
-- Baseline: sdl2w `main` at `d75745d` ("Add Vita bezel texture overlay
-  support…"), the commit vortexxe uses. The owner's checkout
-  `C:/progs/sdl2w` was updated to it on 2026-12-17 (it had been on
-  `experiment/cpp-modules`; that branch and its stashes are untouched).
-- G1, G3, G4 (and G8 in the web phase) are made on a branch `fe8-port` in
-  `C:/progs/sdl2w`, backward compatible with vortexxe. A CMake option
-  `FE8_SDL2W_DIR` builds this repository against that checkout during
-  development; otherwise `FetchContent` uses the pinned commit. The owner
-  reviews and pushes the sdl2w commits, and the pin moves to them in the
-  same phase. Agents edit only that branch, never `C:/progs/vortexxe`.
+- 2026-12-17 to 18 (P8-01 to P8-04): the port started on sdl2w `main`
+  (`d75745d`, the std-type line vortexxe uses). G1, G3 and G4 were made on
+  branch `fe8-port` and merged to `main` as `7c42e29` (PR #2).
+- 2026-12-18: the owner moved the port to the **bmin version** of sdl2w, the
+  `experiment/cpp-modules` line (bmin types such as `bmin::String` in the
+  public API, shipped as classic headers and as named modules). This game
+  consumes only the classic headers and static libraries (`libsdl2w.a`,
+  `libbmin.a`), never modules, like carcer-wayward-world, whose CMake and
+  `deps.lock` are the model.
+- P8-08 merges `main` (the Vita target, GameController support, lazy fonts,
+  the bezel and the fe8 port changes) into a branch `fe8-bmin` made from
+  `experiment/cpp-modules` (`8ac603a`), in both the header and module forms.
+  The owner reviews and pushes it, and it is merged to sdl2w `main`.
+- P8-09 builds this repository against it: sdl2w and bmin pinned by commit
+  (bmin at `e60f65b`, the head of its `experiment/cpp-modules`), with
+  `FE8_SDL2W_DIR` and `FE8_BMIN_DIR` selecting local checkouts during
+  development.
+- Other users of sdl2w: vortexxe, zag2000 and scoundrel use the std-type API
+  and are pinned to `d75745d` so a bmin `main` doesn't break them.
+  carcer-wayward-world pins `experiment/cpp-modules` by commit and must keep
+  building when it moves its pin to the merged line. Agents never edit those
+  projects or bmin.
+- The Vita and Web phases also need bmin to build with VitaSDK and Emscripten;
+  that is checked when those phases start.
