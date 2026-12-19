@@ -1,0 +1,176 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {
+    "source": "new",
+    "slot": 0
+  },
+  "start": {
+    "title": true
+  },
+  "limits": {
+    "frames": 14100,
+    "step_frames": 14000,
+    "wall_seconds": 300
+  },
+  "steps": [
+    {
+      "id": "press-A-60",
+      "at": {
+        "frame": 60
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "press-A-100",
+      "at": {
+        "frame": 100
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "press-A-340",
+      "at": {
+        "frame": 340
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "press-A-380",
+      "at": {
+        "frame": 380
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "dump-4300",
+      "at": {
+        "frame": 4300
+      },
+      "op": "dump_screen",
+      "name": "reel-4300"
+    },
+    {
+      "id": "dump-4700",
+      "at": {
+        "frame": 4700
+      },
+      "op": "dump_screen",
+      "name": "reel-4700"
+    },
+    {
+      "id": "dump-5100",
+      "at": {
+        "frame": 5100
+      },
+      "op": "dump_screen",
+      "name": "reel-5100"
+    },
+    {
+      "id": "dump-5300",
+      "at": {
+        "frame": 5300
+      },
+      "op": "dump_screen",
+      "name": "reel-5300"
+    },
+    {
+      "id": "press-ABsS-7000",
+      "at": {
+        "frame": 7000
+      },
+      "op": "press",
+      "keys": "ABsS",
+      "frames": 4
+    },
+    {
+      "id": "press-A-7100",
+      "at": {
+        "frame": 7100
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "press-A-7140",
+      "at": {
+        "frame": 7140
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "press-A-7400",
+      "at": {
+        "frame": 7400
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "press-A-7440",
+      "at": {
+        "frame": 7440
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "dump2-11700",
+      "at": {
+        "frame": 11700
+      },
+      "op": "dump_screen",
+      "name": "reset-reel-11700"
+    },
+    {
+      "id": "dump2-11900",
+      "at": {
+        "frame": 11900
+      },
+      "op": "dump_screen",
+      "name": "reset-reel-11900"
+    },
+    {
+      "id": "dump2-12100",
+      "at": {
+        "frame": 12100
+      },
+      "op": "dump_screen",
+      "name": "reset-reel-12100"
+    },
+    {
+      "id": "stop",
+      "at": {
+        "frame": 14000
+      },
+      "op": "stop"
+    }
+  ],
+  "settings": {
+    "game": {
+      "skip_intro": false
+    },
+    "video": {
+      "widescreen": "16:9",
+      "widescreen_unit_panel": false
+    }
+  },
+  "display": {
+    "widescreen": true,
+    "unit_panel": false,
+    "threat_indicators": true
+  }
+}

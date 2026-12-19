@@ -11527,9 +11527,260 @@
         "reviewer": "competent",
         "rationale": "Claude Sonnet implements (claude runner); Sol reviews (codex runner)."
       },
-      "status": "pending",
-      "attempts": 0,
-      "history": [],
+      "status": "done",
+      "attempts": 2,
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-19T05:08:47Z",
+          "finished_at": "2026-12-19T05:26:10Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\R9-02\\attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 697.14,
+            "status": "DONE",
+            "summary": "Text BG layers (BG0-BG3) now draw on the GPU path, and the classifier sends BG-only bands to it. The oracle sweep over all 38 in-scope sdl runs had 0 mismatches. Coverage is limited: frames wider than 240 and every frame with sprites, windows or a visible effect still fall back to software. That includes all map frames, so I could not show map scrolling with the cache stats (see Cache stats).\n\nText BG layers (port/gpu/gpu_render.cpp):\n- Each BG gets one texture of its whole tile map, for 4bpp and 8bpp and all four sizes. Palette lookup and flips happen at conversion, and colour 0 is transparent.\n- A per-cell cache holds the map entry, a hash of the tile bytes and a hash of the palette bank (the whole palette for 8bpp). It is checked every frame, so only changed tiles are re-converted. Only the changed span of each tile row is uploaded.\n- Scrolling is a source-rect change, with wrap-around drawn as up to four SDL_RenderCopy pieces per band and layer.\n- Composition per band: backdrop, then priority 3 to 0, BG3 first within a priority.\n- gpu::Draw now takes the snapshot. With FE8_GPU_BREAK it still draws no layers, so the oracle keeps failing as intended.\n\nClassifier (port/gpu/gpu.c):\n- A band is GPU-drawn when it is backdrop-only, or mode 0 with text BGs only.\n- That means no sprites, windows or BG mosaic, and no colour effect that can change a pixel. Effects count as harmless when the effect is off, when brighten/darken has no first target on screen or EVY is 0, or when an alpha blend has no second target below its first target.\n- fe8_gpu_test has new cases for these rules; it passes.\n\nStats:\n- The GPU log line, the trace record and result.json now carry the layer checks, layer hits, tiles checked and converted, and uploads. The runner prints them too.\n- I also updated section 4 of docs/DESIGN-SDL2W-PORT.md and added Gpu_StatsBgLayer to gpu.h/gpu.c, with matching changes in harness.c and test_harness.py.\n\nWidescreen: not done. Frames wider than 240 still fall back. Their pillars, world maps and unit panel are composed on the CPU, so I left them for the overlay-texture work. This is a gap against \"include the widescreen columns\".\n\nCache stats:\n- Prologue-to-ch3: 206 of 44019 frames GPU-drawn (0.5 %), and 94 of 95 layer checks unchanged.\n- The busiest run had 11.0 % GPU frames. 1071 of 1478 layer checks were unchanged, and 360128 of 1517568 tiles were converted again (about 24 %, from fades and animation).\n- The BG-only frames in these runs are title/menu-style scenes. I could not exercise map scrolling, because map frames have sprites and fall back. So \"scrolling does not re-convert\" rests on the unchanged-layer rate and the per-cell design, not on a map-scroll measurement.\n- I did not run the US ROM; the scenarios here use the EU ROM.\n\nChecks:\n- All three builds (build-windows, build-windows-harness, build-headless-eu) rebuilt with no warnings.\n- Oracle sweep (--target sdl --jobs 4 --oracle, every scenario except campaign and vita-perf-*): 38 PASS, 0 FAIL, and the runner reports pixels compared in 35 of 38 runs. The --exe path and --rom were passed explicitly.\n- Headless --starter: 6 of 6 pass.\n- No fe8 processes were left running. I did not touch .omcl or commit.",
+            "files_changed": [
+              "port/gpu/gpu.c",
+              "port/gpu/gpu.h",
+              "port/gpu/gpu_render.cpp",
+              "port/gpu/gpu_render.h",
+              "port/src/host_sdl2w.cpp",
+              "port/src/harness.c",
+              "tools/port/gpu_test.c",
+              "tools/port/test_harness.py",
+              "docs/DESIGN-SDL2W-PORT.md"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-windows / build-windows-harness / build-headless-eu",
+                "passed": true,
+                "notes": "all three build with no warnings"
+              },
+              {
+                "command": "build-headless-eu/fe8_gpu_test.exe",
+                "passed": true,
+                "notes": "gpu test: PASS, with new classifier cases"
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --exe build-windows-harness/fe8.exe --rom <EU> --jobs 4 --oracle --scenario <all except campaign and vita-perf-*>",
+                "passed": true,
+                "notes": "38 PASS, 0 FAIL, 0 oracle mismatches; pixels compared in 35 of 38 runs, 6 with GPU-drawn frames; best run 11.0 % GPU frames with 1071/1478 layer checks unchanged and 360128/1517568 tiles converted; prologue-to-ch3 206/44019 frames GPU-drawn, 94/95 layer checks unchanged"
+              },
+              {
+                "command": "python tools/port/test_harness.py --target headless --exe build-headless-eu/fe8_headless.exe --rom <EU> --starter --jobs 4",
+                "passed": true,
+                "notes": "6 of 6 pass"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 346.17,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "The current tree rebuilt warning-free and passed all 38 EU SDL runs and all six headless starter runs. R9-02 still falls back for every widescreen frame, lacks a GPU map-scroll cache measurement, and can misclassify a backdrop alpha blend as harmless.",
+            "acceptance_checks": [
+              {
+                "criterion": "Warning-free Windows, Windows harness, and EU headless builds",
+                "passed": true,
+                "evidence": "Clean builds completed for all three targets with zero compiler or linker warnings. PE headers showed AMD64, image base 0x10000000, and neither DYNAMIC_BASE nor HIGH_ENTROPY_VA."
+              },
+              {
+                "criterion": "EU SDL scenario sweep and headless starter set",
+                "passed": true,
+                "evidence": "Ran the SDL harness on the hidden desktop with --jobs 4 --oracle, excluding campaign and vita-perf-* scenarios. All 38 runs passed. The headless starter passed 6 of 6, the classifier unit test passed, and savestate-combo verified a same-build save/load round trip."
+              },
+              {
+                "criterion": "US verification where scenarios support it",
+                "passed": true,
+                "evidence": "Built a separate US harness and ran 32 cases from scenarios without an EU prefix. Twenty-nine passed with zero oracle mismatches. The three RGB fixture failures also reproduced with FE8_GPU=0 in map-anim-stats-monster-stone, map-anim-stats-restore, and vita-resume-prologue."
+              },
+              {
+                "criterion": "Oracle coverage and corruption detection",
+                "passed": false,
+                "evidence": "The EU sweep reported zero mismatches. It compared pixels in 35 of 38 runs, including six with GPU-drawn frames and 29 with software uploads only. eu-battle-popup-it, resume-suspend-wrong-slot, and savestate-combo made zero comparisons. FE8_GPU_BREAK=1 caused exit 3 with 38,400 differing pixels on frame 0."
+              },
+              {
+                "criterion": "Nonzero GPU share and cache statistics",
+                "passed": true,
+                "evidence": "The best EU run drew 1,537 of 14,000 frames on the GPU and reported 1,071 of 1,478 layer checks unchanged. Prologue-to-ch3 drew 206 of 44,019 frames on the GPU and reported 94 of 95 layer checks unchanged."
+              },
+              {
+                "criterion": "Widescreen columns and scroll-only cache reuse",
+                "passed": false,
+                "evidence": "GpuFrame rejects every width other than 240, and DrawLayer caps coverage at 240 pixels. The scenario runs supplied no GPU map-scroll interval in which conversion and upload counters could verify cache reuse."
+              },
+              {
+                "criterion": "Platform, software PPU, and tracked-file constraints",
+                "passed": true,
+                "evidence": "The diff leaves the software PPU, POSIX and Android platform plumbing, linker settings, memory mapping, and save-state serialization untouched. It adds no threads or Asyncify and tracks no ROMs, binaries, or frame dumps. The pre-existing .omcl queue change was left untouched."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/src/host_sdl2w.cpp:2245",
+                "description": "The width gate sends every widescreen frame through software, and the GPU text-layer draw independently clips to 240 pixels.",
+                "required_fix": "Compose the widescreen columns for eligible text-BG frames using the existing layout semantics and the design's overlay approach. Verify a widescreen scenario records GPU-drawn frames and compares the full output width."
+              },
+              {
+                "severity": "major",
+                "file": "port/gpu/gpu.c:114",
+                "description": "EffectIsNoOp accepts alpha mode when the backdrop is both targets and no enabled BG is a first target. In a transparent BG pixel, the software PPU uses the backdrop as both top and bottom. For example, BLDCNT 0x2060 with BLDALPHA 0 blends a nonblack backdrop to black, while the GPU draws its original color.",
+                "required_fix": "Classify this backdrop blend as unsupported and add a regression case with a transparent text BG and a nonblack backdrop."
+              },
+              {
+                "severity": "major",
+                "file": "port/gpu/gpu_render.cpp:133",
+                "description": "Palette invalidation hashes the entire 256-entry palette in 8bpp and the entire bank in 4bpp. Editing one unused palette entry invalidates every cell sharing that hash and can reconvert a whole layer whose visible pixels are unchanged.",
+                "required_fix": "Track the nonzero palette entries used by each tile and invalidate cached pixels only when relevant entries change. Verify that an unused palette edit produces zero conversions and uploads."
+              },
+              {
+                "severity": "major",
+                "file": "tools/port/gpu_test.c",
+                "description": "The scroll test checks band classification only. Aggregate hit rates from the scenario sweep cannot establish that scroll-only frames skip conversion and upload.",
+                "required_fix": "Exercise the actual GPU text-BG path with a BG-only scrolling map, including wraparound. Verify matching pixels and no additional conversions or uploads after cache warmup while map, tile, and palette data stay fixed."
+              },
+              {
+                "severity": "major",
+                "file": "tools/port/test_harness.py",
+                "description": "The full oracle sweep passes even when individual in-scope runs compare zero frames.",
+                "required_fix": "Ensure every in-scope run reaches a pixel comparison, adding captures where necessary. Make the sweep report and fail a run that reaches neither GPU readback nor a captured fallback comparison."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-19T05:26:10Z",
+          "finished_at": "2026-12-19T05:36:56Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\R9-02\\attempt_2",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 394.2,
+            "status": "DONE",
+            "summary": "I addressed all five reviewer findings. The full oracle sweep passes 38 of 38 runs with 0 mismatches, and the new widescreen scenario passes too. Map scrolling is covered by a unit test only. Real map frames still fall back because they have sprites, so no scenario shows scroll-only cache reuse. I did not run the US ROM.\n\n- **Backdrop alpha blend (port/gpu/gpu.c):** a backdrop first target is no longer treated as harmless. The reviewer's case, BLDCNT 0x2060 over a transparent text BG, now falls back. gpu_test.c has regression cases for it and passes.\n- **Palette invalidation (gpu_render.cpp):** each tile now records which colour indices it uses. The per-cell palette hash covers only those palette entries. Editing an unused entry converts and uploads nothing.\n- **Scroll test (new tools/port/gpu_render_test.cpp, target fe8_gpu_render_test in the harness build):** it runs the real text-BG drawing code on SDL's software renderer and compares every pixel with an independent reference. It covers 4bpp, flips, a 64x32 map and 9 scroll positions including wrap-around. After the first frame, scrolling converts and uploads nothing: 9 of 9 layer checks hit. It also checks widescreen drawing, an unused palette edit (no conversions, no uploads), a used palette edit and a tile edit (only some cells converted). It passes.\n- **Widescreen:** `PortWideLayout` has a new `plain` flag, set when the picture is the unchanged GBA picture between host-drawn pillars. For those frames the host uploads the CPU frame, which holds the pillars, and the GPU draws the 240-pixel picture on top. `gpu::Draw` now takes the picture's origin, and the clip and fill rectangles are that picture area. Map frames with the world BGs, the unit panel and map battle overlays still fall back.\n- **Widescreen scenario:** I added `eu-class-reel-wide.json`. It produces 284-pixel frames with 1537 GPU-drawn frames (11.0%) and 0 oracle mismatches over the full width.\n- **Oracle coverage (host_sdl2w.cpp, test_harness.py):** software frames are now also compared every 16th frame, not only on captures. The runner fails a non-expected-exit run that reaches no pixel comparison. The summary counts runs that never present a frame. Those are runs with an expected non-zero exit, such as resume-suspend-wrong-slot, which never presents a frame, so this check exempts it.\n- **Docs:** `docs/DESIGN-SDL2W-PORT.md` section 4 is updated for the widescreen path, the classifier and the palette tracking.\n\nVerification:\n- **Builds:** `build-windows`, `build-windows-harness` and `build-headless-eu` all build with no warnings.\n- **Oracle sweep (EU, `--target sdl --jobs 4 --oracle`, every scenario except campaign and vita-perf-*):** 38 PASS, 0 mismatches. Pixels were compared in 37 of 38 runs, 6 of them with GPU-drawn frames. The one run with no comparison is resume-suspend-wrong-slot, which never presents a frame.\n- **GPU share:** BG-only title and menu scenes show non-zero GPU-frame shares, for example eu-class-reel at 11.0% and prologue-to-ch3 at 206 of 44019 frames.\n- **Headless starter:** 6 of 6 pass.\n- **Cleanup:** no fe8 processes are left running. I did not touch `.omcl` and did not commit.",
+            "files_changed": [
+              "CMakeLists.txt",
+              "docs/DESIGN-SDL2W-PORT.md",
+              "port/gpu/gpu.c",
+              "port/gpu/gpu_render.cpp",
+              "port/gpu/gpu_render.h",
+              "port/include/port.h",
+              "port/src/widescreen.c",
+              "port/src/host_sdl2w.cpp",
+              "tools/port/gpu_test.c",
+              "tools/port/gpu_render_test.cpp",
+              "tools/port/test_harness.py",
+              "tools/port/scenarios/eu-class-reel-wide.json"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-windows / build-windows-harness / build-headless-eu",
+                "passed": true,
+                "notes": "all three build with no warnings"
+              },
+              {
+                "command": "build-windows-harness/fe8_gpu_render_test.exe",
+                "passed": true,
+                "notes": "OK: pixel-exact vs reference, scroll/wrap and widescreen draws, no conversion or upload after warmup, unused palette edit converts nothing"
+              },
+              {
+                "command": "build-headless-eu/fe8_gpu_test.exe",
+                "passed": true,
+                "notes": "PASS, including the backdrop-alpha regression cases"
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --jobs 4 --oracle (all in-scope scenarios, EU ROM)",
+                "passed": true,
+                "notes": "38 PASS, 0 mismatches; pixels compared in 37 of 38 runs (the other never presents a frame)"
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --oracle --scenario eu-class-reel-wide.json",
+                "passed": true,
+                "notes": "284 px frames, 1537 GPU frames, 0 mismatches"
+              },
+              {
+                "command": "python tools/port/test_harness.py --target headless --starter",
+                "passed": true,
+                "notes": "6 of 6 pass"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 251.7,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "All three clean builds and the scenario suites passed. An independent two-band test found that scrolling can still rebuild whole layer textures, and a classifier probe found that mode 1 falls back even when its only enabled layer is a text BG.",
+            "acceptance_checks": [
+              {
+                "criterion": "Warning-free Windows, Windows harness, and headless EU builds",
+                "passed": true,
+                "evidence": "Clean builds completed with zero compiler or linker warnings. All three game executables were x86-64 PE/COFF with image base 0x10000000, relocations stripped, and dynamic-base and high-entropy VA flags clear."
+              },
+              {
+                "criterion": "All in-scope SDL scenarios and the headless starter set pass",
+                "passed": true,
+                "evidence": "All 39 EU SDL runs passed with --jobs 4 --oracle, and all 6 headless starter runs passed. The US prologue-to-ch3 and savestate-combo scenarios also passed with the oracle enabled. The save-state scenario verified an in-build save/load round trip."
+              },
+              {
+                "criterion": "Oracle compares pixels, rejects a corrupt frame, and reports non-zero GPU coverage on eligible scenes",
+                "passed": true,
+                "evidence": "The EU sweep reported zero mismatches. It compared pixels in 38 of 39 runs, including 7 with GPU-drawn frames. The expected wrong-slot exit never presented a frame. FE8_GPU_BREAK=1 failed at frame 0 with 38,400 mismatching pixels. The 284×160 widescreen class reel drew 1,537 of 14,000 frames on the GPU and logged 1,095 unchanged layer checks out of 1,478."
+              },
+              {
+                "criterion": "Scrolling reuses warm layer textures without reconversion or uploads",
+                "passed": false,
+                "evidence": "The supplied renderer test passed all nine single-configuration scroll positions with zero additional conversions or uploads. In a separate probe, a frame with two text BG bands using fixed 64×32 and 32×32 maps reconverted 3,072 cells and issued 64 uploads on the next frame when only scroll offsets changed."
+              },
+              {
+                "criterion": "The classifier accepts bands containing only supported text BGs without sprites, windows, or colour effects",
+                "passed": false,
+                "evidence": "The classifier tests passed, including the backdrop-alpha regression. A separate probe with DISPCNT 0x0101 and colour effects disabled returned unsupported, although BG0 was the only enabled layer and is a text BG in mode 1."
+              },
+              {
+                "criterion": "Platform parity, repository hygiene, and scenario isolation",
+                "passed": true,
+                "evidence": "The diff leaves fixed-address mappings, POSIX and ELF linker paths, the software PPU, and save-state serialization unchanged. It adds no threads or Asyncify, and no ROMs, build products, or frame dumps are tracked. SDL games ran through the hidden-desktop scenario harness. No Vita targets were built or run, no tracked files were edited during review, and no review processes remain."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/gpu/gpu_render.cpp:113",
+                "description": "The renderer stores one texture per BG index. When two bands use different map dimensions for the same BG, each band destroys the other band's texture. Both maps are fully reconverted and uploaded every frame even when their contents are unchanged.",
+                "required_fix": "Keep bounded cache entries for the distinct layer configurations used by supported bands. Add a two-band regression that warms both configurations, changes only scroll offsets, and verifies pixel output with zero additional conversions and uploads."
+              },
+              {
+                "severity": "major",
+                "file": "port/gpu/gpu.c:135",
+                "description": "The mode-0-only check rejects mode 1 bands whose enabled layers are exclusively text BGs. A band with only BG0 enabled falls back even with sprites, windows, mosaic, and colour effects disabled.",
+                "required_fix": "Classify by the enabled layer types so mode 1 can use the GPU when its active layers are text BGs. Add coverage that accepts BG0 and BG1 and still rejects enabled affine BG2."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
       "id": "R9-02",
       "depends_on": [
         "R9-01"
@@ -11546,7 +11797,9 @@
       ],
       "verification_commands": [
         "python tools/port/test_harness.py --target sdl --jobs 4 --oracle ..."
-      ]
+      ],
+      "total_duration_sec": 1689.51,
+      "facilitator_note": "Accepted 2026-12-18 after facilitator fixes for the attempt-2 review: layer textures are cached per configuration (char base, screen base, size, colour depth) in 8 LRU slots instead of one per BG, with a two-band regression in gpu_render_test (two maps on BG0, warm, then scroll-only frames: pixels match an independent reference with zero extra conversions and uploads); mode 1 bands whose enabled layers are only BG0/BG1 are GPU-rendered (BG2/BG3 enabled or mode 2+ still fall back), covered in gpu_test. Oracle sweep 39/39 (38 runs compared, 7 with GPU frames; 2.0 % GPU frames overall, sprites still fall back), GPU-off 39/39, headless 6/6, break hook fails as expected."
     },
     {
       "phase": "Phase 9: GPU renderer core (Windows)",

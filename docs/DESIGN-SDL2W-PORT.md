@@ -251,15 +251,36 @@ listed approximation). Scenarios fail on unexplained differences.
   previous target of the ring: with a GPU-enabled run and blending on, a frame
   the GPU path does not draw is uploaded into the ring (`UploadSoftware`) so
   GPU and fallback frames blend alike. A frame the host composes on the CPU
-  (unit panel, map battle stats, widescreen pillars and black map edges, i.e.
-  any width other than 240) always falls back until the GPU path draws those
-  columns itself. A forced-blank frame is recorded with its 160 constant
+  (unit panel, map battle stats, black map edges and any wide frame whose
+  picture is not the plain GBA picture) always falls back until the GPU path
+  draws those columns itself. A widescreen frame away from the battle map is
+  the plain GBA picture centered between host-composed pillars
+  (`PortWideLayout.plain`): the CPU frame is uploaded into the target (the
+  pillars) and the GPU draws the 240 pixel picture on top of it at
+  `nativeOrigin`, clipped to those columns. A forced-blank frame is recorded with its 160 constant
   lines (no scanline callbacks are replayed) and classified unsupported.
   Every renderer call that decides the target's content is checked; an error
   restores the renderer state and the frame falls back.
-- Classifier today: a band is GPU-drawn only when DISPCNT has no BG/OBJ layer
-  and no forced blank and BLDCNT does not fade the backdrop; it is then the
-  backdrop colour. Every other band, and so every other frame, falls back.
+- Classifier today: a band is GPU-drawn when it is the backdrop colour alone
+  (no BG/OBJ layer, no forced blank, BLDCNT does not fade the backdrop), or
+  (R9-02) mode 0 with text BGs only: no OBJ, no windows, no BG mosaic and no
+  colour effect that can change a pixel (effect 0, brighten/darken of nothing
+  on screen or by EVY 0, or an alpha blend whose first-target layers have no
+  second target below them; a backdrop first target is never a no-op, since a
+  transparent BG pixel blends the backdrop). Every other band, and so every
+  other frame, falls back.
+- Text BG layers (R9-02, `gpu_render.cpp`): per BG one ABGR texture of the whole
+  map (256/512 square, 4bpp/8bpp, flips and palette applied, colour 0
+  transparent) and a per-cell cache (map entry, FNV-1a hash of the tile bytes,
+  hash of only the palette entries the tile uses, so editing an entry it does
+  not show converts nothing) checked every frame;
+  only changed cells are converted and only the changed span of each tile row
+  is uploaded. Scrolling and wrap-around are source rectangles (up to four
+  `SDL_RenderCopy` pieces per band and layer); layers are drawn by priority 3
+  to 0, BG3 first within a priority, over the backdrop. The GPU log line,
+  `result.json` `gpu` (`bg_layer_checks`, `bg_layer_hits`, `bg_cells`,
+  `bg_cells_converted`, `bg_uploads`) and the runner report the cache hit
+  rates.
 
 **Switches.** `[video] gpu_renderer = true|false` (default `false` until R9-04)
 and `FE8_GPU=0|1` (overrides the setting). `Port_Log` and, in scenario runs,

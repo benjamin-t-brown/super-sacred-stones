@@ -83,18 +83,65 @@ static uint16_t Reg16(const GpuBand *band, int offset)
     return (uint16_t)(band->regs.io[offset] | (band->regs.io[offset + 1] << 8));
 }
 
+// True when BLDCNT cannot change a pixel of this band (no sprites, no windows):
+// no effect, no first target on screen, or an alpha blend whose first-target
+// layers have no second target below them.
+static bool EffectIsNoOp(const GpuBand *band)
+{
+    const uint16_t dispcnt = Reg16(band, 0), bldcnt = Reg16(band, 0x50);
+    const int effect = (bldcnt >> 6) & 3, first = bldcnt & 0x3F, second = (bldcnt >> 8) & 0x3F;
+    int prio[4];
+
+    if (effect == 0)
+        return true;
+    if (effect != 1 && (Reg16(band, 0x54) & 0x1F) == 0)
+        return true; // brighten/darken by 0
+    for (int bg = 0; bg < 4; bg++)
+        prio[bg] = Reg16(band, 8 + bg * 2) & 3;
+    for (int a = 0; a < 4; a++) {
+        if (!(dispcnt & (0x100 << a)) || !(first & (1 << a)))
+            continue;
+        if (effect != 1)
+            return false;
+        if (second & (1 << 5))
+            return false; // the backdrop is below everything
+        for (int b = 0; b < 4; b++) {
+            const bool below = prio[b] > prio[a] || (prio[b] == prio[a] && b > a);
+            if (below && (dispcnt & (0x100 << b)) && (second & (1 << b)))
+                return false;
+        }
+    }
+    // The backdrop as a first target is blended wherever no BG pixel covers it
+    // (and, for an alpha blend, with itself as the second target): not done yet.
+    return !(first & (1 << 5));
+}
+
 bool Gpu_ClassifyBand(const GpuBand *band, uint32_t *backdropAbgr)
 {
-    enum { FORCED_BLANK = 1 << 7, LAYERS = 0x1F << 8, BLDCNT = 0x50 };
+    enum { FORCED_BLANK = 1 << 7, BGS = 0xF << 8, OBJ_AND_WINDOWS = 0xF << 12, LAYERS = 0x1F << 8, BLDCNT = 0x50 };
     const uint16_t dispcnt = Reg16(band, 0);
     const uint16_t bldcnt = Reg16(band, BLDCNT);
 
-    // Nothing but the backdrop: no BG, no OBJ. A fade or blend with the
-    // backdrop as first target changes its colour: not done yet.
-    if (dispcnt & (FORCED_BLANK | LAYERS))
+    if (dispcnt & FORCED_BLANK)
         return false;
-    if ((bldcnt & 0xC0) != 0 && (bldcnt & (1 << 5)) != 0)
-        return false;
+    if (!(dispcnt & LAYERS)) {
+        // Nothing but the backdrop: no BG, no OBJ. A fade or blend with the
+        // backdrop as first target changes its colour: not done yet.
+        if ((bldcnt & 0xC0) != 0 && (bldcnt & (1 << 5)) != 0)
+            return false;
+    } else {
+        // Text BGs only: mode 0, or mode 1 with its affine BG2 off (BG3 does
+        // not exist in mode 1, so an enabled BG3 there stays on the software
+        // path); no sprites, windows or visible colour effect, and no BG mosaic.
+        const int mode = dispcnt & 7;
+        if (mode > 1 || (mode == 1 && (dispcnt & (0x400 | 0x800))))
+            return false;
+        if ((dispcnt & OBJ_AND_WINDOWS) || !EffectIsNoOp(band))
+            return false;
+        for (int bg = 0; bg < 4; bg++)
+            if ((dispcnt & BGS & (0x100 << bg)) && (Reg16(band, 8 + bg * 2) & (1 << 6)))
+                return false;
+    }
     *backdropAbgr = Gpu_Rgb555ToAbgr(band->regs.backdrop);
     return true;
 }
@@ -177,6 +224,16 @@ void Gpu_StatsOracle(bool mismatch, bool fallbackCheck)
         sStats.oracleFallbackFrames++;
     if (mismatch)
         sStats.oracleMismatches++;
+}
+
+void Gpu_StatsBgLayer(int cells, int converted, int uploads)
+{
+    sStats.bgLayerChecks++;
+    if (converted == 0)
+        sStats.bgLayerHits++;
+    sStats.bgCells += (uint64_t)cells;
+    sStats.bgCellsConverted += (uint64_t)converted;
+    sStats.bgUploads += (uint64_t)uploads;
 }
 
 const GpuStats *Gpu_Stats(void)

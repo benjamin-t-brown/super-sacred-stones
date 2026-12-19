@@ -2168,11 +2168,17 @@ void Port_HostShutdown(void)
     if (sGpuEnabled || Gpu_Stats()->frames) {
         const GpuStats* g = Gpu_Stats();
         Port_Log("gpu renderer: %llu of %llu frames drawn by the GPU (%.2f %%), %d bands max, %llu multi-band frames, "
-                 "oracle %llu frames, %llu mismatches",
+                 "oracle %llu frames, %llu mismatches; BG caches: %llu layer checks, %llu unchanged (%.2f %%), "
+                 "%llu of %llu tiles converted again (%.3f %%), %llu texture uploads",
                  (unsigned long long)g->gpuFrames, (unsigned long long)g->frames,
                  g->frames ? 100.0 * (double)g->gpuFrames / (double)g->frames : 0.0, g->maxBands,
                  (unsigned long long)g->multiBandFrames, (unsigned long long)g->oracleFrames,
-                 (unsigned long long)g->oracleMismatches);
+                 (unsigned long long)g->oracleMismatches, (unsigned long long)g->bgLayerChecks,
+                 (unsigned long long)g->bgLayerHits,
+                 g->bgLayerChecks ? 100.0 * (double)g->bgLayerHits / (double)g->bgLayerChecks : 0.0,
+                 (unsigned long long)g->bgCellsConverted, (unsigned long long)g->bgCells,
+                 g->bgCells ? 100.0 * (double)g->bgCellsConverted / (double)g->bgCells : 0.0,
+                 (unsigned long long)g->bgUploads);
     }
     gpu::Shutdown();
     for (SDL_Texture** t : { &sTexture, &sPrevTexture, &sMask, &sEffectTarget }) {
@@ -2233,10 +2239,15 @@ static bool GpuFrame(const uint32_t* abgr, int width, const PortWideLayout& layo
     static GpuPlan plan;
     if (!sGpuEnabled)
         return false;
-    // Frames the host composes on the CPU (widescreen pillars, black map
-    // edges, the unit panel, map battle overlays) stay on the software path
-    // until the GPU path draws them.
-    const bool cpuComposed = layout.overlay || layout.panelWidth != 0 || width != GBA_SCREEN_WIDTH;
+    // Frames the host composes on the CPU beyond the pillars (black map edges,
+    // the unit panel, map battle overlays) stay on the software path until the
+    // GPU path draws them.
+    // The widescreen pillars around a plain GBA picture are composed on the CPU;
+    // the GPU path draws the picture into them.
+    const bool plainWide = width != GBA_SCREEN_WIDTH && layout.plain && layout.nativeOrigin >= 0 &&
+                           layout.nativeOrigin + GBA_SCREEN_WIDTH <= width;
+    const int origin = plainWide ? layout.nativeOrigin : 0;
+    const bool cpuComposed = layout.overlay || layout.panelWidth != 0 || (width != GBA_SCREEN_WIDTH && !plainWide);
     bool supported = Gpu_PlanFrame(Gpu_Snapshot(), cpuComposed, &plan);
     if (sGpuBreak && !supported) {
         // Test hook: pretend the GPU path supports this frame.
@@ -2246,7 +2257,8 @@ static bool GpuFrame(const uint32_t* abgr, int width, const PortWideLayout& layo
         plan.backdrop[0] = 0xFF000000u;
         supported = true;
     }
-    const bool drawn = supported && gpu::Draw(sRenderer, width, plan, sGpuBreak);
+    bool drawn = supported && (!plainWide || gpu::UploadSoftware(sRenderer, width, abgr)) &&
+                 gpu::Draw(sRenderer, width, origin, *Gpu_Snapshot(), plan, sGpuBreak);
     Gpu_StatsFrame(&plan, drawn);
 #ifdef FE8_TEST_HARNESS
     const bool oracle = sGpuOracle && Harness_Active() && !Harness_Status();
@@ -2254,7 +2266,9 @@ static bool GpuFrame(const uint32_t* abgr, int width, const PortWideLayout& layo
         GpuOracleCompare(abgr, width, false);
         return true;
     }
-    if (!drawn && oracle && capture) {
+    // Software frames are checked on captures and every 16th frame, so a run
+    // that never captures still reaches a pixel comparison.
+    if (!drawn && oracle && (capture || Port_FrameCount() % 16 == 0)) {
         if (gpu::UploadSoftware(sRenderer, width, abgr))
             GpuOracleCompare(abgr, width, true);
         else

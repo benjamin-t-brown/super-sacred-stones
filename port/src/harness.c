@@ -967,12 +967,16 @@ void Harness_Close(void)
             fprintf(sRun.trace,
                     ",\"frames\":%llu,\"gpu_frames\":%llu,\"fallback_frames\":%llu,\"gpu_percent\":%.2f,"
                     "\"bands\":%llu,\"max_bands\":%d,\"multi_band_frames\":%llu,"
-                    "\"oracle_frames\":%llu,\"oracle_fallback_frames\":%llu,\"oracle_mismatches\":%llu",
+                    "\"oracle_frames\":%llu,\"oracle_fallback_frames\":%llu,\"oracle_mismatches\":%llu,"
+                    "\"bg_layer_checks\":%llu,\"bg_layer_hits\":%llu,\"bg_cells\":%llu,"
+                    "\"bg_cells_converted\":%llu,\"bg_uploads\":%llu",
                     (unsigned long long)gpu->frames, (unsigned long long)gpu->gpuFrames,
                     (unsigned long long)gpu->fallbackFrames, gpu->frames ? 100.0 * (double)gpu->gpuFrames / (double)gpu->frames : 0.0,
                     (unsigned long long)gpu->bands, gpu->maxBands, (unsigned long long)gpu->multiBandFrames,
                     (unsigned long long)gpu->oracleFrames, (unsigned long long)gpu->oracleFallbackFrames,
-                    (unsigned long long)gpu->oracleMismatches);
+                    (unsigned long long)gpu->oracleMismatches, (unsigned long long)gpu->bgLayerChecks,
+                    (unsigned long long)gpu->bgLayerHits, (unsigned long long)gpu->bgCells,
+                    (unsigned long long)gpu->bgCellsConverted, (unsigned long long)gpu->bgUploads);
             RecordEnd();
         }
         Trace("run_end");

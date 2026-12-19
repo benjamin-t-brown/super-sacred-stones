@@ -102,6 +102,7 @@ typedef struct PortWideLayout {
     int nativeOrigin;
     unsigned resetSerial;
     bool overlay; // map battle overlay drawn into the frame
+    bool plain;   // the GBA picture sits unchanged at nativeOrigin (the sides, if any, are host pillars)
 } PortWideLayout;
 PortWideLayout Port_WideLastLayout(void);
 void Port_WideResetLayout(void);

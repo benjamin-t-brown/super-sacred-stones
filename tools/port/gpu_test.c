@@ -43,6 +43,24 @@ static void RecordFrame(uint16_t dispcnt, const uint16_t *hscroll, uint16_t back
     Gpu_SnapshotEnd(vram, palette, oam);
 }
 
+// A frame with one extra register value (offset in the I/O block) on every line.
+static void RecordFrameRegs(uint16_t dispcnt, int offset, uint16_t value, uint16_t backdrop)
+{
+    static uint8_t vram[GPU_VRAM_BYTES];
+    static uint8_t oam[GPU_OAM_BYTES];
+    uint8_t io[0x400] = { 0 };
+    uint8_t palette[GPU_PALETTE_BYTES] = { 0 };
+
+    Put16(palette, 0, backdrop);
+    Gpu_SnapshotBegin();
+    for (int line = 0; line < GPU_LINES; line++) {
+        Put16(io, 0, dispcnt);
+        Put16(io, offset, value);
+        Gpu_SnapshotLine(line, io, palette);
+    }
+    Gpu_SnapshotEnd(vram, palette, oam);
+}
+
 int main(void)
 {
     static GpuPlan plan;
@@ -71,6 +89,19 @@ int main(void)
     Gpu_PlanFrame(Gpu_Snapshot(), false, &plan);
     CHECK(plan.bandCount == 160);
 
+    // Mode 1 with only its text BGs (BG0, BG1) is supported; its affine BG2
+    // (and BG3, which mode 1 does not have) still falls back.
+    RecordFrame(0x0101, NULL, 0);
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    RecordFrame(0x0301, NULL, 0);
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    RecordFrame(0x0501, NULL, 0);
+    CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    RecordFrame(0x0901, NULL, 0);
+    CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    RecordFrame(0x0102, NULL, 0); // mode 2: affine only
+    CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+
     // Backdrop only: supported, with the colour from the palette.
     RecordFrame(0x0000, NULL, 0x7C1F); // magenta: r=31, b=31
     CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
@@ -78,6 +109,36 @@ int main(void)
     CHECK(plan.backdrop[0] == 0xFFF800F8u);
     CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), true, &plan)); // CPU overlay: fallback
     CHECK(Gpu_ClassifyBand(&plan.band[0], &color) && color == 0xFFF800F8u);
+
+    // Text BGs only (mode 0, no sprites, windows, mosaic or colour effects).
+    RecordFrame(0x0100, NULL, 0x1234); // BG0
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan) && plan.supported[0]);
+    RecordFrame(0x0F00, NULL, 0x1234); // BG0-BG3
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    RecordFrame(0x0501, NULL, 0x1234); // mode 1 with its affine BG2
+    CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    RecordFrame(0x2100, NULL, 0x1234); // window 0
+    CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    RecordFrame(0x1100, NULL, 0x1234); // OBJ
+    CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    RecordFrameRegs(0x0100, 0x08, 0x0040, 0); // BG0 mosaic
+    CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    RecordFrameRegs(0x0300, 0x50, 0x0241, 0); // alpha: BG0 over BG1 blends
+    CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    RecordFrameRegs(0x0300, 0x50, 0x0142, 0); // alpha: BG1 first, BG0 above it: no pixel changes
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    RecordFrameRegs(0x0100, 0x50, 0x2060, 0x7FFF); // alpha: the backdrop blends with itself where BG0 is transparent
+    CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    RecordFrameRegs(0x0100, 0x50, 0x0060, 0x7FFF); // alpha: backdrop first, no second target
+    CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    RecordFrameRegs(0x0100, 0x50, 0x0081, 0); // brighten BG0 by EVY 0: no pixel changes
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    RecordFrameRegs(0x0100, 0x08, 0x0003, 0); // BG0 priority 3: still supported
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    for (int i = 0; i < GPU_LINES; i++)
+        scroll[i] = (uint16_t)(i / 80);
+    RecordFrame(0x0100, scroll, 0); // HBlank scroll: two supported bands
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan) && plan.bandCount == 2);
 
     // Forced blank: the PPU skips the scanline loop, frame.c records the
     // constant registers for all 160 lines. One band, classified as fallback.

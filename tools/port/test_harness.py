@@ -1639,6 +1639,8 @@ def execute(args, entry, dependency_dir=None):
             failures.append("gpu: the run recorded no GPU renderer statistics")
         if args.oracle and gpu is not None and gpu["oracle_mismatches"]:
             failures.append(f"gpu oracle: {gpu['oracle_mismatches']} mismatching frames")
+        elif args.oracle and gpu is not None and not expected_status and not failures and not gpu["oracle_frames"]:
+            failures.append("gpu oracle: the run reached no pixel comparison (no GPU readback, no captured fallback frame)")
         if (args.target in ("vita3k", "vita-hw") and not expected_status and not failures
                 and name.startswith(COMPARE_PREFIX) and not args.no_reference):
             failures.extend(compare_with_reference(args, name, reference_config, directory))
@@ -1704,7 +1706,7 @@ def resolve_dependencies(entries):
 
 # Oracle coverage of the current invocation: runs whose oracle compared GPU-drawn
 # frames, and runs that only compared software uploads (the exact fallback check).
-ORACLE_RUNS = {"gpu_drawn": 0, "upload_only": 0}
+ORACLE_RUNS = {"gpu_drawn": 0, "upload_only": 0, "no_frames": 0}
 ORACLE_MIN_RUNS = 5  # docs/DESIGN-SDL2W-PORT.md section 4
 
 
@@ -1720,9 +1722,13 @@ def report(entry, directory, failures, elapsed):
                 ORACLE_RUNS["gpu_drawn"] += 1
             elif gpu["oracle_frames"]:
                 ORACLE_RUNS["upload_only"] += 1
+            elif not gpu["frames"]:
+                ORACLE_RUNS["no_frames"] += 1  # an expected-exit run that never presents a frame
             print(f"  gpu: {gpu['gpu_frames']}/{gpu['frames']} frames ({gpu['gpu_percent']:.1f} %), "
                   f"max {gpu['max_bands']} bands, oracle {gpu['oracle_frames']} frames "
-                  f"{gpu['oracle_mismatches']} mismatches", flush=True)
+                  f"{gpu['oracle_mismatches']} mismatches, bg cache {gpu.get('bg_layer_hits', 0)}/"
+                  f"{gpu.get('bg_layer_checks', 0)} layers unchanged, {gpu.get('bg_cells_converted', 0)}/"
+                  f"{gpu.get('bg_cells', 0)} tiles converted", flush=True)
     for failure in failures:
         print(f"  {failure}")
 
@@ -1776,7 +1782,7 @@ def run_entries(args, entries):
         compared = ORACLE_RUNS["gpu_drawn"] + ORACLE_RUNS["upload_only"]
         print(f"oracle: pixels compared in {compared} of {len(entries)} runs "
               f"({ORACLE_RUNS['gpu_drawn']} with GPU-drawn frames, {ORACLE_RUNS['upload_only']} with software "
-              f"uploads only)", flush=True)
+              f"uploads only; {ORACLE_RUNS['no_frames']} never presented a frame)", flush=True)
         if len(entries) >= ORACLE_MIN_RUNS and compared < ORACLE_MIN_RUNS:
             print(f"FAIL oracle: fewer than {ORACLE_MIN_RUNS} runs compared any pixels", flush=True)
             failed = True

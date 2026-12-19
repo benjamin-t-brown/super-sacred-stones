@@ -20,11 +20,15 @@ namespace gpu {
 // the current picture once the host accepts the frame, so a failed draw or a
 // skipped presentation never replaces a good picture.
 
-// Draws the planned bands into the pending target. `corrupt` is the oracle's
+// Draws the planned bands into the pending target, the 240 pixel GBA picture at
+// column `origin` of a `width` wide frame (the columns outside it keep what the
+// target holds: for a widescreen frame the caller first puts the CPU-composed
+// pillars there with UploadSoftware): the backdrop, then the text
+// BG layers by priority from cached per-layer textures. `corrupt` is the oracle's
 // test hook: the output is deliberately wrong. Returns false on any renderer
 // error (the frame then falls back to the software picture). Leaves the
 // renderer's target unset.
-bool Draw(SDL_Renderer* renderer, int width, const GpuPlan& plan, bool corrupt);
+bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snapshot, const GpuPlan& plan, bool corrupt);
 
 // Puts the software frame into the pending target instead (a frame the GPU
 // path does not draw but that must live in the targets: frame blending and the
