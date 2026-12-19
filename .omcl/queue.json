@@ -32,7 +32,7 @@
     "Phase 5 (Vita) tasks only: Vita parity: the Vita build shares the desktop SDL frontend. Any new or changed desktop feature (menu option, hotkey, settings.ini key, display or gameplay option) must also work on Vita, or be listed as N/A with a hardware reason in the parity checklist in packaging/vita/README.md, and the Vita builds (build-vita-eu, build-vita-test-eu) must compile.",
     "Phase 8 (sdl2w port) tasks: follow docs/DESIGN-SDL2W-PORT.md. Windows x86-64 only (never build, run or measure Vita; the Vita parity rule does not apply); one thread (no threads of ours except the SDL_mixer Mix_HookMusic copy, no Asyncify); the new frontend uses only SDL2, SDL2_image/mixer/ttf/gfx, sdl2w and ImGui; sdl2w is the bmin version (experiment/cpp-modules line, classic headers only) and is edited only on branch fe8-bmin in C:/progs/sdl2w; it must keep the pinned classic-header consumer carcer-wayward-world building; never edit C:/progs/vortexxe, zag2000, scoundrel, carcer-wayward-world or bmin (vortexxe, zag2000 and scoundrel are pinned to the std-type sdl2w d75745d). Android and the desktop second window are being dropped.",
     "Phase 8 tasks: the SDL3 host and its builds (build-eu, build-sdl-harness, FE8_HOST=sdl) and the Vita build are not required to keep working while the port is in progress; only the headless build, its scenarios and the new sdl2w presets must stay green.",
-    "Phase 9 (GPU renderer) tasks: follow docs/DESIGN-SDL2W-PORT.md section 4. Windows x86-64 only (never build, run or measure Vita); one thread, no Asyncify; SDL2 renderer features limited to SDL_RenderCopy/Ex, render targets, SDL_CreateTexture/SDL_UpdateTexture, the standard blend modes with alpha/colour mod, SDL_RenderFillRect, SDL_RenderSetClipRect and SDL_RenderGeometry (affine only); no custom blend modes, shaders or OpenGL. The software PPU stays the reference: never change its output to make the oracle pass. Game processes only in scenario mode on the hidden desktop."
+    "Phase 9 and 10 (GPU renderer) tasks: follow docs/DESIGN-SDL2W-PORT.md section 4. Windows x86-64 only (never build, run or measure Vita); one thread, no Asyncify; SDL2 renderer features limited to SDL_RenderCopy/Ex, render targets, SDL_CreateTexture/SDL_UpdateTexture, the standard blend modes with alpha/colour mod, SDL_RenderFillRect, SDL_RenderSetClipRect and SDL_RenderGeometry (affine only); no custom blend modes, shaders or OpenGL. The software PPU stays the reference: never change its output to make the oracle pass. Game processes only in scenario mode on the hidden desktop."
   ],
   "reviewer_rules": [
     "Verify via git diff that existing POSIX/Linux/Android behavior is preserved and no unintended files (ROMs, build artifacts, frame dumps) are tracked.",
@@ -45,7 +45,7 @@
     "Phase 5 (Vita) tasks only: Vita parity: when a task adds or changes a desktop feature, check that the packaging/vita/README.md parity checklist was updated (works on Vita, or N/A with a hardware reason) and that the Vita builds compile; request changes otherwise.",
     "Phase 8 (sdl2w port) tasks: verify against docs/DESIGN-SDL2W-PORT.md: Windows only (do not require Vita builds or parity rows), no new threads (grep for std::thread, SDL_CreateThread, OpenMP, pthread) besides the Mix_HookMusic copy, no Asyncify, frontend limited to SDL2/sdl2w/ImGui, sdl2w changes only on C:/progs/sdl2w branch fe8-bmin (bmin types, classic headers consumed; carcer-wayward-world kept building; vortexxe, zag2000, scoundrel, carcer-wayward-world and bmin untouched).",
     "Phase 8 tasks: the SDL3 host and its builds (build-eu, build-sdl-harness, FE8_HOST=sdl) and the Vita build are not required to keep working while the port is in progress; only the headless build, its scenarios and the new sdl2w presets must stay green.",
-    "Phase 9 (GPU renderer) tasks: verify against docs/DESIGN-SDL2W-PORT.md section 4: Windows only, no new threads or Asyncify, only the allowed SDL2 renderer features, the software PPU output unchanged, oracle mode actually compares pixels (check a deliberately broken frame fails), and GPU-frame shares are reported honestly."
+    "Phase 9 and 10 (GPU renderer) tasks: verify against docs/DESIGN-SDL2W-PORT.md section 4: Windows only, no new threads or Asyncify, only the allowed SDL2 renderer features, the software PPU output unchanged, oracle mode actually compares pixels (check a deliberately broken frame fails), and GPU-frame shares are reported honestly."
   ],
   "defaults": {
     "max_attempts": 3
@@ -12696,6 +12696,129 @@
       ],
       "blocked_reason": null,
       "total_duration_sec": 6468.19
+    },
+    {
+      "phase": "Phase 10: GPU renderer full coverage (Windows)",
+      "max_attempts": 2,
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "competent",
+        "rationale": "Claude Sonnet implements (claude runner); Sol reviews (codex runner)."
+      },
+      "status": "pending",
+      "attempts": 0,
+      "history": [],
+      "id": "R10-01",
+      "depends_on": [
+        "R9-04"
+      ],
+      "title": "GPU coverage scenarios: spell and battle animations, and a per-reason baseline",
+      "description": "docs/DESIGN-SDL2W-PORT.md is the authoritative design; read section 4 (GPU renderer, including what phase 4 implemented and what phase 5 still needs) and phase 5 first. Phase 5's gate needs magic and battle animation coverage, which the current scenarios barely have. Add scenarios (tools/port/scenarios/, scenario mode, widescreen with the unit panel where it applies) that play full battle animations for: an anima, a light and a dark tome, a healing staff, a critical hit, a level-up, a promotion if reachable early, a ranged (bow) and a long-range magic attack, the world map with its movement, and at least one map-only battle; use the existing edit_units / start options to give units the weapons and classes needed in an early chapter. Each scenario takes screenshot checkpoints during the effects. Then record a baseline: a table in docs/DESIGN-SDL2W-PORT.md section 4 (or a new doc) of GPU-frame share and fallback frames by reason (Gpu_FallbackName) per scenario, so phases 10-02..10-04 have a target. No renderer changes in this task. Keep everything phase 4 and the side-bar work built intact: the side-bar brightness model and portraits in port/src/widescreen.c and port/src/unit_panel.c, wide-title-menu and wide-chapter-intro passing, and no side-bar pops in FE8_WIDE_TRACE sweeps. Windows x86-64 only: do not build, run or measure any Vita target. Single thread, no Asyncify. SDL2 renderer features only as in the Phase 9 rules (RenderCopy/Ex, render targets, Create/UpdateTexture, standard blend modes with alpha/colour mod, FillRect, SetClipRect, RenderGeometry); no custom blend modes, shaders or OpenGL; mark new Vita-sensitive calls with a short comment. The software PPU is the reference: never change its output to make the oracle pass. Game processes only in scenario mode on the hidden desktop. Toolchain: export PATH=/c/progs/msys2/ucrt64/bin:$PATH. Test ROM: see context.eu_rom_path. Run scenario sweeps with --jobs 2. Do not commit, push or edit .omcl state.",
+      "acceptance_criteria": [
+        "All three builds (windows, windows-harness presets and build-headless-eu) build warning-free; both GPU unit tests pass; every in-scope sdl-target scenario (all tools/port/scenarios except campaign and vita-perf-*) passes with --oracle (0 mismatches) and without it, the headless starter set passes, and FE8_GPU_BREAK=1 still fails.",
+        "The new scenarios exist, pass in software mode and with --oracle, and their checkpoints show the named effects (the reviewer looks at captures); the baseline table lists every scenario with its GPU share and fallback frames by reason."
+      ],
+      "target_files": [
+        "tools/port/scenarios/",
+        "docs/DESIGN-SDL2W-PORT.md"
+      ],
+      "verification_commands": [
+        "python tools/port/test_harness.py --target sdl --oracle --jobs 2 ..."
+      ]
+    },
+    {
+      "phase": "Phase 10: GPU renderer full coverage (Windows)",
+      "max_attempts": 2,
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "competent",
+        "rationale": "Claude Sonnet implements (claude runner); Sol reviews (codex runner)."
+      },
+      "status": "pending",
+      "attempts": 0,
+      "history": [],
+      "id": "R10-02",
+      "depends_on": [
+        "R10-01"
+      ],
+      "title": "GPU renderer: affine BG2/BG3 and affine/double-size sprites, mid-frame register changes",
+      "description": "docs/DESIGN-SDL2W-PORT.md is the authoritative design; read section 4 (GPU renderer, including what phase 4 implemented and what phase 5 still needs) and phase 5 first. Remove the `mode`, affine part of `sprite_mode` and `midframe` fallback reasons. Affine BGs (mode 1 BG2, mode 2 BG2/BG3): convert the affine map to a cached texture like text BGs and draw each band with SDL_RenderGeometry using the band's matrix and reference point (wrap-around drawn as the neighbouring copies, or clipped when overflow is off), matching the software PPU's sampling within the oracle tolerance. Affine and double-size sprites: geometry quads with the OAM affine parameters. Mid-frame changes: bands already split on register changes; make HBlank palette and DISPCNT changes draw per band with exactly the inputs the software PPU uses (read how port/ppu latches them) instead of falling back. Extend gpu_render_test with affine BG, affine/double-size sprite and per-band palette cases checked against an independent reference. Keep everything phase 4 and the side-bar work built intact: the side-bar brightness model and portraits in port/src/widescreen.c and port/src/unit_panel.c, wide-title-menu and wide-chapter-intro passing, and no side-bar pops in FE8_WIDE_TRACE sweeps. Windows x86-64 only: do not build, run or measure any Vita target. Single thread, no Asyncify. SDL2 renderer features only as in the Phase 9 rules (RenderCopy/Ex, render targets, Create/UpdateTexture, standard blend modes with alpha/colour mod, FillRect, SetClipRect, RenderGeometry); no custom blend modes, shaders or OpenGL; mark new Vita-sensitive calls with a short comment. The software PPU is the reference: never change its output to make the oracle pass. Game processes only in scenario mode on the hidden desktop. Toolchain: export PATH=/c/progs/msys2/ucrt64/bin:$PATH. Test ROM: see context.eu_rom_path. Run scenario sweeps with --jobs 2. Do not commit, push or edit .omcl state.",
+      "acceptance_criteria": [
+        "All three builds (windows, windows-harness presets and build-headless-eu) build warning-free; both GPU unit tests pass; every in-scope sdl-target scenario (all tools/port/scenarios except campaign and vita-perf-*) passes with --oracle (0 mismatches) and without it, the headless starter set passes, and FE8_GPU_BREAK=1 still fails.",
+        "In the R10-01 baseline scenarios the `mode` and `midframe` fallback counts are 0 and `sprite_mode` no longer includes affine or double-size sprites; the oracle stays clean; the updated per-scenario table is in the doc."
+      ],
+      "target_files": [
+        "port/gpu/",
+        "tools/port/gpu_render_test.cpp",
+        "tools/port/gpu_test.c",
+        "docs/DESIGN-SDL2W-PORT.md"
+      ],
+      "verification_commands": [
+        "python tools/port/test_harness.py --target sdl --oracle --jobs 2 ..."
+      ]
+    },
+    {
+      "phase": "Phase 10: GPU renderer full coverage (Windows)",
+      "max_attempts": 2,
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "competent",
+        "rationale": "Claude Sonnet implements (claude runner); Sol reviews (codex runner)."
+      },
+      "status": "pending",
+      "attempts": 0,
+      "history": [],
+      "id": "R10-03",
+      "depends_on": [
+        "R10-02"
+      ],
+      "title": "GPU renderer: remaining colour effects, the sprite priority quirk and tinted sprites",
+      "description": "docs/DESIGN-SDL2W-PORT.md is the authoritative design; read section 4 (GPU renderer, including what phase 4 implemented and what phase 5 still needs) and phase 5 first. Remove the `color_effect`, `sprite_order` and remaining `sprite_mode` (tinted, semi-transparent) fallback reasons. Colour effects the design marks approximated: alpha blends where the layer below is not a 2nd target, EVA+EVB != 16, the backdrop as a first target, brighten/darken with partial targets, all via render targets (draw first-target and second-target contributions into separate targets and combine with standard blend modes and colour mod), matching the PPU's 5-bit quantization where it matters (tinted sprites) within the oracle tolerance. The PPU's sprite priority quirk (lowest OAM index wins a pixel regardless of priority): resolve it on the GPU, e.g. by drawing the sprite layer into its own target in OAM order with a per-pixel priority mask so the BG interleave matches the PPU. Add gpu_render_test cases for each against an independent reference. Keep everything phase 4 and the side-bar work built intact: the side-bar brightness model and portraits in port/src/widescreen.c and port/src/unit_panel.c, wide-title-menu and wide-chapter-intro passing, and no side-bar pops in FE8_WIDE_TRACE sweeps. Windows x86-64 only: do not build, run or measure any Vita target. Single thread, no Asyncify. SDL2 renderer features only as in the Phase 9 rules (RenderCopy/Ex, render targets, Create/UpdateTexture, standard blend modes with alpha/colour mod, FillRect, SetClipRect, RenderGeometry); no custom blend modes, shaders or OpenGL; mark new Vita-sensitive calls with a short comment. The software PPU is the reference: never change its output to make the oracle pass. Game processes only in scenario mode on the hidden desktop. Toolchain: export PATH=/c/progs/msys2/ucrt64/bin:$PATH. Test ROM: see context.eu_rom_path. Run scenario sweeps with --jobs 2. Do not commit, push or edit .omcl state.",
+      "acceptance_criteria": [
+        "All three builds (windows, windows-harness presets and build-headless-eu) build warning-free; both GPU unit tests pass; every in-scope sdl-target scenario (all tools/port/scenarios except campaign and vita-perf-*) passes with --oracle (0 mismatches) and without it, the headless starter set passes, and FE8_GPU_BREAK=1 still fails.",
+        "In every in-scope scenario the `color_effect`, `sprite_order` and `sprite_mode` fallback counts are 0, with the oracle clean; the updated per-scenario table is in the doc."
+      ],
+      "target_files": [
+        "port/gpu/",
+        "tools/port/gpu_render_test.cpp",
+        "tools/port/gpu_test.c",
+        "docs/DESIGN-SDL2W-PORT.md"
+      ],
+      "verification_commands": [
+        "python tools/port/test_harness.py --target sdl --oracle --jobs 2 ..."
+      ]
+    },
+    {
+      "phase": "Phase 10: GPU renderer full coverage (Windows)",
+      "max_attempts": 2,
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "competent",
+        "rationale": "Claude Sonnet implements (claude runner); Sol reviews (codex runner)."
+      },
+      "status": "pending",
+      "attempts": 0,
+      "history": [],
+      "id": "R10-04",
+      "depends_on": [
+        "R10-03"
+      ],
+      "title": "GPU renderer: mosaic and OBJ window; remove the software fallback from the frontend (phase 5 gate)",
+      "description": "docs/DESIGN-SDL2W-PORT.md is the authoritative design; read section 4 (GPU renderer, including what phase 4 implemented and what phase 5 still needs) and phase 5 first. Remove the last fallback reasons: BG and OBJ mosaic (render to a downscaled target, nearest upscale, or an exact method within the oracle tolerance) and the OBJ window (a mask texture from the OBJ-window sprites, used to clip the layers its WINOBJ enables show). Then finish design phase 5: the sdl2w frontend always draws with the GPU renderer (the gpu_renderer option and the per-frame software fallback are removed from host_sdl2w.cpp and the menu; an SDL failure is a logged error, not a silent fallback), while the software PPU stays for the headless build and as the oracle (harness oracle mode still renders it). Update docs/DESIGN-SDL2W-PORT.md (phase 5 complete, what remains approximated), docs/DESKTOP.md and the parity checklist. Keep everything phase 4 and the side-bar work built intact: the side-bar brightness model and portraits in port/src/widescreen.c and port/src/unit_panel.c, wide-title-menu and wide-chapter-intro passing, and no side-bar pops in FE8_WIDE_TRACE sweeps. Windows x86-64 only: do not build, run or measure any Vita target. Single thread, no Asyncify. SDL2 renderer features only as in the Phase 9 rules (RenderCopy/Ex, render targets, Create/UpdateTexture, standard blend modes with alpha/colour mod, FillRect, SetClipRect, RenderGeometry); no custom blend modes, shaders or OpenGL; mark new Vita-sensitive calls with a short comment. The software PPU is the reference: never change its output to make the oracle pass. Game processes only in scenario mode on the hidden desktop. Toolchain: export PATH=/c/progs/msys2/ucrt64/bin:$PATH. Test ROM: see context.eu_rom_path. Run scenario sweeps with --jobs 2. Do not commit, push or edit .omcl state.",
+      "acceptance_criteria": [
+        "All three builds (windows, windows-harness presets and build-headless-eu) build warning-free; both GPU unit tests pass; every in-scope sdl-target scenario (all tools/port/scenarios except campaign and vita-perf-*) passes with --oracle (0 mismatches) and without it, the headless starter set passes, and FE8_GPU_BREAK=1 still fails.",
+        "Gate (design phase 5): 100 % GPU frames in every in-scope scenario (every fallback reason 0), oracle-clean, and the sdl2w frontend has no software-picture path left except the harness oracle; the headless build still uses the software PPU."
+      ],
+      "target_files": [
+        "port/gpu/",
+        "port/src/host_sdl2w.cpp",
+        "port/src/menu.cpp",
+        "port/src/config.c",
+        "docs/"
+      ],
+      "verification_commands": [
+        "python tools/port/test_harness.py --target sdl --oracle --jobs 2 ..."
+      ]
     }
   ]
 }
