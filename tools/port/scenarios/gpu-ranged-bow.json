@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {"source": "new", "slot": 0},
+  "start": {"chapter_id": 2, "animations": true, "language": "en"},
+  "display": {"widescreen": true, "width": 284, "unit_panel": true, "map_battle_stats": true},
+  "limits": {"frames": 5300, "step_frames": 5300, "wall_seconds": 90},
+  "steps": [
+    {"id": "prepare-units", "op": "edit_units", "at": {"chapter_id": 2, "milestone": "map_ready"}, "units": [
+      {"op": "edit", "select": {"charId": 1, "faction": "blue"}, "classId": 26, "x": 2, "y": 2, "ranks": {"bow": 251}, "items": [{"itemId": 45}], "stats": {"skl": 15, "pow": 10}},
+      {"op": "edit", "select": {"unitId": 129}, "x": 2, "y": 4, "stats": {"hp": 1}, "items": []}
+    ]},
+    {"id": "select-attacker", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "confirm-tile", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "choose-attack", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "choose-weapon", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "confirm-target", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "archer-draw", "at": {"frame": 4066}, "op": "dump_ppm", "name": "archer-draw"},
+    {"id": "arrow-impact", "at": {"frame": 4090}, "op": "dump_ppm", "name": "arrow-impact"}
+  ],
+  "assertions": [
+    {"id": "target-defeated", "kind": "unit", "at": {"frame": 5200}, "select": {"unitId": 129}, "exists": false},
+    {"id": "archer-draw-pixels", "kind": "ppm", "name": "archer-draw", "width": 284, "height": 160,
+     "sha256": "7ea6896a5b8fea0e63370e1fa79112a83bd5e30f31997a7d289d5f4161df9a88"},
+    {"id": "arrow-impact-pixels", "kind": "ppm", "name": "arrow-impact", "width": 284, "height": 160,
+     "sha256": "8b0578b300ec7ab0ea75cb781b96e64f0d0e9064de171685035ff8e96cfee9f2"}
+  ]
+}

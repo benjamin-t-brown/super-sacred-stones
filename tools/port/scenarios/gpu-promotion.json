@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {"source": "new", "slot": 0},
+  "start": {"chapter_id": 2, "animations": true, "language": "en"},
+  "display": {"widescreen": true, "width": 284, "unit_panel": true, "map_battle_stats": true},
+  "limits": {"frames": 5300, "step_frames": 5300, "wall_seconds": 90},
+  "steps": [
+    {"id": "prepare-units", "op": "edit_units", "at": {"chapter_id": 2, "milestone": "map_ready"}, "units": [
+      {"op": "edit", "select": {"charId": 1, "faction": "blue"}, "classId": 20, "x": 2, "y": 2, "ranks": {"sword": 251}, "items": [{"itemId": 100}], "stats": {"pow": 10, "skl": 10, "spd": 12}, "level": 10}
+    ]},
+    {"id": "select-myrmidon", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "confirm-tile", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "open-items", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "select-hero-crest", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "use-hero-crest", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "confirm-4001", "at": {"frame": 4001}, "op": "press", "keys": "A", "frames": 2},
+    {"id": "confirm-4073", "at": {"frame": 4073}, "op": "press", "keys": "A", "frames": 2},
+    {"id": "confirm-4117", "at": {"frame": 4117}, "op": "press", "keys": "A", "frames": 2},
+    {"id": "promotion-lightning", "at": {"frame": 4294}, "op": "dump_ppm", "name": "promotion-lightning"},
+    {"id": "promotion-orbs", "at": {"frame": 4318}, "op": "dump_ppm", "name": "promotion-orbs"},
+    {"id": "promotion-transformation", "at": {"frame": 4498}, "op": "dump_ppm", "name": "promotion-transformation"},
+    {"id": "confirm-4589", "at": {"frame": 4589}, "op": "press", "keys": "A", "frames": 2},
+    {"id": "confirm-4781", "at": {"frame": 4781}, "op": "press", "keys": "A", "frames": 2},
+    {"id": "promotion-stat-gains", "at": {"frame": 4798}, "op": "dump_ppm", "name": "promotion-stat-gains"},
+    {"id": "confirm-5009", "at": {"frame": 5009}, "op": "press", "keys": "A", "frames": 2}
+  ],
+  "assertions": [
+    {"id": "promoted-to-assassin", "kind": "unit", "at": {"frame": 5200}, "select": {"charId": 1, "faction": "blue"}, "equals": {"classId": 24, "level": 1}},
+    {"id": "promotion-lightning-pixels", "kind": "ppm", "name": "promotion-lightning", "width": 284, "height": 160,
+     "sha256": "74524214c58b3c9694c273d420f96bb54466ed4cb419839b4593d3a56941fce4"},
+    {"id": "promotion-orbs-pixels", "kind": "ppm", "name": "promotion-orbs", "width": 284, "height": 160,
+     "sha256": "347692efa48fd2095a275f35cdb04ad30e5221a912d765e5ae9cec491ad70f21"},
+    {"id": "promotion-transformation-pixels", "kind": "ppm", "name": "promotion-transformation", "width": 284, "height": 160,
+     "sha256": "2ffa11d6dc29cbbe4172d1d1980203eb341c52affc0cb54e9f1fdbe3f211b4bf"},
+    {"id": "promotion-stat-gains-pixels", "kind": "ppm", "name": "promotion-stat-gains", "width": 284, "height": 160,
+     "sha256": "6737b35a4efe6e78d0703c4f6943dc94de037c5fc7bc1209a066f5d5237599d7"}
+  ]
+}

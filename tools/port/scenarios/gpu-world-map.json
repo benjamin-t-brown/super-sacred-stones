@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {"source": "new", "slot": 0},
+  "start": {"chapter_id": 1, "animations": true, "language": "en"},
+  "display": {"widescreen": true, "width": 284, "unit_panel": true, "map_battle_stats": true},
+  "limits": {"frames": 26000, "step_frames": 20000, "wall_seconds": 90},
+  "steps": [
+    {"id": "clear-warped-chapter-one", "op": "win", "at": {"chapter_id": 1, "visit": 1, "milestone": "map_ready"}},
+    {"id": "clear-prologue", "op": "win", "at": {"chapter_id": 0, "visit": 1, "milestone": "map_ready"}},
+    {"id": "clear-chapter-one", "op": "win", "at": {"chapter_id": 1, "visit": 2, "milestone": "map_ready"}},
+    {"id": "castle-frelia", "at": {"frame": 24688}, "op": "dump_ppm", "name": "castle-frelia"},
+    {"id": "focus-ide", "op": "press", "at": {"frame": 24700}, "keys": "l", "frames": 2},
+    {"id": "ide-selected", "at": {"frame": 24718}, "op": "dump_ppm", "name": "ide-selected"},
+    {"id": "enter-ide", "op": "press", "at": {"frame": 24800}, "keys": "A", "frames": 2},
+    {"id": "departure-from-frelia", "at": {"frame": 25814}, "op": "dump_ppm", "name": "departure-from-frelia"},
+    {"id": "eirika-on-the-road", "at": {"frame": 25862}, "op": "dump_ppm", "name": "eirika-on-the-road"},
+    {"id": "approach-to-ide", "at": {"frame": 25886}, "op": "dump_ppm", "name": "approach-to-ide"}
+  ],
+  "assertions": [
+    {"id": "castle-frelia-pixels", "kind": "ppm", "name": "castle-frelia", "width": 284, "height": 160,
+     "sha256": "de89dd2d0bc6f6cb63973ab2af0298bc6bb5352f59e7917941ac21ba313c7d17"},
+    {"id": "ide-selected-pixels", "kind": "ppm", "name": "ide-selected", "width": 284, "height": 160,
+     "sha256": "75f017411277fb0936ed68b15bb161fb9083eb62545334d44062476ae0c285f1"},
+    {"id": "departure-from-frelia-pixels", "kind": "ppm", "name": "departure-from-frelia", "width": 284, "height": 160,
+     "sha256": "eeea8abf458c966d1fd56b7ceb90a2a3908af8eacac7a2af2ed97a886591785a"},
+    {"id": "eirika-on-the-road-pixels", "kind": "ppm", "name": "eirika-on-the-road", "width": 284, "height": 160,
+     "sha256": "abe273eca867f7b461e30034ff5c2abb949f6b29e8a4c5ec72d3772603366e8b"},
+    {"id": "approach-to-ide-pixels", "kind": "ppm", "name": "approach-to-ide", "width": 284, "height": 160,
+     "sha256": "5e84ccc1b3b4096e2f9e64d0bb761f732f5ae979d1fd6f86e5505f2242d705b6"}
+  ]
+}

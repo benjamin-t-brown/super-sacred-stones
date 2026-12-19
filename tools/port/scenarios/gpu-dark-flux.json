@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {"source": "new", "slot": 0},
+  "start": {"chapter_id": 2, "animations": true, "language": "en"},
+  "display": {"widescreen": true, "width": 284, "unit_panel": true, "map_battle_stats": true},
+  "limits": {"frames": 5300, "step_frames": 5300, "wall_seconds": 90},
+  "steps": [
+    {"id": "prepare-units", "op": "edit_units", "at": {"chapter_id": 2, "milestone": "map_ready"}, "units": [
+      {"op": "edit", "select": {"charId": 1, "faction": "blue"}, "classId": 45, "x": 2, "y": 2, "ranks": {"dark": 251}, "items": [{"itemId": 69}], "stats": {"skl": 15, "pow": 10}},
+      {"op": "edit", "select": {"unitId": 129}, "x": 2, "y": 3, "stats": {"hp": 1}, "items": []}
+    ]},
+    {"id": "select-attacker", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "confirm-tile", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "choose-attack", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "choose-weapon", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "confirm-target", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "flux-vortex", "at": {"frame": 4174}, "op": "dump_ppm", "name": "flux-vortex"},
+    {"id": "flux-impact", "at": {"frame": 4270}, "op": "dump_ppm", "name": "flux-impact"}
+  ],
+  "assertions": [
+    {"id": "target-defeated", "kind": "unit", "at": {"frame": 5200}, "select": {"unitId": 129}, "exists": false},
+    {"id": "flux-vortex-pixels", "kind": "ppm", "name": "flux-vortex", "width": 284, "height": 160,
+     "sha256": "9aea5a469ad9aa49cc2e9bbd56c2b8838167fa542184dfdd800a123a99e2402b"},
+    {"id": "flux-impact-pixels", "kind": "ppm", "name": "flux-impact", "width": 284, "height": 160,
+     "sha256": "affcb13b0a78be0a62addfb0c69a017dec3050da902584557190fc13a807764d"}
+  ]
+}

@@ -341,21 +341,29 @@ listed approximation). Scenarios fail on unexplained differences.
   frame as `renderer`. An invalid layer, sprite or overlay texture is discarded
   so the next GPU frame can recreate it. `gpu_render_test` injects failures and
   checks that they leave the published targets intact.
-- Gate result (EU build, windows-harness preset, `--oracle --jobs 2`, all 41
-  in-scope runs of the 37 scenario files, 212,546 comparisons with 0 mismatches
-  across the full frame including the overlay): map, menu, dialogue and map-battle
-  scenarios are 87-94 % GPU frames; the title menu 74.8 %, class reels 64.2 %,
-  prologue-to-ch3 83.8 %. The two suspend/resume runs with 33-49 frames or none
-  are too short to say anything. Fallback causes observed (frames by cause, per
-  scenario below): `mode` (affine BG2 / mode 2-5 scenes: world map, battle
-  backgrounds), `sprite_mode` (affine or double-size sprites), `color_effect`
-  (blends the renderer cannot make exact: mixed 2nd-target and other layers
-  below, EVA+EVB<16, two blended layers), `sprite_order` (the priority quirk),
-  `obj_window` (class reel only). Not observed in this sweep, still unsupported
-  (phase 5): `midframe` (HBlank palette / DISPCNT changes), `bg_mosaic`,
-  `forced_blank`.
 
-| scenario | GPU / total frames | share | fallback frames by cause | oracle mismatches |
+**Windows GPU coverage baseline (R10-01).** The EU `windows-harness` build
+passed 52 SDL runs from 48 scenario files with `--oracle --jobs 2`,
+with 283,796 frame comparisons and zero mismatches. The same runs passed
+with the default GPU setting and produced identical frame counts. The
+sweep includes every scenario file except `campaign` and `vita-perf-*`.
+
+The `gpu-*` fixtures capture Fire, Lightning, Flux, Heal, a swordmaster
+critical hit, a level-up, a Hero Crest promotion to Assassin, an Iron Bow
+shot at two tiles, Bolting at five tiles, a map-only battle, and Eirika's
+ride from Castle Frelia toward Ide. The battle fixtures use Chapter 2
+with widescreen and the unit panel. Their PPM assertions pin the software
+reference pixels while the oracle checks the GPU output. The world-map
+fixture uses the chapter win operation to reach the opening travel
+sequence, then focuses and selects Ide through the world-map controls.
+
+The table uses runner names, including separate rows for scenario
+variants. GPU share covers all presented frames from startup through
+scenario completion. Each fallback frame is counted once under its
+reported `Gpu_FallbackName`. The wrong-slot resume case exits before
+presentation.
+
+| scenario | GPU / total frames | share | fallback frames by reason | oracle mismatches |
 |---|---|---|---|---|
 | animated-battle | 6922 / 7400 | 93.5 % | sprite_mode 184, color_effect 139, sprite_order 84, mode 71 | 0 |
 | effective-weapon | 3544 / 3886 | 91.2 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
@@ -366,6 +374,17 @@ listed approximation). Scenarios fail on unexplained differences.
 | eu-item-popups-it | 3962 / 4542 | 87.2 % | color_effect 241, sprite_mode 216, mode 71, sprite_order 52 | 0 |
 | eu-juna-fruit-popup | 4436 / 5000 | 88.7 % | color_effect 225, sprite_mode 216, mode 71, sprite_order 52 | 0 |
 | eu-stat-booster-popup | 4436 / 5000 | 88.7 % | color_effect 225, sprite_mode 216, mode 71, sprite_order 52 | 0 |
+| gpu-anima-fire | 4807 / 5300 | 90.7 % | sprite_mode 199, color_effect 139, sprite_order 84, mode 71 | 0 |
+| gpu-critical-hit | 4795 / 5300 | 90.5 % | sprite_mode 219, color_effect 139, sprite_order 76, mode 71 | 0 |
+| gpu-dark-flux | 4793 / 5300 | 90.4 % | sprite_mode 213, color_effect 139, sprite_order 84, mode 71 | 0 |
+| gpu-level-up | 4770 / 5300 | 90.0 % | sprite_mode 236, color_effect 139, sprite_order 84, mode 71 | 0 |
+| gpu-light-lightning | 4826 / 5300 | 91.1 % | sprite_mode 185, color_effect 139, sprite_order 79, mode 71 | 0 |
+| gpu-long-range-bolting | 4822 / 5300 | 91.0 % | sprite_mode 185, color_effect 139, sprite_order 83, mode 71 | 0 |
+| gpu-map-only-battle | 4926 / 5300 | 92.9 % | color_effect 171, sprite_mode 132, mode 71 | 0 |
+| gpu-promotion | 4564 / 5300 | 86.1 % | obj_window 253, sprite_mode 245, color_effect 165, mode 71, sprite_order 2 | 0 |
+| gpu-ranged-bow | 4823 / 5300 | 91.0 % | sprite_mode 189, color_effect 139, sprite_order 78, mode 71 | 0 |
+| gpu-staff-heal | 4884 / 5300 | 92.2 % | sprite_mode 204, color_effect 139, mode 71, sprite_order 2 | 0 |
+| gpu-world-map | 22728 / 26000 | 87.4 % | color_effect 1872, sprite_mode 741, sprite_order 446, mode 213 | 0 |
 | map-anim-combat | 4226 / 4600 | 91.9 % | color_effect 171, sprite_mode 132, mode 71 | 0 |
 | map-anim-stats-4x3 | 4258 / 4600 | 92.6 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
 | map-anim-stats-layout-4x3 | 5658 / 6000 | 94.3 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
@@ -386,7 +405,7 @@ listed approximation). Scenarios fail on unexplained differences.
 | sdl-menu-parity | 3838 / 4180 | 91.8 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
 | suspend-save | 3523 / 3865 | 91.2 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
 | vita-animated-battle | 4222 / 4700 | 89.8 % | sprite_mode 184, color_effect 139, sprite_order 84, mode 71 | 0 |
-| vita-battle-counter | 6074 / 6500 | 93.5 % | sprite_mode 214, color_effect 139, mode 71, sprite_order 2 | 0 |
+| vita-battle-counter | 6074 / 6500 | 93.4 % | sprite_mode 214, color_effect 139, mode 71, sprite_order 2 | 0 |
 | vita-battle-levelup | 5370 / 5900 | 91.0 % | sprite_mode 236, color_effect 139, sprite_order 84, mode 71 | 0 |
 | vita-display-danger | 4458 / 4800 | 92.9 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
 | vita-display-panel | 4458 / 4800 | 92.9 % | color_effect 139, sprite_mode 132, mode 71 | 0 |

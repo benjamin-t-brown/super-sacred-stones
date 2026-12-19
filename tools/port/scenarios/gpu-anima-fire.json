@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {"source": "new", "slot": 0},
+  "start": {"chapter_id": 2, "animations": true, "language": "en"},
+  "display": {"widescreen": true, "width": 284, "unit_panel": true, "map_battle_stats": true},
+  "limits": {"frames": 5300, "step_frames": 5300, "wall_seconds": 90},
+  "steps": [
+    {"id": "prepare-units", "op": "edit_units", "at": {"chapter_id": 2, "milestone": "map_ready"}, "units": [
+      {"op": "edit", "select": {"charId": 1, "faction": "blue"}, "classId": 38, "x": 2, "y": 2, "ranks": {"anima": 251}, "items": [{"itemId": 56}], "stats": {"skl": 15, "pow": 10}},
+      {"op": "edit", "select": {"unitId": 129}, "x": 2, "y": 3, "stats": {"hp": 1}, "items": []}
+    ]},
+    {"id": "select-attacker", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "confirm-tile", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "choose-attack", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "choose-weapon", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "confirm-target", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "cast-fire", "at": {"frame": 4078}, "op": "dump_ppm", "name": "cast-fire"},
+    {"id": "fire-impact", "at": {"frame": 4126}, "op": "dump_ppm", "name": "fire-impact"}
+  ],
+  "assertions": [
+    {"id": "target-defeated", "kind": "unit", "at": {"frame": 5200}, "select": {"unitId": 129}, "exists": false},
+    {"id": "cast-fire-pixels", "kind": "ppm", "name": "cast-fire", "width": 284, "height": 160,
+     "sha256": "1f65d6eb5854bf766fa7b4f6c153cf77eea1cb31513091c2e52b935fdb365401"},
+    {"id": "fire-impact-pixels", "kind": "ppm", "name": "fire-impact", "width": 284, "height": 160,
+     "sha256": "859b2432df7d65b110d7502949d3fe61dec7247d8e1ce2efc3c31327f0881deb"}
+  ]
+}

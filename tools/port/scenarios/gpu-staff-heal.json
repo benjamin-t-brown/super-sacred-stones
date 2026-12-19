@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {"source": "new", "slot": 0},
+  "start": {"chapter_id": 2, "animations": true, "language": "en"},
+  "display": {"widescreen": true, "width": 284, "unit_panel": true, "map_battle_stats": true},
+  "limits": {"frames": 5300, "step_frames": 5300, "wall_seconds": 90},
+  "steps": [
+    {"id": "prepare-units", "op": "edit_units", "at": {"chapter_id": 2, "milestone": "map_ready"}, "units": [
+      {"op": "edit", "select": {"charId": 1, "faction": "blue"}, "classId": 74, "x": 2, "y": 2, "ranks": {"staff": 251}, "items": [{"itemId": 75}], "stats": {"skl": 15, "pow": 10}},
+      {"op": "edit", "select": {"charId": 2, "faction": "blue"}, "x": 2, "y": 3, "stats": {"maxHp": 30, "hp": 1}, "items": []}
+    ]},
+    {"id": "select-healer", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "confirm-tile", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "choose-staff", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "choose-heal", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "confirm-patient", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "heal-casting-orb", "at": {"frame": 4114}, "op": "dump_ppm", "name": "heal-casting-orb"},
+    {"id": "heal-target-orb", "at": {"frame": 4174}, "op": "dump_ppm", "name": "heal-target-orb"},
+    {"id": "healed-hp-gauge", "at": {"frame": 4282}, "op": "dump_ppm", "name": "healed-hp-gauge"}
+  ],
+  "assertions": [
+    {"id": "seth-healed", "kind": "unit", "at": {"frame": 5200}, "select": {"charId": 2, "faction": "blue"}, "equals": {"stats": {"hp": 21}}},
+    {"id": "heal-casting-orb-pixels", "kind": "ppm", "name": "heal-casting-orb", "width": 284, "height": 160,
+     "sha256": "a859e188fa6d2b94542995973e7be625a6e70c97552730c2e0ebd484d8d5b6d3"},
+    {"id": "heal-target-orb-pixels", "kind": "ppm", "name": "heal-target-orb", "width": 284, "height": 160,
+     "sha256": "fe1b5af3e8843ed23081252d24b83bc46c3421a79671b6c2ab49ba8e1a7403eb"},
+    {"id": "healed-hp-gauge-pixels", "kind": "ppm", "name": "healed-hp-gauge", "width": 284, "height": 160,
+     "sha256": "f78505107eeeee819a41b742df64742686c8ded01231e78d4b54f5bd992054ec"}
+  ]
+}

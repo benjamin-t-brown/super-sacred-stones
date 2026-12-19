@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {"source": "new", "slot": 0},
+  "start": {"chapter_id": 2, "animations": true, "language": "en"},
+  "display": {"widescreen": true, "width": 284, "unit_panel": true, "map_battle_stats": true},
+  "limits": {"frames": 5300, "step_frames": 5300, "wall_seconds": 90},
+  "steps": [
+    {"id": "place-combatants-five-tiles-apart", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "edit_units", "units": [
+      {"op": "edit", "select": {"charId": 1, "faction": "blue"}, "x": 2, "y": 2, "ranks": {"anima": 251}, "items": [{"itemId": 59}], "classId": 38, "stats": {"skl": 15, "pow": 10}},
+      {"op": "edit", "select": {"unitId": 129}, "x": 2, "y": 7, "stats": {"hp": 1}, "items": []}
+    ]},
+    {"id": "select-mage", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "confirm-tile", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "choose-attack", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "choose-bolting", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "confirm-distant-target", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "bolting-camera-on-caster", "at": {"frame": 4066}, "op": "dump_ppm", "name": "bolting-camera-on-caster"},
+    {"id": "bolting-camera-pan", "at": {"frame": 4090}, "op": "dump_ppm", "name": "bolting-camera-pan"},
+    {"id": "bolting-impact", "at": {"frame": 4198}, "op": "dump_ppm", "name": "bolting-impact"}
+  ],
+  "assertions": [
+    {"id": "target-defeated", "kind": "unit", "at": {"frame": 5200}, "select": {"unitId": 129}, "exists": false},
+    {"id": "bolting-camera-on-caster-pixels", "kind": "ppm", "name": "bolting-camera-on-caster", "width": 284, "height": 160,
+     "sha256": "9728673b331aa5970bb2118ddee37d8b15fa56503c553b4beccbd8a965cbf143"},
+    {"id": "bolting-camera-pan-pixels", "kind": "ppm", "name": "bolting-camera-pan", "width": 284, "height": 160,
+     "sha256": "c37139aa5a372666db3de37d279e3e2d90b803ea9c36720317340514aa67677d"},
+    {"id": "bolting-impact-pixels", "kind": "ppm", "name": "bolting-impact", "width": 284, "height": 160,
+     "sha256": "2a0bf351f731bd0fafb3fc002aef6bb07efbc5e832832be67b4a02e90bb01a9b"}
+  ]
+}

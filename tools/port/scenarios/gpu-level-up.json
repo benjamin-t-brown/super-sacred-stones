@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {"source": "new", "slot": 0},
+  "start": {"chapter_id": 2, "animations": true, "language": "en"},
+  "display": {"widescreen": true, "width": 284, "unit_panel": true, "map_battle_stats": true},
+  "limits": {"frames": 5300, "step_frames": 5300, "wall_seconds": 90},
+  "steps": [
+    {"id": "prepare-units", "op": "edit_units", "at": {"chapter_id": 2, "milestone": "map_ready"}, "units": [
+      {"op": "edit", "select": {"charId": 1, "faction": "blue"}, "classId": 2, "x": 2, "y": 2, "ranks": {"sword": 251}, "items": [{"itemId": 9}], "stats": {"skl": 15, "pow": 10}, "level": 1, "exp": 99},
+      {"op": "edit", "select": {"unitId": 129}, "x": 2, "y": 3, "stats": {"hp": 1}, "items": []}
+    ]},
+    {"id": "select-attacker", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "confirm-tile", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "choose-attack", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "choose-weapon", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "confirm-target", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "experience-gauge", "at": {"frame": 4210}, "op": "dump_ppm", "name": "experience-gauge"},
+    {"id": "level-up-banner", "at": {"frame": 4366}, "op": "dump_ppm", "name": "level-up-banner"},
+    {"id": "level-up-stat-gains", "at": {"frame": 4618}, "op": "dump_ppm", "name": "level-up-stat-gains"}
+  ],
+  "assertions": [
+    {"id": "target-defeated", "kind": "unit", "at": {"frame": 5200}, "select": {"unitId": 129}, "exists": false},
+    {"id": "gained-level", "kind": "unit", "at": {"frame": 5200}, "select": {"charId": 1, "faction": "blue"}, "equals": {"level": 2}},
+    {"id": "experience-gauge-pixels", "kind": "ppm", "name": "experience-gauge", "width": 284, "height": 160,
+     "sha256": "c6bd5776a444861cd41d8b7d52425a23cf1f2eea0d04d0c13a6e12075ed887a7"},
+    {"id": "level-up-banner-pixels", "kind": "ppm", "name": "level-up-banner", "width": 284, "height": 160,
+     "sha256": "a2fb86278b89d74b1283168c232e6cd5bfd560b4cca2891613db87cc65283abe"},
+    {"id": "level-up-stat-gains-pixels", "kind": "ppm", "name": "level-up-stat-gains", "width": 284, "height": 160,
+     "sha256": "e9d30ad6f2bd42ec0ef6493589c7f2a07181265ca42e48f9a6417d617b9facf5"}
+  ]
+}

@@ -12705,9 +12705,132 @@
         "reviewer": "competent",
         "rationale": "Claude Sonnet implements (claude runner); Sol reviews (codex runner)."
       },
-      "status": "pending",
-      "attempts": 0,
-      "history": [],
+      "status": "done",
+      "attempts": 1,
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-19T19:33:11Z",
+          "finished_at": "2026-12-19T19:54:03Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\R10-01\\attempt_1",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 1119.72,
+            "status": "DONE",
+            "summary": "Added 11 widescreen scenarios with 31 visually verified screenshot checkpoints. Chapter 2 fixtures cover full battle animations and map-only combat. The world-map scenario uses chapter wins to reach Castle Frelia and captures Eirika riding toward Ide. Section 4 records GPU share and fallback counts by reason for all 52 in-scope SDL runs. Reviewer captures are in build-eu/r10-final-oracle and build-eu/r10-final-bow-oracle.",
+            "files_changed": [
+              "docs/DESIGN-SDL2W-PORT.md",
+              "tools/port/scenarios/gpu-anima-fire.json",
+              "tools/port/scenarios/gpu-critical-hit.json",
+              "tools/port/scenarios/gpu-dark-flux.json",
+              "tools/port/scenarios/gpu-level-up.json",
+              "tools/port/scenarios/gpu-light-lightning.json",
+              "tools/port/scenarios/gpu-long-range-bolting.json",
+              "tools/port/scenarios/gpu-map-only-battle.json",
+              "tools/port/scenarios/gpu-promotion.json",
+              "tools/port/scenarios/gpu-ranged-bow.json",
+              "tools/port/scenarios/gpu-staff-heal.json",
+              "tools/port/scenarios/gpu-world-map.json"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --preset windows; cmake --build build-windows --clean-first -j 6",
+                "passed": true,
+                "notes": "Zero warnings."
+              },
+              {
+                "command": "cmake --preset windows-harness; cmake --build build-windows-harness --clean-first -j 6",
+                "passed": true,
+                "notes": "Zero warnings."
+              },
+              {
+                "command": "cmake --build build-headless-eu --clean-first -j 6",
+                "passed": true,
+                "notes": "Zero warnings."
+              },
+              {
+                "command": "build-headless-eu/fe8_gpu_test.exe; build-windows-harness/fe8_gpu_render_test.exe",
+                "passed": true,
+                "notes": "Both GPU unit tests passed."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --oracle --jobs 2 ...",
+                "passed": true,
+                "notes": "All 52 in-scope runs passed with 283,796 comparisons and zero mismatches. The revised bow checkpoints also passed."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --jobs 2 ...",
+                "passed": true,
+                "notes": "All 52 in-scope runs passed with the default GPU setting. Frame counts and fallback counts matched the oracle baseline."
+              },
+              {
+                "command": "FE8_GPU=0 python tools/port/test_harness.py --target sdl --jobs 2 ...",
+                "passed": true,
+                "notes": "All 11 new scenarios passed with the software renderer."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target headless --jobs 2 --starter ...",
+                "passed": true,
+                "notes": "All six starter runs passed."
+              },
+              {
+                "command": "FE8_GPU_BREAK=1 python tools/port/test_harness.py --target sdl --oracle --jobs 2 ...",
+                "passed": true,
+                "notes": "The negative control failed as expected at frame 0 and wrote the oracle diff."
+              },
+              {
+                "command": "FE8_WIDE_TRACE sweep log checks; git diff --check",
+                "passed": true,
+                "notes": "Both widescreen regressions passed. The trace checks found no abrupt side-bar level jumps or isolated brightness spikes. All 52 table rows matched the run results."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 132.66,
+            "verdict": "APPROVE",
+            "summary": "I reran all 11 new gpu-* scenarios under --oracle and each passed with 0 mismatches. Their frame counts and fallback reasons match the baseline table exactly. I viewed 6 of the 31 checkpoints (fire, flux, lightning, bow, promotion, world map); they show the named effects with widescreen and the unit panel. The table has 52 rows, which matches the 48 in-scope scenario files (53 files minus 5 campaign/vita-perf files) once scenario variants are counted. Both GPU unit tests pass, the headless starter set passes (6 runs), and FE8_GPU_BREAK=1 fails at frame 0 with 1 mismatch. The tree changes only the design doc and the new scenario files, plus the .omcl/queue.json change that was already there at the start of the session. I did not rebuild from scratch, re-run the full 52-run oracle sweep, or run the scenarios in software mode (FE8_GPU=0); the build check was an incremental build, \"no work to do\", of build-windows-harness only.",
+            "acceptance_checks": [
+              {
+                "criterion": "Builds warning-free; both GPU unit tests pass",
+                "passed": true,
+                "evidence": "Incremental build of build-windows-harness: 'no work to do'. fe8_gpu_render_test.exe prints OK and fe8_gpu_test.exe prints 'gpu test: PASS'. I did not do clean rebuilds, so the zero-warning claim for all three presets rests on the implementor's report."
+              },
+              {
+                "criterion": "Oracle sweep passes and FE8_GPU_BREAK=1 still fails; headless starter passes",
+                "passed": true,
+                "evidence": "All 11 new scenarios passed under --oracle with 0 mismatches. I did not re-run the other 41 in-scope runs. FE8_GPU_BREAK=1 on gpu-staff-heal gave FAIL with 1 mismatching frame. The headless starter set completed 6 runs, all PASS."
+              },
+              {
+                "criterion": "New scenarios exist, pass, and checkpoints show the named effects",
+                "passed": true,
+                "evidence": "All 11 gpu-*.json files exist and pass under --oracle. The 6 captures I inspected show Fire impact, Flux vortex, Lightning burst, an Iron Bow arrow shot, the promotion transformation with Hero Crest, and Eirika on the world map road. I did not view the other 25 captures, and I did not run the scenarios with FE8_GPU=0."
+              },
+              {
+                "criterion": "Baseline table lists every scenario with GPU share and fallback frames by reason",
+                "passed": true,
+                "evidence": "The doc table has 52 rows, which matches the 52 in-scope runs. Values for the 11 new scenarios match my reruns exactly, for example gpu-world-map 22728/26000 and gpu-promotion 4564/5300 with obj_window 253."
+              },
+              {
+                "criterion": "No renderer changes, nothing unintended tracked",
+                "passed": true,
+                "evidence": "git status shows only the doc, the new scenario files and .omcl/queue.json (already modified at the start of the session); no source files changed."
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
       "id": "R10-01",
       "depends_on": [
         "R9-04"
@@ -12724,7 +12847,9 @@
       ],
       "verification_commands": [
         "python tools/port/test_harness.py --target sdl --oracle --jobs 2 ..."
-      ]
+      ],
+      "blocked_reason": null,
+      "total_duration_sec": 1252.5
     },
     {
       "phase": "Phase 10: GPU renderer full coverage (Windows)",

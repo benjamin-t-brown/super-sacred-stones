@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {"source": "new", "slot": 0},
+  "start": {"chapter_id": 2, "animations": false, "language": "en"},
+  "display": {"widescreen": true, "width": 284, "unit_panel": true, "map_battle_stats": true},
+  "limits": {"frames": 5300, "step_frames": 5300, "wall_seconds": 90},
+  "steps": [
+    {"id": "prepare-units", "op": "edit_units", "at": {"chapter_id": 2, "milestone": "map_ready"}, "units": [
+      {"op": "edit", "select": {"charId": 1, "faction": "blue"}, "classId": 2, "x": 2, "y": 2, "ranks": {"sword": 251}, "items": [{"itemId": 9}], "stats": {"skl": 15, "pow": 10}},
+      {"op": "edit", "select": {"unitId": 129}, "x": 2, "y": 3, "stats": {"hp": 1}, "items": []}
+    ]},
+    {"id": "select-attacker", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "confirm-tile", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "choose-attack", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "choose-weapon", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "confirm-target", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "map-battle-forecast", "at": {"frame": 3994}, "op": "dump_ppm", "name": "map-battle-forecast"},
+    {"id": "map-battle-hit", "at": {"frame": 4078}, "op": "dump_ppm", "name": "map-battle-hit"},
+    {"id": "map-battle-hp-gauges", "at": {"frame": 4102}, "op": "dump_ppm", "name": "map-battle-hp-gauges"}
+  ],
+  "assertions": [
+    {"id": "target-defeated", "kind": "unit", "at": {"frame": 5200}, "select": {"unitId": 129}, "exists": false},
+    {"id": "map-battle-forecast-pixels", "kind": "ppm", "name": "map-battle-forecast", "width": 284, "height": 160,
+     "sha256": "7cba133ca8f2574ce4446cf02e712ea6d7e08c5d93400641f84a0a9b46819285"},
+    {"id": "map-battle-hit-pixels", "kind": "ppm", "name": "map-battle-hit", "width": 284, "height": 160,
+     "sha256": "8543ebfb2ea8853ffd72edb0a6e00bed7185a2d8e938cf473fecf0490207e842"},
+    {"id": "map-battle-hp-gauges-pixels", "kind": "ppm", "name": "map-battle-hp-gauges", "width": 284, "height": 160,
+     "sha256": "276e3b7a1cf6e07a5aa07772aeaec865354364900cc68a0d0a12a862ccd57575"}
+  ]
+}

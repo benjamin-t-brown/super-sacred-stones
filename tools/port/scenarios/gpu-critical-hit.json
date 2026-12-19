@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {"source": "new", "slot": 0},
+  "start": {"chapter_id": 2, "animations": true, "language": "en"},
+  "display": {"widescreen": true, "width": 284, "unit_panel": true, "map_battle_stats": true},
+  "limits": {"frames": 5300, "step_frames": 5300, "wall_seconds": 90},
+  "steps": [
+    {"id": "prepare-units", "op": "edit_units", "at": {"chapter_id": 2, "milestone": "map_ready"}, "units": [
+      {"op": "edit", "select": {"charId": 1, "faction": "blue"}, "classId": 22, "x": 2, "y": 2, "ranks": {"sword": 251}, "items": [{"itemId": 13}], "stats": {"skl": 29, "pow": 8, "spd": 5}},
+      {"op": "edit", "select": {"unitId": 129}, "x": 2, "y": 3, "stats": {"hp": 30, "maxHp": 30, "spd": 5, "lck": 0, "def": 0}, "items": []}
+    ]},
+    {"id": "select-attacker", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "confirm-tile", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "choose-attack", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "choose-weapon", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "confirm-target", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "swordmaster-critical-windup", "at": {"frame": 4150}, "op": "dump_ppm", "name": "swordmaster-critical-windup"},
+    {"id": "critical-slash-flash", "at": {"frame": 4186}, "op": "dump_ppm", "name": "critical-slash-flash"}
+  ],
+  "assertions": [
+    {"id": "target-defeated", "kind": "unit", "at": {"frame": 5200}, "select": {"unitId": 129}, "exists": false},
+    {"id": "swordmaster-critical-windup-pixels", "kind": "ppm", "name": "swordmaster-critical-windup", "width": 284, "height": 160,
+     "sha256": "85329e620a7aa1de7a063d0a4d7fa560d041a6bce500f193dca1e9d3309d047a"},
+    {"id": "critical-slash-flash-pixels", "kind": "ppm", "name": "critical-slash-flash", "width": 284, "height": 160,
+     "sha256": "b4165528cf6ef90100247d55e914b00202b5d09f9a4a96f220b16040276a1ca5"}
+  ]
+}

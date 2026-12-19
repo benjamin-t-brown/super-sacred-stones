@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {"source": "new", "slot": 0},
+  "start": {"chapter_id": 2, "animations": true, "language": "en"},
+  "display": {"widescreen": true, "width": 284, "unit_panel": true, "map_battle_stats": true},
+  "limits": {"frames": 5300, "step_frames": 5300, "wall_seconds": 90},
+  "steps": [
+    {"id": "prepare-units", "op": "edit_units", "at": {"chapter_id": 2, "milestone": "map_ready"}, "units": [
+      {"op": "edit", "select": {"charId": 1, "faction": "blue"}, "classId": 68, "x": 2, "y": 2, "ranks": {"light": 251}, "items": [{"itemId": 63}], "stats": {"skl": 15, "pow": 10}},
+      {"op": "edit", "select": {"unitId": 129}, "x": 2, "y": 3, "stats": {"hp": 1}, "items": []}
+    ]},
+    {"id": "select-attacker", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "confirm-tile", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "choose-attack", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "choose-weapon", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "confirm-target", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "lightning-burst", "at": {"frame": 4126}, "op": "dump_ppm", "name": "lightning-burst"},
+    {"id": "lightning-impact", "at": {"frame": 4138}, "op": "dump_ppm", "name": "lightning-impact"}
+  ],
+  "assertions": [
+    {"id": "target-defeated", "kind": "unit", "at": {"frame": 5200}, "select": {"unitId": 129}, "exists": false},
+    {"id": "lightning-burst-pixels", "kind": "ppm", "name": "lightning-burst", "width": 284, "height": 160,
+     "sha256": "923b27d0fbf3f098d365ec502f0ffd8731eda93bc534cbd7da3cbd27083c6e16"},
+    {"id": "lightning-impact-pixels", "kind": "ppm", "name": "lightning-impact", "width": 284, "height": 160,
+     "sha256": "c6677fe176ee6d26e09f7199107cc1836a678b8d7691f078a897bfa0fdeabfc9"}
+  ]
+}
