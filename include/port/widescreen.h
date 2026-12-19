@@ -58,6 +58,8 @@ void Port_WideSetFrame(const struct PortWideFrame* frame);
 /* Game side. Called by the port before it draws each frame, when the
  * width is above 240. */
 void Port_WideGameFrame(void);
+/* Title exit fade level (0..256), or -1 outside that fade. */
+int Port_WideTitleExitFadeLevel(void);
 unsigned char Port_WidePanelEligible(void);
 /* OAM bookkeeping: entries put while gPortWideOamTag is set get that tag
  * (PORT_WIDE_OAM_*); SyncHiOam/SyncLoOam latch the buffer's tags for the

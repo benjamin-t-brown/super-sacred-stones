@@ -300,8 +300,16 @@ static void UpdateSideLevel(int pictureMean)
     sPictureDark = pictureMean <= DARK_MEAN;
     const int mean = PaletteMean();
     const bool dark = mean <= DARK_MEAN;
+    const int titleFade = Port_WideTitleExitFadeLevel();
     int target = sLevel;
-    if (fade == 3) {
+    if (titleFade >= 0) {
+        // Palette colours clip to black at different points in this fade.
+        // Follow the fade timer through the final blank instead.
+        target = titleFade;
+        sHeld = false;
+        sPrevBldy = -1;
+        sStableRun = 0;
+    } else if (fade == 3) {
         // Darken fade: its own level, unless it jumped (a cut to black).
         const int bldy = y;
         if (sPrevBldy >= 0 && Abs(bldy - sPrevBldy) > CUT_BLDY)
@@ -384,9 +392,9 @@ static void ShadeSides(uint32_t* px, int pitch, int x0, int x1)
     }
 }
 
-// Map-frame docking, debounced: scene fades toggle BG3 for single dark frames,
-// which would blink between the pillars and the docked layout. Switch at once
-// out of a black frame, otherwise only after a few frames in a row agree.
+// Scene transitions can briefly restore the map while the picture is black.
+// Wait for consecutive map frames if the bars are still visible, since
+// switching to the panel removes the left pillar even on a black picture.
 static bool sMapDock;
 static int sMapDockRun;
 static bool sPrevBlack;
@@ -394,7 +402,7 @@ enum { MAP_DOCK_FRAMES = 3 };
 
 static bool MapDockDebounced(bool want)
 {
-    if (want == sMapDock || sPrevBlack) {
+    if (want == sMapDock || (sPrevBlack && sLevel == 0)) {
         sMapDock = want;
         sMapDockRun = 0;
     } else if (++sMapDockRun >= MAP_DOCK_FRAMES) {
@@ -465,10 +473,13 @@ const uint32_t* Port_WideRenderFrame(int* width)
         else
             side = -1;
         const int o = sLayout.nativeOrigin >= 0 ? sLayout.nativeOrigin : 0;
-        Port_Log("WIDE f=%llu b=%c lvl=%d eff=%d y=%d side=%d gba=%d", (unsigned long long)Port_FrameCount(), sBranch,
+        Port_Log("WIDE f=%llu b=%c lvl=%d eff=%d y=%d side=%d gba=%d origin=%d panel=%d left=%d pal=%d",
+                 (unsigned long long)Port_FrameCount(), sBranch,
                  sLevel,
                  (Port_IoRead16(0x50) >> 6) & 3, Port_IoRead16(0x54) & 31, side,
-                 MeanLuma(frame, w, o, o + GBA_SCREEN_WIDTH < w ? o + GBA_SCREEN_WIDTH : w));
+                 MeanLuma(frame, w, o, o + GBA_SCREEN_WIDTH < w ? o + GBA_SCREEN_WIDTH : w),
+                 sLayout.nativeOrigin, sLayout.panelWidth,
+                 sBranch == 'P' ? MeanLuma(frame, w, 0, o) : -1, sPrevMean);
     }
     return frame;
 }
