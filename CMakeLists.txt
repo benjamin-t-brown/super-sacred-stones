@@ -485,7 +485,7 @@ elseif(FE8_HOST STREQUAL "sdl2w")
     set_target_properties(fe8_sdl2w PROPERTIES POSITION_INDEPENDENT_CODE OFF)
     target_compile_options(fe8_sdl2w PRIVATE ${FE8_CODE_MODEL_FLAGS})
 
-    # Options menu: Dear ImGui with its SDL2 + SDL_Renderer backends (not used yet).
+    # Options menu: Dear ImGui with its SDL2 + SDL_Renderer backends (options menu).
     FetchContent_Declare(imgui
         GIT_REPOSITORY https://github.com/ocornut/imgui.git
         GIT_TAG ${FE8_IMGUI_TAG}
@@ -506,7 +506,7 @@ elseif(FE8_HOST STREQUAL "sdl2w")
                                                   IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
     set_target_properties(fe8_imgui PROPERTIES POSITION_INDEPENDENT_CODE OFF)
 
-    set(FE8_SDL2W_SOURCES port/src/host_sdl2w.cpp port/src/config.c)
+    set(FE8_SDL2W_SOURCES port/src/host_sdl2w.cpp port/src/menu.cpp port/src/config.c)
     if(FE8_TEST_HARNESS)
         list(APPEND FE8_SDL2W_SOURCES port/src/harness.c port/src/harness_config.c port/src/harness_json.c)
     endif()

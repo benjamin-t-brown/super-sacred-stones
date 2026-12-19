@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // fire-emblem-ss-recomp — in-game options menu (Dear ImGui overlay, port/src/menu.cpp).
 //
-// The SDL frontend opens it at a frame boundary (see Port_HostFrameBoundary)
+// The sdl2w frontend (SDL2 + ImGui's SDL2 backends) opens it at a frame boundary (see Port_HostFrameBoundary)
 // and runs it in its own loop, so the game is paused and save states can be
 // taken or restored right away.
 #ifndef PORT_MENU_H
@@ -9,7 +9,7 @@
 
 #include "port_config.h"
 
-#include <SDL3/SDL.h>
+#include <SDL2/SDL.h>
 #include <stdbool.h>
 
 #ifdef __cplusplus

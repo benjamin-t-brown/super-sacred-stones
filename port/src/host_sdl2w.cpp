@@ -14,13 +14,20 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <cstdarg>
+#include <ctime>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include <sys/stat.h>
+
 #define SDL_MAIN_HANDLED
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_mixer.h>
+#ifdef _WIN32
+#include <SDL2/SDL_syswm.h>
+#endif
 
 #include "sdl2w/Store.h"
 #include "sdl2w/Window.h"
@@ -37,6 +44,8 @@ extern "C" {
 #include "port_harness.h"
 #endif
 }
+#include "font8x8.h"
+#include "port_menu.h"
 
 namespace {
 
@@ -65,6 +74,25 @@ uint64_t sComboAt;   // test aid: hold A+B+Start+Select from this frame on (0 = 
 bool sHarness;
 bool sPaceScenario; // FE8_PACE_SCENARIO: a scenario run at the GBA clock (audio checks)
 
+// Options menu (menu.cpp) and on-screen messages.
+bool sMenuReady;
+bool sMenuSession;          // BeginMenuSession ran and FinishMenuSession did not
+bool sSceneDrawn;           // harness: Port_HostPresent already drew this step's scene and menu
+char sToast[96];
+uint64_t sToastUntilMs;
+SDL_Texture* sThumbs[PORT_STATE_SLOTS + 1];
+bool sThumbsValid[PORT_STATE_SLOTS + 1];
+
+// Touch pad (finger events; the mouse only drives the layout editor).
+constexpr int kMaxFingers = 10;
+struct Finger {
+    SDL_FingerID id;
+    bool down;
+    float x, y; // output pixels
+};
+Finger sFingers[kMaxFingers];
+bool sTouchVisible;
+
 // The frame Port_RunFrame produced during this step.
 uint32_t sLastFrame[PORT_MAX_SCREEN_WIDTH * GBA_SCREEN_HEIGHT];
 int sFrameW = GBA_SCREEN_WIDTH; // width of sTexture / sLastFrame
@@ -79,7 +107,7 @@ SDL_GameController* sPad;
 bool sFastForwardHeld;
 bool sFastForwardOn;        // toggle mode
 bool sFastForwardAxisHeld;  // the fast-forward stick direction was past the dead zone
-bool sMenuRequested;        // opened at the next frame boundary (menu: next part)
+bool sMenuRequested;        // opened at the next frame boundary
 bool sInputLatch;           // ignore the game's input until everything is released
 bool sPrevMenuCombo, sPrevSaveCombo, sPrevLoadCombo;
 int sStateSlot = 1;         // F5 / F8
@@ -216,6 +244,8 @@ int AudioQueuedFrames()
 }
 
 // ---- helpers ----------------------------------------------------------------
+
+std::vector<uint8_t> LoadWholeFile(const std::string& path);
 
 bool VsyncWanted()
 {
@@ -371,6 +401,222 @@ void ApplyVideoConfig()
     UpdateDisplaySync();
 }
 
+// ---- text and messages ----------------------------------------------------------------
+
+// ASCII text from the 8x8 font (port/src/font8x8.h) as filled rectangles; (x, y)
+// is the top-left corner, `scale` output pixels per font pixel.
+void DrawText(float x, float y, float scale, const char* text)
+{
+    static std::vector<SDL_FRect> rects;
+    rects.clear();
+    for (const char* c = text; *c; c++, x += 8 * scale) {
+        if (*c < PORT_FONT_FIRST || *c > PORT_FONT_LAST)
+            continue;
+        const uint8_t* glyph = &kPortFont8x8[(*c - PORT_FONT_FIRST) * 8];
+        for (int row = 0; row < 8; row++)
+            for (int col = 0; col < 8; col++)
+                if (glyph[row] & (1u << col))
+                    rects.push_back(SDL_FRect{ x + col * scale, y + row * scale, scale, scale });
+    }
+    if (!rects.empty())
+        SDL_RenderFillRectsF(sRenderer, rects.data(), (int)rects.size());
+}
+
+void Toast(const char* fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(sToast, sizeof(sToast), fmt, ap);
+    va_end(ap);
+    sToastUntilMs = SDL_GetTicks64() + 2000;
+}
+
+void DrawToast()
+{
+    int w, h;
+    if (sToast[0] == '\0' || SDL_GetTicks64() > sToastUntilMs)
+        return;
+    OutputSize(&w, &h);
+    const float scale = std::max(1.0f, std::floor(h / 240.0f));
+    const float tw = (float)strlen(sToast) * 8 * scale;
+    SDL_SetRenderDrawBlendMode(sRenderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(sRenderer, 0, 0, 0, 170);
+    const SDL_FRect box{ 8 * scale, 8 * scale, tw + 8 * scale, 16 * scale };
+    SDL_RenderFillRectF(sRenderer, &box);
+    SDL_SetRenderDrawColor(sRenderer, 255, 255, 255, 255);
+    DrawText(12 * scale, 12 * scale, scale, sToast);
+}
+
+// ---- touch pad ------------------------------------------------------------------------
+
+void TouchButtonCircle(int i, float* x, float* y, float* r)
+{
+    const PortTouchButton* b = &sConfig.touch[i];
+    int w, h;
+    OutputSize(&w, &h);
+    *r = b->r * (float)h;
+    *y = b->y * (float)h;
+    switch (b->anchor) {
+    case PORT_ANCHOR_LEFT:
+        *x = b->x * (float)h;
+        break;
+    case PORT_ANCHOR_RIGHT:
+        *x = (float)w - b->x * (float)h;
+        break;
+    default:
+        *x = (float)w * 0.5f + b->x * (float)h;
+        break;
+    }
+}
+
+// Layout editor: put button i's center at (x, y), anchored to the nearest
+// third of the screen.
+void MoveTouchButton(int i, float x, float y)
+{
+    PortTouchButton* b = &sConfig.touch[i];
+    int w, h;
+    OutputSize(&w, &h);
+    if (h <= 0)
+        return;
+    x = std::clamp(x, 0.0f, (float)w);
+    y = std::clamp(y, 0.0f, (float)h);
+    if (x < w / 3.0f) {
+        b->anchor = PORT_ANCHOR_LEFT;
+        b->x = x / h;
+    } else if (x > w * 2.0f / 3.0f) {
+        b->anchor = PORT_ANCHOR_RIGHT;
+        b->x = (w - x) / h;
+    } else {
+        b->anchor = PORT_ANCHOR_CENTER;
+        b->x = (x - w * 0.5f) / h;
+    }
+    b->y = y / h;
+}
+
+// Generous hit area so thumbs can roll between buttons.
+bool TouchHit(int i, float px, float py)
+{
+    float x, y, r;
+    TouchButtonCircle(i, &x, &y, &r);
+    const float dx = px - x, dy = py - y;
+    return dx * dx + dy * dy <= (r * 1.35f) * (r * 1.35f);
+}
+
+uint16_t TouchKeys()
+{
+    uint16_t keys = 0;
+    if (!sTouchVisible)
+        return 0;
+    for (const Finger& f : sFingers) {
+        if (!f.down)
+            continue;
+        for (int i = 0; i < PORT_TOUCH_BUTTON_COUNT; i++) {
+            const int input = sConfig.touch[i].input;
+            if (input >= 0 && input < PORT_INPUT_GBA_COUNT && TouchHit(i, f.x, f.y))
+                keys |= (uint16_t)(1u << input);
+        }
+    }
+    return keys;
+}
+
+void DrawCircle(float cx, float cy, float r)
+{
+    // Filled circle from horizontal spans; cheap enough for ~10 buttons.
+    for (float dy = -r; dy <= r; dy += 1.0f) {
+        const float dx = std::sqrt(std::max(r * r - dy * dy, 0.0f));
+        SDL_RenderDrawLineF(sRenderer, cx - dx, cy + dy, cx + dx, cy + dy);
+    }
+}
+
+void DrawRing(float cx, float cy, float r)
+{
+    constexpr float kTau = 6.2831853f;
+    SDL_FPoint pts[49];
+    for (int i = 0; i <= 48; i++)
+        pts[i] = SDL_FPoint{ cx + r * std::cos(i * kTau / 48), cy + r * std::sin(i * kTau / 48) };
+    SDL_RenderDrawLinesF(sRenderer, pts, 49);
+}
+
+void DrawButtonLabel(int i, float x, float y, float r)
+{
+    static const char* const labels[PORT_INPUT_GBA_COUNT] = { "A", "B", "SEL", "STA", ">", "<", "^", "v", "R", "L" };
+    const int input = sConfig.touch[i].input;
+    const char* text = input >= 0 ? labels[input] : "=";
+    const float scale = std::max(1.0f, std::floor(r / 12.0f));
+    const float tw = (float)strlen(text) * 8 * scale;
+    DrawText(x - tw * 0.5f, y - 4.0f * scale, scale, text);
+}
+
+// highlight >= 0: layout editor, draws every button with outlines and labels.
+void DrawTouchPad(uint16_t pressed, int highlight)
+{
+    const bool editing = highlight >= -1 && PortMenu_EditingTouchPad();
+    const int opacity = editing ? std::max(sConfig.touchOpacity, 25) : sConfig.touchOpacity;
+
+    if (opacity <= 0)
+        return;
+    SDL_SetRenderDrawBlendMode(sRenderer, SDL_BLENDMODE_BLEND);
+    for (int i = 0; i < PORT_TOUCH_BUTTON_COUNT; i++) {
+        float x, y, r;
+        const int input = sConfig.touch[i].input;
+        const bool down = input >= 0 && (pressed & (1u << input)) != 0;
+        const Uint8 alpha = (Uint8)std::min(255.0f, opacity * (down ? 2.0f : 1.0f) * 255.0f / 100.0f);
+        TouchButtonCircle(i, &x, &y, &r);
+        SDL_SetRenderDrawColor(sRenderer, 255, 255, 255, alpha);
+        DrawCircle(x, y, r);
+        if (i == PORT_TOUCH_MENU || editing) {
+            SDL_SetRenderDrawColor(sRenderer, 255, 255, 255, (Uint8)std::min(255, alpha * 3));
+            DrawButtonLabel(i, x, y, r);
+        }
+        if (editing) {
+            if (i == highlight)
+                SDL_SetRenderDrawColor(sRenderer, 255, 200, 40, 255);
+            else
+                SDL_SetRenderDrawColor(sRenderer, 255, 255, 255, 160);
+            DrawRing(x, y, r);
+            DrawRing(x, y, r + 1.0f);
+        }
+    }
+}
+
+void MenuDrawTouchPad(int highlight)
+{
+    DrawTouchPad(0, highlight);
+}
+
+void HandleFinger(const SDL_TouchFingerEvent& e, bool down, bool pressed)
+{
+    int w, h;
+    int slot = -1;
+    OutputSize(&w, &h);
+    for (int i = 0; i < kMaxFingers; i++) {
+        if (sFingers[i].down && sFingers[i].id == e.fingerId) {
+            slot = i;
+            break;
+        }
+    }
+    if (slot < 0) {
+        if (!down)
+            return;
+        for (int i = 0; i < kMaxFingers; i++) {
+            if (!sFingers[i].down) {
+                slot = i;
+                break;
+            }
+        }
+        if (slot < 0)
+            return;
+    }
+    sFingers[slot].id = e.fingerId;
+    sFingers[slot].down = down;
+    sFingers[slot].x = e.x * (float)w;
+    sFingers[slot].y = e.y * (float)h;
+    if (pressed && sTouchVisible && TouchHit(PORT_TOUCH_MENU, sFingers[slot].x, sFingers[slot].y))
+        sMenuRequested = true;
+    if (sConfig.touchControls == PORT_TOUCH_AUTO)
+        sTouchVisible = true;
+}
+
 // ---- LCD / CRT effect -----------------------------------------------------------
 // The game is drawn k times its size into sEffectTarget (k = output pixels per
 // GBA pixel, rounded down), a k x k pattern per GBA pixel is multiplied over
@@ -475,7 +721,7 @@ void EndEffect(SDL_Texture* target, const SDL_FRect* dst)
 
 // Game screen (+ effect). The caller presents. `blend` < 1 mixes in the
 // previous game frame (frame blending).
-void DrawScene(float blend)
+void DrawScene(float blend, bool touchPad = true)
 {
     const SDL_FRect dst = GameRect();
 
@@ -494,6 +740,9 @@ void DrawScene(float blend)
         SDL_RenderCopyF(sRenderer, sTexture, nullptr, &game);
     }
     EndEffect(effect, &dst);
+    if (touchPad && sTouchVisible)
+        DrawTouchPad(TouchKeys(), -2);
+    DrawToast();
 }
 
 // ---- save states -----------------------------------------------------------------
@@ -526,6 +775,7 @@ bool SaveState(int slot, char* error, size_t errorSize)
         return false;
     }
     sStateSlot = slot;
+    sThumbsValid[slot] = false;
     return true;
 }
 
@@ -582,10 +832,148 @@ void RunPendingState()
     const int slot = sPendingState > 0 ? sPendingState : -sPendingState;
     const bool load = sPendingState < 0;
     sPendingState = 0;
-    if (load ? LoadState(slot, error, sizeof(error)) : SaveState(slot, error, sizeof(error)))
+    if (load ? LoadState(slot, error, sizeof(error)) : SaveState(slot, error, sizeof(error))) {
+        Toast(load ? "State %d loaded" : "State %d saved", slot);
         Port_Log(load ? "state %d loaded" : "state %d saved", slot);
-    else
+    } else {
+        Toast("State %d: %s", slot, error);
         Port_Log("state %d: %s", slot, error);
+    }
+}
+
+// Slot description ("17/10/2026 21:30") and thumbnail for the menu.
+bool StateInfo(int slot, char* text, size_t textSize, SDL_Texture** thumbnail)
+{
+    *thumbnail = nullptr;
+    struct stat st;
+    const std::string path = StatePath(slot);
+    if (stat(path.c_str(), &st) != 0 || !(st.st_mode & S_IFREG)) {
+        sThumbsValid[slot] = false;
+        return false;
+    }
+    const time_t modified = st.st_mtime;
+    if (const struct tm* tm = localtime(&modified))
+        snprintf(text, textSize, "%02d/%02d/%04d %02d:%02d", tm->tm_mday, tm->tm_mon + 1, tm->tm_year + 1900,
+                 tm->tm_hour, tm->tm_min);
+    else
+        snprintf(text, textSize, "?");
+
+    if (!sThumbsValid[slot]) {
+        const size_t size = Port_StateSize();
+        const std::vector<uint8_t> buf = LoadWholeFile(path);
+        if (buf.size() >= size + kThumbBytes) {
+            if (!sThumbs[slot])
+                sThumbs[slot] = SDL_CreateTexture(sRenderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC,
+                                                  GBA_SCREEN_WIDTH, GBA_SCREEN_HEIGHT);
+            if (sThumbs[slot]) {
+                SDL_UpdateTexture(sThumbs[slot], nullptr, buf.data() + size, GBA_SCREEN_WIDTH * 4);
+                SDL_SetTextureScaleMode(sThumbs[slot], SDL_ScaleModeLinear);
+            }
+        }
+        sThumbsValid[slot] = true;
+    }
+    *thumbnail = sThumbs[slot];
+    return true;
+}
+
+// For the menu: what the pacing options do on this screen (ASCII).
+void SyncStatus(char* text, size_t size)
+{
+    int divisor;
+    double speed;
+
+    if (sRefreshHz <= 0)
+        snprintf(text, size, "Unknown refresh rate: the GBA clock is used (59.73 Hz).");
+    else if (sSyncDivisor)
+        snprintf(text, size, "Screen at %.2f Hz: the game runs at %.2f fps (%+.2f %%).", sRefreshHz,
+                 sRefreshHz / sSyncDivisor, (sSyncSpeed - 1.0) * 100.0);
+    else if (PortPacing_LockToDisplay(sRefreshHz, &divisor, &speed))
+        snprintf(text, size, "Screen at %.2f Hz: the game runs at 59.73 fps (GBA clock).", sRefreshHz);
+    else
+        snprintf(text, size, "Screen at %.2f Hz: not a multiple of 60 Hz, the GBA clock is used.", sRefreshHz);
+}
+
+// ---- options menu -------------------------------------------------------------------
+// menu.cpp draws it with ImGui (SDL2 + SDL_Renderer backends). It opens at a
+// frame boundary; while it is open the loop stops stepping the game (a scenario
+// run keeps stepping, with the input held back, so its steps keep their frames).
+
+void SetFullscreen(bool on);
+uint64_t NowNs();
+
+void MenuApplyConfig()
+{
+    if (!sAudioOn && sConfig.volume > 0)
+        OpenAudio();
+    ApplyVideoConfig();
+    if (sConfig.touchControls == PORT_TOUCH_ON)
+        sTouchVisible = true;
+    else if (sConfig.touchControls == PORT_TOUCH_OFF)
+        sTouchVisible = false;
+    const bool full = (SDL_GetWindowFlags(sSdlWindow) & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0;
+    if (full != sConfig.fullscreen)
+        SetFullscreen(sConfig.fullscreen);
+}
+
+void MenuToast(const char* text)
+{
+    Toast("%s", text);
+}
+
+void MenuQuit()
+{
+    Port_RequestQuit();
+}
+
+void InitMenu()
+{
+    const PortMenuHost host = {
+        .window = sSdlWindow,
+        .renderer = sRenderer,
+        .config = &sConfig,
+        .applyConfig = MenuApplyConfig,
+        .saveState = SaveState,
+        .loadState = LoadState,
+        .stateInfo = StateInfo,
+        .touchButtonCircle = TouchButtonCircle,
+        .moveTouchButton = MoveTouchButton,
+        .drawTouchPad = MenuDrawTouchPad,
+        .toast = MenuToast,
+        .quit = MenuQuit,
+        .syncStatus = SyncStatus,
+    };
+    sMenuReady = PortMenu_Init(&host);
+    if (!sMenuReady)
+        Port_Log("options menu unavailable");
+}
+
+// Puts the game into the menu state (audio and rumble stopped, input latched after).
+void BeginMenuSession()
+{
+    Port_HostRumble(0, 0, 0, 0);
+    ClearAudio();
+    sMenuSession = true;
+    PortMenu_Open();
+}
+
+// Saves settings.ini and returns the game to normal play.
+void FinishMenuSession()
+{
+    sMenuSession = false;
+    if (!PortConfig_Save(&sConfig, sConfigPath.c_str())) {
+        Port_Log("can't write settings: %s", sConfigPath.c_str());
+        Toast("Could not save settings.ini");
+    }
+    ApplyVideoConfig();
+    for (Finger& f : sFingers)
+        f.down = false;
+    sInputLatch = true;
+    sFastForwardHeld = false;
+    sFastForwardAxisHeld = false;
+    sPrevValid = false;
+    sAudioQueued = 0;
+    sLastPresentNs = 0;
+    sNextFrameNs = NowNs();
 }
 
 // ---- input ------------------------------------------------------------------------
@@ -717,6 +1105,7 @@ uint16_t PollRealKeys()
         UpdateFastForwardAxis(ff->axis != SDL_GAMEPAD_AXIS_INVALID, AxisPast(*ff), &held);
         sFastForwardHeld = held;
     }
+    keys |= TouchKeys();
     if (sComboAt && Port_FrameCount() >= sComboAt && Port_FrameCount() < sComboAt + 10)
         keys |= PORT_KEY_A | PORT_KEY_B | PORT_KEY_START | PORT_KEY_SELECT;
 
@@ -745,6 +1134,22 @@ void SetFullscreen(bool on)
 // buttons never become keyboard keys).
 void HandleEvent(const SDL_Event& e)
 {
+    if (PortMenu_IsOpen()) {
+        // The menu has the keyboard, mouse, touch and gamepad; the game is paused.
+        if (e.type == SDL_CONTROLLERDEVICEADDED)
+            OpenFirstGamepad();
+        else if (e.type == SDL_CONTROLLERDEVICEREMOVED && sPad &&
+                 SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(sPad)) == e.cdevice.which) {
+            SDL_GameControllerClose(sPad);
+            sPad = nullptr;
+            OpenFirstGamepad();
+        } else if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED) {
+            sMeasuredHz = 0;
+            UpdateDisplaySync();
+        }
+        PortMenu_HandleEvent(&e);
+        return;
+    }
     switch (e.type) {
     case SDL_WINDOWEVENT:
         if (e.window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED) {
@@ -759,7 +1164,8 @@ void HandleEvent(const SDL_Event& e)
             SetFullscreen(!sConfig.fullscreen);
             if (!sHarness)
                 PortConfig_Save(&sConfig, sConfigPath.c_str());
-        } else if (e.key.keysym.sym == SDLK_ESCAPE || e.key.keysym.sym == SDLK_F1) {
+        } else if (e.key.keysym.sym == SDLK_ESCAPE || e.key.keysym.sym == SDLK_F1 ||
+                   e.key.keysym.sym == SDLK_AC_BACK) {
             sMenuRequested = true;
         } else if (e.key.keysym.sym == SDLK_F5) {
             sPendingState = sStateSlot;
@@ -770,8 +1176,19 @@ void HandleEvent(const SDL_Event& e)
             sFastForwardOn = !sFastForwardOn;
         }
         break;
+    case SDL_FINGERDOWN:
+        HandleFinger(e.tfinger, true, true);
+        break;
+    case SDL_FINGERMOTION:
+        HandleFinger(e.tfinger, true, false);
+        break;
+    case SDL_FINGERUP:
+        HandleFinger(e.tfinger, false, false);
+        break;
     case SDL_CONTROLLERDEVICEADDED:
         OpenFirstGamepad();
+        if (sConfig.touchControls == PORT_TOUCH_AUTO)
+            sTouchVisible = false;
         break;
     case SDL_CONTROLLERDEVICEREMOVED:
         if (sPad && SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(sPad)) == e.cdevice.which) {
@@ -782,6 +1199,8 @@ void HandleEvent(const SDL_Event& e)
         break;
     case SDL_CONTROLLERBUTTONDOWN: {
         const auto button = (SDL_GamepadButton)e.cbutton.button;
+        if (sConfig.touchControls == PORT_TOUCH_AUTO)
+            sTouchVisible = false;
         if (button == SDL_GAMEPAD_BUTTON_GUIDE)
             sMenuRequested = true;
         // Select+Start (not A+B+Select+Start: that is the game's soft reset).
@@ -1101,10 +1520,27 @@ void LogSyncStats()
     sSyncLogFrames = 0;
 }
 
+// Opens a UTF-8 path for reading. Windows' narrow fopen uses the ANSI code
+// page, so a file the Open dialog returns from a non-ASCII folder needs the
+// wide API.
+FILE* OpenForReading(const std::string& path)
+{
+#ifdef _WIN32
+    const int n = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, nullptr, 0);
+    if (n <= 0)
+        return nullptr;
+    std::wstring wide((size_t)n, L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, wide.data(), n);
+    return _wfopen(wide.c_str(), L"rb");
+#else
+    return fopen(path.c_str(), "rb");
+#endif
+}
+
 std::vector<uint8_t> LoadWholeFile(const std::string& path)
 {
     std::vector<uint8_t> data;
-    FILE* f = fopen(path.c_str(), "rb");
+    FILE* f = OpenForReading(path);
     if (!f)
         return data;
     constexpr long kMaxRomSize = 32 * 1024 * 1024; // GBA cartridge address space
@@ -1285,7 +1721,9 @@ void PaceStep()
             WaitTick(sSyncFrameNs);
         return;
     }
-    if (sBlendActive) {
+    // The menu is drawn once per step on top of the paused game: redrawing the
+    // game alone for the in-between refreshes would present a frame without it.
+    if (sBlendActive && !PortMenu_IsOpen()) {
         while (NowNs() + sRefreshNs <= sNextFrameNs + frameNs) {
             const uint64_t before = NowNs();
             PresentAgain();
@@ -1304,12 +1742,28 @@ bool LoopStep()
     if (sHarness)
         RunWindowActions();
 #endif
-    if (!Port_GameStep())
+    // The menu closed by an event (Esc, Start) since the last step.
+    if (sMenuSession && !PortMenu_IsOpen())
+        FinishMenuSession();
+    const bool menuPause = PortMenu_IsOpen() && !sHarness;
+    if (!menuPause && !Port_GameStep())
+        return false;
+    if (Port_QuitRequested())
         return false;
     if (sPresented == 0)
         return true; // nothing to show yet
-    const bool locked = sSyncDivisor && !FastForwarding();
-    DrawScene(sBlendActive ? PortPacing_BlendAlpha(sFrameShownNs + sRefreshNs, sFrameShownNs, kGbaFrameNs) : 1.0f);
+    const bool menu = PortMenu_IsOpen();
+    const bool locked = sSyncDivisor && !FastForwarding() && !menu;
+    if (!sSceneDrawn) {
+        DrawScene(sBlendActive ? PortPacing_BlendAlpha(sFrameShownNs + sRefreshNs, sFrameShownNs, kGbaFrameNs) : 1.0f,
+                  !menu);
+        if (menu) {
+            PortMenu_Render();
+            if (!PortMenu_IsOpen())
+                FinishMenuSession();
+        }
+    }
+    sSceneDrawn = false;
     // Locked to the display: show the frame again for the other refreshes.
     if (locked && !sHarness) {
         for (int i = 1; i < sSyncDivisor; i++)
@@ -1319,6 +1773,106 @@ bool LoopStep()
     sStepEndNs = NowNs();
     // Frame limit applied after drawing, so the last frame is presented.
     return !(sMaxFrames && sPresented >= sMaxFrames);
+}
+
+#ifdef _WIN32
+// The system "Open" dialog. comdlg32 is loaded on demand: linking it would
+// load the Win32 GUI DLLs before the GBA mappings exist.
+std::string PickRomFile()
+{
+    struct OpenFileName { // OPENFILENAMEW, declared here to keep windows.h out of this file
+        DWORD lStructSize;
+        void* hwndOwner;
+        void* hInstance;
+        const wchar_t* lpstrFilter;
+        wchar_t* lpstrCustomFilter;
+        DWORD nMaxCustFilter, nFilterIndex;
+        wchar_t* lpstrFile;
+        DWORD nMaxFile;
+        wchar_t* lpstrFileTitle;
+        DWORD nMaxFileTitle;
+        const wchar_t* lpstrInitialDir;
+        const wchar_t* lpstrTitle;
+        DWORD Flags;
+        WORD nFileOffset, nFileExtension;
+        const wchar_t* lpstrDefExt;
+        LPARAM lCustData;
+        void* lpfnHook;
+        const wchar_t* lpTemplateName;
+        void* pvReserved;
+        DWORD dwReserved, FlagsEx;
+    };
+    std::string result;
+    HMODULE lib = LoadLibraryW(L"comdlg32.dll");
+    if (!lib)
+        return result;
+    using OpenFn = BOOL(WINAPI*)(OpenFileName*);
+    OpenFn open = (OpenFn)(void*)GetProcAddress(lib, "GetOpenFileNameW");
+    if (open) {
+        static wchar_t path[1024];
+        path[0] = 0;
+        SDL_SysWMinfo wm;
+        SDL_VERSION(&wm.version);
+        OpenFileName ofn{};
+        ofn.lStructSize = sizeof(ofn);
+        if (sSdlWindow && SDL_GetWindowWMInfo(sSdlWindow, &wm))
+            ofn.hwndOwner = (void*)wm.info.win.window;
+        ofn.lpstrFilter = L"GBA ROM (*.gba;*.bin;*.agb)\0*.gba;*.bin;*.agb\0All files\0*.*\0";
+        ofn.nFilterIndex = 1;
+        ofn.lpstrFile = path;
+        ofn.nMaxFile = 1024;
+        ofn.lpstrTitle = L"Choose your own ROM dump";
+        ofn.Flags = 0x00001000 /*FILEMUSTEXIST*/ | 0x00000800 /*PATHMUSTEXIST*/ | 0x00000008 /*NOCHANGEDIR*/;
+        if (open(&ofn)) {
+            char utf8[4096];
+            if (WideCharToMultiByte(CP_UTF8, 0, path, -1, utf8, sizeof(utf8), nullptr, nullptr) > 0)
+                result = utf8;
+        }
+    }
+    FreeLibrary(lib);
+    return result;
+}
+#else
+std::string PickRomFile()
+{
+    return std::string();
+}
+#endif
+
+// The ROM-missing screen: shown until the player browses (Enter, A, click or
+// tap) or quits (Esc, B).
+void DrawRomScreen(const char* error)
+{
+    int w = 0, h = 0;
+    SDL_GetRendererOutputSize(sRenderer, &w, &h);
+    const int scale = std::max(1, h / 200);
+    SDL_RenderSetLogicalSize(sRenderer, 0, 0);
+    SDL_SetRenderDrawColor(sRenderer, 8, 8, 24, 255);
+    SDL_RenderClear(sRenderer);
+    char line[160];
+    int y = 8 * scale;
+    auto text = [&](const char* t, SDL_Color c) {
+        SDL_SetRenderDrawColor(sRenderer, c.r, c.g, c.b, 255);
+        DrawText(8.0f * scale, (float)y, (float)scale, t);
+        y += 12 * scale;
+    };
+    text("Fire Emblem: The Sacred Stones", { 255, 255, 255, 255 });
+    y += 8 * scale;
+    text("Choose your own ROM dump:", { 180, 180, 200, 255 });
+    snprintf(line, sizeof(line), "Fire Emblem: The Sacred Stones (%s)", Port_RomRegionName());
+    text(line, { 180, 180, 200, 255 });
+    y += 8 * scale;
+    text("Press A / Enter or click to browse.", { 180, 180, 200, 255 });
+    text("Press B / Esc to quit.", { 180, 180, 200, 255 });
+    if (error) {
+        y += 8 * scale;
+        text(error, { 255, 120, 120, 255 });
+    }
+    y += 8 * scale;
+    text("SHA-1:", { 120, 120, 140, 255 });
+    text(Port_RomExpectedSha1(), { 120, 120, 140, 255 });
+    SDL_RenderPresent(sRenderer);
+    ApplyVideoConfig();
 }
 
 } // namespace
@@ -1489,6 +2043,8 @@ bool Port_HostInit(const PortHostConfig* cfg)
     if (sConfig.volume > 0)
         OpenAudio();
     ApplyVideoConfig();
+    sTouchVisible = sConfig.touchControls == PORT_TOUCH_ON;
+    InitMenu();
     sSyncLog = SDL_getenv("FE8_SYNC_LOG") != nullptr;
     sNextFrameNs = NowNs();
     sSyncLogNs = sNextFrameNs;
@@ -1507,6 +2063,12 @@ bool Port_HostInit(const PortHostConfig* cfg)
                 Harness_Fail(5, "input selftest: %s", problem);
                 return false;
             }
+            // Its synthetic events went through the live handlers: drop the
+            // requests and toggles they left so the scenario starts clean.
+            sMenuRequested = false;
+            sPendingState = 0;
+            sFastForwardHeld = sFastForwardOn = sFastForwardAxisHeld = false;
+            sPrevMenuCombo = sPrevSaveCombo = sPrevLoadCombo = false;
         }
         ParseWindowActions(SDL_getenv("FE8_TEST_WINDOW"));
         const char* pace = SDL_getenv("FE8_PACE_SCENARIO"); // real-time scenario (audio checks)
@@ -1538,6 +2100,15 @@ void Port_HostShutdown(void)
         sAudioDropped = 0;
     }
     CloseAudio();
+    if (sMenuReady) {
+        PortMenu_Shutdown();
+        sMenuReady = false;
+    }
+    for (SDL_Texture*& t : sThumbs) {
+        if (t)
+            SDL_DestroyTexture(t);
+        t = nullptr;
+    }
     if (sSyncLog || sAudioDryTotal || sAudioDroppedTotal)
         Port_Log("audio: ran dry %u times, dropped %u blocks, max queue %d frames", sAudioDryTotal,
                  sAudioDroppedTotal, sAudioMaxQueued);
@@ -1572,7 +2143,8 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
         // Scenario runs keep the picture width fixed, unless a test resizes the window.
         if (sConfig.widescreen == PORT_WIDE_AUTO && SDL_getenv("FE8_TEST_WINDOW"))
             Port_WideSetWidth(WantedFrameWidth());
-        if ((Port_FrameCount() % 4) != 0 && !capture && !sScreenCapture)
+        const bool menuOpen = PortMenu_IsOpen();
+        if ((Port_FrameCount() % 4) != 0 && !capture && !sScreenCapture && !menuOpen)
             return true;
         if (!SetFrameWidth(width))
             return false;
@@ -1582,12 +2154,25 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
         sPrevValid = false;
         SDL_UpdateTexture(sTexture, nullptr, abgr, width * (int)sizeof(uint32_t));
         sFrameShownNs = NowNs();
+        if (menuOpen) {
+            // The scenario drives the menu with virtual gamepad keys while the
+            // game keeps stepping (input held back), so draw it every frame.
+            DrawScene(1.0f);
+            PortMenu_SetTestKeys(Harness_Keys());
+            PortMenu_Render();
+            sSceneDrawn = true;
+            if (!PortMenu_IsOpen())
+                FinishMenuSession();
+        }
         if (sScreenCapture) {
             // Read back here, while the capture requests that wanted this
             // frame are still the active ones (the game step's boundary may
             // start the next request before the loop draws).
             sScreenCapture = false;
-            DrawScene(1.0f);
+            if (!sSceneDrawn) {
+                DrawScene(1.0f);
+                sSceneDrawn = true;
+            }
             std::vector<uint32_t> pixels;
             int w = 0, h = 0;
             if (!ReadRendererOutput(&pixels, &w, &h)) {
@@ -1629,6 +2214,8 @@ uint16_t Port_HostPollKeys(void)
     if (Harness_Active()) {
         const uint16_t rawKeys = Harness_Keys();
         const uint16_t keys = rawKeys & PORT_KEY_MASK;
+        if (PortMenu_IsOpen())
+            return 0; // the game stays paused while the scenario drives the menu
         bool held = false;
         const PortBinding* ff = &sConfig.bindings[PORT_INPUT_FAST_FORWARD];
         UpdateFastForwardAxis(ff->axis != SDL_GAMEPAD_AXIS_INVALID, HarnessFastForwardAxisDown(rawKeys), &held);
@@ -1738,14 +2325,13 @@ void Port_HostFrameBoundary(void)
     RunPendingState();
     if (sMenuRequested) {
         sMenuRequested = false;
-        Port_Log("options menu: not available in this build yet");
+        if (sMenuReady && !PortMenu_IsOpen())
+            BeginMenuSession();
     }
 }
 
 uint8_t* Port_HostLoadRom(size_t* size, const char* error)
 {
-    if (error) // no picker yet: nobody to ask for another file
-        return nullptr;
     std::string nextToExe;
     if (char* base = SDL_GetBasePath()) {
         std::string region = Port_RomRegionName();
@@ -1754,26 +2340,76 @@ uint8_t* Port_HostLoadRom(size_t* size, const char* error)
         nextToExe = std::string(base) + "fe8_" + region + ".gba";
         SDL_free(base);
     }
-    std::vector<std::string> candidates;
-    if (!sRomArgPath.empty())
-        candidates.push_back(sRomArgPath);
-    candidates.push_back(sRomCachePath);
-    if (!nextToExe.empty())
-        candidates.push_back(nextToExe);
-    for (const std::string& path : candidates) {
-        std::vector<uint8_t> data = LoadWholeFile(path);
-        if (data.empty())
-            continue;
-        Port_Log("ROM: %s", path.c_str());
+    auto toMalloc = [size](const std::vector<uint8_t>& data) -> uint8_t* {
         uint8_t* copy = (uint8_t*)malloc(data.size());
         if (!copy)
             return nullptr;
         memcpy(copy, data.data(), data.size());
         *size = data.size();
         return copy;
+    };
+    if (!error) {
+        std::vector<std::string> candidates;
+        if (!sRomArgPath.empty())
+            candidates.push_back(sRomArgPath);
+        if (!sHarness) // scenario runs never touch the player's files
+            candidates.push_back(sRomCachePath);
+        if (!nextToExe.empty())
+            candidates.push_back(nextToExe);
+        for (const std::string& path : candidates) {
+            std::vector<uint8_t> data = LoadWholeFile(path);
+            if (data.empty())
+                continue;
+            Port_Log("ROM: %s", path.c_str());
+            return toMalloc(data);
+        }
+        Port_Log("ROM missing: %s", sRomCachePath.c_str());
     }
-    Port_Log("can't find the ROM: pass it as an argument, or put it at %s", sRomCachePath.c_str());
-    return nullptr;
+#ifdef FE8_TEST_HARNESS
+    // A scenario run has nobody to ask: a missing or rejected ROM fails it now.
+    if (sHarness) {
+        Port_Log("scenario: no usable ROM (%s)", error ? error : "not found");
+        return nullptr;
+    }
+#endif
+    // Nothing found (or it was rejected): ask the player.
+    for (;;) {
+        bool browse = false;
+        DrawRomScreen(error);
+        SDL_Event e;
+        while (SDL_PollEvent(&e)) {
+            if (e.type == SDL_QUIT)
+                return nullptr;
+            if (e.type == SDL_CONTROLLERDEVICEADDED)
+                OpenFirstGamepad();
+            if (e.type == SDL_KEYDOWN) {
+                if (e.key.keysym.sym == SDLK_RETURN || e.key.keysym.sym == SDLK_SPACE)
+                    browse = true;
+                else if (e.key.keysym.sym == SDLK_ESCAPE)
+                    return nullptr;
+            } else if (e.type == SDL_CONTROLLERBUTTONDOWN) {
+                if (e.cbutton.button == sConfig.bindings[PORT_INPUT_A].button ||
+                    e.cbutton.button == SDL_CONTROLLER_BUTTON_START)
+                    browse = true;
+                else if (e.cbutton.button == sConfig.bindings[PORT_INPUT_B].button)
+                    return nullptr;
+            } else if (e.type == SDL_MOUSEBUTTONUP || e.type == SDL_FINGERUP) {
+                browse = true;
+            }
+        }
+        if (browse) {
+            const std::string picked = PickRomFile();
+            if (!picked.empty()) {
+                std::vector<uint8_t> data = LoadWholeFile(picked);
+                if (!data.empty()) {
+                    Port_Log("ROM picked: %s", picked.c_str());
+                    return toMalloc(data);
+                }
+                error = "Can't read that file";
+            } // cancelled: stay on this screen
+        }
+        SDL_Delay(16);
+    }
 }
 
 void Port_HostRomAccepted(const uint8_t* rom, size_t size)

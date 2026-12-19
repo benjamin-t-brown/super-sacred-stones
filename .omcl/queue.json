@@ -10618,15 +10618,243 @@
         "rationale": "Claude Sonnet implements (claude runner); Sol reviews (codex runner)."
       },
       "max_attempts": 2,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 2,
       "history": [
         {
           "event": "created",
           "timestamp": "2026-12-18T06:04:00Z",
           "note": "Created by facilitator from docs/DESIGN-SDL2W-PORT.md with owner approval."
+        },
+        {
+          "attempt": 1,
+          "started_at": "2026-12-19T02:41:17Z",
+          "finished_at": "2026-12-19T02:53:50Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\P8-05\\attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 450.25,
+            "status": "DONE",
+            "summary": "The sdl2w host now has the ImGui options menu, touch controls with the layout editor, toasts, save-state thumbnails in the menu and menu-opening combos. The scenario run passed all 38 runs on build-windows-harness/fe8.exe with --target sdl: sdl-menu-parity, savestate-combo, sdl-display-menu, every vita-display-* scenario and the P8-04 set (campaign.json and vita-perf-* left out, as in P8-04). I looked at two captures by eye (menu-touch, menu-video) and the menu draws correctly. Nothing committed, no fe8.exe left running. Changes: menu.cpp and port_menu.h moved from SDL3 to SDL2 with imgui_impl_sdl2 and imgui_impl_sdlrenderer2; the second-screen page, device-vibration option and Android/Vita fullscreen guard are removed, and the last page is now 'Rumble'. The menu opens at the frame boundary, pauses the game (no Port_GameStep while open), closes by menu event/Esc/Start/Quit and saves settings.ini on close; scenario runs keep stepping with input held back and drive the menu with virtual gamepad keys. host_sdl2w.cpp draws toasts and the touch pad from the 8x8 font and SDL2 primitives; finger events drive the pad and the mouse drives the layout editor. CMakeLists.txt adds menu.cpp to the sdl2w sources. docs/DESKTOP.md has the desktop parity checklist: every SDL3 menu option, hotkey and settings.ini key as Works or Dropped by design (second screen, device vibration, Android). F5/F8, F11, controller combos, LCD/CRT, VSync, display-rate pacing, frame blending and widescreen with unit panel/threat indicators/map battle stats were already in the host from part 1 and are exercised by the scenarios. Not verified: the SDL3 host no longer compiles against the converted menu.cpp (allowed by rule 13; P8-06 removes it), and the layout editor's mouse drag was not tested interactively because the harness has no mouse input. No threads added (no std::thread or SDL_CreateThread in host_sdl2w.cpp or menu.cpp). Both cmake builds finished with no errors or warnings, and the headless ninja build had nothing to rebuild.",
+            "files_changed": [
+              "port/src/host_sdl2w.cpp",
+              "port/src/menu.cpp",
+              "port/include/port_menu.h",
+              "CMakeLists.txt",
+              "docs/DESKTOP.md"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-windows",
+                "passed": true,
+                "notes": "Builds, no errors or warnings."
+              },
+              {
+                "command": "cmake --build build-windows-harness",
+                "passed": true,
+                "notes": "Builds, no errors or warnings (fixed two NUL-in-char-literal warnings in menu.cpp)."
+              },
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "No work to do; headless build unaffected."
+              },
+              {
+                "command": "python3 tools/port/test_harness.py --target sdl --exe build-windows-harness/fe8.exe --scenario sdl-menu-parity/savestate-combo/sdl-display-menu",
+                "passed": true,
+                "notes": "3 of 3 pass."
+              },
+              {
+                "command": "python3 tools/port/test_harness.py --target sdl --exe build-windows-harness/fe8.exe --jobs 2 (all scenarios except campaign and vita-perf-*)",
+                "passed": true,
+                "notes": "38 runs complete, no failures; includes all vita-display-* and the P8-04 set."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 302.44,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "All 44 distinct Windows SDL scenario cases passed, along with the three required build commands and six headless starter cases. Frame blending can present a frame without the open menu, the desktop ROM picker is missing, and the parity checklist omits required controls.",
+            "acceptance_checks": [
+              {
+                "criterion": "Required Windows SDL scenarios and the P8-04 scenario set pass",
+                "passed": true,
+                "evidence": "The hidden harness passed all 38 focused cases on build-windows-harness/fe8.exe with the EU ROM, including sdl-menu-parity, savestate-combo, sdl-display-menu and all four vita-display scenarios. A second Windows SDL run passed both campaign routes and all four vita-perf scenarios. No Vita target was built or run."
+              },
+              {
+                "criterion": "Complete desktop parity checklist with at least five interactive harness spot-checks",
+                "passed": false,
+                "evidence": "Independent virtual-controller probes changed and persisted fullscreen, integer scaling, smooth filtering, threat indicators, map battle stats, VSync, display-rate sync and frame blending. The suite also verified touch visibility and the unit panel. The checklist omits layout-editor controls and keyboard, controller and pointer menu interaction. Physical mouse dragging was not verified."
+              },
+              {
+                "criterion": "Desktop frontend behavior matches design section 3",
+                "passed": false,
+                "evidence": "The hidden harness verified a same-build save/load round trip that restored HP from 7 to 40. A separate Quick saves capture showed the saved thumbnail and timestamp. The serialized regions and state format are unchanged. Source inspection found a menu-free redraw in the frame-blending path and confirmed that first launch lacks the SDL3 ROM-selection workflow. High-refresh menu rendering was not exercised at runtime."
+              },
+              {
+                "criterion": "Single-threaded frontend using approved dependencies",
+                "passed": true,
+                "evidence": "The diff adds no thread creation, worker pool or Asyncify. The existing Mix_HookMusic copy remains the only application callback on the audio thread. The frontend uses SDL 2.32.10, the permitted SDL2 libraries, sdl2w classic headers and ImGui’s SDL2 backends. The local sdl2w checkout was clean on fe8-bmin."
+              },
+              {
+                "criterion": "Required builds, fixed-address PE/COFF layout and repository hygiene",
+                "passed": true,
+                "evidence": "Both CMake builds and the headless Ninja build exited successfully. Both Windows SDL executables are AMD64 PE files at 0x10000000 with relocations stripped and dynamic-base and high-entropy-VA flags clear. The diff leaves the GBA mappings and POSIX/ELF linker flags intact. Git lists no tracked ROMs, build outputs or frame dumps. The review left tracked files untouched, removed its temporary artifacts and confirmed that no game process remained."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/src/host_sdl2w.cpp",
+                "description": "LoopStep renders ImGui and then calls PaceStep while the game is paused. If frame blending was active when the menu opened, PaceStep can call PresentAgain, which redraws only the game. The next present can therefore show a frame without the menu on a supported high-refresh display.",
+                "required_fix": "Use menu-specific pacing that skips intermediate game-frame redraws while the menu is open. Verify that every present retains the menu with frame blending active, and that gameplay blending resumes after the menu closes."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/host_sdl2w.cpp",
+                "description": "The SDL3 desktop host lets the player select a ROM at startup. The sdl2w host exits with a log message when its ROM search fails. The P8-04 handoff deferred the picker to this task, and the design’s dropped-feature list does not include it.",
+                "required_fix": "Restore interactive ROM selection on Windows using the permitted frontend dependencies. Route the selected file through existing validation and caching, and verify clean cancellation."
+              },
+              {
+                "severity": "major",
+                "file": "docs/DESKTOP.md",
+                "description": "The checklist omits the touch editor’s Function, Opacity, Done and Reset controls, the fast-forward binding hint, and keyboard, controller and pointer menu navigation. It also groups Android Back with the working Windows Esc and F1 hotkeys.",
+                "required_fix": "Add explicit status coverage for the omitted controls and interaction modes. List Android Back separately under the Android drop and retain the Windows hotkeys as Works."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-19T02:53:50Z",
+          "finished_at": "2026-12-19T03:13:05Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\P8-05\\attempt_2",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 893.24,
+            "status": "DONE",
+            "summary": "This attempt fixes the three review findings. (1) Frame blending no longer redraws the game alone while the menu is open. PaceStep skips the PresentAgain loop when PortMenu_IsOpen(), so every present keeps the menu, and blending resumes once the menu closes. (2) There is a ROM picker again. If no ROM is found, or it is rejected, a \"Choose your own ROM dump\" screen opens the Windows Open dialog (Enter, A, Start or a click browses; Esc or B quits). The picked file goes through the existing hash check and ROM caching. comdlg32 is loaded on demand with LoadLibrary and GetProcAddress, so no GUI DLL loads before the GBA mappings exist, and no new threads or dependencies were added. (3) docs/DESKTOP.md now has rows for the layout editor's Function, Opacity, Done and Reset controls, the fast-forward binding hint, and keyboard, controller and pointer menu navigation. The Android Back key is listed separately as dropped, and Esc/F1 stay as Works. The ROM picker note is updated. Results: all three required build commands pass with no warnings. On `--target sdl` with build-windows-harness/fe8.exe, sdl-menu-parity, savestate-combo, sdl-display-menu, every vita-display-* scenario and the other non-campaign, non-perf scenarios all passed. Not verified: the ROM picker UI and the high-refresh menu rendering with blending, since the harness always supplies a ROM and runs without display pacing. The mouse drag in the layout editor was also not tested. No fe8.exe or python processes were left running.",
+            "files_changed": [
+              "port/src/host_sdl2w.cpp",
+              "docs/DESKTOP.md"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-windows",
+                "passed": true,
+                "notes": "clean, no warnings"
+              },
+              {
+                "command": "cmake --build build-windows-harness",
+                "passed": true,
+                "notes": "clean, no warnings"
+              },
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "no work to do"
+              },
+              {
+                "command": "test_harness.py --target sdl: sdl-menu-parity, savestate-combo, sdl-display-menu",
+                "passed": true,
+                "notes": "all PASS"
+              },
+              {
+                "command": "test_harness.py --target sdl: all other non-campaign non-perf scenarios incl. every vita-display-*",
+                "passed": true,
+                "notes": "all PASS"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 261.86,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "All 44 Windows SDL scenario cases, nine interactive menu spot-checks, and all three required build commands passed. The ROM picker introduces a hidden-harness timeout and fails to open some Unicode paths. The controller self-test also leaves input state that disrupts the scenario it precedes.",
+            "acceptance_checks": [
+              {
+                "criterion": "Required Windows SDL scenarios and the P8-04 scenario set",
+                "passed": true,
+                "evidence": "The hidden --target sdl run passed 44 of 44 cases against build-windows-harness/fe8.exe with the EU ROM. This included sdl-menu-parity, savestate-combo, sdl-display-menu, all four vita-display scenarios, both campaign routes, and all four vita-perf scenarios. No Vita target was built or run."
+              },
+              {
+                "criterion": "Desktop parity checklist and at least five interactive harness spot-checks",
+                "passed": true,
+                "evidence": "The checklist covers the SDL3 menu controls, hotkeys, settings.ini keys, and design drops. Virtual-controller probes changed and persisted fullscreen, integer scaling, smooth filtering, the unit panel, threat indicators, map battle stats, VSync, display-rate sync, and frame blending. Physical mouse dragging was outside the probes."
+              },
+              {
+                "criterion": "ROM selection, harness isolation, and desktop behavior",
+                "passed": false,
+                "evidence": "The normal save-state scenario restored HP from 7 to 40 within the same build, and the serialized format and regions are unchanged. Source inspection confirmed that the pacing loop skips intermediate game-only presents while the menu is open. High-refresh menu rendering and native dialog interaction were unverified at runtime. A rejected ROM reproduced a hidden-harness wall timeout, and a UCRT probe confirmed the picker’s UTF-8 path cannot always be opened by narrow fopen."
+              },
+              {
+                "criterion": "Single-threaded frontend and approved dependencies",
+                "passed": true,
+                "evidence": "The diff adds no thread creation, worker pool, OpenMP, or Asyncify. Mix_HookMusic remains the only application audio-thread callback. The frontend uses SDL2, the permitted SDL2 libraries, sdl2w classic headers, and ImGui SDL2 backends. The local sdl2w checkout was clean on fe8-bmin."
+              },
+              {
+                "criterion": "Required builds, fixed-address PE/COFF layout, and repository hygiene",
+                "passed": true,
+                "evidence": "Both CMake builds and the headless Ninja build exited successfully, and all six headless starter cases passed. Both Windows executables are AMD64 PE images at 0x10000000 with relocations stripped and both ASLR flags clear. The GBA mappings and POSIX linker paths are unchanged. No ROMs, build outputs, or frame dumps are tracked. Review artifacts were removed and tracked files were left untouched."
+              },
+              {
+                "criterion": "Windows-only scope preserves Vita-specific menu branches",
+                "passed": false,
+                "evidence": "The shared menu diff removes the existing Vita-specific fullscreen guard and the Vita rumble disablement and hint."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/src/host_sdl2w.cpp:2310",
+                "description": "When an explicit scenario ROM is rejected, the host enters the interactive picker loop on the hidden harness desktop. A bounded run logged 'ROM rejected: The file is not a GBA ROM' and timed out.",
+                "required_fix": "In scenario mode, report a missing, unreadable, or rejected ROM as an immediate harness input failure. Keep the interactive picker in ordinary desktop play."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/host_sdl2w.cpp:1808",
+                "description": "The dialog returns a UTF-16 path, which is converted to UTF-8 and passed to narrow fopen. A UCRT probe with a filename containing Chinese characters failed through fopen and succeeded through _wfopen.",
+                "required_fix": "Open the selected ROM with a Unicode-aware Windows file API and verify that a ROM in a non-ASCII directory can be selected, validated, and cached."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/host_sdl2w.cpp:1230",
+                "description": "InputSelfTest pumps synthetic Guide events through the live handler, which sets sMenuRequested. The self-test leaves that request pending. Two runs with FE8_INPUT_SELFTEST=1 logged a self-test pass and then failed savestate-combo at the frame-3930 checkpoint. The ordinary scenario passed.",
+                "required_fix": "Isolate or restore the input and menu state changed by the self-test before starting the scenario. Verify that FE8_INPUT_SELFTEST=1 and savestate-combo pass in the same invocation."
+              },
+              {
+                "severity": "minor",
+                "file": "port/src/menu.cpp:350",
+                "description": "The SDL2 menu migration removes Vita-specific fullscreen and rumble branches from the shared source, outside the task’s Windows-only scope.",
+                "required_fix": "Preserve the existing Vita-specific menu branches while integrating the Windows SDL2 frontend."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
         }
-      ]
+      ],
+      "total_duration_sec": 1908.04,
+      "facilitator_note": "Accepted 2026-12-18 after facilitator fixes for the attempt-2 review: a missing or rejected ROM fails a scenario run immediately (no picker on the hidden desktop), and scenario runs no longer read the player ROM cache; ROM reads use _wfopen on Windows so a dialog path in a non-ASCII folder opens (verified standalone: narrow fopen fails, LoadWholeFile reads the 32 MB ROM); the input self-test clears the menu request, pending state and combo/fast-forward state it leaves (FE8_INPUT_SELFTEST=1 + savestate-combo pass together); the Vita fullscreen guard and rumble branches in menu.cpp are restored. 38/38 sdl runs (incl. sdl-menu-parity and sdl-display-menu) and 6/6 headless starter runs pass. Known limit: a non-ASCII --rom command-line argument still arrives through the ANSI command line."
     },
     {
       "id": "P8-06",

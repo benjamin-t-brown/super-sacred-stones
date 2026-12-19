@@ -117,12 +117,13 @@ To launch the windowed app without a ROM argument, place `fe8_eu.gba` next to
 `fe8.exe` (use `fe8_us.gba` for a USA build) or select your ROM in the file picker.
 CMake copies `SDL3.dll` next to `fe8.exe` during the build.
 
-### Windows: sdl2w frontend (in progress)
+### Windows: sdl2w frontend
 
 The SDL3 host is being replaced by one built on
 [sdl2w](https://github.com/benjamin-t-brown/sdl2w) and SDL2 (see
-`docs/DESIGN-SDL2W-PORT.md`). So far it opens an sdl2w window and shows the
-software PPU's frame (no menu, audio or save states yet). Install the SDL2
+`docs/DESIGN-SDL2W-PORT.md`). It shows the software PPU's frame (the GPU
+renderer comes in a later phase) with the full options menu, save states,
+touch controls and widescreen. Install the SDL2
 packages in the UCRT64 shell, then use the `windows` preset:
 
 ```sh
@@ -145,86 +146,82 @@ cmake --build build-windows
   sdl2w pin is the `fe8-bmin` head on GitHub (TODO(owner): repin to the merge
   commit once PR #3 is merged to main); the bmin pin is `e60f65b`.
 - Dear ImGui is fetched at the same tag as the SDL3 build, with its SDL2 and
-  SDL_Renderer backends compiled in (not used yet).
+  SDL_Renderer backends compiled in (the options menu, `port/src/menu.cpp`).
 - The SDL2 DLLs are delay-loaded and copied next to `fe8.exe`; the image is at
   `0x10000000` with ASLR and relocations off, as for the SDL3 build.
 
-## 3. Headless host: fast test loop without a window
+#### Desktop parity checklist (sdl2w host vs the SDL3 host)
 
-```sh
-cmake -B build-headless -G Ninja -DFE8_HOST=headless -DCMAKE_BUILD_TYPE=Release
-ninja -C build-headless
-./build-headless/fe8_headless --rom path/to/rom.gba --frames 600 --dump-every 60 --out frames
-```
+Status on the sdl2w host (`port/src/host_sdl2w.cpp`, `port/src/menu.cpp`):
+**Works**, or **Dropped by design** (second screen, device vibration, Android;
+decided in `docs/DESIGN-SDL2W-PORT.md`). The menu opens with Esc, F1, a
+controller's Guide button, Select+Start, or L+R+Select; Start or Esc closes it.
+Scenario runs (`--target sdl`) drive it with the virtual gamepad keys.
 
-Options: `--frames N`, `--dump-every K` (PPM screenshots), `--out DIR`,
-`--save FILE`, `--press FRAME:KEYS:LEN` (keys `A B s S R L U D r l`),
-`--width W` (e.g. 284 = 16:9 widescreen, 320 = 2:1), `--screen2 1|2|3`
-(battle map / unit+forecast / army list canvas), `--touch2 FRAME:X:Y[:LEN]`,
-`--state-save/--state-load`, `--dump-mem FRAME:FILE`, `--wav FILE`.
-`FE8_WARP=<chapter index>` starts a new game on that chapter.
-`fe8_pacing_test` (built alongside) exercises the audio/frame pacing math.
+Menu options (page: option):
 
-## 4. Where the code is
+| Page: option | Status |
+| --- | --- |
+| Resume / Quit game | Works |
+| Quick saves: 4 slots with thumbnail and date, Save, Load | Works |
+| Controls: keyboard and gamepad rebinding (Esc cancels, Delete unbinds), Clear, Stick dead zone, Reset controls | Works |
+| Video: Fullscreen | Works |
+| Video: Skip Startup Splashes | Works |
+| Video: Integer scaling, Smooth filter | Works |
+| Video: Effect (None / LCD / CRT, render targets) | Works |
+| Video: Widescreen (Off / Auto / 16:10 / 16:9 / 2:1) | Works |
+| Video: Widescreen unit panel, Threat indicators, Map battle stats | Works |
+| Video: Vertical sync (`SDL_RenderSetVSync`) | Works |
+| Video: Match the game speed to the display, Blend frames, pacing status text | Works |
+| Sound and speed: Volume, Fast forward Speed, Hold/Toggle | Works |
+| Touch controls: Show (Automatic/Always/Never), Opacity, Reset layout | Works |
+| Touch controls: Edit position and size (layout editor, mouse drag) | Works |
+| Layout editor: Function (which GBA input a button sends) | Works |
+| Layout editor: Opacity slider | Works |
+| Layout editor: Done (saves the layout) | Works |
+| Layout editor: Reset (default layout) | Works |
+| Sound and speed: fast-forward binding hint (key and gamepad shown under the Hold/Toggle option) | Works |
+| Navigation: keyboard (arrows, Enter, Esc) | Works |
+| Navigation: controller (D-pad, A/B, held buttons ignored until released) | Works |
+| Navigation: pointer (mouse click, wheel, drag sliders) | Works |
+| Rumble: Gamepad rumble, Strength | Works |
+| Rumble: Device vibration (Android) | Dropped by design |
+| Second screen (Off / Battle map / Unit and forecast / Army list) | Dropped by design |
 
-| Path | What |
-|---|---|
-| `src/*.c` | **The game** — decompiled C: battle/map/menus/events/AI/items/… (readable, mostly named) |
-| `include/` | Game headers, structs, constants |
-| `data/`, `graphics/`, `sound/`, `texts/` | Original data/build inputs for the GBA ROM build (not used by the desktop build — see below) |
-| `port/game/*.c` | Game-side hooks for the port: RAM symbols, ROM procs, widescreen frame export, second-screen state export, sound FIFO |
-| `port/src/*.c` | Platform layer: `frame.c` (VBlank/scanline loop), `apu.c` (sound), `bios.c`, `dma.c`, `gba_mem.c`, `savestate.c`, `widescreen.c`, `second_screen.c`, `rumble.c`, `pacing.c`, `config.c`, and hosts `host_sdl.c` / `host_headless.c` / `main.c` |
-| `port/ppu/` | VirtuaPPU software renderer (GBA PPU → ABGR8888 frame) |
-| `port/include/port.h` | Host interface (what a new frontend has to implement) |
-| `tools/port/` | Build generators: absolute ROM/RAM symbols, GBA→native function table, symbol dumpers |
-| `docs/PORT.md` | How the port works (memory, ROM data, widescreen, savestates, second screen) |
+Hotkeys and controller combos:
 
-### Important: where game data comes from
+| Input | Status |
+| --- | --- |
+| Esc, F1: open the menu | Works |
+| Android Back key: open the menu | Dropped by design (Android) |
+| F5 save state, F8 load state (last slot used) | Works |
+| F11 fullscreen (saved to settings.ini) | Works |
+| Controller Guide, Select+Start, L+R+Select: menu | Works |
+| Controller L+R+Up save state, L+R+Down load state | Works |
+| Fast-forward key, button, or right-stick axis (hold or toggle) | Works |
+| On-screen touch pad and its menu button (finger events) | Works |
+| Second window / AYN Thor second screen input | Dropped by design |
 
-The desktop port compiles game **code** from `src/` but reads all game **data**
-from your ROM, mapped at its GBA address (`0x08000000`), because on 64-bit
-hosts GBA structs with 32-bit pointers cannot be compiled as-is. The C data
-tables (`src/data_items.c`, `data_characters.c`, `data_classes.c`,
-`events_*.c`, …) are excluded from the desktop build for that reason — see the
-`list(FILTER FE8_GAME_SOURCES EXCLUDE REGEX ...)` in `CMakeLists.txt`
-(`port/data/rom_symbols_us.txt` maps every symbol to its ROM address).
+`settings.ini` keys:
 
-Practical consequences for modding:
+| Key | Status |
+| --- | --- |
+| `[video]` `window_scale`, `fullscreen`, `vsync`, `integer_scaling`, `smooth_scaling`, `filter`, `sync_to_display`, `frame_blend`, `widescreen`, `widescreen_unit_panel`, `engage_indicators`, `map_battle_stats` | Works |
+| `[video]` `second_screen` | Dropped by design (read, kept and ignored) |
+| `[game]` `skip_intro` | Works |
+| `[rumble]` `gamepad`, `strength` | Works |
+| `[rumble]` `device` | Dropped by design (read, kept and ignored) |
+| `[audio]` `volume` | Works |
+| `[input]` `touch_controls`, `touch_opacity`, `stick_deadzone`, `fast_forward_speed`, `fast_forward_toggle` | Works |
+| `[keyboard]` bindings (a, b, select, start, right, left, up, down, r, l, fast_forward) | Works |
+| `[gamepad]` bindings (button and/or stick axis; SDL3 button names still parse) | Works |
+| `[touch]` layout (`up` ... `menu`) | Works |
 
-- **Logic / behaviour / text / UI, widescreen, touch, menus, new features:** edit
-  `src/*.c`, `port/game/*.c`, `port/src/*.c`, headers; rebuild. This is the
-  normal workflow and is unchanged by the note above.
-- **Data tables (unit stats, item stats, supports, event scripts) and raw
-  assets (maps, sprites, music):** edited copies must reach the game through the
-  ROM, or the build has to be changed to compile the C data (a 32-bit target
-  like the planned Vita build makes those structs layout-identical to GBA; on
-  64-bit desktop the pointer-bearing tables need the `GBA_GET` treatment).
-  Nothing stops adding a runtime override hook in `port/game/` that copies a
-  modded table over the ROM data at startup — a good first follow-up.
-
-### First things to try changing
-
-- Unit/class growths & caps: `src/data_characters.c`-equivalent tables live in
-  the ROM; logic that consumes them is in `src/bmunit.c` / `src/bm*.c`.
-- Battle formulas: `src/bmbattle.c`, `src/banim*.c`.
-- Text: the ROM's message table (`gMsgTable`) is read in place; see
-  `include/port/msg_id.h` and `src/msg_data.c` for message IDs.
-- Widescreen: `port/game/widescreen_game.c` + `port/src/widescreen.c`
-  (`docs/PORT.md` §Widescreen).
-- Touch pad layout & options menu: `port/src/host_sdl.c`, `port/src/config.c`,
-  `port/src/menu.cpp`.
-- Headless regression checks: `fe8_headless` scripted runs (frame dumps) —
-  compare before/after a change.
-
-## 5. Incremental rebuilds
-
-After the first build, editing one `.c` file and running `ninja -C build` only
-recompiles that file and relinks (~seconds). `ninja -C build -t clean <file>`
-forces a single file; `ninja -C build -n` shows what would rebuild.
-
-## 6. License / provenance
-
-Game code: the fireemblem8u decompilation (no license file in the repo; treat
-as a community research project — do not redistribute game data). Port layer:
-GPL-3.0-or-later (see `port/LICENSE` and the upstream repo). This fork adds
-`FE8_FORCE_PIC`, docs and scripts only.
+Not part of the SDL3 host list but also on this host: the window is resizable
+and auto widescreen follows its shape. ROM selection works as on the SDL3 host:
+the ROM argument, the private copy in the settings folder and
+`fe8_<region>.gba` next to the exe are tried first; if none is usable (or the
+ROM is rejected) a "Choose your own ROM dump" screen opens the Windows Open
+dialog (Enter, A, Start or a click browses; Esc or B quits; cancelling the
+dialog stays on the screen). The picked file goes through the same hash check
+and is cached as the private copy.

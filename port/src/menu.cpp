@@ -4,12 +4,13 @@
 // (arrows + Enter, Esc closes), mouse and touch.
 #include "port_menu.h"
 #include "port.h"
-#include "port_screen2.h"
 
 #include "imgui.h"
-#include "imgui_impl_sdl3.h"
-#include "imgui_impl_sdlrenderer3.h"
+#include "imgui_impl_sdl2.h"
+#include "imgui_impl_sdlrenderer2.h"
 
+#include <algorithm>
+#include <math.h>
 #include <stdio.h>
 
 namespace {
@@ -30,7 +31,7 @@ const char* const kPageNames[PAGE_COUNT] = {
     "Video",
     "Sound and speed",
     "Touch controls",
-    "Second screen and rumble",
+    "Rumble",
 };
 
 const char* const kInputLabels[PORT_INPUT_COUNT] = {
@@ -42,6 +43,11 @@ enum CaptureDevice {
     CAPTURE_KEYBOARD,
     CAPTURE_GAMEPAD,
 };
+
+Uint64 TicksNs()
+{
+    return SDL_GetTicks64() * 1000000ull;
+}
 
 PortMenuHost sHost;
 bool sReady;
@@ -95,14 +101,14 @@ void SetStatus(const char* text)
 void UpdateScale()
 {
     int w = 0, h = 0;
-    if (!SDL_GetCurrentRenderOutputSize(sHost.renderer, &w, &h))
-        SDL_GetWindowSizeInPixels(sHost.window, &w, &h);
+    if (SDL_GetRendererOutputSize(sHost.renderer, &w, &h) != 0)
+        SDL_GetWindowSize(sHost.window, &w, &h);
     float scale = h / 380.0f;
     if (scale < 1.0f)
         scale = 1.0f;
     if (scale > 4.0f)
         scale = 4.0f;
-    scale = SDL_floorf(scale * 4.0f) / 4.0f;
+    scale = floorf(scale * 4.0f) / 4.0f;
     if (scale == sScale)
         return;
     sScale = scale;
@@ -128,24 +134,23 @@ bool AutoFocusPage()
 
 bool AnyGamepadInputHeld()
 {
-    int count = 0;
-    SDL_JoystickID* ids = SDL_GetGamepads(&count);
     bool held = false;
 #ifdef FE8_TEST_HARNESS
     held = sTestDriven && sTestKeys != 0;
 #endif
-    for (int i = 0; i < count && !held; i++) {
-        SDL_Gamepad* pad = SDL_GetGamepadFromID(ids[i]);
+    for (int i = 0; i < SDL_NumJoysticks() && !held; i++) {
+        if (!SDL_IsGameController(i))
+            continue;
+        SDL_GameController* pad = SDL_GameControllerFromInstanceID(SDL_JoystickGetDeviceInstanceID(i));
         if (!pad)
             continue;
-        for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT && !held; b++)
-            held = SDL_GetGamepadButton(pad, (SDL_GamepadButton)b);
-        for (int a = 0; a < SDL_GAMEPAD_AXIS_COUNT && !held; a++) {
-            const int v = SDL_GetGamepadAxis(pad, (SDL_GamepadAxis)a);
+        for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX && !held; b++)
+            held = SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)b) != 0;
+        for (int a = 0; a < SDL_CONTROLLER_AXIS_MAX && !held; a++) {
+            const int v = SDL_GameControllerGetAxis(pad, (SDL_GameControllerAxis)a);
             held = v > 16000 || v < -16000;
         }
     }
-    SDL_free(ids);
     return held;
 }
 
@@ -183,7 +188,7 @@ const char* ButtonName(SDL_GamepadButton button)
     case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return "D-pad <";
     case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return "D-pad >";
     default: {
-        const char* name = SDL_GetGamepadStringForButton(button);
+        const char* name = SDL_GameControllerGetStringForButton(button);
         return name ? name : "?";
     }
     }
@@ -229,7 +234,7 @@ void StartCapture(int input, CaptureDevice device)
 {
     sCapture = device;
     sCaptureInput = input;
-    sCaptureStartNs = SDL_GetTicksNS();
+    sCaptureStartNs = TicksNs();
     // The gamepad must not also navigate the menu with the button it binds.
     SetGamepadNav(false);
     sNavHeld = true;
@@ -345,7 +350,7 @@ void PageVideo()
     bool changed = false;
     static const char* const kFilters[PORT_FILTER_COUNT] = { "None", "LCD (pixel grid)", "CRT (scanlines)" };
 
-#if !defined(__ANDROID__) && !defined(__vita__)
+#if !defined(__vita__)
     changed |= ImGui::Checkbox("Fullscreen", &cfg.fullscreen);
 #endif
 #if defined(_WIN32) || defined(__vita__) || defined(FE8_VITA)
@@ -385,31 +390,17 @@ void PageVideo()
         sHost.applyConfig();
 }
 
-// Rumble and the second screen (AYN Thor's lower display, a window on PC).
+// Gamepad rumble. The second-screen and device-vibration options of the SDL3
+// frontend are dropped by design (docs/DESKTOP.md).
 void PageExtras()
 {
     PortConfig& cfg = Config();
-    static const struct {
-        const char* name;
-        const char* help;
-    } kModes[PORT_SCREEN2_COUNT] = {
-        { "Off", "Nothing on the second screen." },
-        { "Battle map", "The whole map with every unit. Tap a tile to move the cursor there; tap the cursor to select." },
-        { "Unit and battle forecast",
-          "The stats and items of the unit under the cursor, and the full forecast when you pick a target." },
-        { "Army list", "Your units, the enemies and the other armies with their HP. Tap one to put the cursor on it." },
-    };
-
     bool changed = false;
 
-    ImGui::SeparatorText("Rumble");
 #if defined(__vita__) || defined(FE8_VITA)
     ImGui::BeginDisabled();
 #endif
     changed |= ImGui::Checkbox("Gamepad rumble", &cfg.rumbleGamepad);
-#ifdef __ANDROID__
-    changed |= ImGui::Checkbox("Device vibration", &cfg.rumbleDevice);
-#endif
     changed |= ImGui::SliderInt("Strength", &cfg.rumbleStrength, 0, 100, "%d %%");
 #if defined(__vita__) || defined(FE8_VITA)
     ImGui::EndDisabled();
@@ -421,35 +412,6 @@ void PageExtras()
 #endif
     if (changed)
         sHost.applyConfig();
-
-    ImGui::Spacing();
-    ImGui::SeparatorText("Second screen");
-#if defined(__vita__) || defined(FE8_VITA)
-    Hint("The PS Vita has a single display, so the second screen is not available on this device.");
-#elif defined(__ANDROID__)
-    Hint("On devices with two screens, like the AYN Thor, this shows on the lower one.");
-#else
-    Hint("Opens in a second window (on another monitor if there is one).");
-#endif
-    ImGui::Spacing();
-#if defined(__vita__) || defined(FE8_VITA)
-    ImGui::BeginDisabled();
-#endif
-    for (int m = 0; m < PORT_SCREEN2_COUNT; m++) {
-        if (ImGui::RadioButton(kModes[m].name, cfg.secondScreen == m)) {
-            cfg.secondScreen = m;
-            sHost.applyConfig();
-        }
-        ImGui::Indent();
-        Hint(kModes[m].help);
-        ImGui::Unindent();
-    }
-#if defined(__vita__) || defined(FE8_VITA)
-    ImGui::EndDisabled();
-#endif
-    ImGui::Spacing();
-    Hint("The tabs at the top of the second screen switch between the views while you play, and its buttons "
-         "press A, B, L, R, Select and Start.");
 }
 
 void PageSoundSpeed()
@@ -516,28 +478,41 @@ int TouchButtonAt(float x, float y)
     return best;
 }
 
+// Window coordinates -> render pixels (they differ on high-DPI screens).
+void ToRenderPixels(float* x, float* y)
+{
+    int ww = 0, wh = 0, rw = 0, rh = 0;
+    SDL_GetWindowSize(sHost.window, &ww, &wh);
+    SDL_GetRendererOutputSize(sHost.renderer, &rw, &rh);
+    if (ww > 0 && wh > 0 && rw > 0 && rh > 0) {
+        *x *= (float)rw / ww;
+        *y *= (float)rh / wh;
+    }
+}
+
 void EditorEvent(const SDL_Event* e)
 {
-    SDL_Event ev = *e;
-    // Window coordinates -> render pixels (they differ on high-DPI screens).
-    SDL_ConvertEventToRenderCoordinates(sHost.renderer, &ev);
-    if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT) {
+    if (e->type == SDL_MOUSEBUTTONDOWN && e->button.button == SDL_BUTTON_LEFT) {
+        float mx = (float)e->button.x, my = (float)e->button.y;
+        ToRenderPixels(&mx, &my);
         const float scale = ImGui::GetIO().DisplayFramebufferScale.x;
-        const float px = ev.button.x / scale, py = ev.button.y / scale;
+        const float px = mx / scale, py = my / scale;
         if (px >= sEditorMin.x && px < sEditorMax.x && py >= sEditorMin.y && py < sEditorMax.y)
             return; // a click on the panel
-        const int hit = TouchButtonAt(ev.button.x, ev.button.y);
+        const int hit = TouchButtonAt(mx, my);
         if (hit >= 0) {
             float cx, cy, r;
             sHost.touchButtonCircle(hit, &cx, &cy, &r);
             sEditSelected = hit;
             sDragging = true;
-            sDragDx = cx - ev.button.x;
-            sDragDy = cy - ev.button.y;
+            sDragDx = cx - mx;
+            sDragDy = cy - my;
         }
-    } else if (ev.type == SDL_EVENT_MOUSE_MOTION && sDragging && sEditSelected >= 0) {
-        sHost.moveTouchButton(sEditSelected, ev.motion.x + sDragDx, ev.motion.y + sDragDy);
-    } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP && ev.button.button == SDL_BUTTON_LEFT) {
+    } else if (e->type == SDL_MOUSEMOTION && sDragging && sEditSelected >= 0) {
+        float mx = (float)e->motion.x, my = (float)e->motion.y;
+        ToRenderPixels(&mx, &my);
+        sHost.moveTouchButton(sEditSelected, mx + sDragDx, my + sDragDy);
+    } else if (e->type == SDL_MOUSEBUTTONUP && e->button.button == SDL_BUTTON_LEFT) {
         sDragging = false;
     }
 }
@@ -601,7 +576,7 @@ void CaptureWindow()
         ImGui::Text("Press a key for \"%s\".", kInputLabels[sCaptureInput]);
         ImGui::TextDisabled("Esc cancels, Delete leaves it unbound.");
     } else {
-        const int left = 5 - (int)((SDL_GetTicksNS() - sCaptureStartNs) / 1000000000ull);
+        const int left = 5 - (int)((TicksNs() - sCaptureStartNs) / 1000000000ull);
         ImGui::Text("Press a button or move a stick for \"%s\".", kInputLabels[sCaptureInput]);
         ImGui::TextDisabled("Cancels in %d s.", left > 0 ? left : 0);
     }
@@ -626,7 +601,7 @@ void CaptureWindow()
 void MainWindow()
 {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const ImVec2 size(SDL_min(vp->WorkSize.x * 0.94f, 760.0f * sScale), vp->WorkSize.y * 0.92f);
+    const ImVec2 size(std::min(vp->WorkSize.x * 0.94f, 760.0f * sScale), vp->WorkSize.y * 0.92f);
 
     ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(size, ImGuiCond_Always);
@@ -693,46 +668,47 @@ bool CaptureEvent(const SDL_Event* e)
     PortBinding& b = Config().bindings[sCaptureInput];
 
     if (sCapture == CAPTURE_KEYBOARD) {
-        if (e->type != SDL_EVENT_KEY_DOWN || e->key.repeat)
-            return e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP;
-        if (e->key.scancode == SDL_SCANCODE_ESCAPE) {
+        if (e->type != SDL_KEYDOWN || e->key.repeat)
+            return e->type == SDL_KEYDOWN || e->type == SDL_KEYUP;
+        const SDL_Scancode scancode = e->key.keysym.scancode;
+        if (scancode == SDL_SCANCODE_ESCAPE) {
             sCapture = CAPTURE_NONE;
-        } else if (e->key.scancode == SDL_SCANCODE_DELETE) {
+        } else if (scancode == SDL_SCANCODE_DELETE) {
             b.key = SDL_SCANCODE_UNKNOWN;
             FinishCapture();
         } else {
             // A key can only do one thing.
             for (int i = 0; i < PORT_INPUT_COUNT; i++) {
-                if (Config().bindings[i].key == e->key.scancode)
+                if (Config().bindings[i].key == scancode)
                     Config().bindings[i].key = SDL_SCANCODE_UNKNOWN;
             }
-            b.key = e->key.scancode;
+            b.key = scancode;
             FinishCapture();
         }
         return true;
     }
 
-    if (e->type == SDL_EVENT_KEY_DOWN && e->key.scancode == SDL_SCANCODE_ESCAPE) {
+    if (e->type == SDL_KEYDOWN && e->key.keysym.scancode == SDL_SCANCODE_ESCAPE) {
         sCapture = CAPTURE_NONE;
         return true;
     }
-    if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
-        b.button = (SDL_GamepadButton)e->gbutton.button;
+    if (e->type == SDL_CONTROLLERBUTTONDOWN) {
+        b.button = (SDL_GamepadButton)e->cbutton.button;
         b.axis = SDL_GAMEPAD_AXIS_INVALID;
         b.axisSign = 0;
         b.keptButton[0] = '\0';
         FinishCapture();
         return true;
     }
-    if (e->type == SDL_EVENT_GAMEPAD_AXIS_MOTION && (e->gaxis.value > 24000 || e->gaxis.value < -24000)) {
+    if (e->type == SDL_CONTROLLERAXISMOTION && (e->caxis.value > 24000 || e->caxis.value < -24000)) {
         b.button = SDL_GAMEPAD_BUTTON_INVALID;
         b.keptButton[0] = '\0';
-        b.axis = (SDL_GamepadAxis)e->gaxis.axis;
-        b.axisSign = e->gaxis.value > 0 ? 1 : -1;
+        b.axis = (SDL_GamepadAxis)e->caxis.axis;
+        b.axisSign = e->caxis.value > 0 ? 1 : -1;
         FinishCapture();
         return true;
     }
-    return e->type == SDL_EVENT_GAMEPAD_BUTTON_UP || e->type == SDL_EVENT_GAMEPAD_AXIS_MOTION;
+    return e->type == SDL_CONTROLLERBUTTONUP || e->type == SDL_CONTROLLERAXISMOTION;
 }
 
 } // namespace
@@ -767,8 +743,8 @@ bool PortMenu_Init(const PortMenuHost* host)
     style.Colors[ImGuiCol_NavCursor] = ImVec4(1.0f, 0.75f, 0.2f, 1.0f);
     sBaseStyle = style;
 
-    if (!ImGui_ImplSDL3_InitForSDLRenderer(sHost.window, sHost.renderer) ||
-        !ImGui_ImplSDLRenderer3_Init(sHost.renderer)) {
+    if (!ImGui_ImplSDL2_InitForSDLRenderer(sHost.window, sHost.renderer) ||
+        !ImGui_ImplSDLRenderer2_Init(sHost.renderer)) {
         ImGui::DestroyContext();
         return false;
     }
@@ -780,8 +756,8 @@ void PortMenu_Shutdown(void)
 {
     if (!sReady)
         return;
-    ImGui_ImplSDLRenderer3_Shutdown();
-    ImGui_ImplSDL3_Shutdown();
+    ImGui_ImplSDLRenderer2_Shutdown();
+    ImGui_ImplSDL2_Shutdown();
     ImGui::DestroyContext();
     sReady = false;
 }
@@ -829,9 +805,9 @@ void PortMenu_HandleEvent(const SDL_Event* e)
         return;
 
     if (sCapture == CAPTURE_NONE) {
-        const bool back = (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat &&
-                           (e->key.key == SDLK_ESCAPE || e->key.key == SDLK_AC_BACK)) ||
-                          (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e->gbutton.button == SDL_GAMEPAD_BUTTON_START);
+        const bool back = (e->type == SDL_KEYDOWN && !e->key.repeat &&
+                           (e->key.keysym.sym == SDLK_ESCAPE || e->key.keysym.sym == SDLK_AC_BACK)) ||
+                          (e->type == SDL_CONTROLLERBUTTONDOWN && e->cbutton.button == SDL_GAMEPAD_BUTTON_START);
         if (back) {
             if (sEditing) {
                 sEditing = false;
@@ -844,7 +820,7 @@ void PortMenu_HandleEvent(const SDL_Event* e)
     }
     if (sEditing)
         EditorEvent(e);
-    ImGui_ImplSDL3_ProcessEvent(e);
+    ImGui_ImplSDL2_ProcessEvent(e);
 }
 
 void PortMenu_Render(void)
@@ -875,12 +851,12 @@ void PortMenu_Render(void)
         sNavHeld = false;
         SetGamepadNav(true);
     }
-    if (sCapture == CAPTURE_GAMEPAD && SDL_GetTicksNS() - sCaptureStartNs > 5000000000ull)
+    if (sCapture == CAPTURE_GAMEPAD && TicksNs() - sCaptureStartNs > 5000000000ull)
         sCapture = CAPTURE_NONE;
 
     UpdateScale();
-    ImGui_ImplSDLRenderer3_NewFrame();
-    ImGui_ImplSDL3_NewFrame();
+    ImGui_ImplSDLRenderer2_NewFrame();
+    ImGui_ImplSDL2_NewFrame();
 #ifdef FE8_TEST_HARNESS
     // Virtual gamepad navigation for scenario tests (real gamepad polling in
     // the SDL3 backend is overwritten by these explicit key states).
@@ -910,5 +886,5 @@ void PortMenu_Render(void)
 
     if (sEditing)
         sHost.drawTouchPad(sEditSelected);
-    ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), sHost.renderer);
+    ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), sHost.renderer);
 }
