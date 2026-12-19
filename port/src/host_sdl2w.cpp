@@ -2259,8 +2259,13 @@ static bool GpuFrame(const uint32_t* abgr, int width, const PortWideLayout& layo
     }
     bool drawn = supported && (!plainWide || gpu::UploadSoftware(sRenderer, width, abgr)) &&
                  gpu::Draw(sRenderer, width, origin, *Gpu_Snapshot(), plan, sGpuBreak);
-    Gpu_StatsFrame(&plan, drawn);
+    const int drawReason = supported && !drawn ? gpu::DrawFallbackReason() : GPU_FB_NONE;
+    Gpu_StatsFrame(&plan, drawn, drawReason);
 #ifdef FE8_TEST_HARNESS
+    // Screenshot checkpoints record which renderer drew the frame, and why not
+    // the GPU.
+    if (capture && Harness_Active())
+        Harness_GpuCheckpoint(drawn, drawn ? "none" : Gpu_FallbackName(supported ? drawReason : plan.reason));
     const bool oracle = sGpuOracle && Harness_Active() && !Harness_Status();
     if (drawn && oracle) {
         GpuOracleCompare(abgr, width, false);

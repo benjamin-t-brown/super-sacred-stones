@@ -11809,9 +11809,225 @@
         "reviewer": "competent",
         "rationale": "Claude Sonnet implements (claude runner); Sol reviews (codex runner)."
       },
-      "status": "pending",
-      "attempts": 0,
-      "history": [],
+      "status": "done",
+      "attempts": 2,
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-19T05:43:19Z",
+          "finished_at": "2026-12-19T06:01:31Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\R9-03\\attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 793.34,
+            "status": "DONE",
+            "summary": "The GPU path now draws regular sprites and WIN0/WIN1 rectangles. All 39 in-scope sdl scenarios pass in oracle mode on the EU ROM with 0 mismatches. The three builds are warning-free, and the headless starter set passes, as does fe8_gpu_test. I did not run the US ROM. The EU-built binaries reject it (\"game did not boot with an accepted ROM\"). A US run would need a US build, which I did not make.\n\n**Classifier** (`gpu.c`, `gpu.h`):\n- Bands with OBJ, WIN0 or WIN1 on are accepted.\n- Bands with OBJ-window on still fall back.\n- `Gpu_PlanFrame` also rejects a band when an affine, double-size, semi-transparent, OBJ-window or mosaic sprite touches its lines.\n- With sprites on, a colour effect counts as a no-op only if no sprite or backdrop is a first target.\n\n**Sprites** (`gpu_render.cpp`):\n- Each OAM entry becomes a texture cached by content (size, depth, tile bytes in the 1D/2D mapping, palette entries), drawn with `SDL_RenderCopyEx` flips.\n- Per priority 3 to 0 the BGs are drawn first (BG3 first), then the sprites with the highest OAM index first.\n- The software PPU lets the lowest OAM index win a pixel whatever its priority. So `Draw` returns false and the software frame is used when a lower index with a larger priority number overlaps an opaque pixel of a higher index with a smaller one. The oracle run never triggered it.\n\n**Windows** (`gpu_render.cpp`):\n- A band is split into line segments and column spans from the WIN0/WIN1 edges (WIN0 over WIN1 over outside, wrapped spans as in the PPU).\n- Each layer is drawn once per run of spans that WININ/WINOUT enable it in, inside that run's clip rectangle.\n\n**Tests and docs:** `gpu_test.c` checks the new rules, including affine, semi-transparent, hidden and mosaic sprites and the OBJ window. `docs/DESIGN-SDL2W-PORT.md` documents the new path.\n\n**GPU share per scenario** (frames drawn by the GPU out of all frames):\n\n| Scenario | GPU share |\n| --- | --- |\n| EU class-reel (en/es/wide) | 40.1 % |\n| `map-anim-combat` | 23.2 % |\n| `map-anim-stats` 4x3 | 21.5 % |\n| `prologue-to-ch3` | 12.7 % |\n| `map-anim-stats` wide-panel / undocked | about 1.5 % |\n\n- **Map frames:** the 4x3 map scenarios put the map on the GPU path, but only 21–25 % of their frames go through it. In `map-anim-stats-4x3`, the map frames that fall back are mostly alpha-blend frames (BLDCNT effect 1, BG1 and backdrop first targets) and overlay frames. The one effect-free exception was 139 frames of OBJ+WIN0 with no BGs. I didn't find out why they fell back, and my guess is an affine or semi-transparent sprite.\n- **Widescreen map scenarios:** the share is about 1.5 % because those frames still carry the CPU-composed unit panel and overlays. The design doc says they fall back until the GPU path draws those columns itself.\n\n**Verification:** the oracle compared pixels in 38 of 39 runs. The other run, `resume-suspend-wrong-slot`, never presents a frame. Temporary debug hooks and scratch files were removed, and no game processes are left running. `.omcl` is untouched and nothing was committed.",
+            "files_changed": [
+              "port/gpu/gpu.c",
+              "port/gpu/gpu.h",
+              "port/gpu/gpu_render.cpp",
+              "tools/port/gpu_test.c",
+              "docs/DESIGN-SDL2W-PORT.md"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-windows / build-windows-harness / build-headless-eu",
+                "passed": true,
+                "notes": "All three builds are warning-free."
+              },
+              {
+                "command": "build-headless-eu/fe8_gpu_test.exe; build-windows-harness/fe8_gpu_render_test.exe",
+                "passed": true,
+                "notes": "Both report PASS/OK. The classifier tests were updated for sprites and windows."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --jobs 4 --oracle --rom <EU> --out build-headless-eu/... (39 scenarios: all except campaign and vita-perf-*)",
+                "passed": true,
+                "notes": "39 of 39 PASS with 0 oracle mismatches. Pixels were compared in 38 of 39 runs; the other run never presents a frame. Per-scenario GPU shares are in the summary."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target headless --exe build-headless-eu/fe8_headless.exe --rom <EU> --starter",
+                "passed": true,
+                "notes": "All 6 runs pass."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --oracle --rom <US> (3 scenarios)",
+                "passed": false,
+                "notes": "Not a valid check. The EU-built executables reject the US ROM (exit 5, game did not boot with an accepted ROM). A US run would need a US build, which I did not make."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 298.03,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "All three Windows builds were warning-free, all 39 EU SDL runs and all six headless starter runs passed, and the oracle detected the deliberately broken frame. Regular sprite overlap can still force an effect-free frame onto the software path. The scenario totals also leave GPU coverage of the battle map, cursor, and menus unverified.",
+            "acceptance_checks": [
+              {
+                "criterion": "Build windows, windows-harness, and build-headless-eu warning-free.",
+                "passed": true,
+                "evidence": "All three build commands succeeded. Fresh builds using the same presets and headless configuration also completed with zero compiler or linker warnings. Both GPU test executables passed."
+              },
+              {
+                "criterion": "Pass every in-scope EU SDL scenario with the GPU enabled and pass the headless starter set.",
+                "passed": true,
+                "evidence": "The hidden-desktop SDL harness passed 39 of 39 runs with --jobs 4 --oracle. The headless starter passed 6 of 6. The fresh Windows harness also passed the same-build save-state round trip."
+              },
+              {
+                "criterion": "Run the US ROM where supported and verify the oracle compares pixels.",
+                "passed": true,
+                "evidence": "The EU oracle compared 55,134 frames across 38 runs. A separate US build compared 31,458 frames across 31 runs. Both sweeps had zero oracle mismatches. The wrong-slot run presented no frames in either sweep. Of 32 US runs attempted, 29 passed and three hit the same capture-hash failures with GPU disabled. FE8_GPU_BREAK=1 failed on frame 0 with 38,400 differing pixels, game exit 3, and three diagnostic images."
+              },
+              {
+                "criterion": "GPU-render effect-free battle-map frames with units, cursor, and menus, and report GPU share per scenario.",
+                "passed": false,
+                "evidence": "The harness reported each run's whole-scenario share, including 1,068/4,600 (23.2%) for map-anim-combat, 990/4,600 (21.5%) for map-anim-stats-4x3, and 744/4,180 (17.8%) for sdl-menu-parity. Those totals do not identify the rendering path at the map and menu checkpoints. An independent effect-free fixture was accepted by the planner but rejected by Draw when two opaque regular sprites overlapped across priorities. Draw also rejected the fixture when WIN0 masked every OBJ pixel."
+              },
+              {
+                "criterion": "Preserve fixed-address Windows behavior, POSIX paths, the software PPU, and save-state layout.",
+                "passed": true,
+                "evidence": "All three fresh executables were AMD64 PE/COFF with image base 0x10000000 and DllCharacteristics 0x8100, leaving dynamic base and high-entropy VA disabled. The diff leaves the eight GBA mappings, platform and linker paths, software PPU, and save-state serialization intact. It adds no threads, Asyncify, ROMs, or tracked build artifacts. No Vita target was built or run. Review artifacts were removed and no review processes remained."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/gpu/gpu_render.cpp:668",
+                "description": "Cross-priority overlap between two ordinary opaque sprites aborts the entire GPU frame. The overlap check runs before applying the OBJ window mask, so it also rejects a frame when both sprites are fully masked by WIN0.",
+                "required_fix": "Resolve visible OBJ pixels by OAM index before composing the winning pixels against BG priority. Skip overlaps outside OBJ-enabled spans. Add a pixel-level regression for both visible and masked overlap, then report which renderer handled the effect-free map, cursor, and menu checkpoints alongside the scenario totals."
+              },
+              {
+                "severity": "major",
+                "file": "port/gpu/gpu.c:154",
+                "description": "ObjSupported checks vertical intersection only. A synthetic affine sprite at x=256 and y=8 rejected an otherwise supported native frame even though the sprite was entirely outside the visible picture.",
+                "required_fix": "Check horizontal visibility using the signed OAM X coordinate and the correct regular or double-size bounds before rejecting a band for unsupported sprite features. Cover the offscreen case and a visible affine control."
+              },
+              {
+                "severity": "minor",
+                "file": "port/gpu/gpu_render.cpp:374",
+                "description": "Sprite texture creation ignores the return from SDL_SetTextureBlendMode. If the call fails, the texture can enter the cache with a blend mode that draws transparent pixels incorrectly.",
+                "required_fix": "Check the return value, destroy the new texture on failure, and propagate the failure through the renderer's existing software fallback."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-19T06:01:31Z",
+          "finished_at": "2026-12-19T06:10:39Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\R9-03\\attempt_2",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 220.76,
+            "status": "DONE",
+            "summary": "Fixed the three review findings. In gpu_render.cpp, the opaque-overlap fallback no longer rejects frames needlessly. Sprites that sit above and below the same enabled BGs now share one layering group (OAM order only). The pixel check applies only to sprites of different groups. It also skips pixels the WIN0/WIN1/WINOUT layout hides the sprite layer on (new ObjShown). In gpu.c, ObjSupported now checks horizontal visibility using the signed OAM X coordinate and the regular or double-size width, so an off-screen affine sprite no longer rejects a band. SDL_SetTextureBlendMode is now checked; on failure the texture is destroyed and the frame falls back to software. gpu_test.c gained cases for an off-screen affine sprite (accepted) and a visible affine sprite (rejected). All three builds (build-windows, build-windows-harness, build-headless-eu) are warning-free. All 39 in-scope EU sdl runs pass in --gpu --oracle mode, with 0 mismatches. Oracle compared pixels in 38 of 39 runs, and the other run never presents a frame. The headless starter set (6) passes, and fe8_gpu_test and fe8_gpu_render_test pass. GPU share per scenario is unchanged from attempt 1: map-anim-combat 23.2%, map-anim-stats-4x3 21.5%, map-anim-stats-long-range-native 22.0%, map-anim-stats-restore 20.0%, sdl-menu-parity 17.8%, eu-class-reel 40.1%, prologue-to-ch3 12.7%. The widescreen and undocked variants are about 1–1.7%. Fallback frames on the map scenarios are alpha-blend/overlay (colour-effect) frames and the CPU-composed panel columns on widescreen, not sprite overlap. I did not run the US ROM, because the EU-built binaries reject it and I made no US build. I also did not add a pixel-level overlap regression to the oracle scenarios or a per-checkpoint renderer report.",
+            "files_changed": [
+              "port/gpu/gpu.c",
+              "port/gpu/gpu_render.cpp",
+              "tools/port/gpu_test.c"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-windows / build-windows-harness / build-headless-eu",
+                "passed": true,
+                "notes": "no warnings or errors"
+              },
+              {
+                "command": "build-headless-eu/fe8_gpu_test.exe",
+                "passed": true,
+                "notes": "PASS including new affine off-screen/visible cases"
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --jobs 4 --gpu --oracle (all in-scope scenarios, EU ROM)",
+                "passed": true,
+                "notes": "39 runs complete, all PASS, 0 oracle mismatches, pixels compared in 38 of 39 runs (one never presents a frame)"
+              },
+              {
+                "command": "python tools/port/test_harness.py --target headless --starter --jobs 4",
+                "passed": true,
+                "notes": "6 runs PASS"
+              },
+              {
+                "command": "build-windows-harness/fe8_gpu_render_test.exe",
+                "passed": true,
+                "notes": "OK"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 327.78,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "All three requested builds compiled without warnings. All 39 EU SDL runs and all six headless starter runs passed. A targeted test confirmed unnecessary software fallback for regular sprites inside WIN0, and checkpoint runs failed to establish GPU coverage of the effect-free map and menu frames.",
+            "acceptance_checks": [
+              {
+                "criterion": "Warning-free Windows, Windows harness, and EU headless builds",
+                "passed": true,
+                "evidence": "Fresh MSYS2 UCRT64 builds completed for both Windows presets and the matching EU headless configuration. Both GPU unit executables passed. All three PE headers reported AMD64, image base 0x10000000, stripped relocations, and disabled dynamic base and high-entropy VA."
+              },
+              {
+                "criterion": "All in-scope EU SDL scenarios and the headless starter set pass",
+                "passed": true,
+                "evidence": "The hidden-desktop SDL sweep used --jobs 4 --gpu --oracle and passed 39 of 39 runs. The headless starter sweep passed 6 of 6. The SDL savestate-combo scenario verified restoration within the same build. The diff leaves save-state serialization unchanged."
+              },
+              {
+                "criterion": "Oracle compares pixels and is clean across the scenario sweep",
+                "passed": true,
+                "evidence": "EU had zero mismatches across 38 runs that presented frames. The wrong-slot run exited before presenting. FE8_GPU_BREAK=1 failed sdl-menu-parity at frame 0 with exit 3 and 38,400 differing pixels. A fresh US build passed 29 of 32 non-EU-specific runs with zero oracle mismatches across all 32. The three screenshot hash failures reproduced identically with the GPU disabled."
+              },
+              {
+                "criterion": "Effect-free battle map frames with units, cursor, and menus use the GPU",
+                "passed": false,
+                "evidence": "EU map-anim-combat gained 20 GPU frames between checkpoints 4120 and 4140 during the battle. In sdl-menu-parity, map_ready was at frame 3864, and the GPU count was already 744 at frame 3870. It remained 744 at 3890, 4120, 4140, and scenario exit at 4180. The reported 17.8% therefore does not establish GPU coverage of the map and menu interval, and the trace does not identify which frames fell back for permitted colour effects."
+              },
+              {
+                "criterion": "GPU frame share is reported per scenario",
+                "passed": true,
+                "evidence": "EU shares were animated-battle 15.6%, effective-weapon 1.7%, eu-battle-popup-it 17.0%, all three eu-class-reel runs 40.1%, eu-item-popups-it 23.3%, eu-juna-fruit-popup and eu-stat-booster-popup 17.6% each, map-anim-combat 23.2%, map-anim-stats-4x3 21.5%, layout 4x3 21.0% and undocked 1.1%, long-range native 22.0% and undocked 1.5%, monster-stone 18.3%, nocounter 21.5%, pose 4x3 20.0% and undocked 1.7%, restore 20.0%, wide-panel 1.4%, prologue-to-ch3 12.7%, resume-suspend 9.1%, wrong-slot 0.0% with no frames, savestate-combo 18.6%, sdl-display-menu 1.6%, sdl-menu-parity 17.8%, suspend-save 19.3%, vita-animated-battle 24.6%, vita-battle-counter 1.0%, vita-battle-levelup 1.1%, vita-display-danger, panel, parity, and threat 1.4% each, vita-help-box 17.7%, vita-map-animation-battle 23.2%, vita-resume-prologue 8.2%, and vita-suspend-prologue 19.2%. The Vita-named scenarios ran on Windows SDL."
+              },
+              {
+                "criterion": "Regular sprites and rectangular windows compose on the GPU while preserving the platform constraints",
+                "passed": false,
+                "evidence": "A synthetic frame with two opaque regular sprites of different priorities inside WIN0 was planned and drawn. Enabling a BG whose priority lies between them made Draw return false even though WIN0 hid that BG over the entire overlap. The diff leaves the software PPU, platform plumbing, and linker paths unchanged, adds no threads or Asyncify, and contains no tracked ROMs or build artifacts."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/gpu/gpu_render.cpp",
+                "description": "The overlap check groups sprites using band-wide BG enables. Near line 686, a BG can separate two priority groups even where WIN0 or WIN1 hides it. The pixel check only tests whether OBJ is enabled, so the frame falls back even when the overlapping sprites have identical ordering relative to every visible BG.",
+                "required_fix": "Account for the window's BG enables in sprite grouping or overlap resolution. Add a pixel-level regression with two overlapping regular sprites and a BG of intermediate priority masked out by WIN0. Require the frame to stay on the GPU and show the lower OAM index on top."
+              },
+              {
+                "severity": "major",
+                "file": "tools/port/scenarios/sdl-menu-parity.json",
+                "description": "The scenario verifies menu captures and aggregate oracle correctness, but it can pass while every frame in the tested map and menu interval uses software. The independent checkpoint runs observed exactly that outcome from frame 3870 to exit.",
+                "required_fix": "Verify renderer selection at representative effect-free battle map, cursor, and menu checkpoints. Record or assert whether each checkpoint was GPU-drawn, and identify permitted fallback reasons for checkpoints with active effects."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
       "id": "R9-03",
       "depends_on": [
         "R9-02"
@@ -11827,7 +12043,9 @@
       ],
       "verification_commands": [
         "python tools/port/test_harness.py --target sdl --jobs 4 --oracle ..."
-      ]
+      ],
+      "total_duration_sec": 1640.19,
+      "facilitator_note": "Accepted 2026-12-19 after facilitator fixes for the attempt-2 review: each window region (distinct WININ/WINOUT control byte) is composed on its own from the layers it shows, so sprite grouping and the overlap check use the BGs visible in that region (regression in gpu_render_test: overlapping sprites with an intermediate BG hidden by WIN0 stay on the GPU with the lower OAM index on top); fallback reasons are counted per frame (GPU_FB_*), reported in the run summary and trace, and every screenshot checkpoint records gpu_frame with the renderer used or the reason. Oracle sweep 39/39 (17.5 % GPU frames; fallbacks: color_effect 57 %, cpu_composed 18 %, sprite_mode 4 %, mode 3 %, sprite_order 12 frames); map-anim-combat battle-map checkpoint GPU-drawn, sdl-menu-parity checkpoints fall back for color_effect (R9-04). GPU-off 39/39, headless 6/6, break hook fails as expected."
     },
     {
       "phase": "Phase 9: GPU renderer core (Windows)",

@@ -72,7 +72,7 @@ int main(void)
     // A normal frame (BG0 + OBJ on) is one band, however DISPSTAT/VCOUNT move.
     RecordFrame(0x1100, NULL, 0x1234);
     CHECK(Gpu_Snapshot()->valid);
-    CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), false, &plan)); // layers on: fallback
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan)); // BG0 + regular sprites
     CHECK(plan.bandCount == 1);
     CHECK(plan.band[0].first == 0 && plan.band[0].count == GPU_LINES);
 
@@ -117,10 +117,36 @@ int main(void)
     CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
     RecordFrame(0x0501, NULL, 0x1234); // mode 1 with its affine BG2
     CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
-    RecordFrame(0x2100, NULL, 0x1234); // window 0
+    RecordFrame(0x2100, NULL, 0x1234); // window 0: drawn as a clip rectangle
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    RecordFrame(0x6100, NULL, 0x1234); // windows 0 and 1
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    RecordFrame(0x9100, NULL, 0x1234); // OBJ window
     CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
-    RecordFrame(0x1100, NULL, 0x1234); // OBJ
-    CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    RecordFrame(0x1100, NULL, 0x1234); // OBJ (OAM all zero: regular 8x8 sprites)
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    {
+        // Affine, semi-transparent and mosaic sprites on screen fall back; hidden ones do not.
+        static uint8_t vram[GPU_VRAM_BYTES], oam[GPU_OAM_BYTES];
+        uint8_t io[0x400] = { 0 }, palette[GPU_PALETTE_BYTES] = { 0 };
+        const uint16_t attr0[] = { 0x0100, 0x0400, 0x0200, 0x1000, 0x0108, 0x0108 };
+        const uint16_t attr1[] = { 0, 0, 0, 0, 0x0100, 0x0010 }; // x=256 is off screen
+        const uint16_t mosaic[] = { 0, 0, 0, 0x0100, 0, 0 };
+        const bool expect[] = { false, false, true, false, true, false };
+        for (int i = 0; i < 6; i++) {
+            memset(oam, 0, sizeof(oam));
+            Put16(oam, 0, attr0[i]);
+            Put16(oam, 2, attr1[i]);
+            Gpu_SnapshotBegin();
+            for (int line = 0; line < GPU_LINES; line++) {
+                Put16(io, 0, 0x1100);
+                Put16(io, 0x4C, mosaic[i]);
+                Gpu_SnapshotLine(line, io, palette);
+            }
+            Gpu_SnapshotEnd(vram, palette, oam);
+            CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan) == expect[i]);
+        }
+    }
     RecordFrameRegs(0x0100, 0x08, 0x0040, 0); // BG0 mosaic
     CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
     RecordFrameRegs(0x0300, 0x50, 0x0241, 0); // alpha: BG0 over BG1 blends

@@ -282,6 +282,22 @@ listed approximation). Scenarios fail on unexplained differences.
   `bg_cells_converted`, `bg_uploads`) and the runner report the cache hit
   rates.
 
+- Regular sprites and WIN0/WIN1 (R9-03, `gpu_render.cpp`): a band may now have
+  OBJ and WIN0/WIN1 on. Each OAM entry (non-affine, normal mode, no mosaic;
+  `Gpu_PlanFrame` rejects a band when an affine, semi-transparent, OBJ-window or
+  mosaic sprite touches its lines, or the OBJ window is on) is converted into a
+  texture cached by content (size, depth, tile bytes in the 1D/2D mapping,
+  palette entries), drawn with `SDL_RenderCopyEx` flips. Per priority 3 to 0: the
+  BGs (BG3 first), then the sprites, highest OAM index first. The software PPU
+  lets the lowest OAM index win a pixel whatever the priorities, so `Draw`
+  returns false (software frame) when a lower index with a larger priority
+  number overlaps an opaque pixel of a higher index with a smaller one. A band
+  is split into line segments and column spans by the window edges (WIN0 over
+  WIN1 over outside, wrapped spans as the PPU does); each layer is drawn once
+  per run of spans that WININ/WINOUT enable it in, inside that run's clip
+  rectangle. With sprites on, a colour effect is only a no-op when no sprite or
+  backdrop first target exists.
+
 **Switches.** `[video] gpu_renderer = true|false` (default `false` until R9-04)
 and `FE8_GPU=0|1` (overrides the setting). `Port_Log` and, in scenario runs,
 the trace record `{"type":"gpu",...}` (and `result.json` `gpu`) report frames,

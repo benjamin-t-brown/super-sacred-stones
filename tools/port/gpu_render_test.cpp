@@ -244,6 +244,54 @@ int main()
     CHECK(c7.converted == c6.converted);
     CHECK(c7.uploads == c6.uploads);
 
+    // Window regions: two overlapping opaque sprites (OAM 0 at priority 2,
+    // OAM 1 at priority 0) with BG0 at priority 1 between them. Inside WIN0,
+    // which hides BG0, the software PPU shows OAM 0 (the lowest index wins);
+    // outside it BG0 separates them. The frame must stay on the GPU.
+    {
+        static GpuPlan plan;
+        uint8_t io[0x400] = { 0 };
+        for (int i = 0; i < 32; i++) {
+            sVram[0x10000 + 32 + i] = 0x11;  // OBJ tile 1: colour 1
+            sVram[0x10000 + 64 + i] = 0x22;  // OBJ tile 2: colour 2
+        }
+        Put16(sPalette, 0x200 + 1 * 2, 0x001F);  // OBJ colour 1: red
+        Put16(sPalette, 0x200 + 2 * 2, 0x7C00);  // OBJ colour 2: blue
+        memset(sOam, 0, sizeof(sOam));
+        for (int k = 2; k < 128; k++)
+            Put16(sOam, k * 8, 0x0200);  // hidden
+        // OAM 0 at (100, 60), tile 1, priority 2; OAM 1 at (104, 64), tile 2, priority 0.
+        Put16(sOam, 0, 60);
+        Put16(sOam, 2, 100);
+        Put16(sOam, 4, (uint16_t)(1 | (2 << 10)));
+        Put16(sOam, 8, 64);
+        Put16(sOam, 10, 104);
+        Put16(sOam, 12, (uint16_t)(2 | (0 << 10)));
+        Gpu_SnapshotBegin();
+        for (int line = 0; line < GPU_LINES; line++) {
+            Put16(io, 0, 0x3140);                                   // mode 0, BG0, OBJ 1D, OBJ, WIN0
+            Put16(io, 8, (uint16_t)(0x4000 | (8 << 8) | 1));        // BG0 priority 1
+            Put16(io, 0x40, (uint16_t)((96 << 8) | 120));           // WIN0 x 96..120
+            Put16(io, 0x44, (uint16_t)((56 << 8) | 80));            // WIN0 y 56..80
+            Put16(io, 0x48, 0x0010);                                // inside WIN0: OBJ only
+            Put16(io, 0x4A, 0x003F);                                // outside: everything
+            Gpu_SnapshotLine(line, io, sPalette);
+        }
+        Gpu_SnapshotEnd(sVram, sPalette, sOam);
+        CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+        const bool drawn = gpu::Draw(r, 240, 0, *Gpu_Snapshot(), plan, false);
+        CHECK(drawn);
+        std::vector<uint32_t> px;
+        int w = 0;
+        if (drawn && gpu::ReadBack(r, &px, &w) && w == 240) {
+            const uint32_t red = Gpu_Rgb555ToAbgr(0x001F), blue = Gpu_Rgb555ToAbgr(0x7C00);
+            CHECK(px[(size_t)66 * 240 + 106] == red);   // overlap inside WIN0: OAM 0 on top
+            CHECK(px[(size_t)70 * 240 + 110] == blue);  // OAM 1 alone
+            CHECK(px[(size_t)61 * 240 + 101] == red);   // OAM 0 alone, BG0 hidden
+        }
+        gpu::Publish();
+    }
+
     gpu::Shutdown();
     SDL_DestroyRenderer(r);
     SDL_FreeSurface(surface);

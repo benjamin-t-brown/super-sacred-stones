@@ -30,6 +30,9 @@ namespace gpu {
 // renderer's target unset.
 bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snapshot, const GpuPlan& plan, bool corrupt);
 
+// Why the last Draw returned false: GPU_FB_SPRITE_ORDER or GPU_FB_RENDERER.
+int DrawFallbackReason();
+
 // Puts the software frame into the pending target instead (a frame the GPU
 // path does not draw but that must live in the targets: frame blending and the
 // oracle's exact fallback check). Replaces a failed Draw of the same frame.

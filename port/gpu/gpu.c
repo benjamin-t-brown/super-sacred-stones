@@ -96,6 +96,14 @@ static bool EffectIsNoOp(const GpuBand *band)
         return true;
     if (effect != 1 && (Reg16(band, 0x54) & 0x1F) == 0)
         return true; // brighten/darken by 0
+    if (dispcnt & 0x1000) {
+        // Sprites sit at a priority of their own per pixel: only an effect with
+        // no enabled first target at all (and no backdrop one) is a no-op.
+        if ((first & (1 << 4)) || (first & (1 << 5)))
+            return false;
+        if (effect == 1 && (second & (1 << 4)))
+            return false;
+    }
     for (int bg = 0; bg < 4; bg++)
         prio[bg] = Reg16(band, 8 + bg * 2) & 3;
     for (int a = 0; a < 4; a++) {
@@ -116,34 +124,97 @@ static bool EffectIsNoOp(const GpuBand *band)
     return !(first & (1 << 5));
 }
 
-bool Gpu_ClassifyBand(const GpuBand *band, uint32_t *backdropAbgr)
+const char *Gpu_FallbackName(int reason)
 {
-    enum { FORCED_BLANK = 1 << 7, BGS = 0xF << 8, OBJ_AND_WINDOWS = 0xF << 12, LAYERS = 0x1F << 8, BLDCNT = 0x50 };
+    static const char *const names[GPU_FB_COUNT] = {
+        "none",         "no_snapshot", "cpu_composed", "midframe",     "forced_blank",  "mode",
+        "obj_window",   "color_effect", "bg_mosaic",  "sprite_mode",  "sprite_order", "renderer",
+    };
+    return reason >= 0 && reason < GPU_FB_COUNT ? names[reason] : "unknown";
+}
+
+// The sprites of a band must be regular ones: no affine or double-size, no
+// semi-transparent or OBJ-window mode, no mosaic. Only sprites that touch one
+// of the band's lines count.
+static bool ObjSupported(const GpuSnapshot *snapshot, const GpuBand *band)
+{
+    static const uint8_t heights[3][4] = { { 8, 16, 32, 64 }, { 8, 8, 16, 32 }, { 16, 32, 32, 64 } };
+    static const uint8_t widths[3][4] = { { 8, 16, 32, 64 }, { 16, 32, 32, 64 }, { 8, 8, 16, 32 } };
+    const uint16_t mosaic = Reg16(band, 0x4C);
+    const bool mosaicOn = ((mosaic >> 8) & 0xF) != 0 || ((mosaic >> 12) & 0xF) != 0;
+
+    for (int i = 0; i < 128; i++) {
+        const uint8_t *e = snapshot->oam + i * 8;
+        const uint16_t attr0 = (uint16_t)(e[0] | (e[1] << 8)), attr1 = (uint16_t)(e[2] | (e[3] << 8));
+        const bool affine = (attr0 & 0x100) != 0;
+        const int shape = (attr0 >> 14) & 3;
+
+        if (!affine && (attr0 & 0x200))
+            continue; // hidden
+        if (shape == 3)
+            continue; // prohibited: the software PPU skips it too
+        int h = heights[shape][(attr1 >> 14) & 3];
+        if (affine && (attr0 & 0x200))
+            h *= 2;
+        int w = widths[shape][(attr1 >> 14) & 3];
+        if (affine && (attr0 & 0x200))
+            w *= 2;
+        int y = attr0 & 0xFF;
+        if (y >= GPU_LINES)
+            y -= 256;
+        if (y >= band->first + band->count || y + h <= band->first)
+            continue;
+        int x = attr1 & 0x1FF;
+        if (x >= 240)
+            x -= 512;
+        if (x + w <= 0)
+            continue; // entirely off the left edge (x >= 240 wrapped negative above)
+        if (affine || ((attr0 >> 10) & 3) != 0)
+            return false;
+        if (mosaicOn && (attr0 & 0x1000))
+            return false;
+    }
+    return true;
+}
+
+// GPU_FB_NONE when the GPU path draws this band, else why not.
+static int ClassifyBand(const GpuBand *band, uint32_t *backdropAbgr)
+{
+    enum { FORCED_BLANK = 1 << 7, BGS = 0xF << 8, OBJWIN = 1 << 15, LAYERS = 0x1F << 8, BLDCNT = 0x50 };
     const uint16_t dispcnt = Reg16(band, 0);
     const uint16_t bldcnt = Reg16(band, BLDCNT);
 
     if (dispcnt & FORCED_BLANK)
-        return false;
+        return GPU_FB_FORCED_BLANK;
     if (!(dispcnt & LAYERS)) {
         // Nothing but the backdrop: no BG, no OBJ. A fade or blend with the
         // backdrop as first target changes its colour: not done yet.
         if ((bldcnt & 0xC0) != 0 && (bldcnt & (1 << 5)) != 0)
-            return false;
+            return GPU_FB_COLOR_EFFECT;
     } else {
         // Text BGs only: mode 0, or mode 1 with its affine BG2 off (BG3 does
         // not exist in mode 1, so an enabled BG3 there stays on the software
-        // path); no sprites, windows or visible colour effect, and no BG mosaic.
+        // path); no OBJ window or visible colour effect, and no BG mosaic.
+        // Sprites (checked against the OAM by Gpu_PlanFrame) and the WIN0/WIN1
+        // rectangles are drawn.
         const int mode = dispcnt & 7;
         if (mode > 1 || (mode == 1 && (dispcnt & (0x400 | 0x800))))
-            return false;
-        if ((dispcnt & OBJ_AND_WINDOWS) || !EffectIsNoOp(band))
-            return false;
+            return GPU_FB_MODE;
+        if (dispcnt & OBJWIN)
+            return GPU_FB_OBJ_WINDOW;
+        if (!EffectIsNoOp(band))
+            return GPU_FB_COLOR_EFFECT;
         for (int bg = 0; bg < 4; bg++)
             if ((dispcnt & BGS & (0x100 << bg)) && (Reg16(band, 8 + bg * 2) & (1 << 6)))
-                return false;
+                return GPU_FB_BG_MOSAIC;
     }
     *backdropAbgr = Gpu_Rgb555ToAbgr(band->regs.backdrop);
-    return true;
+    return GPU_FB_NONE;
+}
+
+bool Gpu_ClassifyBand(const GpuBand *band, uint32_t *backdropAbgr)
+{
+    return ClassifyBand(band, backdropAbgr) == GPU_FB_NONE;
 }
 
 bool Gpu_PlanFrame(const GpuSnapshot *snapshot, bool overlay, GpuPlan *plan)
@@ -152,10 +223,12 @@ bool Gpu_PlanFrame(const GpuSnapshot *snapshot, bool overlay, GpuPlan *plan)
 
     plan->bandCount = 0;
     plan->allSupported = false;
+    plan->reason = GPU_FB_NO_SNAPSHOT;
     if (!snapshot->valid)
         return false;
     plan->bandCount = Gpu_BuildBands(snapshot->line, GPU_LINES, plan->band, GPU_MAX_BANDS);
     plan->allSupported = !overlay;
+    plan->reason = overlay ? GPU_FB_CPU_COMPOSED : GPU_FB_NONE;
     // The software PPU builds its colours from the palette as it is at the end
     // of the frame, and latches the mode and layer enables at the start of the
     // frame (line 0 is recorded before any scanline callback runs). A band
@@ -167,7 +240,12 @@ bool Gpu_PlanFrame(const GpuSnapshot *snapshot, bool overlay, GpuPlan *plan)
         GpuBand *band = &plan->band[i];
         const bool sameInputs = band->regs.backdrop == frameBackdrop &&
                                 (Reg16(band, 0) & MODE_AND_LAYERS) == (frameDispcnt & MODE_AND_LAYERS);
-        plan->supported[i] = sameInputs && Gpu_ClassifyBand(band, &plan->backdrop[i]);
+        int reason = sameInputs ? ClassifyBand(band, &plan->backdrop[i]) : GPU_FB_MIDFRAME;
+        if (reason == GPU_FB_NONE && (Reg16(band, 0) & 0x1000) && !ObjSupported(snapshot, band))
+            reason = GPU_FB_SPRITE_MODE;
+        plan->supported[i] = reason == GPU_FB_NONE;
+        if (reason != GPU_FB_NONE && plan->reason == GPU_FB_NONE)
+            plan->reason = reason;
         plan->allSupported = plan->allSupported && plan->supported[i];
     }
     return plan->allSupported;
@@ -203,13 +281,16 @@ void Gpu_CompareFrames(const uint32_t *software, const uint32_t *gpu, int width,
         *result = r;
 }
 
-void Gpu_StatsFrame(const GpuPlan *plan, bool gpuRendered)
+void Gpu_StatsFrame(const GpuPlan *plan, bool gpuRendered, int drawReason)
 {
     sStats.frames++;
-    if (gpuRendered)
+    if (gpuRendered) {
         sStats.gpuFrames++;
-    else
+    } else {
         sStats.fallbackFrames++;
+        const int reason = plan->allSupported ? drawReason : plan->reason;
+        sStats.fallbackReason[reason > 0 && reason < GPU_FB_COUNT ? reason : GPU_FB_RENDERER]++;
+    }
     sStats.bands += (uint64_t)plan->bandCount;
     if (plan->bandCount > 1)
         sStats.multiBandFrames++;

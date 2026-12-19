@@ -75,6 +75,8 @@ void Harness_WriteImage(const char *name, const uint32_t *pixels, int width, int
 _Bool Harness_CapturePending(void);
 _Bool Harness_ScreenCapturePending(void);
 void Harness_CaptureScreen(const uint32_t *pixels, int width, int height);
+/* GPU renderer: a captured frame was GPU-drawn, or why it fell back. */
+void Harness_GpuCheckpoint(_Bool gpu, const char *reason);
 uint16_t Harness_Keys(void);
 
 // Game-to-host notifications.

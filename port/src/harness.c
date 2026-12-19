@@ -735,6 +735,15 @@ bool Harness_Present(const uint32_t *pixels, int width, int height)
     return !sRun.status;
 }
 
+void Harness_GpuCheckpoint(bool gpu, const char *reason)
+{
+    if (!sRun.trace || sRun.status || sRun.complete)
+        return;
+    Trace("gpu_frame");
+    fprintf(sRun.trace, ",\"gpu\":%s,\"reason\":\"%s\"", gpu ? "true" : "false", reason);
+    RecordEnd();
+}
+
 void Harness_CaptureScreen(const uint32_t *pixels, int width, int height)
 {
     if (sRun.status || sRun.complete)
@@ -977,6 +986,15 @@ void Harness_Close(void)
                     (unsigned long long)gpu->oracleMismatches, (unsigned long long)gpu->bgLayerChecks,
                     (unsigned long long)gpu->bgLayerHits, (unsigned long long)gpu->bgCells,
                     (unsigned long long)gpu->bgCellsConverted, (unsigned long long)gpu->bgUploads);
+            fputs(",\"fallback_reasons\":{", sRun.trace);
+            for (int r = 1, first = 1; r < GPU_FB_COUNT; r++) {
+                if (!gpu->fallbackReason[r])
+                    continue;
+                fprintf(sRun.trace, "%s\"%s\":%llu", first ? "" : ",", Gpu_FallbackName(r),
+                        (unsigned long long)gpu->fallbackReason[r]);
+                first = 0;
+            }
+            fputc('}', sRun.trace);
             RecordEnd();
         }
         Trace("run_end");

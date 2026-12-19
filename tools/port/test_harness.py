@@ -1724,11 +1724,24 @@ def report(entry, directory, failures, elapsed):
                 ORACLE_RUNS["upload_only"] += 1
             elif not gpu["frames"]:
                 ORACLE_RUNS["no_frames"] += 1  # an expected-exit run that never presents a frame
+            reasons = gpu.get("fallback_reasons") or {}
+            checkpoints = []
+            trace_file = Path(directory) / "trace.jsonl"
+            if trace_file.is_file():
+                for line in trace_file.read_text(encoding="utf-8", errors="replace").splitlines():
+                    if '"gpu_frame"' in line:
+                        record = json.loads(line)
+                        checkpoints.append(f"{record.get('frame')}:{'gpu' if record['gpu'] else record['reason']}")
             print(f"  gpu: {gpu['gpu_frames']}/{gpu['frames']} frames ({gpu['gpu_percent']:.1f} %), "
                   f"max {gpu['max_bands']} bands, oracle {gpu['oracle_frames']} frames "
                   f"{gpu['oracle_mismatches']} mismatches, bg cache {gpu.get('bg_layer_hits', 0)}/"
                   f"{gpu.get('bg_layer_checks', 0)} layers unchanged, {gpu.get('bg_cells_converted', 0)}/"
                   f"{gpu.get('bg_cells', 0)} tiles converted", flush=True)
+            if reasons:
+                print("  gpu fallback: " + ", ".join(f"{k} {v}" for k, v in
+                                                     sorted(reasons.items(), key=lambda kv: -kv[1])), flush=True)
+            if checkpoints:
+                print("  gpu checkpoints: " + " ".join(checkpoints), flush=True)
     for failure in failures:
         print(f"  {failure}")
 
