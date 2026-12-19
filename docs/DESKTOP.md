@@ -143,8 +143,7 @@ cmake --build build-windows
   `FE8_BMIN_DIR=C:/progs/bmin-e60f65b` (a bmin checkout at `e60f65b`). With
   either empty (`-DFE8_SDL2W_DIR= -DFE8_BMIN_DIR=`) CMake fetches that
   dependency at the commit pinned in CMakeLists.txt (override with `FE8_SDL2W_REV` / `FE8_BMIN_REV`). The
-  sdl2w pin is the `fe8-bmin` head on GitHub (TODO(owner): repin to the merge
-  commit once PR #3 is merged to main); the bmin pin is `e60f65b`.
+  sdl2w pin is `main` at `9e37cc5` (PR #3); the bmin pin is `e60f65b`.
 - Dear ImGui is fetched at the same tag as the SDL3 build, with its SDL2 and
   SDL_Renderer backends compiled in (the options menu, `port/src/menu.cpp`).
 - The SDL2 DLLs are delay-loaded and copied next to `fe8.exe`; the image is at

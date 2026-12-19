@@ -343,9 +343,8 @@ Phases 1 to 5 are Windows x86-64 only. Each has a scenario gate.
   `FE8_SDL2W_DIR` and `FE8_BMIN_DIR` selecting local checkouts during
   development.
   Implemented: the CMake builds `libbmin.a` and `libsdl2w.a` directly from
-  those sources (no dependency Makefiles); the sdl2w pin is the
-  `fe8-bmin` head `11b0080`, published as PR #3 (TODO(owner): repin to the
-  merge commit once it is merged to main).
+  those sources (no dependency Makefiles); the sdl2w pin is
+  `main` at `9e37cc5`, where PR #3 merged `fe8-bmin`.
 - Other users of sdl2w: vortexxe, zag2000 and scoundrel use the std-type API
   and are pinned to `d75745d` so a bmin `main` doesn't break them.
   carcer-wayward-world pins `experiment/cpp-modules` by commit and must keep

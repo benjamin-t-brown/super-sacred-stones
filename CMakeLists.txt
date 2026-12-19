@@ -52,13 +52,13 @@ set(FE8_IMGUI_TAG "v1.92.9b" CACHE STRING "Dear ImGui version (options menu)")
 # carcer-wayward-world/deps.lock).
 set(FE8_SDL2W_DIR "" CACHE PATH "Local sdl2w checkout (branch fe8-bmin); empty = fetch the pinned commit")
 set(FE8_BMIN_DIR "" CACHE PATH "Local bmin checkout (at FE8_BMIN_TAG); empty = fetch the pinned commit")
-# TODO(owner): repin to the merge commit once branch fe8-bmin (PR #3 on
-# github.com/benjamin-t-brown/sdl2w) is merged to main; this is the fe8-bmin head.
+# sdl2w: main at 9e37cc5 (PR #3 merged the bmin line with Vita, GameController
+# and the fe8 port changes).
 # The pins are plain variables (not cached) so existing build directories pick
 # up a changed pin; FE8_SDL2W_REV / FE8_BMIN_REV override them on purpose.
 set(FE8_SDL2W_REV "" CACHE STRING "Override the pinned sdl2w commit (used when FE8_SDL2W_DIR is empty)")
 set(FE8_BMIN_REV "" CACHE STRING "Override the pinned bmin commit (used when FE8_BMIN_DIR is empty)")
-set(FE8_SDL2W_TAG "11b0080b0a8ab110163ad840dea916aa07ddd9e0")
+set(FE8_SDL2W_TAG "9e37cc5e373db07827fa6a1176aad671014b657a")
 set(FE8_BMIN_TAG "e60f65b1d3a36def8221bd93c5702d323c714cea")
 if(FE8_SDL2W_REV)
     set(FE8_SDL2W_TAG "${FE8_SDL2W_REV}")
