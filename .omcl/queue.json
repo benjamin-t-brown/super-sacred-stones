@@ -31,7 +31,8 @@
     "Launch the game and Vita3K only through tools/port/test_harness.py (it runs sdl/vita3k on a hidden desktop and mutes Vita3K so the user is not interrupted). Never start Vita3K.exe or fe8.exe directly, and never pass --visible.",
     "Phase 5 (Vita) tasks only: Vita parity: the Vita build shares the desktop SDL frontend. Any new or changed desktop feature (menu option, hotkey, settings.ini key, display or gameplay option) must also work on Vita, or be listed as N/A with a hardware reason in the parity checklist in packaging/vita/README.md, and the Vita builds (build-vita-eu, build-vita-test-eu) must compile.",
     "Phase 8 (sdl2w port) tasks: follow docs/DESIGN-SDL2W-PORT.md. Windows x86-64 only (never build, run or measure Vita; the Vita parity rule does not apply); one thread (no threads of ours except the SDL_mixer Mix_HookMusic copy, no Asyncify); the new frontend uses only SDL2, SDL2_image/mixer/ttf/gfx, sdl2w and ImGui; sdl2w is the bmin version (experiment/cpp-modules line, classic headers only) and is edited only on branch fe8-bmin in C:/progs/sdl2w; it must keep the pinned classic-header consumer carcer-wayward-world building; never edit C:/progs/vortexxe, zag2000, scoundrel, carcer-wayward-world or bmin (vortexxe, zag2000 and scoundrel are pinned to the std-type sdl2w d75745d). Android and the desktop second window are being dropped.",
-    "Phase 8 tasks: the SDL3 host and its builds (build-eu, build-sdl-harness, FE8_HOST=sdl) and the Vita build are not required to keep working while the port is in progress; only the headless build, its scenarios and the new sdl2w presets must stay green."
+    "Phase 8 tasks: the SDL3 host and its builds (build-eu, build-sdl-harness, FE8_HOST=sdl) and the Vita build are not required to keep working while the port is in progress; only the headless build, its scenarios and the new sdl2w presets must stay green.",
+    "Phase 9 (GPU renderer) tasks: follow docs/DESIGN-SDL2W-PORT.md section 4. Windows x86-64 only (never build, run or measure Vita); one thread, no Asyncify; SDL2 renderer features limited to SDL_RenderCopy/Ex, render targets, SDL_CreateTexture/SDL_UpdateTexture, the standard blend modes with alpha/colour mod, SDL_RenderFillRect, SDL_RenderSetClipRect and SDL_RenderGeometry (affine only); no custom blend modes, shaders or OpenGL. The software PPU stays the reference: never change its output to make the oracle pass. Game processes only in scenario mode on the hidden desktop."
   ],
   "reviewer_rules": [
     "Verify via git diff that existing POSIX/Linux/Android behavior is preserved and no unintended files (ROMs, build artifacts, frame dumps) are tracked.",
@@ -43,7 +44,8 @@
     "Launch the game and Vita3K only through tools/port/test_harness.py (it runs sdl/vita3k on a hidden desktop and mutes Vita3K so the user is not interrupted). Never start Vita3K.exe or fe8.exe directly, and never pass --visible.",
     "Phase 5 (Vita) tasks only: Vita parity: when a task adds or changes a desktop feature, check that the packaging/vita/README.md parity checklist was updated (works on Vita, or N/A with a hardware reason) and that the Vita builds compile; request changes otherwise.",
     "Phase 8 (sdl2w port) tasks: verify against docs/DESIGN-SDL2W-PORT.md: Windows only (do not require Vita builds or parity rows), no new threads (grep for std::thread, SDL_CreateThread, OpenMP, pthread) besides the Mix_HookMusic copy, no Asyncify, frontend limited to SDL2/sdl2w/ImGui, sdl2w changes only on C:/progs/sdl2w branch fe8-bmin (bmin types, classic headers consumed; carcer-wayward-world kept building; vortexxe, zag2000, scoundrel, carcer-wayward-world and bmin untouched).",
-    "Phase 8 tasks: the SDL3 host and its builds (build-eu, build-sdl-harness, FE8_HOST=sdl) and the Vita build are not required to keep working while the port is in progress; only the headless build, its scenarios and the new sdl2w presets must stay green."
+    "Phase 8 tasks: the SDL3 host and its builds (build-eu, build-sdl-harness, FE8_HOST=sdl) and the Vita build are not required to keep working while the port is in progress; only the headless build, its scenarios and the new sdl2w presets must stay green.",
+    "Phase 9 (GPU renderer) tasks: verify against docs/DESIGN-SDL2W-PORT.md section 4: Windows only, no new threads or Asyncify, only the allowed SDL2 renderer features, the software PPU output unchanged, oracle mode actually compares pixels (check a deliberately broken frame fails), and GPU-frame shares are reported honestly."
   ],
   "defaults": {
     "max_attempts": 3
@@ -11189,6 +11191,132 @@
       ],
       "verification_commands": [
         "python tools/port/test_harness.py --exe build-headless-eu/fe8_headless.exe --scenario ..."
+      ]
+    },
+    {
+      "phase": "Phase 9: GPU renderer core (Windows)",
+      "max_attempts": 2,
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "competent",
+        "rationale": "Claude Sonnet implements (claude runner); Sol reviews (codex runner)."
+      },
+      "status": "pending",
+      "attempts": 0,
+      "history": [],
+      "id": "R9-01",
+      "depends_on": [
+        "P8-06"
+      ],
+      "title": "GPU renderer foundation: frame snapshot, bands, render target, classifier, fallback and oracle mode",
+      "description": "docs/DESIGN-SDL2W-PORT.md is the authoritative design; read section 4 (GPU renderer) and phase 4 first and follow its decisions. Build the scaffolding of the GPU renderer under port/gpu/ for the sdl2w host. (1) Frame snapshot: Port_RunFrame keeps running PreLine() for every line and keeps the software PPU rendering (it is the fallback and the oracle during development), and additionally records the per-line display I/O registers and, at the end of the frame, VRAM, palette RAM and OAM into a snapshot the GPU renderer reads (no copies of game state outside that snapshot; keep it out of save states like the other native caches). (2) Bands: group consecutive lines with identical display registers into bands (one band for a normal frame, up to 160 with HBlank effects). (3) Render target: the GPU renderer draws the GBA frame (including the widescreen columns) into a native-resolution SDL render target texture; host_sdl2w presents that texture through the existing scaling, letterboxing, LCD/CRT effect, frame blending, menu and touch overlay pipeline in place of the streaming texture whenever the frame is GPU-rendered. (4) Classifier and fallback: a classifier inspects each band and decides whether the GPU path supports it; in this task it supports nothing yet except the backdrop colour (so every frame falls back to uploading the software frame, behaviour unchanged). Report the share of GPU-rendered frames per run in the log and in the harness result. (5) Oracle: a harness option (environment variable or scenario setting) renders each captured frame both ways, reads the GPU target back with SDL_RenderReadPixels, compares it with the software frame (exact, or within the design's documented +/-1 per channel tolerance) and fails the scenario on unexplained differences, writing both images and a diff image to the run directory; tools/port/test_harness.py gets a switch to run scenarios in oracle mode. (6) A runtime option (settings.ini [video] gpu_renderer, default off until R9-04, plus an environment override for tests) selects the GPU path. SDL2 renderer features: only SDL_RenderCopy/SDL_RenderCopyEx, render targets, SDL_CreateTexture/SDL_UpdateTexture, the standard blend modes (none, blend, add, mod) with alpha and colour mod, SDL_RenderFillRect, SDL_RenderSetClipRect and (affine only) SDL_RenderGeometry; no custom blend modes, shaders or OpenGL. Mark the clip-rect and geometry call sites with a short comment for the Vita phase. Document the module layout and the oracle in docs/DESIGN-SDL2W-PORT.md section 4. Windows x86-64 only: do not build, run or measure any Vita target. Single thread: add no threads of any kind and no Asyncify. Toolchain: export PATH=/c/progs/msys2/ucrt64/bin:$PATH. Test ROM: see context.eu_rom_path (also run US where a scenario supports it). Run every game process in scenario mode on the hidden test desktop; never launch a normal (non-scenario) fe8.exe, which reads and writes the player's real profile. Do not commit, push or edit .omcl state.",
+      "acceptance_criteria": [
+        "All three builds (windows, windows-harness presets and build-headless-eu) build warning-free; every in-scope sdl-target scenario (all tools/port/scenarios except campaign and vita-perf-*, --jobs 4) and the headless starter set still pass, with the GPU renderer enabled where the task says so.",
+        "With the GPU renderer enabled, every frame of every in-scope scenario is classified (fallback for all but backdrop-only frames), the GPU-frame share is reported per run, and the oracle mode runs end to end on at least five scenarios with zero unexplained differences; a deliberately broken GPU output (test hook) makes the oracle fail with the images written.",
+        "The snapshot and bands are covered by a unit or harness check (a normal map frame is one band; a scene with HBlank effects produces several), and nothing new runs on another thread."
+      ],
+      "target_files": [
+        "port/gpu/",
+        "port/src/frame.c",
+        "port/src/host_sdl2w.cpp",
+        "port/src/harness.c",
+        "tools/port/test_harness.py",
+        "docs/DESIGN-SDL2W-PORT.md",
+        "CMakeLists.txt"
+      ],
+      "verification_commands": [
+        "cmake --build build-windows-harness",
+        "python tools/port/test_harness.py --target sdl --jobs 4 --oracle ..."
+      ]
+    },
+    {
+      "phase": "Phase 9: GPU renderer core (Windows)",
+      "max_attempts": 2,
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "competent",
+        "rationale": "Claude Sonnet implements (claude runner); Sol reviews (codex runner)."
+      },
+      "status": "pending",
+      "attempts": 0,
+      "history": [],
+      "id": "R9-02",
+      "depends_on": [
+        "R9-01"
+      ],
+      "title": "GPU renderer: text BG layers with tile/palette caches and priority composition",
+      "description": "docs/DESIGN-SDL2W-PORT.md is the authoritative design; read section 4 (GPU renderer) and phase 4 first and follow its decisions. Implement text-mode BG layers (BG0-BG3, 4bpp and 8bpp, all screen sizes) on the GPU path built in R9-01. Each layer's whole tile map is converted on the CPU into an RGBA texture (palette lookup at conversion; colour 0 transparent) and cached until its map, the tiles it uses or its palette entries change, detected by hashing those bytes each frame; a per-tile cache under the layer texture lets palette fades and tile edits re-convert only what changed. Scrolling is a source-rectangle change, with wrap-around drawn as up to four pieces; tile flips handled at conversion. Composition per band (clip rectangle of its lines): backdrop colour, then for priority 3 to 0 the enabled BGs of that priority (BG3 first within a priority). Extend the classifier so bands with only text BGs, no sprites, no windows and no colour effects are GPU-rendered; everything else still falls back. Include the widescreen columns. Keep the per-frame CPU cost low (no full re-conversion on scroll) and report cache hit rates in the GPU log line. Windows x86-64 only: do not build, run or measure any Vita target. Single thread: add no threads of any kind and no Asyncify. Toolchain: export PATH=/c/progs/msys2/ucrt64/bin:$PATH. Test ROM: see context.eu_rom_path (also run US where a scenario supports it). Run every game process in scenario mode on the hidden test desktop; never launch a normal (non-scenario) fe8.exe, which reads and writes the player's real profile. Do not commit, push or edit .omcl state.",
+      "acceptance_criteria": [
+        "All three builds (windows, windows-harness presets and build-headless-eu) build warning-free; every in-scope sdl-target scenario (all tools/port/scenarios except campaign and vita-perf-*, --jobs 4) and the headless starter set still pass, with the GPU renderer enabled where the task says so.",
+        "Oracle mode is clean (no unexplained differences) on every in-scope sdl scenario with the GPU renderer enabled; the log shows a non-zero GPU-frame share in scenes with BG-only frames (e.g. title, menus without sprites) and scrolling the map does not re-convert layer textures (cache stats)."
+      ],
+      "target_files": [
+        "port/gpu/",
+        "port/src/host_sdl2w.cpp"
+      ],
+      "verification_commands": [
+        "python tools/port/test_harness.py --target sdl --jobs 4 --oracle ..."
+      ]
+    },
+    {
+      "phase": "Phase 9: GPU renderer core (Windows)",
+      "max_attempts": 2,
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "competent",
+        "rationale": "Claude Sonnet implements (claude runner); Sol reviews (codex runner)."
+      },
+      "status": "pending",
+      "attempts": 0,
+      "history": [],
+      "id": "R9-03",
+      "depends_on": [
+        "R9-02"
+      ],
+      "title": "GPU renderer: regular sprites, sprite priority and WIN0/WIN1 rectangles",
+      "description": "docs/DESIGN-SDL2W-PORT.md is the authoritative design; read section 4 (GPU renderer) and phase 4 first and follow its decisions. Add regular (non-affine) sprites and rectangular windows to the GPU path. Sprites: each OAM entry's pixels (tiles, 1D/2D mapping, 4bpp/8bpp, palette bank, size) are converted into a texture cached by content and drawn with SDL_RenderCopyEx flips; sprites are interleaved with the BG layers by priority (within a priority, sprites above BGs; higher OAM index drawn first so lower indices end on top), clipped by band. WIN0/WIN1 rectangles and the outside region become per-layer clip rectangles (several passes per layer when the visible area is not one rectangle), including the per-window layer enables. Extend the classifier to accept bands with these features; affine/double-size sprites, semi-transparent sprites, OBJ window, mosaic and colour effects still fall back. Windows x86-64 only: do not build, run or measure any Vita target. Single thread: add no threads of any kind and no Asyncify. Toolchain: export PATH=/c/progs/msys2/ucrt64/bin:$PATH. Test ROM: see context.eu_rom_path (also run US where a scenario supports it). Run every game process in scenario mode on the hidden test desktop; never launch a normal (non-scenario) fe8.exe, which reads and writes the player's real profile. Do not commit, push or edit .omcl state.",
+      "acceptance_criteria": [
+        "All three builds (windows, windows-harness presets and build-headless-eu) build warning-free; every in-scope sdl-target scenario (all tools/port/scenarios except campaign and vita-perf-*, --jobs 4) and the headless starter set still pass, with the GPU renderer enabled where the task says so.",
+        "Oracle mode is clean on every in-scope sdl scenario with the GPU renderer enabled, and the battle map with units, cursor and menus (frames without colour effects) is GPU-rendered (reported share per scenario)."
+      ],
+      "target_files": [
+        "port/gpu/"
+      ],
+      "verification_commands": [
+        "python tools/port/test_harness.py --target sdl --jobs 4 --oracle ..."
+      ]
+    },
+    {
+      "phase": "Phase 9: GPU renderer core (Windows)",
+      "max_attempts": 2,
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "competent",
+        "rationale": "Claude Sonnet implements (claude runner); Sol reviews (codex runner)."
+      },
+      "status": "pending",
+      "attempts": 0,
+      "history": [],
+      "id": "R9-04",
+      "depends_on": [
+        "R9-03"
+      ],
+      "title": "GPU renderer: alpha blending, brightness fades, semi-transparent sprites and overlays; phase 4 gate",
+      "description": "docs/DESIGN-SDL2W-PORT.md is the authoritative design; read section 4 (GPU renderer) and phase 4 first and follow its decisions. Finish design phase 4. Colour effects from the design's table: alpha blending with EVA+EVB=16 (1st-target layers drawn with alpha EVA/16 over the 2nd targets below), brightness fades BLDY (black or white rectangle at EVY/16 after the target layers, when the targets are contiguous in draw order), semi-transparent sprites; cases the table marks approximated stay on the fallback unless they are oracle-clean. Overlays: the widescreen extra columns, unit panel, threat arrows, danger badges and map battle stats keep their CPU drawing code but draw into a transparent overlay buffer that is uploaded and drawn last over the GPU frame. Turn the GPU renderer on by default (settings.ini [video] gpu_renderer = true) with the software path still available as the option and fallback, and add the option to the options menu and the desktop parity checklist. Update the design doc's section 4 with what is implemented and what phase 5 still needs. Windows x86-64 only: do not build, run or measure any Vita target. Single thread: add no threads of any kind and no Asyncify. Toolchain: export PATH=/c/progs/msys2/ucrt64/bin:$PATH. Test ROM: see context.eu_rom_path (also run US where a scenario supports it). Run every game process in scenario mode on the hidden test desktop; never launch a normal (non-scenario) fe8.exe, which reads and writes the player's real profile. Do not commit, push or edit .omcl state.",
+      "acceptance_criteria": [
+        "All three builds (windows, windows-harness presets and build-headless-eu) build warning-free; every in-scope sdl-target scenario (all tools/port/scenarios except campaign and vita-perf-*, --jobs 4) and the headless starter set still pass, with the GPU renderer enabled where the task says so.",
+        "Gate (design phase 4): oracle-clean on all in-scope sdl scenarios, and the map, menus, dialogue and map battles are on the GPU path; the report lists the GPU-frame share per scenario and which features caused each remaining fallback (expected: affine BGs and sprites, HBlank-heavy effects, mosaic, OBJ window, other blending)."
+      ],
+      "target_files": [
+        "port/gpu/",
+        "port/src/host_sdl2w.cpp",
+        "port/src/menu.cpp",
+        "port/src/config.c",
+        "docs/DESKTOP.md",
+        "docs/DESIGN-SDL2W-PORT.md"
+      ],
+      "verification_commands": [
+        "python tools/port/test_harness.py --target sdl --jobs 4 --oracle ..."
       ]
     }
   ]
