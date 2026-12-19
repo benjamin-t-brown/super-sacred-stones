@@ -216,7 +216,7 @@ static const uint32_t* RenderNative(bool overlay)
 //     screen across a transition instead of blinking, and do not drop again
 //     while the next scene fades in up to them;
 //   - once the palette is steady again the reference resets and the level
-//     eases back to full.
+//     eases back to full, but never while the picture itself is (nearly) black.
 // Every change is rate-limited, so the bars never pop. Brighten fades (to
 // white) are applied exactly on top.
 enum {
@@ -224,6 +224,7 @@ enum {
     LEVEL_STEP = 32,    // max change per frame (a full fade over 8+ frames)
     CUT_DELTA = 24,     // a one-frame change of the palette brightness this large is a cut
     DARK_MEAN = 2,      // a picture (or palette) this dark counts as black
+    DIM_MEAN = 16,      // the bars do not brighten over a picture this dim
     STABLE_FRAMES = 8,  // frames of a steady mean before the reference resets
     CUT_BLDY = 4,       // a one-frame change of BLDY this large is a cut
 };
@@ -232,6 +233,7 @@ static int sRefMean = 64;      // the settled palette brightness
 static int sPrevMean = -1;     // -1: no previous frame (start, reset)
 static int sStableRun;
 static bool sPictureDark;      // the last picture was black (docking debounce)
+static bool sPictureDim;       // the last picture was (nearly) black
 static int sPrevBldy = -1;     // last frame's darken fade (-1: none)
 static bool sHeld;             // after a cut: the level does not drop until the target reaches it
 
@@ -298,6 +300,7 @@ static void UpdateSideLevel(int pictureMean)
     int y;
     const int fade = HardwareFade(&y);
     sPictureDark = pictureMean <= DARK_MEAN;
+    sPictureDim = pictureMean < DIM_MEAN;
     const int mean = PaletteMean();
     const bool dark = mean <= DARK_MEAN;
     const int titleFade = Port_WideTitleExitFadeLevel();
@@ -360,6 +363,11 @@ static void UpdateSideLevel(int pictureMean)
         else
             target = sLevel;
     }
+    // Never brighten over a (nearly) black picture: after a fade-out the next
+    // scene can keep the screen black with other fade settings (or a normal
+    // palette) for a while, and the bars must wait for its picture.
+    if (sPictureDim && target > sLevel)
+        target = sLevel;
     if (target > sLevel + LEVEL_STEP)
         target = sLevel + LEVEL_STEP;
     else if (target < sLevel - LEVEL_STEP)
