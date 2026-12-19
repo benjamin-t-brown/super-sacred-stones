@@ -24,6 +24,7 @@
 #include "event.h"
 #include "port/unit_panel_assets.h"
 #include "port/widescreen.h"
+#include "ekrbattle.h"
 
 // The snapshot and the picture caches are not machine state: keep them out of
 // save states and soft resets (include/port/native.h).
@@ -350,6 +351,26 @@ const struct PortS2State *Port_S2UnitSnapshot(void)
     return &view;
 }
 
+
+const struct PortS2BattleFaces *Port_S2BattleFaces(void)
+{
+    static struct PortS2BattleFaces faces;
+    struct SnapshotText text;
+    struct BattleUnit *const units[2] = { &gBattleActor, &gBattleTarget };
+
+    if (!Proc_Find(gProc_ekrBattleDeamon) && !Proc_Find(gProc_ekrBattle))
+        return NULL;
+    memset(&faces, 0, sizeof(faces));
+    for (int i = 0; i < 2; i++) {
+        struct Unit *unit = &units[i]->unit;
+        if (!unit->pCharacterData || !unit->pClassData)
+            continue;
+        FillDetail(&text, &faces.fighter[i], unit);
+        Port_UnitPanelBattleInfo(&faces.fighter[i], unit);
+        faces.fid[i] = GetUnitPortraitId(unit);
+    }
+    return faces.fighter[0].valid ? &faces : NULL;
+}
 
 // ---- map battle readout -----------------------------------------------------
 

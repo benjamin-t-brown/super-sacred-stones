@@ -88,6 +88,16 @@ struct PortS2State {
 /* Lightweight, read-only sidebar snapshot with stricter fog/visibility checks. */
 const struct PortS2State* Port_S2UnitSnapshot(void);
 
+/* The two fighters of a battle animation on screen (attacker first): their
+ * portrait (0: none) and details (name, faction, battle sprite for units
+ * without a portrait). */
+struct PortS2BattleFaces {
+    int fid[2];
+    struct PortS2Detail fighter[2];
+};
+/* NULL unless a battle animation is running. */
+const struct PortS2BattleFaces* Port_S2BattleFaces(void);
+
 /* A standing map sprite: ABGR, w x h, frame 0..2, palette PORT_S2_FACTION_*
  * (or 4 = grey). NULL if it can't be drawn. Game thread only. */
 const unsigned int* Port_S2Sprite(int sms, int palette, int frame, int* w, int* h);

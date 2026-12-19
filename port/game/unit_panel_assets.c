@@ -13,6 +13,8 @@
 #include "worldmap.h"
 #include "fontgrp.h"
 #include "icon.h"
+#include "face.h"
+#include "bmlib.h"
 #include "port/eu.h"
 #include "port/screen2.h"
 #include "port/unit_panel_assets.h"
@@ -42,6 +44,14 @@ static struct PortPanelGlyph sGlyphs[256];
 static bool8 sGlyphsReady;
 static u32 sIcons[224][16 * 16];
 static bool8 sIconReady[ARRAY_COUNT(sIcons)];
+
+struct Portrait {
+    int fid; // 0: free slot
+    bool8 ok;
+    u32 pixels[PORT_PORTRAIT_W * PORT_PORTRAIT_H];
+};
+static struct Portrait sPortraits[4];
+static unsigned sNextPortrait;
 
 extern struct ProcCmd gProc_BMapMain[];
 extern struct ProcCmd gProcScr_PlayerPhase[];
@@ -140,6 +150,8 @@ static void RefreshArtCache(void)
     sNextArt = 0;
     sGlyphsReady = FALSE;
     memset(sIconReady, 0, sizeof(sIconReady));
+    for (unsigned i = 0; i < ARRAY_COUNT(sPortraits); i++)
+        sPortraits[i].fid = 0;
 }
 
 static size_t RomRemaining(const void *ptr)
@@ -201,6 +213,91 @@ static int TilePixel(const u8 *sheet, int tile, int x, int y)
 {
     const u8 pair = sheet[tile * 32 + (y % 8) * 4 + (x % 8) / 2];
     return (x & 1) ? pair >> 4 : pair & 15;
+}
+
+// Compressed (LZ77) or raw game graphics, as the game's Decompress() takes
+// them. A raw block is a 4-byte header (type 0, size including the header)
+// followed by the data.
+static size_t DecodeAsset(const void *asset, u8 *dst, size_t capacity)
+{
+    const u8 *src = asset;
+    const size_t left = RomRemaining(src);
+    if (left < 4)
+        return 0;
+    if ((src[0] & 0xF0) == 0x10)
+        return DecodeLz(asset, dst, capacity);
+    if ((src[0] & 0xF0) != 0x00)
+        return 0;
+    const size_t total = ReadWord(src) >> 8;
+    if (total < 4 || total > left || total - 4 > capacity)
+        return 0;
+    memcpy(dst, src + 4, total - 4);
+    return total - 4;
+}
+
+// The face the status screen draws (80 x 72): the portrait sheet laid out by
+// the game's own PutFace80x72_* tilemap, or the card image for faces without
+// a sheet. Tile references start at 1 so a cleared map entry stays empty.
+static bool8 DecodePortrait(struct Portrait *pt)
+{
+    const struct FaceData *info = GetPortraitData(pt->fid);
+    u16 tm[32 * 10];
+    u16 pal[16];
+    size_t sheetSize;
+
+    memset(pt->pixels, 0, sizeof(pt->pixels));
+    if (RomRemaining(info->pal) < sizeof(pal))
+        return FALSE;
+    memcpy(pal, info->pal, sizeof(pal));
+    memset(tm, 0, sizeof(tm));
+    if (info->img) {
+        sheetSize = DecodeAsset(info->img, sSheet, sizeof(sSheet));
+        if (!sheetSize)
+            return FALSE;
+        if (ShouldFaceBeRaised(pt->fid))
+            PutFace80x72_Raised(tm, 1, info);
+        else
+            PutFace80x72_Standard(tm, 1, info);
+        for (int i = 0; i < 5; i++)
+            tm[i * 32] = tm[i * 32 + 9] = 0;
+    } else {
+        sheetSize = info->imgCard ? DecodeAsset(info->imgCard, sSheet, sizeof(sSheet)) : 0;
+        if (!sheetSize)
+            return FALSE;
+        PutAppliedBitmap(tm, 1, 10, 9);
+    }
+    for (int ty = 0; ty < 9; ty++) {
+        for (int tx = 0; tx < 10; tx++) {
+            const u16 entry = tm[ty * 32 + tx];
+            if (!(entry & 0x3FF))
+                continue;
+            const int tile = (entry & 0x3FF) - 1;
+            if ((size_t)(tile + 1) * 32 > sheetSize)
+                continue;
+            for (int y = 0; y < 8; y++) {
+                for (int x = 0; x < 8; x++) {
+                    const int c = TilePixel(sSheet, tile, (entry & 0x400) ? 7 - x : x, (entry & 0x800) ? 7 - y : y);
+                    if (c)
+                        pt->pixels[(ty * 8 + y) * PORT_PORTRAIT_W + tx * 8 + x] = PortPanel_Bgr555(pal[c]);
+                }
+            }
+        }
+    }
+    return TRUE;
+}
+
+const uint32_t* Port_UnitPanelPortrait(int fid)
+{
+    RefreshArtCache();
+    if (fid <= 0)
+        return NULL;
+    for (unsigned i = 0; i < ARRAY_COUNT(sPortraits); i++)
+        if (sPortraits[i].fid == fid)
+            return sPortraits[i].ok ? sPortraits[i].pixels : NULL;
+    struct Portrait *pt = &sPortraits[sNextPortrait++ % ARRAY_COUNT(sPortraits)];
+    pt->fid = fid;
+    pt->ok = DecodePortrait(pt);
+    return pt->ok ? pt->pixels : NULL;
 }
 
 const uint32_t* Port_UnitPanelIcon(int id)

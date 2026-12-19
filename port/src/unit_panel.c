@@ -40,15 +40,39 @@ static void Fill(const struct Panel* p, int x, int y, int w, int h, uint32_t col
     }
 }
 
+static uint32_t ShiftRgb(uint32_t color, int delta);
+
+// The bevel texture of the side bars: a diamond lattice over the window-colour
+// matte (column `dx` from the bar's left edge, screen row `y`).
+static uint32_t BevelTexel(int dx, int y, uint32_t matte, uint32_t hiTex, uint32_t loTex)
+{
+    const int v = (y - 5) & 7;
+    const int dv = v < 4 ? (7 - 2 * v) : (2 * v - 7); // 2 * |v - 3.5|
+    const int u = dx & 7;
+    const int du = u < 4 ? (7 - 2 * u) : (2 * u - 7); // 2 * |u - 3.5|
+    const int dist2 = du + dv;                        // 2 * (|u-3.5| + |v-3.5|)
+    if (dist2 >= 6 && dist2 <= 7)
+        return hiTex;
+    if (((dx + y) & 3) == 0)
+        return loTex;
+    return matte;
+}
+
 static void Frame(const struct Panel* p, int windowColor)
 {
+    const uint32_t matte = Port_UnitPanelMatte(windowColor);
+    const uint32_t hiTex = ShiftRgb(matte, 7), loTex = ShiftRgb(matte, -5);
     Fill(p, 0, 0, p->width, GBA_SCREEN_HEIGHT, kBrown);
     Fill(p, 0, 2, p->width, 1, kCream);
     Fill(p, 0, 157, p->width, 1, kCream);
     Fill(p, 0, 5, p->width, 150, kDark);
     Fill(p, 1, 5, 1, 150, kHighlight);
     Fill(p, p->width - 2, 5, 1, 150, kShade);
-    Fill(p, 2, 5, p->width - 4, 150, Port_UnitPanelMatte(windowColor));
+    for (int y = 5; y < 155; y++) {
+        uint32_t* row = p->px + y * p->pitch;
+        for (int x = 2; x < p->width - 2; x++)
+            row[x] = BevelTexel(x, y, matte, hiTex, loTex);
+    }
 }
 
 // Five three-pixel rows, stored from low to high bits. Lowercase uses the
@@ -449,8 +473,6 @@ void Port_UnitPanelDrawPillar(uint32_t* px, int pitch, int width, int windowColo
                 row[dx] = kCream;
             continue;
         }
-        const int v = (y - 5) & 7;
-        const int dv = v < 4 ? (7 - 2 * v) : (2 * v - 7); // 2 * |v - 3.5|
         for (int dx = 0; dx < width; dx++) {
             uint32_t col;
             if (dx == 0 || dx == width - 1) {
@@ -464,15 +486,7 @@ void Port_UnitPanelDrawPillar(uint32_t* px, int pitch, int width, int windowColo
             } else if (y == 154) {
                 col = botLo;
             } else {
-                const int u = dx & 7;
-                const int du = u < 4 ? (7 - 2 * u) : (2 * u - 7); // 2 * |u - 3.5|
-                const int dist2 = du + dv;                        // 2 * (|u-3.5| + |v-3.5|)
-                if (dist2 >= 6 && dist2 <= 7)
-                    col = hiTex;
-                else if (((dx + y) & 3) == 0)
-                    col = loTex;
-                else
-                    col = matte;
+                col = BevelTexel(dx, y, matte, hiTex, loTex);
             }
             row[dx] = col;
         }
@@ -498,6 +512,48 @@ enum PortPanelMode Port_UnitPanelDraw(uint32_t* px, int pitch, int width, const 
         return PORT_PANEL_UNIT;
     }
     return PORT_PANEL_TERRAIN;
+}
+
+// One fighter of a battle animation: a name bar in the faction colour over
+// the portrait (or the battle sprite for units without one), scaled to fit
+// rows [top, bottom).
+static void FaceCard(const struct Panel* p, int top, int bottom, int fid, const struct PortS2Detail* d)
+{
+    const int x = 4, right = p->width - 4;
+    Fill(p, x, top, right - x, 8, FactionColor(d->unit.faction));
+    TextRun(p, x + 1, top, right, d->unit.name, kWhite, 8);
+    const int availW = right - x, availH = bottom - top - 10;
+    const uint32_t* face = Port_UnitPanelPortrait(fid);
+    int w = PORT_PORTRAIT_W, h = PORT_PORTRAIT_H;
+    if (!face) {
+        face = Port_UnitPanelBattleSprite(d->banimId, d->banimPalId, d->unit.faction, &w, &h);
+        if (!face)
+            return;
+    }
+    int dw = w, dh = h;
+    if (dw > availW || dh > availH) {
+        if (w * availH >= h * availW) {
+            dw = availW;
+            dh = Max(1, h * availW / w);
+        } else {
+            dh = availH;
+            dw = Max(1, w * availH / h);
+        }
+    }
+    Blit(p, x + (availW - dw) / 2, top + 10 + (availH - dh) / 2, dw, dh, face, w, h, false);
+}
+
+void Port_UnitPanelDrawBattleFaces(uint32_t* px, int pitch, int width, int windowColor,
+                                   const struct PortS2BattleFaces* faces)
+{
+    const bool full = width >= 64;
+    const int margin = full ? 5 : 4;
+    const struct Panel p = { px, pitch, width, margin, width - margin, full, 5, 155 };
+    Frame(&p, windowColor);
+    Tiny(&p, 4, 5, "Battle", kWhite);
+    FaceCard(&p, 13, 83, faces->fid[0], &faces->fighter[0]);
+    if (faces->fighter[1].valid)
+        FaceCard(&p, 84, 154, faces->fid[1], &faces->fighter[1]);
 }
 
 // ---- map battle readout on the map viewport ---------------------------------
