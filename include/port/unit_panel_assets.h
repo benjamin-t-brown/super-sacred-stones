@@ -14,11 +14,17 @@ void Port_UnitPanelBattleInfo(struct PortS2Detail* detail, struct Unit* unit);
 const struct PortPanelGlyph* Port_UnitPanelGlyph(unsigned char ch);
 const uint32_t* Port_UnitPanelBattleSprite(int id, int uniquePal, int faction, int* w, int* h);
 const uint32_t* Port_UnitPanelIcon(int id); /* 16 x 16 */
+/* The 80 x 72 face of the status screen as ABGR (0: transparent); NULL for no
+ * portrait. */
+enum { PORT_PORTRAIT_W = 80, PORT_PORTRAIT_H = 72 };
+const uint32_t* Port_UnitPanelPortrait(int fid);
 uint32_t Port_UnitPanelMatte(int windowColor);
 unsigned char Port_WidePanelDocked(void);
 unsigned char Port_WidePanelMapDockable(void);
 void Port_WidePanelReset(void);
 unsigned char Port_UnitPanelWindowColor(void);
+/* The chapter-start animation (chapter number and name) is playing. */
+unsigned char Port_WideChapterIntroActive(void);
 
 static inline uint32_t PortPanel_Bgr555(unsigned c)
 {

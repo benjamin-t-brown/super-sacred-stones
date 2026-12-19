@@ -22,6 +22,8 @@
 // map, cutscenes) are drawn at 240 px and centered.
 #include "port.h"
 
+#include <stdlib.h>
+
 #include "unit_panel.h"
 #include "../../include/port/screen2.h"
 #include "../../include/port/unit_panel_assets.h"
@@ -45,6 +47,7 @@ static struct PortS2Detail sLastDetail;
 static bool sHasLastDetail;
 
 static uint32_t sWide[PORT_MAX_SCREEN_WIDTH * GBA_SCREEN_HEIGHT];
+static char sBranch; // which layout RenderLayout drew (FE8_WIDE_TRACE)
 
 void Port_WideSetWidth(int width)
 {
@@ -75,6 +78,8 @@ PortWideLayout Port_WideLastLayout(void)
     return l;
 }
 
+static void ResetSideLevel(void);
+
 void Port_WideResetLayout(void)
 {
     sOrigin = -1;
@@ -85,6 +90,7 @@ void Port_WideResetLayout(void)
     // Restored OAM has no matching host tags until the game syncs it again.
     Port_WideResetOamTags();
     sLayout = (PortWideLayout){ .resetSerial = sLayout.resetSerial + 1 };
+    ResetSideLevel();
 }
 
 int Port_WideLeft(void)
@@ -196,38 +202,214 @@ static const uint32_t* RenderNative(bool overlay)
     return frame;
 }
 
-// Host-drawn borders (sidebar, pillars) sit outside the GBA layers, so the
-// game's whole-screen brightness fades (BLDCNT darken/brighten on every
-// layer and the backdrop) would skip them. Apply the same fade so they fade
-// in and out together with the picture.
-static void FadeLikeScreen(uint32_t* px, int pitch, int x0, int x1)
+// ---- side bar brightness ------------------------------------------------------
+// Host-drawn side bars (the unit panel, the pillars) sit outside the GBA layers,
+// so the game's fades would skip them. They follow the picture instead:
+//   - hardware darken fades (BLDY on every layer and the backdrop): exactly;
+//   - palette fades: the brightness of the hardware palette against the
+//     brightness it had when it last settled, so the bars dim and return with
+//     it (the palette, not the picture: menus sliding in or the camera moving
+//     over darker terrain change the picture but not the palette); drops of
+//     up to 10 % are ignored so palette loads do not make the bars dip;
+//   - cuts (the palette or the hardware fade jumps in one frame, forced
+//     blanks between screens): the bars keep their level, so they stay on
+//     screen across a transition instead of blinking, and do not drop again
+//     while the next scene fades in up to them;
+//   - once the palette is steady again the reference resets and the level
+//     eases back to full, but never while the picture itself is (nearly) black;
+//   - during the chapter-start animation (chapter number and name) there are
+//     no bars: they fade out and come back with the scene that follows.
+// Every change is rate-limited, so the bars never pop. Brighten fades (to
+// white) are applied exactly on top.
+enum {
+    LEVEL_FULL = 256,
+    LEVEL_STEP = 32,    // max change per frame (a full fade over 8+ frames)
+    CUT_DELTA = 24,     // a one-frame change of the palette brightness this large is a cut
+    DARK_MEAN = 2,      // a picture (or palette) this dark counts as black
+    DIM_MEAN = 16,      // the bars do not brighten over a picture this dim
+    STABLE_FRAMES = 8,  // frames of a steady mean before the reference resets
+    CUT_BLDY = 4,       // a one-frame change of BLDY this large is a cut
+};
+static int sLevel;             // 0 .. LEVEL_FULL; boot starts black like the picture
+static int sRefMean = 64;      // the settled palette brightness
+static int sPrevMean = -1;     // -1: no previous frame (start, reset)
+static int sStableRun;
+static bool sPictureDark;      // the last picture was black (docking debounce)
+static bool sPictureDim;       // the last picture was (nearly) black
+static int sPrevBldy = -1;     // last frame's darken fade (-1: none)
+static bool sHeld;             // after a cut: the level does not drop until the target reaches it
+
+// Mean brightness (0..255) of a column range of the picture, sampled on a
+// 2 x 2 grid.
+static int PictureMean(const uint32_t* px, int pitch, int x0, int x1)
+{
+    if (x1 <= x0)
+        return 0;
+    uint64_t sum = 0;
+    uint32_t n = 0;
+    for (int y = 0; y < GBA_SCREEN_HEIGHT; y += 2) {
+        const uint32_t* row = px + (size_t)y * pitch;
+        for (int x = x0; x < x1; x += 2) {
+            const uint32_t c = row[x];
+            sum += (c & 255) + (c >> 8 & 255) + (c >> 16 & 255);
+            n += 3;
+        }
+    }
+    return (int)(sum / n);
+}
+
+// A reset (save state load) takes the next picture as it is.
+static void ResetSideLevel(void)
+{
+    sPrevMean = -1;
+    sPrevBldy = -1;
+    sHeld = false;
+}
+
+// Mean brightness (0..255) of the 512 hardware palette colours.
+static int PaletteMean(void)
+{
+    uint32_t sum = 0;
+    for (int i = 0; i < 0x200; i++) {
+        const unsigned c = (unsigned)(gPortPalram[i * 2] | (gPortPalram[i * 2 + 1] << 8));
+        sum += (c & 31) + ((c >> 5) & 31) + ((c >> 10) & 31);
+    }
+    return (int)(sum * 255u / (0x200u * 3u * 31u));
+}
+
+static int Abs(int v)
+{
+    return v < 0 ? -v : v;
+}
+
+// Whole-screen hardware fade: 3 darken, 2 brighten, 0 none; `y` 0..16.
+static int HardwareFade(int* y)
 {
     const uint16_t bldcnt = Port_IoRead16(0x50);
     const int effect = (bldcnt >> 6) & 3;
-    if ((effect != 2 && effect != 3) || (bldcnt & 0x3F) != 0x3F || x1 <= x0)
-        return;
-    int y = Port_IoRead16(0x54) & 31;
-    if (y > 16)
-        y = 16;
-    if (y == 0)
+    *y = Port_IoRead16(0x54) & 31;
+    if (*y > 16)
+        *y = 16;
+    if ((effect != 2 && effect != 3) || (bldcnt & 0x3F) != 0x3F || *y == 0)
+        return 0;
+    return effect;
+}
+
+// Advances the side bar level for this frame (`pictureMean`: the GBA
+// picture's mean brightness, for the docking debounce).
+static void UpdateSideLevel(int pictureMean)
+{
+    int y;
+    const int fade = HardwareFade(&y);
+    sPictureDark = pictureMean <= DARK_MEAN;
+    sPictureDim = pictureMean < DIM_MEAN;
+    const int mean = PaletteMean();
+    const bool dark = mean <= DARK_MEAN;
+    const int titleFade = Port_WideTitleExitFadeLevel();
+    int target = sLevel;
+    if (Port_WideChapterIntroActive()) {
+        target = 0;
+        sHeld = false;
+        sPrevBldy = -1;
+        sStableRun = 0;
+    } else if (titleFade >= 0) {
+        // Palette colours clip to black at different points in this fade.
+        // Follow the fade timer through the final blank instead.
+        target = titleFade;
+        sHeld = false;
+        sPrevBldy = -1;
+        sStableRun = 0;
+    } else if (fade == 3) {
+        // Darken fade: its own level, unless it jumped (a cut to black).
+        const int bldy = y;
+        if (sPrevBldy >= 0 && Abs(bldy - sPrevBldy) > CUT_BLDY)
+            sHeld = true;
+        else if (sPrevBldy < 0 && bldy > CUT_BLDY)
+            sHeld = true;
+        target = (16 - bldy) * LEVEL_FULL / 16;
+        sPrevBldy = bldy;
+        sStableRun = 0;
+        sPrevMean = mean;
+    } else if (fade == 2) { // to white: applied on top in ShadeSides
+        sPrevBldy = -1;
+        sStableRun = 0;
+        sPrevMean = mean;
+    } else if (sPrevMean < 0) {
+        sPrevBldy = -1;
+        // First frame after a start or reset: take the picture as it is.
+        if (!dark)
+            sRefMean = mean;
+        target = dark ? sLevel : LEVEL_FULL;
+        sStableRun = 0;
+    } else if (Abs(mean - sPrevMean) >= CUT_DELTA || sPrevBldy >= 0) {
+        // A cut (or the end of a darken fade): hold the bars; a new scene
+        // becomes the reference.
+        if (sPrevBldy < 0 || dark)
+            sHeld = true;
+        if (!dark)
+            sRefMean = mean;
+        sPrevBldy = -1;
+        sStableRun = 0;
+    } else if (dark && sPrevMean <= DARK_MEAN) {
+        // Still black: the bars stay where the fade or cut left them.
+        sStableRun = 0;
+    } else {
+        sStableRun = Abs(mean - sPrevMean) <= 1 ? sStableRun + 1 : 0;
+        if (mean > sRefMean)
+            sRefMean = mean;
+        if (sStableRun >= STABLE_FRAMES && !dark)
+            sRefMean = mean;
+        // Full down to 90 % of the reference, then linear to black.
+        target = sRefMean > 0 ? mean * LEVEL_FULL * 10 / (sRefMean * 9) : LEVEL_FULL;
+        if (target > LEVEL_FULL)
+            target = LEVEL_FULL;
+    }
+    if (sHeld) {
+        if (target >= sLevel)
+            sHeld = false;
+        else
+            target = sLevel;
+    }
+    // Never brighten over a (nearly) black picture: after a fade-out the next
+    // scene can keep the screen black with other fade settings (or a normal
+    // palette) for a while, and the bars must wait for its picture.
+    if (sPictureDim && target > sLevel)
+        target = sLevel;
+    if (target > sLevel + LEVEL_STEP)
+        target = sLevel + LEVEL_STEP;
+    else if (target < sLevel - LEVEL_STEP)
+        target = sLevel - LEVEL_STEP;
+    sLevel = target;
+    sPrevMean = mean;
+}
+
+// Applies the side bar level (and a whole-screen fade to white) to columns
+// [x0, x1) of the frame.
+static void ShadeSides(uint32_t* px, int pitch, int x0, int x1)
+{
+    int y;
+    const bool white = HardwareFade(&y) == 2;
+    if (x1 <= x0 || (sLevel >= LEVEL_FULL && !white))
         return;
     for (int row = 0; row < GBA_SCREEN_HEIGHT; row++) {
         uint32_t* p = px + (size_t)row * pitch;
         for (int x = x0; x < x1; x++) {
-            uint32_t c = p[x], out = 0xFF000000u;
+            const uint32_t c = p[x];
+            uint32_t out = 0xFF000000u;
             for (int sh = 0; sh < 24; sh += 8) {
-                const int v = (c >> sh) & 0xFF;
-                const int f = effect == 3 ? v - v * y / 16 : v + (255 - v) * y / 16;
-                out |= (uint32_t)f << sh;
+                int v = (int)((c >> sh) & 0xFF) * sLevel / LEVEL_FULL;
+                if (white)
+                    v += (255 - v) * y / 16;
+                out |= (uint32_t)v << sh;
             }
             p[x] = out;
         }
     }
 }
 
-// Map-frame docking, debounced: scene fades toggle BG3 for single dark frames,
-// which would blink between the pillars and the docked layout. Switch at once
-// out of a black frame, otherwise only after a few frames in a row agree.
+// Scene transitions can briefly restore the map while the picture is black.
+// Wait for consecutive map frames if the bars are still visible, since
+// switching to the panel removes the left pillar even on a black picture.
 static bool sMapDock;
 static int sMapDockRun;
 static bool sPrevBlack;
@@ -235,7 +417,7 @@ enum { MAP_DOCK_FRAMES = 3 };
 
 static bool MapDockDebounced(bool want)
 {
-    if (want == sMapDock || sPrevBlack) {
+    if (want == sMapDock || (sPrevBlack && sLevel == 0)) {
         sMapDock = want;
         sMapDockRun = 0;
     } else if (++sMapDockRun >= MAP_DOCK_FRAMES) {
@@ -274,14 +456,59 @@ void Port_WideSkipFrame(void)
 
 static const uint32_t* RenderLayout(int* width);
 
+// FE8_WIDE_TRACE (debugging the side bars): mean brightness of a column range.
+static int MeanLuma(const uint32_t* f, int pitch, int x0, int x1)
+{
+    if (x1 <= x0)
+        return -1;
+    uint64_t sum = 0;
+    for (int y = 0; y < GBA_SCREEN_HEIGHT; y++)
+        for (int x = x0; x < x1; x++) {
+            const uint32_t c = f[(size_t)y * pitch + x];
+            sum += ((c & 255) + (c >> 8 & 255) + (c >> 16 & 255)) / 3;
+        }
+    return (int)(sum / ((uint64_t)GBA_SCREEN_HEIGHT * (x1 - x0)));
+}
+
 const uint32_t* Port_WideRenderFrame(int* width)
 {
     const uint32_t* frame = RenderLayout(width);
-    bool black = true;
-    for (int i = 0; i < *width * GBA_SCREEN_HEIGHT && black; i++)
-        black = (frame[i] & 0xFFFFFFu) == 0;
-    sPrevBlack = black;
+    sPrevBlack = sPictureDark;
+    static int trace = -1;
+    if (trace < 0)
+        trace = getenv("FE8_WIDE_TRACE") != NULL;
+    if (trace && *width > GBA_SCREEN_WIDTH) {
+        const int w = *width;
+        int side;
+        if (sLayout.panelWidth > 0)
+            side = MeanLuma(frame, w, w - sLayout.panelWidth, w);
+        else if (sBranch == 'P' || sBranch == 'K')
+            side = (MeanLuma(frame, w, 0, (w - GBA_SCREEN_WIDTH) / 2) +
+                    MeanLuma(frame, w, (w + GBA_SCREEN_WIDTH) / 2, w)) / 2;
+        else
+            side = -1;
+        const int o = sLayout.nativeOrigin >= 0 ? sLayout.nativeOrigin : 0;
+        Port_Log("WIDE f=%llu b=%c lvl=%d eff=%d y=%d side=%d gba=%d origin=%d panel=%d left=%d pal=%d",
+                 (unsigned long long)Port_FrameCount(), sBranch,
+                 sLevel,
+                 (Port_IoRead16(0x50) >> 6) & 3, Port_IoRead16(0x54) & 31, side,
+                 MeanLuma(frame, w, o, o + GBA_SCREEN_WIDTH < w ? o + GBA_SCREEN_WIDTH : w),
+                 sLayout.nativeOrigin, sLayout.panelWidth,
+                 sBranch == 'P' ? MeanLuma(frame, w, 0, o) : -1, sPrevMean);
+    }
     return frame;
+}
+
+// The right bar: both fighters' portraits during a battle animation (when no
+// live map battle card is shown), otherwise the unit panel for `view`.
+static enum PortPanelMode DrawPanel(uint32_t* dst, int panelWidth, const struct PortS2State* view, bool live)
+{
+    const struct PortS2BattleFaces* faces = live ? NULL : Port_S2BattleFaces();
+    if (faces) {
+        Port_UnitPanelDrawBattleFaces(dst, sWidth, panelWidth, view->windowColor, faces);
+        return PORT_PANEL_FORECAST;
+    }
+    return Port_UnitPanelDraw(dst, sWidth, panelWidth, view);
 }
 
 static const uint32_t* RenderLayout(int* width)
@@ -295,7 +522,10 @@ static const uint32_t* RenderLayout(int* width)
     if (sWidth == GBA_SCREEN_WIDTH) {
         sOrigin = -1;
         sLayout.plain = true;
-        return RenderNative(true);
+        sBranch = 'N';
+        const uint32_t* frame = RenderNative(true);
+        sPictureDark = PictureMean(frame, GBA_SCREEN_WIDTH, 0, GBA_SCREEN_WIDTH) <= DARK_MEAN;
+        return frame;
     }
 
     sFrameSet = false;
@@ -314,6 +544,8 @@ static const uint32_t* RenderLayout(int* width)
             sMapWidth = sWidth;
             const uint32_t* frame = RenderWide(sMapWidth, true);
             sLayout.nativeOrigin = sOrigin;
+            UpdateSideLevel(PictureMean(frame, sMapWidth, 0, sMapWidth));
+            sBranch = 'W';
             return frame;
         }
 
@@ -352,10 +584,12 @@ static const uint32_t* RenderLayout(int* width)
             ? RenderNative(true) : RenderWide(sMapWidth, true);
         for (int y = 0; y < GBA_SCREEN_HEIGHT; y++)
             memcpy(sWide + y * sWidth, map + y * sMapWidth, sMapWidth * sizeof(*map));
+        UpdateSideLevel(PictureMean(map, sMapWidth, 0, sMapWidth));
         sLayout.nativeOrigin = sOrigin;
         sLayout.panelWidth = sWidth - sMapWidth;
-        sLayout.mode = Port_UnitPanelDraw(sWide + sMapWidth, sWidth, sLayout.panelWidth, &view);
-        FadeLikeScreen(sWide, sWidth, sMapWidth, sWidth);
+        sLayout.mode = DrawPanel(sWide + sMapWidth, sLayout.panelWidth, &view, live);
+        ShadeSides(sWide, sWidth, sMapWidth, sWidth);
+        sBranch = 'D';
         return sWide;
     }
 
@@ -367,6 +601,7 @@ static const uint32_t* RenderLayout(int* width)
         sMapWidth = Clamp(sWidth - 44, GBA_SCREEN_WIDTH, 248);
         sOrigin = -1;
         const uint32_t* gba = RenderNative(true);
+        UpdateSideLevel(PictureMean(gba, GBA_SCREEN_WIDTH, 0, GBA_SCREEN_WIDTH));
         const int pad = (sMapWidth - GBA_SCREEN_WIDTH) / 2;
         for (int y = 0; y < GBA_SCREEN_HEIGHT; y++) {
             uint32_t* row = sWide + (size_t)y * sWidth;
@@ -380,14 +615,16 @@ static const uint32_t* RenderLayout(int* width)
         blank.windowColor = Port_UnitPanelWindowColor();
         struct PortS2Forecast card;
         unsigned char cardColor;
-        if (Port_MapBattleCard(&card, &cardColor)) {
+        const bool live = Port_MapBattleCard(&card, &cardColor);
+        if (live) {
             blank.forecast = card;
             blank.windowColor = cardColor;
         }
         sLayout.nativeOrigin = pad;
         sLayout.panelWidth = sWidth - sMapWidth;
-        sLayout.mode = Port_UnitPanelDraw(sWide + sMapWidth, sWidth, sLayout.panelWidth, &blank);
-        FadeLikeScreen(sWide, sWidth, sMapWidth, sWidth);
+        sLayout.mode = DrawPanel(sWide + sMapWidth, sLayout.panelWidth, &blank, live);
+        ShadeSides(sWide, sWidth, sMapWidth, sWidth);
+        sBranch = 'B';
         return sWide;
     }
 
@@ -396,27 +633,19 @@ static const uint32_t* RenderLayout(int* width)
     sLayout.plain = true;
     const uint32_t* gba = RenderNative(false);
     const int extra = (sWidth - GBA_SCREEN_WIDTH) / 2;
-
-    // A fully black picture is a fade or forced blank, often between map
-    // frames (e.g. skipping a chapter intro toggles BG3 for a few frames).
-    // Keep it all black rather than flashing the pillars in and out.
-    bool black = true;
-    for (int i = 0; i < GBA_SCREEN_WIDTH * GBA_SCREEN_HEIGHT && black; i++)
-        black = (gba[i] & 0xFFFFFFu) == 0;
-    if (black) {
-        for (int i = 0; i < sWidth * GBA_SCREEN_HEIGHT; i++)
-            sWide[i] = 0xFF000000u;
-        return sWide;
-    }
+    // Black pictures (fades, forced blanks between screens) need no special
+    // case: the side bar level follows a fade down and holds across a cut.
+    UpdateSideLevel(PictureMean(gba, GBA_SCREEN_WIDTH, 0, GBA_SCREEN_WIDTH));
     const int winColor = Port_UnitPanelWindowColor();
     Port_UnitPanelDrawPillar(sWide, sWidth, extra, winColor, true);
     Port_UnitPanelDrawPillar(sWide + extra + GBA_SCREEN_WIDTH, sWidth, sWidth - extra - GBA_SCREEN_WIDTH, winColor, false);
-    FadeLikeScreen(sWide, sWidth, 0, extra);
-    FadeLikeScreen(sWide, sWidth, extra + GBA_SCREEN_WIDTH, sWidth);
+    ShadeSides(sWide, sWidth, 0, extra);
+    ShadeSides(sWide, sWidth, extra + GBA_SCREEN_WIDTH, sWidth);
     for (int y = 0; y < GBA_SCREEN_HEIGHT; y++) {
         uint32_t* row = sWide + (size_t)y * sWidth;
         memcpy(row + extra, gba + (size_t)y * GBA_SCREEN_WIDTH, GBA_SCREEN_WIDTH * sizeof(uint32_t));
     }
     sOverlayDrawn |= Port_MapBattleDraw(sWide, sWidth, extra);
+    sBranch = 'P';
     return sWide;
 }

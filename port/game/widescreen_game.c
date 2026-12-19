@@ -12,6 +12,8 @@
 #include "proc.h"
 #include "bm.h"
 #include "bmmap.h"
+#include "bmlib.h"
+#include "gamecontrol.h"
 #include "port/widescreen.h"
 
 // The tilemaps and tags are rebuilt for every frame: not machine state, so
@@ -19,6 +21,27 @@
 #pragma clang section bss = "" data = ""
 
 extern struct ProcCmd gProc_BMapMain[];
+extern const struct ProcCmd gProcScr_TitleScreen[];
+
+int Port_WideTitleExitFadeLevel(void)
+{
+    const ProcPtr title = Proc_Find(gProcScr_TitleScreen);
+    if (!title)
+        return -1;
+
+    const struct FadeCoreProc* fade = Proc_Find(ProcScr_FadeCore);
+    if (!fade || fade->proc_parent != title || fade->on_end != sub_80141B0)
+        return -1;
+
+    // On idle timeout the same title fade leads to the class reel.
+    const struct GameCtrlProc* game = GetGameControl();
+    if (!game || game->nextAction != GAME_ACTION_EVENT_RETURN)
+        return -1;
+
+    // The title exit subtracts two colour steps per tick over 16 frames.
+    // The fade counter advances from 0 to 0x200 over those same frames.
+    return 256 - fade->counter / 2;
+}
 
 const u16 *Port_BmTilesetConfig(void);
 

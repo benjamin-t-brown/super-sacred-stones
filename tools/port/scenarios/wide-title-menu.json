@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {"source": "new", "slot": 0},
+  "start": {"title": true},
+  "settings": {"game": {"skip_intro": false}},
+  "display": {"widescreen": true, "width": 284, "unit_panel": true},
+  "limits": {"frames": 1500, "step_frames": 1490, "wall_seconds": 45},
+  "steps": [
+    {"id": "boot-a1", "at": {"frame": 60}, "op": "press", "keys": "A", "frames": 3},
+    {"id": "boot-a2", "at": {"frame": 100}, "op": "press", "keys": "A", "frames": 3},
+    {"id": "boot-a3", "at": {"frame": 340}, "op": "press", "keys": "A", "frames": 3},
+    {"id": "boot-a4", "at": {"frame": 380}, "op": "press", "keys": "A", "frames": 3},
+    {"id": "skip-splash", "at": {"frame": 660}, "op": "press", "keys": "S", "frames": 3},
+    {"id": "skip-opening", "at": {"frame": 1000}, "op": "press", "keys": "S", "frames": 3},
+    {"id": "title", "at": {"frame": 1240}, "op": "dump_ppm", "name": "title"},
+    {"id": "open-menu", "at": {"frame": 1250}, "op": "press", "keys": "S", "frames": 3},
+    {"id": "fade-out", "at": {"frame": 1255}, "op": "dump_ppm", "name": "fade-out"},
+    {"id": "black-handoff", "at": {"frame": 1270}, "op": "dump_ppm", "name": "black-handoff"},
+    {"id": "menu", "at": {"frame": 1400}, "op": "dump_ppm", "name": "menu"},
+    {"id": "stop", "at": {"frame": 1490}, "op": "stop"}
+  ],
+  "assertions": [
+    {"id": "black-handoff-pixels", "kind": "ppm", "name": "black-handoff", "width": 284, "height": 160,
+     "sha256": "1a5af91ea86f79793a2e349b2fbd959d2ddedaecd77e1b421ad4ca20b5e455a7"},
+    {"id": "fade-out-pixels", "kind": "ppm", "name": "fade-out", "width": 284, "height": 160,
+     "sha256": "95d8a00065ef2517342d1df1220687dc97ca501d6c609022f99dc2f359d046d7"},
+    {"id": "menu-pixels", "kind": "ppm", "name": "menu", "width": 284, "height": 160,
+     "sha256": "6a500bd70a2adf926c211a658516021cc203d95c30a9b7d82d32ada79a32c28a"},
+    {"id": "title-pixels", "kind": "ppm", "name": "title", "width": 284, "height": 160,
+     "sha256": "7c5a0b466b428c163f44d9fab34c075fc1659ccf0e554ecc295775fbb25b1110"}
+  ]
+}

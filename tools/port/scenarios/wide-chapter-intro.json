@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {"source": "new", "slot": 0},
+  "start": {"chapter_id": 0, "difficulty": "normal"},
+  "display": {"widescreen": true, "width": 284, "unit_panel": true},
+  "limits": {"frames": 1400, "step_frames": 1395, "wall_seconds": 45},
+  "steps": [
+    {"id": "card", "at": {"frame": 200}, "op": "dump_ppm", "name": "card"},
+    {"id": "card-to-map", "at": {"frame": 509}, "op": "dump_ppm", "name": "card-to-map"},
+    {"id": "map-fade-start", "at": {"frame": 542}, "op": "dump_ppm", "name": "map-fade-start"},
+    {"id": "map-fade-in", "at": {"frame": 550}, "op": "dump_ppm", "name": "map-fade-in"},
+    {"id": "stop", "at": {"frame": 1390}, "op": "stop"}
+  ],
+  "assertions": [
+    {"id": "card-to-map-pixels", "kind": "ppm", "name": "card-to-map", "width": 284, "height": 160,
+     "sha256": "1a5af91ea86f79793a2e349b2fbd959d2ddedaecd77e1b421ad4ca20b5e455a7"},
+    {"id": "card-pixels", "kind": "ppm", "name": "card", "width": 284, "height": 160,
+     "sha256": "85bdb51ce0f87905513837c2e78ed7b2598c8e894de324ce5b7f170135c2c636"},
+    {"id": "map-fade-in-pixels", "kind": "ppm", "name": "map-fade-in", "width": 284, "height": 160,
+     "sha256": "f44d7e2618bc5a820641501d8d57107994c24db654e2200075c9c0cba40f93bf"},
+    {"id": "map-fade-start-pixels", "kind": "ppm", "name": "map-fade-start", "width": 284, "height": 160,
+     "sha256": "1a5af91ea86f79793a2e349b2fbd959d2ddedaecd77e1b421ad4ca20b5e455a7"}
+  ]
+}
