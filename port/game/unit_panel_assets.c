@@ -95,6 +95,11 @@ unsigned char Port_WidePanelMapDockable(void)
         !Proc_Find(ProcScr_WorldMapMain);
 }
 
+unsigned char Port_WideChapterIntroActive(void)
+{
+    return Proc_Find(gProcScr_ChapterIntro) != NULL || Proc_Find(gProcScr_ChapterIntroTitleOnly) != NULL;
+}
+
 unsigned char Port_UnitPanelWindowColor(void)
 {
     return gPlaySt.config.windowColor & 3;

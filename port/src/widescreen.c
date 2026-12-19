@@ -216,7 +216,9 @@ static const uint32_t* RenderNative(bool overlay)
 //     screen across a transition instead of blinking, and do not drop again
 //     while the next scene fades in up to them;
 //   - once the palette is steady again the reference resets and the level
-//     eases back to full, but never while the picture itself is (nearly) black.
+//     eases back to full, but never while the picture itself is (nearly) black;
+//   - during the chapter-start animation (chapter number and name) there are
+//     no bars: they fade out and come back with the scene that follows.
 // Every change is rate-limited, so the bars never pop. Brighten fades (to
 // white) are applied exactly on top.
 enum {
@@ -305,7 +307,12 @@ static void UpdateSideLevel(int pictureMean)
     const bool dark = mean <= DARK_MEAN;
     const int titleFade = Port_WideTitleExitFadeLevel();
     int target = sLevel;
-    if (titleFade >= 0) {
+    if (Port_WideChapterIntroActive()) {
+        target = 0;
+        sHeld = false;
+        sPrevBldy = -1;
+        sStableRun = 0;
+    } else if (titleFade >= 0) {
         // Palette colours clip to black at different points in this fade.
         // Follow the fade timer through the final blank instead.
         target = titleFade;

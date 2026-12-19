@@ -23,6 +23,8 @@ unsigned char Port_WidePanelDocked(void);
 unsigned char Port_WidePanelMapDockable(void);
 void Port_WidePanelReset(void);
 unsigned char Port_UnitPanelWindowColor(void);
+/* The chapter-start animation (chapter number and name) is playing. */
+unsigned char Port_WideChapterIntroActive(void);
 
 static inline uint32_t PortPanel_Bgr555(unsigned c)
 {

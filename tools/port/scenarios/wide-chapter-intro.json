@@ -14,12 +14,12 @@
   ],
   "assertions": [
     {"id": "card-to-map-pixels", "kind": "ppm", "name": "card-to-map", "width": 284, "height": 160,
-     "sha256": "b4aa2d03b798dfe1312995b9d505199e859d0fe2d067512a892f8481f52a1e1b"},
+     "sha256": "1a5af91ea86f79793a2e349b2fbd959d2ddedaecd77e1b421ad4ca20b5e455a7"},
     {"id": "card-pixels", "kind": "ppm", "name": "card", "width": 284, "height": 160,
-     "sha256": "714d19d6f6af804e443ce8e229456552e65e1e71b165140f9811d02588fa29f8"},
+     "sha256": "85bdb51ce0f87905513837c2e78ed7b2598c8e894de324ce5b7f170135c2c636"},
     {"id": "map-fade-in-pixels", "kind": "ppm", "name": "map-fade-in", "width": 284, "height": 160,
-     "sha256": "f28697b60e2c7720c0ce5b9e39114a3a4be0598a701fe93e32586e72cce4b00c"},
+     "sha256": "f44d7e2618bc5a820641501d8d57107994c24db654e2200075c9c0cba40f93bf"},
     {"id": "map-fade-start-pixels", "kind": "ppm", "name": "map-fade-start", "width": 284, "height": 160,
-     "sha256": "b4aa2d03b798dfe1312995b9d505199e859d0fe2d067512a892f8481f52a1e1b"}
+     "sha256": "1a5af91ea86f79793a2e349b2fbd959d2ddedaecd77e1b421ad4ca20b5e455a7"}
   ]
 }
