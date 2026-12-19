@@ -290,9 +290,11 @@ static const uint32_t* RenderLayout(int* width)
     sOverlayDrawn = false;
     sLayout.panelWidth = 0;
     sLayout.mode = PORT_PANEL_NONE;
+    sLayout.plain = false;
     sLayout.nativeOrigin = (sWidth - GBA_SCREEN_WIDTH) / 2;
     if (sWidth == GBA_SCREEN_WIDTH) {
         sOrigin = -1;
+        sLayout.plain = true;
         return RenderNative(true);
     }
 
@@ -391,6 +393,7 @@ static const uint32_t* RenderLayout(int* width)
 
     // Away from the battle map: the GBA picture centered with matching textured bevel pillars.
     sOrigin = -1;
+    sLayout.plain = true;
     const uint32_t* gba = RenderNative(false);
     const int extra = (sWidth - GBA_SCREEN_WIDTH) / 2;
 
