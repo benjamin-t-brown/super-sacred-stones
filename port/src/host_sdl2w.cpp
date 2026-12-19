@@ -2197,7 +2197,8 @@ void Port_HostShutdown(void)
 // scenario on a difference and writes both images and the diff. `exact` is the
 // fallback check (the software frame went through the target unchanged).
 #ifdef FE8_TEST_HARNESS
-static void GpuOracleCompare(const uint32_t* abgr, int width, bool fallbackCheck)
+static void GpuOracleCompare(const uint32_t* abgr, int width, bool fallbackCheck, const GpuPlan* plan, int origin,
+                            const uint32_t* overlay)
 {
     std::vector<uint32_t> gpuPixels;
     int gw = 0;
@@ -2209,8 +2210,18 @@ static void GpuOracleCompare(const uint32_t* abgr, int width, bool fallbackCheck
     GpuDiff diff;
     // A software upload must come back unchanged; GPU-drawn pixels get the
     // design's per-channel tolerance.
-    Gpu_CompareFrames(abgr, gpuPixels.data(), width, GPU_LINES, fallbackCheck ? 0 : GPU_TOLERANCE,
-                      diffPixels.data(), &diff);
+    // Only the pixels a colour effect can change get the blend tolerance.
+    static uint8_t blend[GPU_PICTURE_WIDTH * GPU_LINES];
+    if (!fallbackCheck) {
+        Gpu_BlendMask(Gpu_Snapshot(), plan, blend);
+        // CPU overlay pixels are opaque and drawn last: they stay exact.
+        for (int y = 0; overlay && y < GPU_LINES; y++)
+            for (int x = 0; x < GPU_PICTURE_WIDTH; x++)
+                if (origin + x < width && (overlay[y * width + origin + x] >> 24))
+                    blend[y * GPU_PICTURE_WIDTH + x] = 0;
+    }
+    Gpu_CompareFramesMasked(abgr, gpuPixels.data(), width, GPU_LINES, fallbackCheck ? 0 : plan->tolerance, origin,
+                            fallbackCheck ? nullptr : blend, diffPixels.data(), &diff);
     Gpu_StatsOracle(diff.pixelsOff != 0, fallbackCheck);
     if (!diff.pixelsOff)
         return;
@@ -2239,15 +2250,14 @@ static bool GpuFrame(const uint32_t* abgr, int width, const PortWideLayout& layo
     static GpuPlan plan;
     if (!sGpuEnabled)
         return false;
-    // Frames the host composes on the CPU beyond the pillars (black map edges,
-    // the unit panel, map battle overlays) stay on the software path until the
-    // GPU path draws them.
-    // The widescreen pillars around a plain GBA picture are composed on the CPU;
-    // the GPU path draws the picture into them.
-    const bool plainWide = width != GBA_SCREEN_WIDTH && layout.plain && layout.nativeOrigin >= 0 &&
-                           layout.nativeOrigin + GBA_SCREEN_WIDTH <= width;
-    const int origin = plainWide ? layout.nativeOrigin : 0;
-    const bool cpuComposed = layout.overlay || layout.panelWidth != 0 || (width != GBA_SCREEN_WIDTH && !plainWide);
+    // The GPU draws the GBA picture's 240 columns at the layout's native origin.
+    // Everything the CPU composes (widescreen map columns, pillars, the unit
+    // panel, black map edges) and everything it draws over the picture (threat
+    // arrows, danger badges, map battle stats) is the overlay, drawn last.
+    const bool wide = width != GBA_SCREEN_WIDTH;
+    const int origin = wide ? layout.nativeOrigin : 0;
+    const uint32_t* overlay = Port_WideOverlay();
+    const bool cpuComposed = origin < 0 || origin + GBA_SCREEN_WIDTH > width || (wide && !overlay);
     bool supported = Gpu_PlanFrame(Gpu_Snapshot(), cpuComposed, &plan);
     if (sGpuBreak && !supported) {
         // Test hook: pretend the GPU path supports this frame.
@@ -2257,8 +2267,7 @@ static bool GpuFrame(const uint32_t* abgr, int width, const PortWideLayout& layo
         plan.backdrop[0] = 0xFF000000u;
         supported = true;
     }
-    bool drawn = supported && (!plainWide || gpu::UploadSoftware(sRenderer, width, abgr)) &&
-                 gpu::Draw(sRenderer, width, origin, *Gpu_Snapshot(), plan, sGpuBreak);
+    bool drawn = supported && gpu::Draw(sRenderer, width, origin, *Gpu_Snapshot(), plan, sGpuBreak, overlay);
     const int drawReason = supported && !drawn ? gpu::DrawFallbackReason() : GPU_FB_NONE;
     Gpu_StatsFrame(&plan, drawn, drawReason);
 #ifdef FE8_TEST_HARNESS
@@ -2268,14 +2277,14 @@ static bool GpuFrame(const uint32_t* abgr, int width, const PortWideLayout& layo
         Harness_GpuCheckpoint(drawn, drawn ? "none" : Gpu_FallbackName(supported ? drawReason : plan.reason));
     const bool oracle = sGpuOracle && Harness_Active() && !Harness_Status();
     if (drawn && oracle) {
-        GpuOracleCompare(abgr, width, false);
+        GpuOracleCompare(abgr, width, false, &plan, origin, overlay);
         return true;
     }
     // Software frames are checked on captures and every 16th frame, so a run
     // that never captures still reaches a pixel comparison.
     if (!drawn && oracle && (capture || Port_FrameCount() % 16 == 0)) {
         if (gpu::UploadSoftware(sRenderer, width, abgr))
-            GpuOracleCompare(abgr, width, true);
+            GpuOracleCompare(abgr, width, true, &plan, origin, nullptr);
         else
             Harness_Fail(3, "gpu oracle: cannot draw the software frame into the GPU target: %s", SDL_GetError());
         return wantRing;

@@ -100,6 +100,7 @@ Menu options (page: option):
 | Video: Effect (None / LCD / CRT, render targets) | Works |
 | Video: Widescreen (Off / Auto / 16:10 / 16:9 / 2:1) | Works |
 | Video: Widescreen unit panel, Threat indicators, Map battle stats | Works |
+| Video: GPU renderer (checkbox; off = software picture) | Works |
 | Video: Vertical sync (`SDL_RenderSetVSync`) | Works |
 | Video: Match the game speed to the display, Blend frames, pacing status text | Works |
 | Sound and speed: Volume, Fast forward Speed, Hold/Toggle | Works |
@@ -136,6 +137,7 @@ Hotkeys and controller combos:
 | Key | Status |
 | --- | --- |
 | `[video]` `window_scale`, `fullscreen`, `vsync`, `integer_scaling`, `smooth_scaling`, `filter`, `sync_to_display`, `frame_blend`, `widescreen`, `widescreen_unit_panel`, `engage_indicators`, `map_battle_stats` | Works |
+| `[video]` `gpu_renderer` (default `true`; `false` draws the software picture; `FE8_GPU=0/1` overrides) | Works |
 | `[video]` `second_screen` | Dropped by design (ignored on load, left out when settings.ini is rewritten) |
 | `[game]` `skip_intro` | Works |
 | `[rumble]` `gamepad`, `strength` | Works |

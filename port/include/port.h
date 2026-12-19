@@ -108,6 +108,14 @@ PortWideLayout Port_WideLastLayout(void);
 void Port_WideResetLayout(void);
 // Renders this frame's picture; *width is its width (Port_WideWidth()).
 const uint32_t* Port_WideRenderFrame(int* width);
+// What the CPU composed around and over the GBA picture this frame, as a frame-wide
+// x 160 ABGR image with alpha 0 where the GPU picture shows through: the 240 picture
+// columns hold only what the CPU drew over them (threat arrows, danger badges, map
+// battle stats), the columns outside them (widescreen extra columns, unit panel,
+// pillars, portraits) are opaque. NULL when there is nothing (a native-width frame
+// with no CPU drawing) or no picture was captured. Only built while the GPU
+// renderer is on; it is drawn last, over the GPU picture.
+const uint32_t* Port_WideOverlay(void);
 #if defined(__vita__) && defined(FE8_VITA_TEST)
 void Port_WideSkipFrame(void);
 #endif

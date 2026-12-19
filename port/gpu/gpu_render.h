@@ -21,17 +21,27 @@ namespace gpu {
 // skipped presentation never replaces a good picture.
 
 // Draws the planned bands into the pending target, the 240 pixel GBA picture at
-// column `origin` of a `width` wide frame (the columns outside it keep what the
-// target holds: for a widescreen frame the caller first puts the CPU-composed
-// pillars there with UploadSoftware): the backdrop, then the text
-// BG layers by priority from cached per-layer textures. `corrupt` is the oracle's
+// column `origin` of a `width` wide frame (a wider frame is cleared to black first:
+// the columns outside the picture come from the overlay): the backdrop, then the text
+// BG layers and sprites by priority from cached textures, with alpha blends,
+// brightness fades and semi-transparent sprites where they can be exact. `corrupt` is the oracle's
 // test hook: the output is deliberately wrong. Returns false on any renderer
 // error (the frame then falls back to the software picture). Leaves the
 // renderer's target unset.
-bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snapshot, const GpuPlan& plan, bool corrupt);
+//
+// `overlay` (width x 160 ABGR, alpha 0 where the picture shows through, or null):
+// what the CPU composed around and over the picture (widescreen columns, unit
+// panel, threat arrows, danger badges, map battle stats); it is drawn last.
+bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snapshot, const GpuPlan& plan, bool corrupt,
+          const uint32_t* overlay);
 
-// Why the last Draw returned false: GPU_FB_SPRITE_ORDER or GPU_FB_RENDERER.
+// Why the last Draw returned false (GPU_FB_*).
 int DrawFallbackReason();
+
+#ifdef FE8_GPU_RENDER_TEST
+// Fail one texture-state setter after this many successful setter calls.
+void FailTextureStateAfter(int successfulCalls);
+#endif
 
 // Puts the software frame into the pending target instead (a frame the GPU
 // path does not draw but that must live in the targets: frame blending and the

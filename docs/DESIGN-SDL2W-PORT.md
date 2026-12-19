@@ -199,15 +199,15 @@ index first). Backdrop colour first.
 | BG scroll, flips, priority | source rects, flip flags, draw order | yes |
 | 4bpp/8bpp tiles, palettes | CPU conversion into cached textures | yes |
 | WIN0/WIN1 rectangles | per-layer clip rectangles | yes |
-| Alpha blend (BLDCNT/BLDALPHA), EVA+EVB=16 | 1st-target layers drawn with alpha EVA/16 over what is below | yes when the layer below is a 2nd target, else approximated |
-| Alpha blend, EVA+EVB≠16 | additive passes into a render target | approximated |
+| Alpha blend (BLDCNT/BLDALPHA), EVA+EVB=16 | 1st-target layers drawn with alpha EVA/16 over what is below | yes when every layer below is a 2nd target (or none is), else approximated |
+| Alpha blend, EVA+EVB≠16 | one blend pass (alpha 1-EVB/16) plus one additive pass ((EVA+EVB-16)/16); EVA+EVB<16 stays software | yes for EVA+EVB≥16 |
 | Brightness fade (BLDY) | black/white rectangle at EVY/16 after the target layers | yes when targets are contiguous in draw order |
 | Semi-transparent sprites | sprite drawn with alpha EVA/16 | as alpha blend |
 | Affine sprites and BG2 | `SDL_RenderGeometry` quads | yes up to sampling |
 | HBlank per-line changes | bands | yes |
 | Mosaic | render to a downscaled target, nearest upscale | approximated |
 | OBJ window | mask texture with modulate blending | approximated |
-| 5-bit colour precision | 8-bit blending | ±1 per channel |
+| 5-bit colour precision | 8-bit blending | ±10 per channel only on affected pixels (`GPU_TOLERANCE_BLEND`: the PPU truncates to 5 bits, one step is 8), ±1 elsewhere |
 
 **Fallback, during development only.** Until phase 5 a classifier inspects
 each band; anything the GPU path does not implement yet renders that frame
@@ -250,18 +250,12 @@ listed approximation). Scenarios fail on unexplained differences.
   software frame is uploaded as before. Frame blending mixes the current and
   previous target of the ring: with a GPU-enabled run and blending on, a frame
   the GPU path does not draw is uploaded into the ring (`UploadSoftware`) so
-  GPU and fallback frames blend alike. A frame the host composes on the CPU
-  (unit panel, map battle stats, black map edges and any wide frame whose
-  picture is not the plain GBA picture) always falls back until the GPU path
-  draws those columns itself. A widescreen frame away from the battle map is
-  the plain GBA picture centered between host-composed pillars
-  (`PortWideLayout.plain`): the CPU frame is uploaded into the target (the
-  pillars) and the GPU draws the 240 pixel picture on top of it at
-  `nativeOrigin`, clipped to those columns. A forced-blank frame is recorded with its 160 constant
-  lines (no scanline callbacks are replayed) and classified unsupported.
+  GPU and fallback frames blend alike. (A widescreen frame is the GPU picture plus
+  the frame-wide overlay, see "Overlays and widescreen" below.)
   Every renderer call that decides the target's content is checked; an error
   restores the renderer state and the frame falls back.
-- Classifier today: a band is GPU-drawn when it is the backdrop colour alone
+- Classifier (historical, R9-01/R9-02; the current rules are the R9-04 notes below: windows,
+  OBJ, colour effects and semi-transparent sprites are drawn now): a band is GPU-drawn when it is the backdrop colour alone
   (no BG/OBJ layer, no forced blank, BLDCNT does not fade the backdrop), or
   (R9-02) mode 0 with text BGs only: no OBJ, no windows, no BG mosaic and no
   colour effect that can change a pixel (effect 0, brighten/darken of nothing
@@ -298,7 +292,121 @@ listed approximation). Scenarios fail on unexplained differences.
   rectangle. With sprites on, a colour effect is only a no-op when no sprite or
   backdrop first target exists.
 
-**Switches.** `[video] gpu_renderer = true|false` (default `false` until R9-04)
+- Colour effects (R9-04, `PlanRegion` in `gpu_render.cpp`; `Gpu_ClassifyBand` no
+  longer rejects effects, the renderer decides per window region and reports
+  `color_effect`): alpha blends with every layer below a 2nd target (the layers
+  below a BG that covers the whole band, found from the layer cache's
+  fully-opaque cells, are ignored), semi-transparent sprites as forced first
+  targets (blended sprites must not overlap other sprites: `sprite_order`), the
+  backdrop as first+second target (its colour is computed), and BLDY fades as a
+  black or white (248) rectangle after the topmost target layer when every
+  layer under it that can show (down to the highest one that covers the whole
+  band, else the backdrop too) is a first target. Sprites the host tints
+  (threat indicators' effective-weapon highlight) get a tinted palette
+  (`GpuSnapshot.objTint`). Blends and fades that can use a tinted OBJ fall back
+  as `color_effect` because the PPU quantizes the tint to five bits before
+  applying the effect, including alpha with EVA=16 and EVB=0. More than one
+  blended layer in a region, a mix of 2nd-target and other layers below,
+  EVA+EVB<16 and fades with a non-target layer that can show below the topmost
+  target stay on the software path.
+- Overlays and widescreen (R9-04): the GPU draws the GBA picture's 240 columns
+  at `nativeOrigin` into a target cleared to black; everything the CPU composes
+  goes into one frame-wide transparent overlay that `Draw` uploads and draws last
+  (`Port_WideOverlay()`, built by `BuildOverlay` in `widescreen.c`). Outside the
+  picture columns (widescreen extra columns, black map edges, unit panel,
+  pillars, battle portraits, with `UpdateSideLevel`/`ShadeSides` shading, all
+  drawn by the unchanged CPU code) the overlay is the finished frame, opaque. Over
+  the picture it holds only what the CPU drew on it (threat arrows, danger
+  badges, map battle stats) with explicit coverage: `CapturePicture` marks every
+  picture pixel alpha 0xFE, the drawers write opaque colours, and a pixel that is
+  opaque again was drawn over (also when it ended up the PPU's colour); the alpha
+  is restored afterwards, so the software frame is unchanged. A frame whose
+  picture was not captured stays on the software path (`cpu_composed`).
+- Oracle tolerance: +/-1 per channel everywhere except the pixels a colour effect
+  can actually change (`Gpu_BlendMask`, a per-pixel model of the PPU's layer order:
+  enabled, window-visible, opaque text BG and sprite pixels are ordered by priority;
+  a pixel gets +/-10 when its top layer is a first target (or a semi-transparent
+  sprite) and, for alpha, the layer below it is a second target, or for a fade
+  EVY is not 0; pixels in a window without the effect flag, EVA=16/EVB=0, disabled
+  or hidden first targets and CPU overlay pixels (opaque, drawn last) stay at +/-1).
+  Negative controls in `gpu_test`: no-op effects, a disabled first target, a
+  first target hidden under an opaque non-target BG, a window without the effect
+  flag and a semi-transparent sprite inside such a window all give an empty mask,
+  and an error of 3 outside the mask of a frame that has an effect elsewhere is
+  reported.
+- Layer cache: the layers prepared for a region are pinned until it is drawn, so
+  a later layer of the same region cannot recycle them (regression in
+  `gpu_render_test`: nine bands, 18 configurations, 8 slots).
+- Texture state: blend and alpha setup or reset failures reject the pending GPU
+  frame as `renderer`. An invalid layer, sprite or overlay texture is discarded
+  so the next GPU frame can recreate it. `gpu_render_test` injects failures and
+  checks that they leave the published targets intact.
+- Gate result (EU build, windows-harness preset, `--oracle --jobs 2`, all 41
+  in-scope runs of the 37 scenario files, 212,546 comparisons with 0 mismatches
+  across the full frame including the overlay): map, menu, dialogue and map-battle
+  scenarios are 87-94 % GPU frames; the title menu 74.8 %, class reels 64.2 %,
+  prologue-to-ch3 83.8 %. The two suspend/resume runs with 33-49 frames or none
+  are too short to say anything. Fallback causes observed (frames by cause, per
+  scenario below): `mode` (affine BG2 / mode 2-5 scenes: world map, battle
+  backgrounds), `sprite_mode` (affine or double-size sprites), `color_effect`
+  (blends the renderer cannot make exact: mixed 2nd-target and other layers
+  below, EVA+EVB<16, two blended layers), `sprite_order` (the priority quirk),
+  `obj_window` (class reel only). Not observed in this sweep, still unsupported
+  (phase 5): `midframe` (HBlank palette / DISPCNT changes), `bg_mosaic`,
+  `forced_blank`.
+
+| scenario | GPU / total frames | share | fallback frames by cause | oracle mismatches |
+|---|---|---|---|---|
+| animated-battle | 6922 / 7400 | 93.5 % | sprite_mode 184, color_effect 139, sprite_order 84, mode 71 | 0 |
+| effective-weapon | 3544 / 3886 | 91.2 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
+| eu-battle-popup-it | 7022 / 7500 | 93.6 % | sprite_mode 184, color_effect 139, sprite_order 84, mode 71 | 0 |
+| eu-class-reel | 8992 / 14000 | 64.2 % | sprite_order 1742, mode 1354, color_effect 942, sprite_mode 670, obj_window 300 | 0 |
+| eu-class-reel-es | 8986 / 14000 | 64.2 % | sprite_order 1742, mode 1354, color_effect 942, sprite_mode 676, obj_window 300 | 0 |
+| eu-class-reel-wide | 8992 / 14000 | 64.2 % | sprite_order 1742, mode 1354, color_effect 942, sprite_mode 670, obj_window 300 | 0 |
+| eu-item-popups-it | 3962 / 4542 | 87.2 % | color_effect 241, sprite_mode 216, mode 71, sprite_order 52 | 0 |
+| eu-juna-fruit-popup | 4436 / 5000 | 88.7 % | color_effect 225, sprite_mode 216, mode 71, sprite_order 52 | 0 |
+| eu-stat-booster-popup | 4436 / 5000 | 88.7 % | color_effect 225, sprite_mode 216, mode 71, sprite_order 52 | 0 |
+| map-anim-combat | 4226 / 4600 | 91.9 % | color_effect 171, sprite_mode 132, mode 71 | 0 |
+| map-anim-stats-4x3 | 4258 / 4600 | 92.6 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
+| map-anim-stats-layout-4x3 | 5658 / 6000 | 94.3 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
+| map-anim-stats-layout-undocked | 5658 / 6000 | 94.3 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
+| map-anim-stats-long-range-native | 4249 / 4600 | 92.4 % | sprite_mode 141, color_effect 139, mode 71 | 0 |
+| map-anim-stats-long-range-undocked | 4249 / 4600 | 92.4 % | sprite_mode 141, color_effect 139, mode 71 | 0 |
+| map-anim-stats-monster-stone | 4258 / 4600 | 92.6 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
+| map-anim-stats-nocounter | 4258 / 4600 | 92.6 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
+| map-anim-stats-pose-4x3 | 3849 / 4200 | 91.6 % | sprite_mode 141, color_effect 139, mode 71 | 0 |
+| map-anim-stats-pose-undocked | 3849 / 4200 | 91.6 % | sprite_mode 141, color_effect 139, mode 71 | 0 |
+| map-anim-stats-restore | 5126 / 5500 | 93.2 % | color_effect 171, sprite_mode 132, mode 71 | 0 |
+| map-anim-stats-wide-panel | 4258 / 4600 | 92.6 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
+| prologue-to-ch3-eirika | 36893 / 44019 | 83.8 % | color_effect 4002, mode 1484, sprite_mode 992, sprite_order 648 | 0 |
+| resume-suspend | 33 / 33 | 100.0 % | none | 0 |
+| resume-suspend-wrong-slot | 0 / 0 | 0.0 % | none | 0 |
+| savestate-combo | 3658 / 4000 | 91.5 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
+| sdl-display-menu | 3888 / 4230 | 91.9 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
+| sdl-menu-parity | 3838 / 4180 | 91.8 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
+| suspend-save | 3523 / 3865 | 91.2 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
+| vita-animated-battle | 4222 / 4700 | 89.8 % | sprite_mode 184, color_effect 139, sprite_order 84, mode 71 | 0 |
+| vita-battle-counter | 6074 / 6500 | 93.5 % | sprite_mode 214, color_effect 139, mode 71, sprite_order 2 | 0 |
+| vita-battle-levelup | 5370 / 5900 | 91.0 % | sprite_mode 236, color_effect 139, sprite_order 84, mode 71 | 0 |
+| vita-display-danger | 4458 / 4800 | 92.9 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
+| vita-display-panel | 4458 / 4800 | 92.9 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
+| vita-display-parity | 4458 / 4800 | 92.9 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
+| vita-display-threat | 4458 / 4800 | 92.9 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
+| vita-help-box | 3685 / 4198 | 87.8 % | sprite_mode 303, color_effect 139, mode 71 | 0 |
+| vita-map-animation-battle | 4226 / 4600 | 91.9 % | color_effect 171, sprite_mode 132, mode 71 | 0 |
+| vita-resume-prologue | 49 / 49 | 100.0 % | none | 0 |
+| vita-suspend-prologue | 3536 / 3878 | 91.2 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
+| wide-chapter-intro | 1218 / 1390 | 87.6 % | mode 71, sprite_mode 70, sprite_order 31 | 0 |
+| wide-title-menu | 1115 / 1490 | 74.8 % | sprite_order 257, color_effect 118 | 0 |
+
+- Phase 5 still needs: affine BG2 and affine/double-size sprites, mosaic, OBJ
+  window, per-pixel mixed-target blends (a 1st-target layer over a mix of 2nd-target
+  and other layers, two blended layers, EVA+EVB<16), colour effects on tinted OBJ,
+  fades that leave a non-target layer below, the sprite priority quirk, mid-frame
+  palette changes (none seen in the gate sweep), forced blank frames, and then
+  removing the fallback.
+
+**Switches.** `[video] gpu_renderer = true|false` (default `true` since R9-04; `false` is the software picture)
 and `FE8_GPU=0|1` (overrides the setting). `Port_Log` and, in scenario runs,
 the trace record `{"type":"gpu",...}` (and `result.json` `gpu`) report frames,
 GPU frames and share, bands (total, max, multi-band frames) and the oracle's
@@ -310,8 +418,8 @@ frame is presented (zero frames, 0 %).
 `test_harness.py --target sdl --oracle`, which also sets `FE8_GPU=1`; `--gpu`
 turns the renderer on without the oracle). Every GPU-drawn frame is read back
 from the target with `SDL_RenderReadPixels` and compared with the software
-frame, RGB per channel, tolerance +/-1 (`GPU_TOLERANCE`, the 5-bit versus 8-bit
-blending difference; the backdrop is exact). On every *captured* frame that the GPU path does not draw, the software
+frame, RGB per channel, tolerance +/-1 (`GPU_TOLERANCE`), raised to +/-10 only on the
+pixels a colour effect can change, per pixel (the 5-bit versus 8-bit blending difference). On every *captured* frame that the GPU path does not draw, the software
 frame is sent through the same target (`UploadSoftware`), read back and
 compared exactly (counted as `oracle_fallback_frames`), so the target and
 readback path is exercised for every capture. The runner prints the number of

@@ -25,6 +25,12 @@ void Gpu_SnapshotBegin(void)
 {
     sSnapshot.valid = false;
     sSnapshot.linesSeen = 0;
+    memset(sSnapshot.objTint, 0, sizeof(sSnapshot.objTint));
+}
+
+void Gpu_SnapshotObjTint(const bool *tinted)
+{
+    memcpy(sSnapshot.objTint, tinted, sizeof(sSnapshot.objTint));
 }
 
 // DISPSTAT (0x04) and VCOUNT (0x06) are not part of the picture.
@@ -83,47 +89,6 @@ static uint16_t Reg16(const GpuBand *band, int offset)
     return (uint16_t)(band->regs.io[offset] | (band->regs.io[offset + 1] << 8));
 }
 
-// True when BLDCNT cannot change a pixel of this band (no sprites, no windows):
-// no effect, no first target on screen, or an alpha blend whose first-target
-// layers have no second target below them.
-static bool EffectIsNoOp(const GpuBand *band)
-{
-    const uint16_t dispcnt = Reg16(band, 0), bldcnt = Reg16(band, 0x50);
-    const int effect = (bldcnt >> 6) & 3, first = bldcnt & 0x3F, second = (bldcnt >> 8) & 0x3F;
-    int prio[4];
-
-    if (effect == 0)
-        return true;
-    if (effect != 1 && (Reg16(band, 0x54) & 0x1F) == 0)
-        return true; // brighten/darken by 0
-    if (dispcnt & 0x1000) {
-        // Sprites sit at a priority of their own per pixel: only an effect with
-        // no enabled first target at all (and no backdrop one) is a no-op.
-        if ((first & (1 << 4)) || (first & (1 << 5)))
-            return false;
-        if (effect == 1 && (second & (1 << 4)))
-            return false;
-    }
-    for (int bg = 0; bg < 4; bg++)
-        prio[bg] = Reg16(band, 8 + bg * 2) & 3;
-    for (int a = 0; a < 4; a++) {
-        if (!(dispcnt & (0x100 << a)) || !(first & (1 << a)))
-            continue;
-        if (effect != 1)
-            return false;
-        if (second & (1 << 5))
-            return false; // the backdrop is below everything
-        for (int b = 0; b < 4; b++) {
-            const bool below = prio[b] > prio[a] || (prio[b] == prio[a] && b > a);
-            if (below && (dispcnt & (0x100 << b)) && (second & (1 << b)))
-                return false;
-        }
-    }
-    // The backdrop as a first target is blended wherever no BG pixel covers it
-    // (and, for an alpha blend, with itself as the second target): not done yet.
-    return !(first & (1 << 5));
-}
-
 const char *Gpu_FallbackName(int reason)
 {
     static const char *const names[GPU_FB_COUNT] = {
@@ -133,8 +98,8 @@ const char *Gpu_FallbackName(int reason)
     return reason >= 0 && reason < GPU_FB_COUNT ? names[reason] : "unknown";
 }
 
-// The sprites of a band must be regular ones: no affine or double-size, no
-// semi-transparent or OBJ-window mode, no mosaic. Only sprites that touch one
+// The sprites of a band must be regular or semi-transparent ones: no affine or
+// double-size, no OBJ-window mode, no mosaic. Only sprites that touch one
 // of the band's lines count.
 static bool ObjSupported(const GpuSnapshot *snapshot, const GpuBand *band)
 {
@@ -169,8 +134,8 @@ static bool ObjSupported(const GpuSnapshot *snapshot, const GpuBand *band)
             x -= 512;
         if (x + w <= 0)
             continue; // entirely off the left edge (x >= 240 wrapped negative above)
-        if (affine || ((attr0 >> 10) & 3) != 0)
-            return false;
+        if (affine || ((attr0 >> 10) & 3) >= 2)
+            return false; // affine, OBJ window (semi-transparent sprites are drawn)
         if (mosaicOn && (attr0 & 0x1000))
             return false;
     }
@@ -180,30 +145,23 @@ static bool ObjSupported(const GpuSnapshot *snapshot, const GpuBand *band)
 // GPU_FB_NONE when the GPU path draws this band, else why not.
 static int ClassifyBand(const GpuBand *band, uint32_t *backdropAbgr)
 {
-    enum { FORCED_BLANK = 1 << 7, BGS = 0xF << 8, OBJWIN = 1 << 15, LAYERS = 0x1F << 8, BLDCNT = 0x50 };
+    enum { FORCED_BLANK = 1 << 7, BGS = 0xF << 8, OBJWIN = 1 << 15, LAYERS = 0x1F << 8 };
     const uint16_t dispcnt = Reg16(band, 0);
-    const uint16_t bldcnt = Reg16(band, BLDCNT);
 
     if (dispcnt & FORCED_BLANK)
         return GPU_FB_FORCED_BLANK;
-    if (!(dispcnt & LAYERS)) {
-        // Nothing but the backdrop: no BG, no OBJ. A fade or blend with the
-        // backdrop as first target changes its colour: not done yet.
-        if ((bldcnt & 0xC0) != 0 && (bldcnt & (1 << 5)) != 0)
-            return GPU_FB_COLOR_EFFECT;
-    } else {
+    if (dispcnt & LAYERS) {
         // Text BGs only: mode 0, or mode 1 with its affine BG2 off (BG3 does
         // not exist in mode 1, so an enabled BG3 there stays on the software
-        // path); no OBJ window or visible colour effect, and no BG mosaic.
-        // Sprites (checked against the OAM by Gpu_PlanFrame) and the WIN0/WIN1
-        // rectangles are drawn.
+        // path); no OBJ window and no BG mosaic. Sprites (checked against the
+        // OAM by Gpu_PlanFrame), the WIN0/WIN1 rectangles and the colour
+        // effects are drawn (gpu_render.cpp decides per window region whether
+        // the effect is one it can draw exactly).
         const int mode = dispcnt & 7;
         if (mode > 1 || (mode == 1 && (dispcnt & (0x400 | 0x800))))
             return GPU_FB_MODE;
         if (dispcnt & OBJWIN)
             return GPU_FB_OBJ_WINDOW;
-        if (!EffectIsNoOp(band))
-            return GPU_FB_COLOR_EFFECT;
         for (int bg = 0; bg < 4; bg++)
             if ((dispcnt & BGS & (0x100 << bg)) && (Reg16(band, 8 + bg * 2) & (1 << 6)))
                 return GPU_FB_BG_MOSAIC;
@@ -224,9 +182,11 @@ bool Gpu_PlanFrame(const GpuSnapshot *snapshot, bool overlay, GpuPlan *plan)
     plan->bandCount = 0;
     plan->allSupported = false;
     plan->reason = GPU_FB_NO_SNAPSHOT;
+    plan->tolerance = GPU_TOLERANCE;
     if (!snapshot->valid)
         return false;
     plan->bandCount = Gpu_BuildBands(snapshot->line, GPU_LINES, plan->band, GPU_MAX_BANDS);
+    plan->tolerance = GPU_TOLERANCE;
     plan->allSupported = !overlay;
     plan->reason = overlay ? GPU_FB_CPU_COMPOSED : GPU_FB_NONE;
     // The software PPU builds its colours from the palette as it is at the end
@@ -251,8 +211,197 @@ bool Gpu_PlanFrame(const GpuSnapshot *snapshot, bool overlay, GpuPlan *plan)
     return plan->allSupported;
 }
 
-void Gpu_CompareFrames(const uint32_t *software, const uint32_t *gpu, int width, int height, int tolerance,
-                       uint32_t *diff, GpuDiff *result)
+// Window flags (WININ/WINOUT bits) of pixel (x, y) in a band; 0x3F without windows.
+static uint16_t WindowFlags(const GpuBand *band, int x, int y)
+{
+    const uint16_t dispcnt = Reg16(band, 0);
+    const bool win0 = (dispcnt & 0x2000) != 0, win1 = (dispcnt & 0x4000) != 0;
+
+    if (!(win0 || win1 || (dispcnt & 0x8000)))
+        return 0x3F;
+    const uint16_t winin = Reg16(band, 0x48);
+    uint16_t flags = Reg16(band, 0x4A);
+    for (int w = 1; w >= 0; w--) { // WIN0 has priority over WIN1
+        if (!(w ? win1 : win0))
+            continue;
+        const uint16_t h = Reg16(band, 0x40 + w * 2), v = Reg16(band, 0x44 + w * 2);
+        const int x1 = h >> 8, x2 = h & 0xFF, y1 = v >> 8, y2 = v & 0xFF;
+        const bool xin = x1 <= x2 ? (x >= x1 && x < x2) : (x >= x1 || x < x2);
+        const bool yin = y1 <= y2 ? (y >= y1 && y < y2) : (y >= y1 || y < y2);
+        if (xin && yin)
+            flags = (uint16_t)(winin >> (w * 8));
+    }
+    return flags;
+}
+
+// True when the OBJ pixel (column sx, row sy of the sprite, before flips) is opaque.
+static bool SpriteOpaque(const GpuSnapshot *snapshot, uint16_t attr0, uint16_t attr1, uint16_t attr2, int w, int h,
+                         int dispcnt, int sx, int sy)
+{
+    if (attr1 & 0x1000)
+        sx = w - 1 - sx;
+    if (attr1 & 0x2000)
+        sy = h - 1 - sy;
+    const bool eight = (attr0 & 0x2000) != 0;
+    const int tile = attr2 & 0x3FF, tw = w / 8;
+    const int row = sy / 8, col = sx / 8;
+    const int stride = (dispcnt & 0x40) ? tw * (eight ? 2 : 1) : 32;
+    const int index = tile + row * stride + col * (eight ? 2 : 1);
+    const uint32_t base = 0x10000u + (uint32_t)(index & 0x3FF) * 32u;
+    const int px = sx & 7, py = sy & 7;
+    uint32_t addr = eight ? base + (uint32_t)(py * 8 + px) : base + (uint32_t)(py * 4 + px / 2);
+
+    if (addr >= GPU_VRAM_BYTES)
+        return false;
+    const uint8_t v = snapshot->vram[addr];
+    return eight ? v != 0 : (((px & 1) ? v >> 4 : v & 0xF) != 0);
+}
+
+// True when the text BG `bg` has an opaque pixel at screen position (x, y) of
+// the band (scroll applied).
+static bool BgOpaque(const GpuSnapshot *snapshot, const GpuBand *band, int bg, int x, int y)
+{
+    const uint16_t cnt = Reg16(band, 0x08 + bg * 2);
+    const int px = (x + (Reg16(band, 0x10 + bg * 4) & 0x1FF)) & ((cnt & 0x4000) ? 511 : 255);
+    const int py = (y + (Reg16(band, 0x12 + bg * 4) & 0x1FF)) & ((cnt & 0x8000) ? 511 : 255);
+    const int size = cnt >> 14;
+    int block = (cnt >> 8) & 0x1F;
+    if (size == 1)
+        block += px >> 8;
+    else if (size == 2)
+        block += py >> 8;
+    else if (size == 3)
+        block += (px >> 8) + ((py >> 8) << 1);
+    const uint32_t mapAddr = (uint32_t)block * 0x800u + (uint32_t)(((py & 255) >> 3) * 32 + ((px & 255) >> 3)) * 2u;
+    if (mapAddr + 1 >= GPU_VRAM_BYTES)
+        return false;
+    const uint16_t entry = (uint16_t)(snapshot->vram[mapAddr] | (snapshot->vram[mapAddr + 1] << 8));
+    int tx = px & 7, ty = py & 7;
+    if (entry & 0x400)
+        tx = 7 - tx;
+    if (entry & 0x800)
+        ty = 7 - ty;
+    const bool eight = (cnt & 0x80) != 0;
+    const uint32_t base = (uint32_t)((cnt >> 2) & 3) * 0x4000u + (uint32_t)(entry & 0x3FF) * (eight ? 64u : 32u);
+    const uint32_t addr = eight ? base + (uint32_t)(ty * 8 + tx) : base + (uint32_t)(ty * 4 + tx / 2);
+    if (addr >= GPU_VRAM_BYTES)
+        return false;
+    const uint8_t v = snapshot->vram[addr];
+    return eight ? v != 0 : (((tx & 1) ? v >> 4 : v & 0xF) != 0);
+}
+
+// Marks the pixels a colour effect can actually change: per pixel, the visible
+// layers (enabled, shown by the window, opaque) are ordered like the PPU does;
+// the top one must be a first target (or a semi-transparent sprite) and, for
+// alpha, the one below a second target; fades need a non-zero EVY. Pixels in a
+// window without the effect flag are exact. Affine sprites are skipped (a frame
+// with one on screen never takes the GPU path).
+int Gpu_BlendMask(const GpuSnapshot *snapshot, const GpuPlan *plan, uint8_t *mask)
+{
+    static const uint8_t heights[3][4] = { { 8, 16, 32, 64 }, { 8, 8, 16, 32 }, { 16, 32, 32, 64 } };
+    static const uint8_t widths[3][4] = { { 8, 16, 32, 64 }, { 16, 32, 32, 64 }, { 8, 8, 16, 32 } };
+
+    memset(mask, 0, (size_t)GPU_PICTURE_WIDTH * GPU_LINES);
+    for (int i = 0; i < plan->bandCount; i++) {
+        const GpuBand *band = &plan->band[i];
+        const uint16_t dispcnt = Reg16(band, 0), bldcnt = Reg16(band, 0x50), alpha = Reg16(band, 0x52);
+        const int mode = (bldcnt >> 6) & 3, first = bldcnt & 0x3F, second = (bldcnt >> 8) & 0x3F;
+        int eva = alpha & 0x1F, evb = (alpha >> 8) & 0x1F, evy = Reg16(band, 0x54) & 0x1F;
+        if (eva > 16)
+            eva = 16;
+        if (evb > 16)
+            evb = 16;
+        if (evy > 16)
+            evy = 16;
+        const bool alphaOn = !(eva == 16 && evb == 0);
+        const bool objOn = (dispcnt & 0x1000) != 0;
+        if (mode == 0 && !objOn)
+            continue;
+
+        for (int y = band->first; y < band->first + band->count; y++) {
+            uint8_t objPrio[GPU_PICTURE_WIDTH], objSemi[GPU_PICTURE_WIDTH];
+            memset(objPrio, 255, sizeof(objPrio));
+            memset(objSemi, 0, sizeof(objSemi));
+            for (int s = 0; objOn && s < 128; s++) {
+                const uint8_t *e = snapshot->oam + s * 8;
+                const uint16_t attr0 = (uint16_t)(e[0] | (e[1] << 8)), attr1 = (uint16_t)(e[2] | (e[3] << 8));
+                const uint16_t attr2 = (uint16_t)(e[4] | (e[5] << 8));
+                const int shape = (attr0 >> 14) & 3, gfx = (attr0 >> 10) & 3;
+                if ((attr0 & 0x300) || shape == 3 || gfx == 2)
+                    continue;
+                const int h = heights[shape][(attr1 >> 14) & 3], w = widths[shape][(attr1 >> 14) & 3];
+                int y0 = attr0 & 0xFF, x0 = attr1 & 0x1FF;
+                if (y0 >= GPU_LINES)
+                    y0 -= 256;
+                if (x0 >= GPU_PICTURE_WIDTH)
+                    x0 -= 512;
+                if (y < y0 || y >= y0 + h)
+                    continue;
+                const int prio = (attr2 >> 10) & 3;
+                for (int x = x0 < 0 ? 0 : x0; x < x0 + w && x < GPU_PICTURE_WIDTH; x++) {
+                    if (prio >= objPrio[x] || !(WindowFlags(band, x, y) & 0x10))
+                        continue;
+                    if (SpriteOpaque(snapshot, attr0, attr1, attr2, w, h, dispcnt, x - x0, y - y0)) {
+                        objPrio[x] = (uint8_t)prio;
+                        objSemi[x] = gfx == 1;
+                    }
+                }
+            }
+            for (int x = 0; x < GPU_PICTURE_WIDTH; x++) {
+                const uint16_t flags = WindowFlags(band, x, y);
+                if (!(flags & 0x20))
+                    continue;
+                // Visible layers as (key, id); id 0-3 BG, 4 OBJ, 5 backdrop.
+                int topKey = 1000, topId = 5, belowKey = 1000, belowId = -1;
+                for (int l = 0; l < 5; l++) {
+                    int key;
+                    if (l < 4) {
+                        if (!(dispcnt & (0x100 << l)) || !(flags & (1 << l)) ||
+                            !BgOpaque(snapshot, band, l, x, y))
+                            continue;
+                        key = (Reg16(band, 0x08 + l * 2) & 3) * 8 + 1 + l;
+                    } else {
+                        if (objPrio[x] == 255)
+                            continue;
+                        key = objPrio[x] * 8;
+                    }
+                    if (key < topKey) {
+                        belowKey = topKey;
+                        belowId = topId == 5 ? 5 : topId;
+                        topKey = key;
+                        topId = l;
+                    } else if (key < belowKey) {
+                        belowKey = key;
+                        belowId = l;
+                    }
+                }
+                if (topId == 5)
+                    belowId = -1;
+                else if (belowId < 0)
+                    belowId = 5; // the backdrop
+                const bool blendBelow = belowId >= 0 && (second & (1 << belowId)) != 0;
+                bool changes = false;
+                if (topId == 4 && objSemi[x] && blendBelow && alphaOn)
+                    changes = true;
+                else if (first & (1 << topId)) {
+                    if (mode == 1)
+                        changes = blendBelow && alphaOn;
+                    else if (mode == 2 || mode == 3)
+                        changes = evy != 0;
+                }
+                if (changes)
+                    mask[y * GPU_PICTURE_WIDTH + x] = 1;
+            }
+        }
+    }
+    int n = 0;
+    for (int i = 0; i < GPU_PICTURE_WIDTH * GPU_LINES; i++)
+        n += mask[i];
+    return n;
+}
+
+void Gpu_CompareFramesMasked(const uint32_t *software, const uint32_t *gpu, int width, int height, int tolerance,
+                            int origin, const uint8_t *blend, uint32_t *diff, GpuDiff *result)
 {
     GpuDiff r = { 0, 0, -1, -1 };
 
@@ -265,9 +414,11 @@ void Gpu_CompareFrames(const uint32_t *software, const uint32_t *gpu, int width,
                 if (d > worst)
                     worst = d;
             }
+            const int px = x - origin;
+            const bool blended = blend && px >= 0 && px < GPU_PICTURE_WIDTH && blend[y * GPU_PICTURE_WIDTH + px];
             if (worst > r.maxDelta)
                 r.maxDelta = worst;
-            if (worst > tolerance) {
+            if (worst > (blended && tolerance < GPU_TOLERANCE_BLEND ? GPU_TOLERANCE_BLEND : tolerance)) {
                 if (r.pixelsOff++ == 0) {
                     r.firstX = x;
                     r.firstY = y;
@@ -279,6 +430,12 @@ void Gpu_CompareFrames(const uint32_t *software, const uint32_t *gpu, int width,
     }
     if (result)
         *result = r;
+}
+
+void Gpu_CompareFrames(const uint32_t *software, const uint32_t *gpu, int width, int height, int tolerance,
+                       uint32_t *diff, GpuDiff *result)
+{
+    Gpu_CompareFramesMasked(software, gpu, width, height, tolerance, 0, NULL, diff, result);
 }
 
 void Gpu_StatsFrame(const GpuPlan *plan, bool gpuRendered, int drawReason)

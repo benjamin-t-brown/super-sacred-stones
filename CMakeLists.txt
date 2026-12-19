@@ -459,6 +459,7 @@ elseif(FE8_HOST STREQUAL "sdl2w")
     if(FE8_TEST_HARNESS)
         # GPU renderer drawing test on SDL's software renderer (no ROM needed).
         add_executable(fe8_gpu_render_test tools/port/gpu_render_test.cpp port/gpu/gpu.c port/gpu/gpu_render.cpp)
+        target_compile_definitions(fe8_gpu_render_test PRIVATE FE8_GPU_RENDER_TEST)
         target_include_directories(fe8_gpu_render_test PRIVATE port/gpu ${FE8_SDL2_INCLUDE_DIR})
         target_compile_options(fe8_gpu_render_test PRIVATE $<$<COMPILE_LANGUAGE:C>:-std=gnu11> -Wall -Wextra)
         target_compile_features(fe8_gpu_render_test PRIVATE cxx_std_23)

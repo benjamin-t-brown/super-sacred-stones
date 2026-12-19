@@ -23,7 +23,9 @@
 #include "port.h"
 
 #include <stdlib.h>
+#include <string.h>
 
+#include "../gpu/gpu.h"
 #include "unit_panel.h"
 #include "../../include/port/screen2.h"
 #include "../../include/port/unit_panel_assets.h"
@@ -47,6 +49,19 @@ static struct PortS2Detail sLastDetail;
 static bool sHasLastDetail;
 
 static uint32_t sWide[PORT_MAX_SCREEN_WIDTH * GBA_SCREEN_HEIGHT];
+
+// The GPU renderer draws the GBA picture's 240 columns itself. Everything the
+// CPU composes goes into this transparent overlay (frame width x 160, alpha 0
+// where the GPU picture shows through), which is drawn last: the widescreen
+// extra columns, the unit panel, the pillars and portraits, and what the CPU
+// draws over the picture (threat arrows, danger badges, map battle stats).
+// Coverage over the picture's columns is explicit: CapturePicture marks every
+// picture pixel with alpha PICTURE_UNTOUCHED, the CPU drawers write opaque
+// colours, and a pixel that is opaque again afterwards was drawn over (even
+// when it ended up the colour the PPU had put there).
+enum { PICTURE_UNTOUCHED = 0xFE000000u };
+static uint32_t sOverlay[PORT_MAX_SCREEN_WIDTH * GBA_SCREEN_HEIGHT];
+static bool sPictureValid, sOverlayValid, sOverlayHas, sOverlayWide;
 static char sBranch; // which layout RenderLayout drew (FE8_WIDE_TRACE)
 
 void Port_WideSetWidth(int width)
@@ -114,6 +129,51 @@ static int Clamp(int v, int lo, int hi)
     return v < lo ? lo : v > hi ? hi : v;
 }
 
+static void CapturePicture(uint32_t* frame, int pitch, int origin)
+{
+    if (!Gpu_SnapshotEnabled())
+        return;
+    for (int y = 0; y < GBA_SCREEN_HEIGHT; y++) {
+        uint32_t* row = frame + (size_t)y * pitch + origin;
+        for (int x = 0; x < GBA_SCREEN_WIDTH; x++)
+            row[x] = (row[x] & 0x00FFFFFFu) | PICTURE_UNTOUCHED;
+    }
+    sPictureValid = true;
+    if (virtuappu_mode1_obj_highlights)
+        Gpu_SnapshotObjTint(virtuappu_mode1_obj_highlights->tinted);
+}
+
+// Builds the overlay from the finished frame and restores the picture
+// columns' alpha: columns outside the picture are all CPU-composed (opaque);
+// inside it only the pixels the CPU drawers wrote.
+static void BuildOverlay(uint32_t* frame, int pitch, int origin)
+{
+    sOverlayValid = sOverlayHas = false;
+    if (!sPictureValid || origin < 0 || origin + GBA_SCREEN_WIDTH > pitch)
+        return;
+    for (int y = 0; y < GBA_SCREEN_HEIGHT; y++) {
+        uint32_t* row = frame + (size_t)y * pitch;
+        uint32_t* out = sOverlay + (size_t)y * pitch;
+        for (int x = 0; x < pitch; x++) {
+            if (x >= origin && x < origin + GBA_SCREEN_WIDTH) {
+                const bool drawn = (row[x] >> 24) == 0xFFu;
+                row[x] |= 0xFF000000u;
+                out[x] = drawn ? row[x] : 0u;
+                sOverlayHas |= drawn;
+            } else {
+                out[x] = row[x];
+            }
+        }
+    }
+    sOverlayValid = true;
+    sOverlayWide = pitch > GBA_SCREEN_WIDTH;
+}
+
+const uint32_t* Port_WideOverlay(void)
+{
+    return sOverlayValid && (sOverlayWide || sOverlayHas) ? sOverlay : NULL;
+}
+
 static const uint32_t* RenderWide(int w, bool overlay)
 {
     const int extra = (w - GBA_SCREEN_WIDTH) / 2;
@@ -171,6 +231,7 @@ static const uint32_t* RenderWide(int w, bool overlay)
 
     Port_ThreatPrepare();
     uint32_t* frame = (uint32_t*)Port_PpuRenderFrame(w);
+    CapturePicture(frame, w, origin);
     virtuappu_mode1_ws_active = 0;
     virtuappu_mode1_ws_bg_clip = 0;
     for (int i = 0; i < 4; i++)
@@ -196,6 +257,7 @@ static const uint32_t* RenderNative(bool overlay)
 {
     Port_ThreatPrepare();
     uint32_t* frame = (uint32_t*)Port_PpuRenderFrame(GBA_SCREEN_WIDTH);
+    CapturePicture(frame, GBA_SCREEN_WIDTH, 0);
     Port_ThreatDraw(frame, GBA_SCREEN_WIDTH, 0);
     if (overlay)
         sOverlayDrawn |= Port_MapBattleDraw(frame, GBA_SCREEN_WIDTH, 0);
@@ -472,7 +534,9 @@ static int MeanLuma(const uint32_t* f, int pitch, int x0, int x1)
 
 const uint32_t* Port_WideRenderFrame(int* width)
 {
+    sPictureValid = false;
     const uint32_t* frame = RenderLayout(width);
+    BuildOverlay((uint32_t*)frame, *width, sLayout.nativeOrigin >= 0 ? sLayout.nativeOrigin : 0);
     sPrevBlack = sPictureDark;
     static int trace = -1;
     if (trace < 0)

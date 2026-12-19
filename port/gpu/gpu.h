@@ -22,6 +22,13 @@ enum {
     GPU_OAM_BYTES = 0x400,
     GPU_MAX_BANDS = GPU_LINES,
     GPU_TOLERANCE = 1, // oracle: max |software - gpu| per colour channel
+    // Pixels a colour effect can change (Gpu_BlendMask): the software PPU blends
+    // on 5-bit channels with truncation (a result is a multiple of 8 that is up
+    // to 7 below the exact value); the GPU blends in 8 bits with two passes and
+    // 8-bit alpha. One 5-bit step plus the rounding of the alphas. Every other
+    // pixel keeps GPU_TOLERANCE.
+    GPU_TOLERANCE_BLEND = 10,
+    GPU_PICTURE_WIDTH = 240,
 };
 
 // What a scanline looks like to the picture: the display registers (without
@@ -45,6 +52,9 @@ typedef struct {
     uint8_t vram[GPU_VRAM_BYTES];
     uint8_t palette[GPU_PALETTE_BYTES];
     uint8_t oam[GPU_OAM_BYTES];
+    // Sprites the host tints (the threat indicators' effective-weapon highlight):
+    // the PPU swaps their palette for a tinted one, so the GPU must too.
+    bool objTint[128];
 } GpuSnapshot;
 
 // Why a frame stays on the software picture (the first reason found).
@@ -73,6 +83,7 @@ typedef struct {
     bool supported[GPU_MAX_BANDS];
     bool allSupported; // every band is drawn by the GPU path
     int reason;        // GPU_FB_*: why not (the first band that is not supported)
+    int tolerance;     // the oracle's per-channel tolerance outside colour-effect pixels (GPU_TOLERANCE)
 } GpuPlan;
 
 typedef struct {
@@ -94,15 +105,18 @@ void Gpu_SnapshotSetEnabled(bool enabled);
 bool Gpu_SnapshotEnabled(void);
 void Gpu_SnapshotBegin(void);
 void Gpu_SnapshotLine(int line, const uint8_t *io, const uint8_t *palette);
+void Gpu_SnapshotObjTint(const bool *tinted); // 128 entries, this frame
 void Gpu_SnapshotEnd(const uint8_t *vram, const uint8_t *palette, const uint8_t *oam);
 const GpuSnapshot *Gpu_Snapshot(void);
 
 // ---- bands and classifier ---------------------------------------------------
 // Groups consecutive lines with identical registers; returns the band count.
 int Gpu_BuildBands(const GpuLineRegs *lines, int lineCount, GpuBand *out, int maxBands);
-// True when the GPU path draws this band: the backdrop colour alone, or mode 0
-// with text BGs only plus (Gpu_PlanFrame) regular sprites and WIN0/WIN1 (no
-// affine, semi-transparent or OBJ-window sprites, no mosaic or colour effects). Fills
+// True when the GPU path may draw this band: the backdrop colour alone, or mode 0
+// (or mode 1 without BG2) with text BGs, plus (Gpu_PlanFrame) regular and
+// semi-transparent sprites, WIN0/WIN1 and colour effects (no affine or OBJ-window
+// sprites, no OBJ window, no mosaic). The effect itself is checked by the renderer,
+// per window region (GPU_FB_COLOR_EFFECT when it cannot draw it exactly). Fills
 // `*backdropAbgr`.
 bool Gpu_ClassifyBand(const GpuBand *band, uint32_t *backdropAbgr);
 // Builds and classifies the bands of the snapshot. `overlay` is true when CPU
@@ -124,6 +138,16 @@ typedef struct {
 // agree and a red ramp where they do not.
 void Gpu_CompareFrames(const uint32_t *software, const uint32_t *gpu, int width, int height, int tolerance,
                        uint32_t *diff, GpuDiff *result);
+
+// Fills `mask` (240 x 160, picture coordinates) with 1 where a colour effect of
+// the plan's bands (blend or fade mode on the lines, in a window that has the
+// effect flag) or a semi-transparent sprite can change the pixel; returns how
+// many. Those pixels get GPU_TOLERANCE_BLEND in Gpu_CompareFramesMasked.
+int Gpu_BlendMask(const GpuSnapshot *snapshot, const GpuPlan *plan, uint8_t *mask);
+// Like Gpu_CompareFrames; the picture's 240 columns start at column `origin`
+// and `blend` (may be NULL) raises the tolerance for the marked pixels.
+void Gpu_CompareFramesMasked(const uint32_t *software, const uint32_t *gpu, int width, int height, int tolerance,
+                            int origin, const uint8_t *blend, uint32_t *diff, GpuDiff *result);
 
 // ---- statistics ------------------------------------------------------------
 // `reason`: why a frame the plan supports was still not drawn (GPU_FB_*).

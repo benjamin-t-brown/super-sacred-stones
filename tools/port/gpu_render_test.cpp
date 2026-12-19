@@ -9,6 +9,7 @@
 #include <SDL2/SDL.h>
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <vector>
@@ -34,6 +35,8 @@ constexpr int kTiles = 12;              // tiles 1..11 hold pixels; colour indic
 uint8_t sVram[GPU_VRAM_BYTES];
 uint8_t sPalette[GPU_PALETTE_BYTES];
 uint8_t sOam[GPU_OAM_BYTES];
+
+int sBldcnt, sBldy;  // colour effect registers of the recorded frames (0: none)
 
 void Put16(uint8_t* p, int offset, uint16_t v)
 {
@@ -80,6 +83,8 @@ void Record(int hofs, int vofs, int splitH = -1, int splitV = 0)
         Put16(io, 8, lower ? (uint16_t)(12 << 8) : (uint16_t)(0x4000 | (8 << 8)));
         Put16(io, 0x10, (uint16_t)(lower ? splitH : hofs));
         Put16(io, 0x12, (uint16_t)(lower ? splitV : vofs));
+        Put16(io, 0x50, (uint16_t)sBldcnt);
+        Put16(io, 0x54, (uint16_t)sBldy);
         Gpu_SnapshotLine(line, io, sPalette);
     }
     Gpu_SnapshotEnd(sVram, sPalette, sOam);
@@ -109,6 +114,25 @@ uint32_t Expected(int x, int y, int hofs, int vofs, int splitH = -1, int splitV 
     return color ? Abgr((entry >> 12) * 16 + color) : Abgr(0);
 }
 
+// A brighten fade (BLDCNT mode 2) of an ABGR pixel on 5-bit channels, like the PPU.
+uint32_t Brighten(uint32_t c, int evy)
+{
+    uint32_t out = 0xFF000000u;
+    for (int ch = 0; ch < 3; ch++) {
+        const int v = (int)((c >> (ch * 8)) & 255) >> 3;
+        out |= (uint32_t)(v + (((31 - v) * evy) >> 4)) << 3 << (ch * 8);
+    }
+    return out;
+}
+
+bool Near(uint32_t a, uint32_t b, int tolerance)
+{
+    for (int ch = 0; ch < 24; ch += 8)
+        if (std::abs((int)((a >> ch) & 255) - (int)((b >> ch) & 255)) > tolerance)
+            return false;
+    return true;
+}
+
 struct Counters {
     uint64_t converted, uploads, checks, hits;
 };
@@ -121,7 +145,7 @@ Counters Now()
 
 // Draws the recorded frame and compares it with the reference; the planned
 // frame must be GPU-drawn. width > 240 draws into a widescreen target whose
-// pillars hold a CPU-composed base picture.
+// pillars come from the overlay.
 bool DrawAndCheck(SDL_Renderer* r, int hofs, int vofs, int width, int origin, const char* what, int splitH = -1,
                   int splitV = 0)
 {
@@ -133,12 +157,13 @@ bool DrawAndCheck(SDL_Renderer* r, int hofs, int vofs, int width, int origin, co
         return false;
     }
     std::vector<uint32_t> base((size_t)width * GPU_LINES, 0xFF123456u);
-    if (width != 240 && !gpu::UploadSoftware(r, width, base.data())) {
-        printf("FAIL %s: upload: %s\n", what, SDL_GetError());
-        sFailures++;
-        return false;
-    }
-    if (!gpu::Draw(r, width, origin, *Gpu_Snapshot(), plan, false)) {
+    // The CPU-composed columns around the picture are the overlay.
+    std::vector<uint32_t> overlay((size_t)width * GPU_LINES, 0);
+    for (int y = 0; y < GPU_LINES; y++)
+        for (int x = 0; x < width; x++)
+            if (x < origin || x >= origin + 240)
+                overlay[(size_t)y * width + x] = base[(size_t)y * width + x];
+    if (!gpu::Draw(r, width, origin, *Gpu_Snapshot(), plan, false, width != 240 ? overlay.data() : nullptr)) {
         printf("FAIL %s: draw: %s\n", what, SDL_GetError());
         sFailures++;
         return false;
@@ -155,9 +180,12 @@ bool DrawAndCheck(SDL_Renderer* r, int hofs, int vofs, int width, int origin, co
     for (int y = 0; y < GPU_LINES; y++)
         for (int x = 0; x < width; x++) {
             const bool inside = x >= origin && x < origin + 240;
-            const uint32_t want =
+            uint32_t want =
                 inside ? Expected(x - origin, y, hofs, vofs, splitH, splitV) : base[(size_t)y * width + x];
-            if (px[(size_t)y * width + x] != want && bad++ == 0)
+            if (inside && sBldy)
+                want = Brighten(want, sBldy);
+            if (!(sBldy && inside ? Near(px[(size_t)y * width + x], want, 10) : px[(size_t)y * width + x] == want) &&
+                bad++ == 0)
                 printf("  %s: first difference at %d,%d: gpu %08X want %08X\n", what, x, y,
                        px[(size_t)y * width + x], want);
         }
@@ -165,6 +193,106 @@ bool DrawAndCheck(SDL_Renderer* r, int hofs, int vofs, int width, int origin, co
         printf("FAIL %s: %d pixels differ\n", what, bad);
     sFailures += bad != 0;
     return bad == 0;
+}
+
+void CheckRejectedDraw(SDL_Renderer* r, const GpuPlan& plan, int reason, const uint32_t* overlay = nullptr)
+{
+    SDL_Texture* current = gpu::Target();
+    SDL_Texture* previous = gpu::Previous();
+    CHECK(!gpu::Draw(r, 240, 0, *Gpu_Snapshot(), plan, false, overlay));
+    CHECK(gpu::DrawFallbackReason() == reason);
+    std::vector<uint32_t> pixels;
+    int width = 0;
+    CHECK(!gpu::ReadBack(r, &pixels, &width));
+    gpu::Publish();
+    CHECK(gpu::Target() == current && gpu::Previous() == previous);
+}
+
+void CheckLayerTextureState(SDL_Renderer* r)
+{
+    static GpuPlan plan;
+    Fill();
+    CHECK(DrawAndCheck(r, 0, 0, 240, 0, "layer before setter failure"));
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    gpu::FailTextureStateAfter(3);  // alpha reset on the warm layer
+    CheckRejectedDraw(r, plan, GPU_FB_RENDERER);
+    const Counters beforeRetry = Now();
+    CHECK(DrawAndCheck(r, 0, 0, 240, 0, "layer after setter failure"));
+    CHECK(Now().uploads > beforeRetry.uploads);
+}
+
+void CheckTintAndTextureState(SDL_Renderer* r)
+{
+    static GpuPlan plan;
+    static const std::vector<uint32_t> overlay(240 * GPU_LINES, 0);
+    uint8_t io[0x400] = {};
+    bool tinted[128] = { true };
+    memset(sVram + 0x10000, 0x11, 32);
+    Put16(sPalette, 0x202, 17);  // tint gives red 159 before PPU effect quantization
+    for (int k = 1; k < 128; k++)
+        Put16(sOam, k * 8, 0x0200);
+    Put16(sOam, 2, 0);
+    Put16(sOam, 4, 0);
+
+    const auto record = [&] {
+        Gpu_SnapshotBegin();
+        for (int line = 0; line < GPU_LINES; line++)
+            Gpu_SnapshotLine(line, io, sPalette);
+        Gpu_SnapshotEnd(sVram, sPalette, sOam);
+        Gpu_SnapshotObjTint(tinted);
+        CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    };
+    Put16(io, 0, 0x1000);  // OBJ only
+    Put16(sOam, 0, 0x0400);  // semi-transparent OBJ
+    Put16(io, 0x50, 0x2000);  // backdrop is a second target
+    Put16(io, 0x52, 16);      // EVA=16, EVB=0 still quantizes the tinted first target
+    record();
+    CheckRejectedDraw(r, plan, GPU_FB_COLOR_EFFECT);
+
+    Put16(sOam, 0, 0);
+    Put16(io, 0x50, 0x0090);  // brighten OBJ
+    Put16(io, 0x54, 1);
+    record();
+    CheckRejectedDraw(r, plan, GPU_FB_COLOR_EFFECT);
+    Put16(io, 0x54, 0);  // the PPU still quantizes the tinted target of a zero-strength fade
+    record();
+    CheckRejectedDraw(r, plan, GPU_FB_COLOR_EFFECT);
+
+    // The same tinted OBJ can draw if its window disables effects.
+    Put16(io, 0x54, 1);
+    Put16(io, 0, 0x3000);
+    Put16(io, 0x40, 8);
+    Put16(io, 0x44, 8);
+    Put16(io, 0x48, 0x10);
+    Put16(io, 0x4A, 0x2F);  // OBJ hidden outside WIN0
+    record();
+    CHECK(gpu::Draw(r, 240, 0, *Gpu_Snapshot(), plan, false, nullptr));
+    std::vector<uint32_t> pixels;
+    int width = 0;
+    CHECK(gpu::ReadBack(r, &pixels, &width) && width == 240 && !pixels.empty() && (pixels[0] & 255) == 159);
+    gpu::Publish();
+
+    // A cached sprite: inject failure at each pass and reset setter. A
+    // successful retry must recreate any texture whose state was uncertain.
+    for (int calls = 0; calls < 4; calls++) {
+        gpu::FailTextureStateAfter(calls);
+        CheckRejectedDraw(r, plan, GPU_FB_RENDERER);
+        CHECK(gpu::Draw(r, 240, 0, *Gpu_Snapshot(), plan, false, nullptr));
+        CHECK(gpu::ReadBack(r, &pixels, &width) && !pixels.empty() && (pixels[0] & 255) == 159);
+        gpu::Publish();
+    }
+
+    // No layers. The only texture setter is overlay creation, so the second
+    // injected failure proves the first attempt did not cache that texture.
+    Put16(io, 0, 0);
+    Put16(io, 0x50, 0);
+    record();
+    for (int retry = 0; retry < 2; retry++) {
+        gpu::FailTextureStateAfter(0);
+        CheckRejectedDraw(r, plan, GPU_FB_RENDERER, overlay.data());
+    }
+    CHECK(gpu::Draw(r, 240, 0, *Gpu_Snapshot(), plan, false, overlay.data()));
+    CHECK(gpu::ReadBack(r, &pixels, &width) && !pixels.empty() && pixels[0] == Abgr(0));
 }
 
 }  // namespace
@@ -244,6 +372,14 @@ int main()
     CHECK(c7.converted == c6.converted);
     CHECK(c7.uploads == c6.uploads);
 
+    // A brightness fade of an opaque target BG (BG0 covers the screen) over a
+    // backdrop that is not a target: the fade rectangle cannot touch a visible
+    // non-target pixel, so it is drawn.
+    sBldcnt = 0x0081;
+    sBldy = 8;
+    CHECK(DrawAndCheck(r, 13, 4, 240, 0, "fade of an opaque target BG over a non-target backdrop"));
+    sBldcnt = sBldy = 0;
+
     // Window regions: two overlapping opaque sprites (OAM 0 at priority 2,
     // OAM 1 at priority 0) with BG0 at priority 1 between them. Inside WIN0,
     // which hides BG0, the software PPU shows OAM 0 (the lowest index wins);
@@ -279,7 +415,7 @@ int main()
         }
         Gpu_SnapshotEnd(sVram, sPalette, sOam);
         CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
-        const bool drawn = gpu::Draw(r, 240, 0, *Gpu_Snapshot(), plan, false);
+        const bool drawn = gpu::Draw(r, 240, 0, *Gpu_Snapshot(), plan, false, nullptr);
         CHECK(drawn);
         std::vector<uint32_t> px;
         int w = 0;
@@ -292,6 +428,54 @@ int main()
         gpu::Publish();
     }
 
+    // Cache pinning: nine bands in one frame, each with its own transparent BG0
+    // map over its own opaque BG1 map (18 configurations for 8 cache slots).
+    // Preparing a later layer must not recycle one the same region still needs:
+    // every pixel is the opaque BG1 colour.
+    {
+        static GpuPlan plan;
+        uint8_t io[0x400] = { 0 };
+        memset(sVram, 0, sizeof(sVram));
+        memset(sOam, 0, sizeof(sOam));
+        for (int k = 0; k < 128; k++)
+            Put16(sOam, k * 8, 0x0200);
+        for (int i = 0; i < 32; i++)
+            sVram[0xC000 + 32 + i] = 0x11;  // char base 3: tile 1 is colour 1, tile 0 transparent
+        for (int b = 0; b < 9; b++)
+            for (int c = 0; c < 32 * 32; c++)
+                Put16(sVram, b * 0x800 + c * 2, 1);  // BG1 maps (blocks 0..8): tile 1
+        memset(sPalette, 0, sizeof(sPalette));
+        Put16(sPalette, 2, 0x001F);  // BG colour 1: red
+        Put16(sPalette, 0, 0x2345);
+        Gpu_SnapshotBegin();
+        for (int line = 0; line < GPU_LINES; line++) {
+            const int band = line / 18;
+            Put16(io, 0, 0x0300);                                            // mode 0, BG0 + BG1
+            Put16(io, 8, (uint16_t)(((10 + band) << 8) | 0x0C));             // BG0: block 10+band, char base 3
+            Put16(io, 10, (uint16_t)((band << 8) | 0x0C | 1));               // BG1: block band, priority 1
+            Gpu_SnapshotLine(line, io, sPalette);
+        }
+        Gpu_SnapshotEnd(sVram, sPalette, sOam);
+        CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan) && plan.bandCount == 9);
+        const bool drawn = gpu::Draw(r, 240, 0, *Gpu_Snapshot(), plan, false, nullptr);
+        CHECK(drawn);
+        std::vector<uint32_t> px;
+        int w = 0;
+        if (drawn && gpu::ReadBack(r, &px, &w) && w == 240) {
+            const uint32_t red = Gpu_Rgb555ToAbgr(0x001F);
+            int bad = 0;
+            for (int y = 0; y < GPU_LINES; y++)
+                for (int x = 0; x < 240; x++)
+                    bad += px[(size_t)y * 240 + x] != red;
+            if (bad)
+                printf("  cache pinning: %d pixels are not the opaque BG1 colour\n", bad);
+            CHECK(bad == 0);
+        }
+        gpu::Publish();
+    }
+
+    CheckLayerTextureState(r);
+    CheckTintAndTextureState(r);
     gpu::Shutdown();
     SDL_DestroyRenderer(r);
     SDL_FreeSurface(surface);
