@@ -3,6 +3,7 @@
 #include "port_assets.h"
 #include "port_game.h"
 #include "harness_config.h"
+#include "../gpu/gpu.h"
 
 #include <errno.h>
 #include <stdarg.h>
@@ -703,6 +704,12 @@ static void Capture(Step *step, const uint32_t *pixels, int width, int height)
     Finished(step);
 }
 
+void Harness_WriteImage(const char *name, const uint32_t *pixels, int width, int height)
+{
+    if (sRun.active)
+        WritePpm(name, ".ppm", pixels, width, height);
+}
+
 bool Harness_Present(const uint32_t *pixels, int width, int height)
 {
     if (sRun.status || sRun.complete)
@@ -952,6 +959,22 @@ void Harness_Close(void)
             if (!config->observations[i].seen)
                 Harness_Fail(3, "unit observation \"%s\" was not reached", config->observations[i].id);
 
+        const GpuStats *gpu = Gpu_Stats();
+        if (Gpu_SnapshotEnabled() || gpu->frames) {
+            // GPU renderer: how many frames it drew itself (the rest fell back
+            // to the software picture), bands per frame and the oracle's work.
+            Trace("gpu");
+            fprintf(sRun.trace,
+                    ",\"frames\":%llu,\"gpu_frames\":%llu,\"fallback_frames\":%llu,\"gpu_percent\":%.2f,"
+                    "\"bands\":%llu,\"max_bands\":%d,\"multi_band_frames\":%llu,"
+                    "\"oracle_frames\":%llu,\"oracle_fallback_frames\":%llu,\"oracle_mismatches\":%llu",
+                    (unsigned long long)gpu->frames, (unsigned long long)gpu->gpuFrames,
+                    (unsigned long long)gpu->fallbackFrames, gpu->frames ? 100.0 * (double)gpu->gpuFrames / (double)gpu->frames : 0.0,
+                    (unsigned long long)gpu->bands, gpu->maxBands, (unsigned long long)gpu->multiBandFrames,
+                    (unsigned long long)gpu->oracleFrames, (unsigned long long)gpu->oracleFallbackFrames,
+                    (unsigned long long)gpu->oracleMismatches);
+            RecordEnd();
+        }
         Trace("run_end");
         fprintf(sRun.trace, ",\"status\":%d,\"chapters\":%d", sRun.status, sRun.progress);
         RecordEnd();

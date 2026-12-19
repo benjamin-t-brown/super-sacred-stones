@@ -20,6 +20,7 @@
 #include "port_harness.h"
 #endif
 
+#include "../gpu/gpu.h"
 #include "../ppu/include/cpu/mode1.h"
 #include "../ppu/include/virtuappu.h"
 
@@ -115,6 +116,9 @@ static void PreLine(int line)
     if (line > 0)
         HBlank(line - 1);
     SetVCount(line);
+    // The GPU renderer's per-line display registers (bands).
+    if (Gpu_SnapshotEnabled())
+        Gpu_SnapshotLine(line, gPortIo, gPortPalram);
 }
 
 void Port_PpuInit(void)
@@ -210,7 +214,12 @@ void Port_RunFrame(void)
         SetVCount(line);
     }
 
-    // 2. Draw the frame. PreLine() replays scanline 0..159 events.
+    // 2. Draw the frame. PreLine() replays scanline 0..159 events. The
+    // software PPU always renders (fallback and oracle); the GPU renderer's
+    // snapshot is recorded alongside: per-line registers in PreLine(), the
+    // memory at the end of the frame.
+    if (Gpu_SnapshotEnabled())
+        Gpu_SnapshotBegin();
 #if defined(__vita__) && defined(FE8_VITA_TEST)
     if (Harness_Active() && !Harness_CapturePending() && !Port_HostScenarioPaced()) {
         // Hardware scenarios run unpaced: keep scanline timing/IRQs but skip
@@ -223,6 +232,15 @@ void Port_RunFrame(void)
     } else
 #endif
     frame = Port_WideRenderFrame(&width);
+    if (Gpu_SnapshotEnabled()) {
+        // The PPU returns before the scanline loop on forced blank, so PreLine()
+        // never ran: record the (constant) registers for every line without
+        // replaying the scanline callbacks.
+        if (Gpu_Snapshot()->linesSeen == 0)
+            for (int line = 0; line < GBA_SCREEN_HEIGHT; line++)
+                Gpu_SnapshotLine(line, gPortIo, gPortPalram);
+        Gpu_SnapshotEnd(gPortVram, gPortPalram, gPortOam);
+    }
 
 #if defined(__vita__) && defined(FE8_VITA_TEST)
     Port_HostPerfMark(PORT_PERF_RENDERED);

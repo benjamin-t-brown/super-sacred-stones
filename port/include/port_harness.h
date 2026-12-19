@@ -70,6 +70,8 @@ void Harness_LoadSave(uint8_t *data, size_t size);
 void Harness_WriteSave(const uint8_t *data, size_t size);
 void Harness_Boundary(void);
 _Bool Harness_Present(const uint32_t *pixels, int width, int height);
+// Writes <name>.ppm into the run directory (GPU oracle images).
+void Harness_WriteImage(const char *name, const uint32_t *pixels, int width, int height);
 _Bool Harness_CapturePending(void);
 _Bool Harness_ScreenCapturePending(void);
 void Harness_CaptureScreen(const uint32_t *pixels, int width, int height);

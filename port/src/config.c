@@ -8,6 +8,7 @@
 //   integer_scaling = true
 //   sync_to_display = false      ; lock the game to 60/120 Hz screens
 //   frame_blend = false          ; mix frames on 90/144 Hz screens
+//   gpu_renderer = false         ; GPU picture (in development)
 //   widescreen = auto            ; off | auto | 16:10 | 16:9 | 2:1
 //   widescreen_unit_panel = false
 //   engage_indicators = true
@@ -191,6 +192,7 @@ void PortConfig_Defaults(PortConfig* cfg)
     cfg->mapBattleStats = true;
     cfg->syncToDisplay = false;
     cfg->frameBlend = false;
+    cfg->gpuRenderer = false;
     cfg->rumbleGamepad = false;
     cfg->rumbleStrength = 100;
 #if defined(_WIN32) || defined(FE8_VITA) || defined(__vita__)
@@ -354,6 +356,8 @@ bool PortConfig_Load(PortConfig* cfg, const char* path)
                 cfg->syncToDisplay = ParseBool(value);
             } else if (strcmp(key, "frame_blend") == 0) {
                 cfg->frameBlend = ParseBool(value);
+            } else if (strcmp(key, "gpu_renderer") == 0) {
+                cfg->gpuRenderer = ParseBool(value);
             } else if (strcmp(key, "widescreen_unit_panel") == 0) {
                 cfg->widescreenUnitPanel = ParseBool(value);
             } else if (strcmp(key, "engage_indicators") == 0) {
@@ -437,6 +441,8 @@ bool PortConfig_Save(const PortConfig* cfg, const char* path)
     fprintf(f, "sync_to_display = %s ; game speed locked to 60/120 Hz screens (+0.46 %%)\n",
             cfg->syncToDisplay ? "true" : "false");
     fprintf(f, "frame_blend = %s ; mix frames on 90/144 Hz screens\n", cfg->frameBlend ? "true" : "false");
+    fprintf(f, "gpu_renderer = %s ; draw the picture on the GPU (in development; FE8_GPU=0/1 overrides)\n",
+            cfg->gpuRenderer ? "true" : "false");
     fprintf(f, "widescreen = %s ; off | auto | 16:10 | 16:9 | 2:1\n", sWideNames[cfg->widescreen]);
     fprintf(f, "widescreen_unit_panel = %s\n", cfg->widescreenUnitPanel ? "true" : "false");
     fprintf(f, "engage_indicators = %s\n", cfg->engageIndicators ? "true" : "false");

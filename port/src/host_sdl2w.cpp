@@ -36,6 +36,7 @@
 #define _Bool bool
 #endif
 extern "C" {
+#include "../gpu/gpu.h"
 #include "port.h"
 #include "port_assets.h"
 #include "port_config.h"
@@ -44,6 +45,7 @@ extern "C" {
 #include "port_harness.h"
 #endif
 }
+#include "../gpu/gpu_render.h"
 #include "font8x8.h"
 #include "port_menu.h"
 
@@ -58,6 +60,14 @@ SDL_Window* sSdlWindow;
 SDL_Renderer* sRenderer;
 SDL_Texture* sTexture;
 SDL_Texture* sPrevTexture; // previous game frame, for frame blending
+// GPU renderer (port/gpu): the frame is drawn into gpu::Target() instead of
+// uploading the software picture to sTexture whenever the classifier allows.
+bool sGpuEnabled;
+bool sGpuFrame;    // the current picture is gpu::Target()
+bool sLastWasGpu;  // the last presented frame is in the GPU target ring (sTexture is stale)
+int sLastGpuWidth;
+bool sGpuOracle;   // harness: compare every GPU frame with the software frame
+bool sGpuBreak;    // harness test hook: GPU output deliberately wrong
 bool sInitialized;
 
 PortConfig sConfig;
@@ -318,6 +328,7 @@ bool SetFrameWidth(int width)
         }
     }
     sFrameW = width;
+    sGpuFrame = false;
     sLastLayout.panelWidth = 0;
     sLastLayout.mode = PORT_PANEL_NONE;
     SDL_UpdateTexture(sTexture, nullptr, sLastFrame, sFrameW * 4);
@@ -382,8 +393,38 @@ double AudioTarget()
     return std::min(PORT_AUDIO_RATE * 0.07, std::max(PORT_AUDIO_RATE * 0.04, 2.0 * sAudioChunk + frame));
 }
 
+// gpu_renderer in settings.ini, FE8_GPU=0/1 overrides it. Test hooks (scenario
+// runs only): FE8_GPU_ORACLE=1 compares every GPU frame with the software
+// frame, FE8_GPU_BREAK=1 forces the GPU path with deliberately wrong output.
+bool EnvFlag(const char* name, bool fallback)
+{
+    const char* v = SDL_getenv(name);
+    return v && *v ? strcmp(v, "0") != 0 : fallback;
+}
+
+void UpdateGpuMode()
+{
+    bool on = EnvFlag("FE8_GPU", sConfig.gpuRenderer);
+#ifdef FE8_TEST_HARNESS
+    if (sHarness) {
+        sGpuOracle = EnvFlag("FE8_GPU_ORACLE", false);
+        sGpuBreak = EnvFlag("FE8_GPU_BREAK", false);
+        on = on || sGpuOracle || sGpuBreak;
+    }
+#endif
+    if (on != sGpuEnabled) {
+        Port_Log("gpu renderer: %s%s%s", on ? "on" : "off", sGpuOracle ? ", oracle" : "",
+                 sGpuBreak ? ", BREAK test hook" : "");
+        sGpuEnabled = on;
+        Gpu_SnapshotSetEnabled(on);
+        if (!on)
+            sGpuFrame = false;
+    }
+}
+
 void ApplyVideoConfig()
 {
+    UpdateGpuMode();
     Port_WideSetUnitPanel(sConfig.widescreenUnitPanel);
     Port_ThreatSetEnabled(sConfig.engageIndicators);
     Port_MapBattleSetEnabled(sConfig.mapBattleStats);
@@ -730,14 +771,20 @@ void DrawScene(float blend, bool touchPad = true)
     SDL_RenderClear(sRenderer);
     SDL_FRect game;
     SDL_Texture* effect = BeginEffect(&dst, &game);
-    if (blend < 1.0f && sPrevTexture && sPrevValid) {
-        SDL_RenderCopyF(sRenderer, sPrevTexture, nullptr, &game);
-        SDL_SetTextureAlphaMod(sTexture, (Uint8)(blend * 255.0f + 0.5f));
-        SDL_SetTextureBlendMode(sTexture, SDL_BLENDMODE_BLEND);
-        SDL_RenderCopyF(sRenderer, sTexture, nullptr, &game);
-        SDL_SetTextureAlphaMod(sTexture, 255);
+    // The GBA picture: the GPU renderer's target, or the uploaded software frame.
+    SDL_Texture* picture = sGpuFrame && gpu::Target() ? gpu::Target() : sTexture;
+    SDL_SetTextureScaleMode(picture, ScaleMode());
+    SDL_Texture* before = picture == sTexture ? sPrevTexture : gpu::Previous();
+    if (blend < 1.0f && before && sPrevValid) {
+        SDL_SetTextureScaleMode(before, ScaleMode());
+        SDL_RenderCopyF(sRenderer, before, nullptr, &game);
+        SDL_SetTextureAlphaMod(picture, (Uint8)(blend * 255.0f + 0.5f));
+        SDL_SetTextureBlendMode(picture, SDL_BLENDMODE_BLEND);
+        SDL_RenderCopyF(sRenderer, picture, nullptr, &game);
+        SDL_SetTextureAlphaMod(picture, 255);
+        SDL_SetTextureBlendMode(picture, SDL_BLENDMODE_NONE);
     } else {
-        SDL_RenderCopyF(sRenderer, sTexture, nullptr, &game);
+        SDL_RenderCopyF(sRenderer, picture, nullptr, &game);
     }
     EndEffect(effect, &dst);
     if (touchPad && sTouchVisible)
@@ -809,6 +856,7 @@ bool LoadState(int slot, char* error, size_t errorSize)
             }
         }
         SDL_UpdateTexture(sTexture, nullptr, sLastFrame, sFrameW * 4);
+        sGpuFrame = false;
     }
     sPrevValid = false; // don't blend with the frame from before the load
     if (r == PORT_STATE_OK)
@@ -2117,6 +2165,16 @@ void Port_HostShutdown(void)
         SDL_GameControllerClose(sPad);
         sPad = nullptr;
     }
+    if (sGpuEnabled || Gpu_Stats()->frames) {
+        const GpuStats* g = Gpu_Stats();
+        Port_Log("gpu renderer: %llu of %llu frames drawn by the GPU (%.2f %%), %d bands max, %llu multi-band frames, "
+                 "oracle %llu frames, %llu mismatches",
+                 (unsigned long long)g->gpuFrames, (unsigned long long)g->frames,
+                 g->frames ? 100.0 * (double)g->gpuFrames / (double)g->frames : 0.0, g->maxBands,
+                 (unsigned long long)g->multiBandFrames, (unsigned long long)g->oracleFrames,
+                 (unsigned long long)g->oracleMismatches);
+    }
+    gpu::Shutdown();
     for (SDL_Texture** t : { &sTexture, &sPrevTexture, &sMask, &sEffectTarget }) {
         if (*t)
             SDL_DestroyTexture(*t);
@@ -2129,6 +2187,89 @@ void Port_HostShutdown(void)
     sInitialized = false;
 }
 
+// Compares the GPU target (readback) with the software frame; fails the
+// scenario on a difference and writes both images and the diff. `exact` is the
+// fallback check (the software frame went through the target unchanged).
+#ifdef FE8_TEST_HARNESS
+static void GpuOracleCompare(const uint32_t* abgr, int width, bool fallbackCheck)
+{
+    std::vector<uint32_t> gpuPixels;
+    int gw = 0;
+    if (!gpu::ReadBack(sRenderer, &gpuPixels, &gw) || gw != width) {
+        Harness_Fail(3, "gpu oracle: cannot read the GPU target back: %s", SDL_GetError());
+        return;
+    }
+    std::vector<uint32_t> diffPixels((size_t)width * GPU_LINES);
+    GpuDiff diff;
+    // A software upload must come back unchanged; GPU-drawn pixels get the
+    // design's per-channel tolerance.
+    Gpu_CompareFrames(abgr, gpuPixels.data(), width, GPU_LINES, fallbackCheck ? 0 : GPU_TOLERANCE,
+                      diffPixels.data(), &diff);
+    Gpu_StatsOracle(diff.pixelsOff != 0, fallbackCheck);
+    if (!diff.pixelsOff)
+        return;
+    char name[64];
+    const unsigned long long frame = (unsigned long long)Port_FrameCount();
+    snprintf(name, sizeof(name), "oracle-%llu-software", frame);
+    Harness_WriteImage(name, abgr, width, GPU_LINES);
+    snprintf(name, sizeof(name), "oracle-%llu-gpu", frame);
+    Harness_WriteImage(name, gpuPixels.data(), width, GPU_LINES);
+    snprintf(name, sizeof(name), "oracle-%llu-diff", frame);
+    Harness_WriteImage(name, diffPixels.data(), width, GPU_LINES);
+    Harness_Fail(3, "gpu oracle: frame %llu differs in %llu pixels (max delta %d, first at %d,%d)", frame,
+                 (unsigned long long)diff.pixelsOff, diff.maxDelta, diff.firstX, diff.firstY);
+}
+#endif
+
+// Classifies the frame's bands and, when the GPU path supports all of them,
+// draws the picture into the GPU target (instead of uploading the software
+// frame). The oracle compares that target with the software frame; on a
+// captured frame the GPU path does not support, it runs the target and
+// readback path with the software frame instead (exact). `wantRing`: the
+// caller needs the picture in the target ring even when the GPU path falls
+// back (frame blending). Returns true when the GPU target holds this frame.
+static bool GpuFrame(const uint32_t* abgr, int width, const PortWideLayout& layout, bool capture, bool wantRing)
+{
+    static GpuPlan plan;
+    if (!sGpuEnabled)
+        return false;
+    // Frames the host composes on the CPU (widescreen pillars, black map
+    // edges, the unit panel, map battle overlays) stay on the software path
+    // until the GPU path draws them.
+    const bool cpuComposed = layout.overlay || layout.panelWidth != 0 || width != GBA_SCREEN_WIDTH;
+    bool supported = Gpu_PlanFrame(Gpu_Snapshot(), cpuComposed, &plan);
+    if (sGpuBreak && !supported) {
+        // Test hook: pretend the GPU path supports this frame.
+        plan.bandCount = 1;
+        plan.band[0].first = 0;
+        plan.band[0].count = GPU_LINES;
+        plan.backdrop[0] = 0xFF000000u;
+        supported = true;
+    }
+    const bool drawn = supported && gpu::Draw(sRenderer, width, plan, sGpuBreak);
+    Gpu_StatsFrame(&plan, drawn);
+#ifdef FE8_TEST_HARNESS
+    const bool oracle = sGpuOracle && Harness_Active() && !Harness_Status();
+    if (drawn && oracle) {
+        GpuOracleCompare(abgr, width, false);
+        return true;
+    }
+    if (!drawn && oracle && capture) {
+        if (gpu::UploadSoftware(sRenderer, width, abgr))
+            GpuOracleCompare(abgr, width, true);
+        else
+            Harness_Fail(3, "gpu oracle: cannot draw the software frame into the GPU target: %s", SDL_GetError());
+        return wantRing;
+    }
+#else
+    (void)capture;
+#endif
+    (void)abgr;
+    if (!drawn && wantRing)
+        return gpu::UploadSoftware(sRenderer, width, abgr);
+    return drawn;
+}
+
 bool Port_HostPresent(const uint32_t* abgr, int width, int height)
 {
     const PortWideLayout layout = Port_WideLastLayout();
@@ -2138,6 +2279,7 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
         const bool capture = Harness_CapturePending();
         if (!Harness_Present(abgr, width, height))
             return false;
+        const bool gpuFrame = GpuFrame(abgr, width, layout, capture, false);
         sScreenCapture = Harness_ScreenCapturePending();
         ++sPresented;
         // Scenario runs keep the picture width fixed, unless a test resizes the window.
@@ -2145,14 +2287,18 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
             Port_WideSetWidth(WantedFrameWidth());
         const bool menuOpen = PortMenu_IsOpen();
         if ((Port_FrameCount() % 4) != 0 && !capture && !sScreenCapture && !menuOpen)
-            return true;
+            return !Harness_Status(); // not presented: the GPU picture stays unpublished
         if (!SetFrameWidth(width))
             return false;
+        if (gpuFrame)
+            gpu::Publish();
         memcpy(sLastFrame, abgr, (size_t)width * GBA_SCREEN_HEIGHT * sizeof(uint32_t));
         sLastLayout = layout;
         sBlendActive = false;
         sPrevValid = false;
-        SDL_UpdateTexture(sTexture, nullptr, abgr, width * (int)sizeof(uint32_t));
+        sGpuFrame = gpuFrame;
+        if (!gpuFrame)
+            SDL_UpdateTexture(sTexture, nullptr, abgr, width * (int)sizeof(uint32_t));
         sFrameShownNs = NowNs();
         if (menuOpen) {
             // The scenario drives the menu with virtual gamepad keys while the
@@ -2190,16 +2336,30 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
     // screens clearly faster than the GBA (at 60 Hz there is nothing to mix).
     sBlendActive = sConfig.frameBlend && sPrevTexture && !sSyncDivisor && !FastForwarding() && sRefreshNs > 0 &&
                    sRefreshNs < kGbaFrameNs * 9 / 10 && VsyncWorks();
-    if (sBlendActive && layout.panelWidth == sLastLayout.panelWidth && layout.mode == sLastLayout.mode &&
-        layout.resetSerial == sLastLayout.resetSerial && layout.overlay == sLastLayout.overlay) {
+    // With blending on, every frame of a GPU-enabled run lives in the GPU
+    // target ring (GPU-drawn or the uploaded software frame), so the previous
+    // frame is gpu::Previous(); otherwise sTexture/sPrevTexture swap.
+    const bool ring = GpuFrame(abgr, width, layout, false, sBlendActive);
+    if (ring)
+        gpu::Publish();
+    const bool sameLayout = layout.panelWidth == sLastLayout.panelWidth && layout.mode == sLastLayout.mode &&
+                            layout.resetSerial == sLastLayout.resetSerial && layout.overlay == sLastLayout.overlay;
+    if (sBlendActive && sameLayout && ring && sLastWasGpu && width == sLastGpuWidth) {
+        sPrevValid = true;
+    } else if (sBlendActive && sameLayout && !ring && !sLastWasGpu) {
         std::swap(sPrevTexture, sTexture);
         sPrevValid = true;
     } else {
         sPrevValid = false;
     }
+    const bool gpuFrame = ring;
     memcpy(sLastFrame, abgr, (size_t)width * GBA_SCREEN_HEIGHT * sizeof(uint32_t));
     sLastLayout = layout;
-    SDL_UpdateTexture(sTexture, nullptr, abgr, width * (int)sizeof(uint32_t));
+    sGpuFrame = gpuFrame;
+    sLastWasGpu = gpuFrame;
+    sLastGpuWidth = width;
+    if (!gpuFrame)
+        SDL_UpdateTexture(sTexture, nullptr, abgr, width * (int)sizeof(uint32_t));
     // "auto" widescreen follows the window (the next frame uses it).
     if (sConfig.widescreen == PORT_WIDE_AUTO)
         Port_WideSetWidth(WantedFrameWidth());

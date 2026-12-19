@@ -1557,6 +1557,7 @@ def execute(args, entry, dependency_dir=None):
     directory = Path(tempfile.mkdtemp(prefix=f"{name}-", dir=args.out))
     trace, failures = [], []
     status, diagnostic = None, None
+    gpu = None
     expected_status = 0
     try:
         expect = config.get("expect")
@@ -1633,6 +1634,11 @@ def execute(args, entry, dependency_dir=None):
                     failures.append(f"{assertion['id']}: {error}")
         if not expected_status:
             failures.extend(record["message"] for record in trace if record["type"] == "error")
+        gpu = next((record for record in trace if record["type"] == "gpu"), None)
+        if (args.gpu or args.oracle) and gpu is None and not failures:
+            failures.append("gpu: the run recorded no GPU renderer statistics")
+        if args.oracle and gpu is not None and gpu["oracle_mismatches"]:
+            failures.append(f"gpu oracle: {gpu['oracle_mismatches']} mismatching frames")
         if (args.target in ("vita3k", "vita-hw") and not expected_status and not failures
                 and name.startswith(COMPARE_PREFIX) and not args.no_reference):
             failures.extend(compare_with_reference(args, name, reference_config, directory))
@@ -1648,6 +1654,8 @@ def execute(args, entry, dependency_dir=None):
         "last_record": trace[-1] if trace else None, "failures": failures,
         "wall_seconds": round(elapsed, 3),
     }
+    if gpu is not None:
+        result["gpu"] = {key: value for key, value in gpu.items() if key not in ("type", "frame")}
     (directory / "result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     return directory, failures, elapsed
 
@@ -1694,9 +1702,27 @@ def resolve_dependencies(entries):
         visit(entry, [])
 
 
+# Oracle coverage of the current invocation: runs whose oracle compared GPU-drawn
+# frames, and runs that only compared software uploads (the exact fallback check).
+ORACLE_RUNS = {"gpu_drawn": 0, "upload_only": 0}
+ORACLE_MIN_RUNS = 5  # docs/DESIGN-SDL2W-PORT.md section 4
+
+
 def report(entry, directory, failures, elapsed):
     label = str(directory) if directory is not None else entry["name"]
     print(f"{'FAIL' if failures else 'PASS'} {label} ({elapsed:.2f}s)", flush=True)
+    result_file = Path(directory) / "result.json" if directory is not None else None
+    if result_file is not None and result_file.is_file():
+        gpu = json.loads(result_file.read_text(encoding="utf-8")).get("gpu")
+        if gpu:
+            uploads = gpu.get("oracle_fallback_frames", 0)
+            if gpu["oracle_frames"] > uploads:
+                ORACLE_RUNS["gpu_drawn"] += 1
+            elif gpu["oracle_frames"]:
+                ORACLE_RUNS["upload_only"] += 1
+            print(f"  gpu: {gpu['gpu_frames']}/{gpu['frames']} frames ({gpu['gpu_percent']:.1f} %), "
+                  f"max {gpu['max_bands']} bands, oracle {gpu['oracle_frames']} frames "
+                  f"{gpu['oracle_mismatches']} mismatches", flush=True)
     for failure in failures:
         print(f"  {failure}")
 
@@ -1746,6 +1772,14 @@ def run_entries(args, entries):
                 results[id(entry)] = (directory, failures, elapsed)
                 failed |= bool(failures)
                 report(entry, directory, failures, elapsed)
+    if getattr(args, "oracle", False):
+        compared = ORACLE_RUNS["gpu_drawn"] + ORACLE_RUNS["upload_only"]
+        print(f"oracle: pixels compared in {compared} of {len(entries)} runs "
+              f"({ORACLE_RUNS['gpu_drawn']} with GPU-drawn frames, {ORACLE_RUNS['upload_only']} with software "
+              f"uploads only)", flush=True)
+        if len(entries) >= ORACLE_MIN_RUNS and compared < ORACLE_MIN_RUNS:
+            print(f"FAIL oracle: fewer than {ORACLE_MIN_RUNS} runs compared any pixels", flush=True)
+            failed = True
     return failed
 
 
@@ -1784,6 +1818,13 @@ def main():
     parser.add_argument("--out", type=Path, help="parent directory for isolated run artifacts")
     parser.add_argument("--gdb", default=None, help="gdb executable (defaults to PATH)")
     parser.add_argument("--jobs", type=int, default=1, help="maximum concurrent scenario processes")
+    parser.add_argument("--gpu", action="store_true",
+                        help="sdl target: run the scenarios with the GPU renderer on (FE8_GPU=1); every frame is "
+                             "classified and the GPU-frame share is reported per run")
+    parser.add_argument("--oracle", action="store_true",
+                        help="sdl target: GPU renderer in oracle mode (FE8_GPU_ORACLE=1): every GPU-drawn frame is "
+                             "also compared with the software PPU frame (+/-1 per channel); unexplained differences "
+                             "fail the scenario and write oracle-<frame>-{software,gpu,diff}.ppm to the run directory")
     parser.add_argument("--visible", action="store_true",
                         help="show Vita3K/SDL windows on the current desktop instead of the hidden test desktop")
     args = parser.parse_args()
@@ -1794,6 +1835,12 @@ def main():
         return 1 if problem else 0
     if args.jobs < 1:
         parser.error("--jobs must be positive")
+    if (args.gpu or args.oracle) and args.target != "sdl":
+        parser.error("--gpu and --oracle need --target sdl")
+    if args.gpu or args.oracle:
+        os.environ["FE8_GPU"] = "1"
+    if args.oracle:
+        os.environ["FE8_GPU_ORACLE"] = "1"
     if args.target == "vita-hw":
         try:
             deploy = load_vita_deploy()

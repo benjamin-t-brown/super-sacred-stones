@@ -210,6 +210,7 @@ add_library(fe8_port STATIC
     port/src/widescreen.c
     port/src/rumble.c
     port/src/pacing.c
+    port/gpu/gpu.c
     port/ppu/src/virtuappu.c
     port/ppu/src/mode1.c)
 if(WIN32)
@@ -288,6 +289,13 @@ if(FE8_HOST STREQUAL "headless")
     target_compile_options(fe8_headless PRIVATE -std=gnu11 -Wall -Wextra -g ${FE8_CODE_MODEL_FLAGS})
     target_link_libraries(fe8_headless PRIVATE fe8_port fe8_game fe8_port)
     fe8_low_image(fe8_headless)
+    # GPU renderer core test: snapshot bands and classifier (no ROM needed).
+    add_executable(fe8_gpu_test tools/port/gpu_test.c port/gpu/gpu.c)
+    target_include_directories(fe8_gpu_test PRIVATE port/gpu)
+    target_compile_options(fe8_gpu_test PRIVATE -std=gnu11 -Wall -Wextra)
+    if(WIN32)
+        target_link_options(fe8_gpu_test PRIVATE -fuse-ld=lld)
+    endif()
     # Frame pacing / sound rate control test (no ROM needed).
     add_executable(fe8_pacing_test tools/port/pacing_test.c port/src/pacing.c)
     target_include_directories(fe8_pacing_test PRIVATE port/include)
@@ -417,7 +425,7 @@ elseif(FE8_HOST STREQUAL "sdl2w")
                                                   IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
     set_target_properties(fe8_imgui PROPERTIES POSITION_INDEPENDENT_CODE OFF)
 
-    set(FE8_SDL2W_SOURCES port/src/host_sdl2w.cpp port/src/menu.cpp port/src/config.c)
+    set(FE8_SDL2W_SOURCES port/src/host_sdl2w.cpp port/src/menu.cpp port/src/config.c port/gpu/gpu_render.cpp)
     if(FE8_TEST_HARNESS)
         list(APPEND FE8_SDL2W_SOURCES port/src/harness.c port/src/harness_config.c port/src/harness_json.c)
     endif()

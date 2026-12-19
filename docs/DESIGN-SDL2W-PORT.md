@@ -222,6 +222,71 @@ builds use it, and a harness mode renders every captured frame both ways and
 compares them (exact match outside the documented ±1 colour tolerance, or a
 listed approximation). Scenarios fail on unexplained differences.
 
+**Module layout (R9-01).** Everything is under `port/gpu/`:
+
+- `gpu.h`, `gpu.c` (C, in `fe8_port`, no SDL, also linked into the headless
+  build): `GpuSnapshot` (per-line display registers `io[0x58]` without
+  DISPSTAT/VCOUNT, plus the line's backdrop colour; VRAM, palette and OAM at
+  the end of the frame), `Gpu_BuildBands`, the classifier `Gpu_ClassifyBand` /
+  `Gpu_PlanFrame`, `Gpu_CompareFrames` (the oracle's comparison) and the
+  per-run `GpuStats`. `fe8_gpu_test` (`tools/port/gpu_test.c`, headless build,
+  no ROM) checks bands and classifier on synthetic frames: a normal frame is
+  one band, per-line scroll gives one band per distinct run, up to 160.
+- `gpu_render.h`, `gpu_render.cpp` (`gpu::Draw`, `UploadSoftware`, `Target`, `Previous`, `ReadBack`, in the
+  sdl2w host only): draws the planned bands into a ring of two native-resolution
+  `SDL_TEXTUREACCESS_TARGET` textures (current and previous frame) (frame width x 160, widescreen columns
+  included), one `SDL_RenderSetClipRect` per band. Only SDL_RenderCopy/Ex, render
+  targets, fill rectangles, clip rectangles and (later, affine only)
+  `SDL_RenderGeometry` are used; the clip-rectangle call sites are marked
+  "Vita phase".
+- `port/src/frame.c`: `Port_RunFrame` still runs the software PPU and
+  `PreLine()` for every line, and when the snapshot is enabled records the
+  registers in `PreLine()` and the memory after the frame. The snapshot is a
+  static buffer in `gpu.c`, not part of save states.
+- `port/src/host_sdl2w.cpp`: `Port_HostPresent` plans and classifies every
+  frame; when all bands are supported the picture is the GPU target (no
+  streaming-texture upload) and `DrawScene` presents that texture through the
+  usual scaling, LCD/CRT effect, menu and touch overlay path; otherwise the
+  software frame is uploaded as before. Frame blending mixes the current and
+  previous target of the ring: with a GPU-enabled run and blending on, a frame
+  the GPU path does not draw is uploaded into the ring (`UploadSoftware`) so
+  GPU and fallback frames blend alike. A frame the host composes on the CPU
+  (unit panel, map battle stats, widescreen pillars and black map edges, i.e.
+  any width other than 240) always falls back until the GPU path draws those
+  columns itself. A forced-blank frame is recorded with its 160 constant
+  lines (no scanline callbacks are replayed) and classified unsupported.
+  Every renderer call that decides the target's content is checked; an error
+  restores the renderer state and the frame falls back.
+- Classifier today: a band is GPU-drawn only when DISPCNT has no BG/OBJ layer
+  and no forced blank and BLDCNT does not fade the backdrop; it is then the
+  backdrop colour. Every other band, and so every other frame, falls back.
+
+**Switches.** `[video] gpu_renderer = true|false` (default `false` until R9-04)
+and `FE8_GPU=0|1` (overrides the setting). `Port_Log` and, in scenario runs,
+the trace record `{"type":"gpu",...}` (and `result.json` `gpu`) report frames,
+GPU frames and share, bands (total, max, multi-band frames) and the oracle's
+frames, fallback checks and mismatches; the host logs the same at shutdown. The
+record is written for every enabled run, also one that ends before the first
+frame is presented (zero frames, 0 %).
+
+**Oracle mode.** Scenario runs only: `FE8_GPU_ORACLE=1` (the runner's
+`test_harness.py --target sdl --oracle`, which also sets `FE8_GPU=1`; `--gpu`
+turns the renderer on without the oracle). Every GPU-drawn frame is read back
+from the target with `SDL_RenderReadPixels` and compared with the software
+frame, RGB per channel, tolerance +/-1 (`GPU_TOLERANCE`, the 5-bit versus 8-bit
+blending difference; the backdrop is exact). On every *captured* frame that the GPU path does not draw, the software
+frame is sent through the same target (`UploadSoftware`), read back and
+compared exactly (counted as `oracle_fallback_frames`), so the target and
+readback path is exercised for every capture. The runner prints the number of
+runs the oracle compared frames in and fails an oracle sweep of five or more
+runs when fewer than five reached it. A frame outside the tolerance
+fails the scenario (exit 3, `gpu oracle: frame N differs in ...`) and writes
+`oracle-N-software.ppm`, `oracle-N-gpu.ppm` and `oracle-N-diff.ppm` to the run
+directory. A listed approximation (table above) would be whitelisted in the
+classifier, not by loosening the comparison. Test hook `FE8_GPU_BREAK=1`
+forces the GPU path on every frame with deliberately wrong output (R and B
+inverted) so that the oracle must fail.
+
 ### 5. Memory model per target
 
 | Target | Model |
