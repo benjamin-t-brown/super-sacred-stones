@@ -45,12 +45,27 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 set(FE8_SDL3_TAG "release-3.4.18" CACHE STRING "SDL3 version fetched when no SDL3 is installed")
 set(FE8_IMGUI_TAG "v1.92.9b" CACHE STRING "Dear ImGui version (options menu)")
-# sdl2w frontend (docs/DESIGN-SDL2W-PORT.md): a local checkout for development,
-# otherwise fetched at a pinned commit.
-set(FE8_SDL2W_DIR "" CACHE PATH "Local sdl2w checkout (branch fe8-port); empty = fetch the pinned commit")
-# fe8-port commit on github.com/benjamin-t-brown/sdl2w (merged to main in
-# 7c42e29); move it when the port needs newer sdl2w changes.
-set(FE8_SDL2W_TAG "fbfd94bafffb3c5a74553672c5ca18a7cf2a5a4c" CACHE STRING "sdl2w commit fetched when FE8_SDL2W_DIR is empty")
+# sdl2w frontend (docs/DESIGN-SDL2W-PORT.md): the bmin version of sdl2w
+# (experiment/cpp-modules line) consumed through its classic headers and static
+# libraries only, never the named modules. Local checkouts for development,
+# otherwise both are fetched at pinned commits (same pins style as
+# carcer-wayward-world/deps.lock).
+set(FE8_SDL2W_DIR "" CACHE PATH "Local sdl2w checkout (branch fe8-bmin); empty = fetch the pinned commit")
+set(FE8_BMIN_DIR "" CACHE PATH "Local bmin checkout (at FE8_BMIN_TAG); empty = fetch the pinned commit")
+# TODO(owner): repin to the merge commit once branch fe8-bmin (PR #3 on
+# github.com/benjamin-t-brown/sdl2w) is merged to main; this is the fe8-bmin head.
+# The pins are plain variables (not cached) so existing build directories pick
+# up a changed pin; FE8_SDL2W_REV / FE8_BMIN_REV override them on purpose.
+set(FE8_SDL2W_REV "" CACHE STRING "Override the pinned sdl2w commit (used when FE8_SDL2W_DIR is empty)")
+set(FE8_BMIN_REV "" CACHE STRING "Override the pinned bmin commit (used when FE8_BMIN_DIR is empty)")
+set(FE8_SDL2W_TAG "11b0080b0a8ab110163ad840dea916aa07ddd9e0")
+set(FE8_BMIN_TAG "e60f65b1d3a36def8221bd93c5702d323c714cea")
+if(FE8_SDL2W_REV)
+    set(FE8_SDL2W_TAG "${FE8_SDL2W_REV}")
+endif()
+if(FE8_BMIN_REV)
+    set(FE8_BMIN_TAG "${FE8_BMIN_REV}")
+endif()
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE RelWithDebInfo)
@@ -375,9 +390,22 @@ elseif(FE8_HOST STREQUAL "sdl2w")
         message(FATAL_ERROR "FE8_HOST=sdl2w is only available on Windows so far")
     endif()
     enable_language(CXX)
+    # Classic headers only: no C++ module dependency scanning for this
+    # frontend's targets.
+    set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
     include(FetchContent)
-    # sdl2w, as a static library the way vortexxe builds it, with its headers
-    # staged under <build>/generated_include/lib/sdl2w.
+    # bmin and sdl2w as classic-header static libraries (libbmin.a, libsdl2w.a),
+    # compiled from the pinned sources (read-only) with their headers staged
+    # under <build>/sdl2w-bundle/include/{bmin,sdl2w}.
+    if(FE8_BMIN_DIR)
+        set(FE8_BMIN_ROOT "${FE8_BMIN_DIR}")
+    else()
+        FetchContent_Declare(bmin_repo
+            GIT_REPOSITORY https://github.com/benjamin-t-brown/bmin.git
+            GIT_TAG ${FE8_BMIN_TAG})
+        FetchContent_MakeAvailable(bmin_repo)
+        set(FE8_BMIN_ROOT "${bmin_repo_SOURCE_DIR}")
+    endif()
     if(FE8_SDL2W_DIR)
         set(FE8_SDL2W_ROOT "${FE8_SDL2W_DIR}")
     else()
@@ -387,13 +415,56 @@ elseif(FE8_HOST STREQUAL "sdl2w")
         FetchContent_MakeAvailable(sdl2w_repo)
         set(FE8_SDL2W_ROOT "${sdl2w_repo_SOURCE_DIR}")
     endif()
+    if(NOT EXISTS "${FE8_BMIN_ROOT}/src/lib/String.cpp")
+        message(FATAL_ERROR "bmin not found at ${FE8_BMIN_ROOT}")
+    endif()
     if(NOT EXISTS "${FE8_SDL2W_ROOT}/src/lib/Window.cpp")
         message(FATAL_ERROR "sdl2w not found at ${FE8_SDL2W_ROOT}")
     endif()
-    set(FE8_SDL2W_STAGED "${CMAKE_BINARY_DIR}/generated_include")
-    file(COPY "${FE8_SDL2W_ROOT}/src/lib/" DESTINATION "${FE8_SDL2W_STAGED}/lib/sdl2w"
-         FILES_MATCHING PATTERN "*.h")
+    set(FE8_SDL2W_STAGED "${CMAKE_BINARY_DIR}/sdl2w-bundle/include")
+    # The staged tree mirrors the checkouts' current headers: configure_file
+    # re-stages an edited header on the next build, CONFIGURE_DEPENDS re-runs
+    # the globs when headers are added or removed, and staged files no longer
+    # in a checkout are deleted (only inside the generated staging tree).
+    file(GLOB_RECURSE FE8_BMIN_HEADERS CONFIGURE_DEPENDS RELATIVE "${FE8_BMIN_ROOT}/src/lib"
+         "${FE8_BMIN_ROOT}/src/lib/*.h" "${FE8_BMIN_ROOT}/src/lib/*.hpp")
+    file(GLOB_RECURSE FE8_SDL2W_HEADERS CONFIGURE_DEPENDS RELATIVE "${FE8_SDL2W_ROOT}/src/lib"
+         "${FE8_SDL2W_ROOT}/src/lib/*.h")
+    foreach(dep bmin sdl2w)
+        if(dep STREQUAL "bmin")
+            set(dep_root "${FE8_BMIN_ROOT}")
+            set(dep_headers ${FE8_BMIN_HEADERS})
+        else()
+            set(dep_root "${FE8_SDL2W_ROOT}")
+            set(dep_headers ${FE8_SDL2W_HEADERS})
+        endif()
+        foreach(h IN LISTS dep_headers)
+            configure_file("${dep_root}/src/lib/${h}" "${FE8_SDL2W_STAGED}/${dep}/${h}" COPYONLY)
+        endforeach()
+        file(GLOB_RECURSE staged RELATIVE "${FE8_SDL2W_STAGED}/${dep}" "${FE8_SDL2W_STAGED}/${dep}/*")
+        foreach(h IN LISTS staged)
+            if(NOT h IN_LIST dep_headers)
+                file(REMOVE "${FE8_SDL2W_STAGED}/${dep}/${h}")
+            endif()
+        endforeach()
+    endforeach()
     find_path(FE8_SDL2_INCLUDE_DIR SDL.h PATH_SUFFIXES SDL2 REQUIRED)
+
+    add_library(fe8_bmin STATIC
+        ${FE8_BMIN_ROOT}/src/lib/String.cpp
+        ${FE8_BMIN_ROOT}/src/lib/StringStream.cpp
+        ${FE8_BMIN_ROOT}/src/lib/StringInterop.cpp
+        ${FE8_BMIN_ROOT}/src/lib/Instantiations.cpp
+        ${FE8_BMIN_ROOT}/src/lib/internal/List.cpp
+        ${FE8_BMIN_ROOT}/src/lib/internal/Policy.cpp)
+    set_target_properties(fe8_bmin PROPERTIES OUTPUT_NAME bmin)
+    target_include_directories(fe8_bmin PRIVATE "${FE8_BMIN_ROOT}/src/lib"
+                                       PUBLIC "${FE8_SDL2W_STAGED}")
+    target_compile_features(fe8_bmin PUBLIC cxx_std_23)
+    target_compile_options(fe8_bmin PRIVATE -O2 -Wall)
+    set_target_properties(fe8_bmin PROPERTIES POSITION_INDEPENDENT_CODE OFF)
+    target_compile_options(fe8_bmin PRIVATE ${FE8_CODE_MODEL_FLAGS})
+
     add_library(fe8_sdl2w STATIC
         ${FE8_SDL2W_ROOT}/src/lib/Window.cpp
         ${FE8_SDL2W_ROOT}/src/lib/Draw.cpp
@@ -405,8 +476,10 @@ elseif(FE8_HOST STREQUAL "sdl2w")
         ${FE8_SDL2W_ROOT}/src/lib/L10n.cpp
         ${FE8_SDL2W_ROOT}/src/lib/Init.cpp
         ${FE8_SDL2W_ROOT}/src/lib/EmscriptenHelpers.cpp)
+    set_target_properties(fe8_sdl2w PROPERTIES OUTPUT_NAME sdl2w)
     target_include_directories(fe8_sdl2w PRIVATE "${FE8_SDL2W_ROOT}/src/lib"
                                        PUBLIC "${FE8_SDL2W_STAGED}" "${FE8_SDL2_INCLUDE_DIR}")
+    target_link_libraries(fe8_sdl2w PUBLIC fe8_bmin)
     target_compile_features(fe8_sdl2w PUBLIC cxx_std_23)
     target_compile_options(fe8_sdl2w PRIVATE -O2 -Wall)
     set_target_properties(fe8_sdl2w PROPERTIES POSITION_INDEPENDENT_CODE OFF)
@@ -462,7 +535,7 @@ elseif(FE8_HOST STREQUAL "sdl2w")
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${FE8_SDL2_BIN_DIR}/${dll}" "$<TARGET_FILE_DIR:fe8>"
             VERBATIM)
     endforeach()
-    target_link_libraries(fe8 PRIVATE fe8_port fe8_game fe8_port fe8_sdl2w fe8_imgui
+    target_link_libraries(fe8 PRIVATE fe8_port fe8_game fe8_port fe8_sdl2w fe8_bmin fe8_imgui
         ${FE8_SDL2_DLL_PATHS} delayimp)
 elseif(FE8_HOST STREQUAL "vita")
     if(NOT VITA)

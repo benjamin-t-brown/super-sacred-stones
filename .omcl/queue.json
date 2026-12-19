@@ -10328,9 +10328,242 @@
         "reviewer": "competent",
         "rationale": "Claude Sonnet implements (claude runner); Sol reviews (codex runner)."
       },
-      "status": "pending",
-      "attempts": 0,
-      "history": [],
+      "status": "done",
+      "attempts": 2,
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-19T02:25:53Z",
+          "finished_at": "2026-12-19T02:32:37Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\P8-09\\attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 234.03,
+            "status": "DONE",
+            "summary": "The sdl2w host now builds against sdl2w fe8-bmin (11b0080) and bmin e60f65b through classic headers only. CMake compiles libbmin.a and libsdl2w.a straight from the checkouts, which are only read, and stages headers under <build>/sdl2w-bundle/include/{bmin,sdl2w}. CMAKE_CXX_SCAN_FOR_MODULES is OFF, so no BMIs. FE8_BMIN_DIR is new next to FE8_SDL2W_DIR, plus FE8_BMIN_TAG and FE8_SDL2W_TAG pins. The sdl2w pin has a TODO(owner) to repin after the merge and push. The presets use C:/progs/sdl2w and a new clone, C:/progs/bmin-e60f65b (cloned from the carcer .deps bmin, checked out at e60f65b). host_sdl2w.cpp needed only two edits: the include path moved to sdl2w/..., and the Window2Params designators were reordered to remove a warning. Both builds are warning-free. build-windows-harness/fe8.exe has PE ImageBase 0x10000000 and DllCharacteristics 0x8100, so ASLR flags are clear. The 32 in-scope scenario files (36 runs) all pass on it, and the headless build passes its starter scenarios (6 runs). A fresh configure with FE8_BMIN_DIR empty fetched bmin at e60f65b and built libbmin.a. Pending: fetching with FE8_SDL2W_DIR also empty, because the sdl2w pin is not published yet. DESKTOP.md and DESIGN-SDL2W-PORT.md are updated.",
+            "files_changed": [
+              "CMakeLists.txt",
+              "CMakePresets.json",
+              "port/src/host_sdl2w.cpp",
+              "docs/DESKTOP.md",
+              "docs/DESIGN-SDL2W-PORT.md"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --preset windows && cmake --build build-windows",
+                "passed": true,
+                "notes": "Built with no warnings against sdl2w fe8-bmin and bmin e60f65b, classic headers only."
+              },
+              {
+                "command": "cmake --preset windows-harness && cmake --build build-windows-harness",
+                "passed": true,
+                "notes": "Built with no warnings. objdump shows ImageBase 0x10000000 and DllCharacteristics 0x8100 (no ASLR, no high-entropy VA)."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --exe build-windows-harness/fe8.exe --rom <EU ROM> --out build-windows-harness/scen --jobs 4 <all scenarios except campaign, vita-perf-*, sdl-display-menu, sdl-menu-parity>",
+                "passed": true,
+                "notes": "32 scenario files (36 runs), all PASS. The task says 34 scenarios, but the directory holds 39 files, and excluding the 7 named ones leaves 32."
+              },
+              {
+                "command": "cmake --build build-headless-eu; test_harness.py --target headless --starter --jobs 4",
+                "passed": true,
+                "notes": "The headless build links, and its 6 starter scenario runs pass."
+              },
+              {
+                "command": "cmake --preset windows -B build-windows-fetch -DFE8_BMIN_DIR= (with FE8_SDL2W_DIR still local), then built fe8_bmin",
+                "passed": true,
+                "notes": "Fetched bmin at e60f65b and built libbmin.a. The temporary build dir was deleted afterwards."
+              },
+              {
+                "command": "fresh configure with both FE8_SDL2W_DIR and FE8_BMIN_DIR empty",
+                "passed": false,
+                "notes": "Pending: the sdl2w pin 11b0080 is the unpublished fe8-bmin head, so it can't be fetched until the owner pushes it."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 170.49,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "Both Windows presets and the EU headless build rebuilt successfully. All 36 SDL runs and all 6 headless starter runs passed. Two CMake issues remain for existing build directories and local dependency development. The remote sdl2w checkout is pending publication as expected.",
+            "acceptance_checks": [
+              {
+                "criterion": "Build both Windows presets with the pinned dependencies through classic headers and static libraries",
+                "passed": true,
+                "evidence": "Clean builds of windows and windows-harness linked fe8.exe with libsdl2w.a and libbmin.a from clean checkouts at fe8-bmin 11b0080 and bmin e60f65b. Both Ninja build graphs use classic headers and contain no module scan or BMI build edges."
+              },
+              {
+                "criterion": "Preserve PE image base, ASLR flags, and the fixed GBA memory model",
+                "passed": true,
+                "evidence": "objdump reported pei-x86-64, ImageBase 0x10000000, and DllCharacteristics 0x8100 for both executables. Dynamic base and high-entropy VA are clear. The diff leaves the GBA region mappings and linker flags intact."
+              },
+              {
+                "criterion": "Fetch pinned bmin from a fresh configure with both local overrides empty",
+                "passed": true,
+                "evidence": "The fresh configure checked out bmin at e60f65b1d3a36def8221bd93c5702d323c714cea before reaching sdl2w. With only the local sdl2w override restored, configure completed and built libbmin.a from the fetched checkout."
+              },
+              {
+                "criterion": "Fetch pinned sdl2w with the local override empty",
+                "passed": false,
+                "evidence": "Pending owner publication. The remote clone succeeded, but Git could not check out 11b0080b0a8ab110163ad840dea916aa07ddd9e0. CMake records the placeholder and TODO(owner)."
+              },
+              {
+                "criterion": "Pass every in-scope SDL scenario with four jobs",
+                "passed": true,
+                "evidence": "The 39 scenario files minus the seven specified exclusions yield 32 files. All 36 runs from those files passed on the rebuilt Windows harness with the EU ROM and --jobs 4, including the same-build save/load round trip."
+              },
+              {
+                "criterion": "Preserve the headless build and starter scenarios",
+                "passed": true,
+                "evidence": "The EU headless build rebuilt successfully and all six starter runs passed with --jobs 4."
+              },
+              {
+                "criterion": "Preserve platform paths and keep the diff within scope",
+                "passed": true,
+                "evidence": "The diff preserves POSIX and ELF linker paths, Android and Vita source paths, SDL2 and ImGui backends, and save-state serialization. It adds no threads or Asyncify and includes no ROMs, binaries, or frame dumps. The existing .omcl diff records the task's review status."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "CMakeLists.txt",
+                "description": "Both existing Windows preset caches retained FE8_SDL2W_TAG=62129197 after a normal configure. Clearing FE8_SDL2W_DIR in either build would therefore request the old revision. The review builds needed -UFE8_SDL2W_TAG to pick up 11b0080.",
+                "required_fix": "Make existing preset caches pick up the new project pin, either by using a non-cache default or by migrating the old cache entry while preserving intentional overrides. Verify that clearing FE8_SDL2W_DIR in an existing build selects 11b0080."
+              },
+              {
+                "severity": "major",
+                "file": "CMakeLists.txt",
+                "description": "Headers are staged only at configure time, and the Ninja regeneration rule does not depend on the source headers. Ninja's dependency records show that sdl2w's Window.cpp reads Window.h from the checkout while the host reads its staged copy. A header edit in a local checkout can rebuild the library against a changed class layout while the host keeps compiling against the old layout.",
+                "required_fix": "Track source headers as configure or staging dependencies so a normal cmake --build refreshes the bundle before compiling its consumers. Verify that a header change causes both the library and the host to use the refreshed header."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-19T02:32:37Z",
+          "finished_at": "2026-12-19T02:37:45Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\P8-09\\attempt_2",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 145.78,
+            "status": "DONE",
+            "summary": "Fixed both reviewer issues in CMakeLists.txt. (1) The sdl2w and bmin pins are now plain, non-cached variables, so existing build directories pick up a changed pin. Intentional overrides use the new cache vars FE8_SDL2W_REV and FE8_BMIN_REV. The old cached FE8_SDL2W_TAG is ignored. (2) Staging now uses a per-header configure_file(COPYONLY) loop, with no REMOVE_RECURSE. Every source header is a configure dependency, so a header edit in a checkout re-stages it on the next cmake --build. I checked this by appending a line to sdl2w Window.h. The next build re-staged the header, and the library and host rebuilt against it. I then restored the header and rebuilt. DESKTOP.md now mentions the REV overrides. Both Windows presets build cleanly. All 36 SDL scenario runs (the 34 in-scope scenarios) pass on build-windows-harness/fe8.exe. The 6 headless starter runs pass. The earlier attempt verified PE ImageBase 0x10000000 with ASLR flags clear, and the link settings are unchanged. Pending: a fetch with FE8_SDL2W_DIR empty, because the sdl2w pin is not published yet; the earlier fetch with only FE8_BMIN_DIR empty worked.",
+            "files_changed": [
+              "CMakeLists.txt",
+              "CMakePresets.json",
+              "port/src/host_sdl2w.cpp",
+              "docs/DESKTOP.md",
+              "docs/DESIGN-SDL2W-PORT.md"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --preset windows && cmake --build build-windows",
+                "passed": true,
+                "notes": "Builds cleanly. Appending a line to the sdl2w Window.h made a normal build re-stage it and rebuild the library and host against it."
+              },
+              {
+                "command": "cmake --preset windows-harness && cmake --build build-windows-harness",
+                "passed": true,
+                "notes": "Builds cleanly, no warnings."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --exe build-windows-harness/fe8.exe --jobs 4 (34 in-scope scenarios)",
+                "passed": true,
+                "notes": "36 runs, all PASS."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target headless --exe build-headless-eu/fe8_headless.exe --starter --jobs 4",
+                "passed": true,
+                "notes": "6 runs, all PASS."
+              },
+              {
+                "command": "configure with FE8_SDL2W_DIR and FE8_BMIN_DIR both empty",
+                "passed": false,
+                "notes": "Pending owner publication of the sdl2w pin. The fetch with only FE8_BMIN_DIR empty succeeded in the earlier attempt."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 161.84,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "Both Windows presets, the fresh build using fetched dependencies, and all scenario runs passed. Staged headers can survive removal from a dependency checkout, and the module-scan setting extends beyond the Windows sdl2w build.",
+            "acceptance_checks": [
+              {
+                "criterion": "Build both Windows presets against the pinned dependencies through classic headers and verify the PE layout",
+                "passed": true,
+                "evidence": "Configured and built windows and windows-harness. The local checkouts were at sdl2w 11b0080 and bmin e60f65b. Ninja linked libsdl2w.a and libbmin.a, used staged headers and unscanned C++ compile rules, and contained no BMI build rules. llvm-readobj reported AMD64, ImageBase 0x10000000 and DLL characteristics 0x8100 for both executables. DYNAMIC_BASE and HIGH_ENTROPY_VA were clear."
+              },
+              {
+                "criterion": "Fetch the exact pins with both local checkout overrides empty",
+                "passed": true,
+                "evidence": "A fresh configure with FE8_SDL2W_DIR and FE8_BMIN_DIR empty succeeded after switching Git to OpenSSL for the command. Git verified bmin e60f65b1d3a36def8221bd93c5702d323c714cea and sdl2w 11b0080b0a8ab110163ad840dea916aa07ddd9e0. The sdl2w commit is reachable from origin/fe8-bmin. The fresh build linked fe8.exe."
+              },
+              {
+                "criterion": "Pass every in-scope SDL scenario with four jobs",
+                "passed": true,
+                "evidence": "The specified exclusions left 32 JSON files in this tree. The harness expanded them to 36 runs, all of which passed with --target sdl --jobs 4 and the verified EU ROM. This included savestate-combo, which restored state within the same build."
+              },
+              {
+                "criterion": "Build headless and pass its starter scenarios",
+                "passed": true,
+                "evidence": "The build-headless-eu build succeeded and all six starter runs passed with --target headless --starter --jobs 4."
+              },
+              {
+                "criterion": "Preserve other platform paths, the memory model, and the single-threaded frontend",
+                "passed": false,
+                "evidence": "The diff preserved memory mapping, save-state serialization, ELF linker flags and the Vita code paths. No thread or Asyncify additions appeared in the frontend changes. CMakeLists.txt sets CMAKE_CXX_SCAN_FOR_MODULES OFF outside the Windows sdl2w branch, changing configuration scope for other hosts and platforms. No Vita target was built or run."
+              },
+              {
+                "criterion": "Keep the working tree free of unintended tracked artifacts",
+                "passed": true,
+                "evidence": "The diff contained no ROMs, build outputs or frame dumps. The existing .omcl/queue.json modification remained untouched. Temporary review outputs were removed."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "CMakeLists.txt:425",
+                "description": "Header staging retains files removed from the selected checkout. In a disposable copy of the sdl2w sources, a probe header remained in the staged include tree after source removal and a successful reconfigure. A pin or checkout switch can therefore leave old headers visible to the compiler.",
+                "required_fix": "Make the staged include tree match the current dependency header lists. Detect additions and removals, prune obsolete files only from the generated staging tree, and retain configure_file tracking for edits to existing headers."
+              },
+              {
+                "severity": "minor",
+                "file": "CMakeLists.txt:53",
+                "description": "The project-wide module-scan setting reaches targets outside the Windows sdl2w build.",
+                "required_fix": "Set CMAKE_CXX_SCAN_FOR_MODULES OFF inside the Windows sdl2w branch before its C++ targets are created."
+              },
+              {
+                "severity": "minor",
+                "file": "docs/DESKTOP.md:145",
+                "description": "The desktop guide, design document and CMake pin comment describe the sdl2w commit as unpublished. A fresh clone fetched the exact commit from origin/fe8-bmin.",
+                "required_fix": "Update all three descriptions to reflect that the branch pin is fetchable, and retain the owner TODO to repin after the merge."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
       "id": "P8-09",
       "title": "Build the sdl2w host on the bmin sdl2w (classic headers)",
       "depends_on": [
@@ -10352,7 +10585,9 @@
         "cmake --build build-windows",
         "cmake --build build-windows-harness",
         "python tools/port/test_harness.py --target sdl --exe build-windows-harness/fe8.exe --jobs 4 ..."
-      ]
+      ],
+      "total_duration_sec": 712.38,
+      "facilitator_note": "Accepted 2026-12-18 after facilitator fixes for the attempt-2 review: the staged header tree now mirrors the checkouts (CONFIGURE_DEPENDS globs plus pruning of staged files no longer in a checkout; verified by adding and removing a probe header), CMAKE_CXX_SCAN_FOR_MODULES OFF moved into the sdl2w branch, and the docs/CMake comment say the fe8-bmin pin is published (PR #3). Both presets build warning-free; 36/36 sdl runs and 6/6 headless starter runs pass. Sol had verified the fresh fetched build."
     },
     {
       "id": "P8-05",

@@ -14,7 +14,8 @@
         "CMAKE_ASM_COMPILER": "clang",
         "FE8_HOST": "sdl2w",
         "FE8_REGION": "eu",
-        "FE8_SDL2W_DIR": "C:/progs/sdl2w"
+        "FE8_SDL2W_DIR": "C:/progs/sdl2w",
+        "FE8_BMIN_DIR": "C:/progs/bmin-e60f65b"
       }
     },
     {

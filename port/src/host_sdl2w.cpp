@@ -22,8 +22,8 @@
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_mixer.h>
 
-#include "lib/sdl2w/Store.h"
-#include "lib/sdl2w/Window.h"
+#include "sdl2w/Store.h"
+#include "sdl2w/Window.h"
 
 #ifdef FE8_TEST_HARNESS
 #define _Bool bool
@@ -1465,8 +1465,8 @@ bool Port_HostInit(const PortHostConfig* cfg)
                                            .y = SDL_WINDOWPOS_CENTERED,
                                            .renderW = GBA_SCREEN_WIDTH,
                                            .renderH = GBA_SCREEN_HEIGHT,
-                                           .controllerAsKeys = false,
                                            .resizable = true,
+                                           .controllerAsKeys = false,
                                            .windowSizedIntermediate = true,
                                            .useIntermediate = false });
     } catch (const std::exception& e) {

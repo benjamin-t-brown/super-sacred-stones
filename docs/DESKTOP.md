@@ -134,10 +134,16 @@ cmake --build build-windows
 ```
 
 - `windows-harness` is the same with `FE8_TEST_HARNESS=ON` (`build-windows-harness/`).
-- sdl2w comes from `FE8_SDL2W_DIR` (the presets use the development checkout
-  `C:/progs/sdl2w`, branch `fe8-port`). Without it (`-DFE8_SDL2W_DIR=`) CMake
-  fetches sdl2w at the commit pinned in `FE8_SDL2W_TAG`; the pin is the
-  `fe8-port` head, which the owner still has to push.
+- sdl2w is the bmin version (branch `fe8-bmin`) and comes with bmin through
+  their classic headers and static libraries (`libsdl2w.a`, `libbmin.a`, built
+  by CMake from the sources, headers staged under `<build>/sdl2w-bundle/include`;
+  never the named modules). The presets use the development checkouts
+  `FE8_SDL2W_DIR=C:/progs/sdl2w` (branch `fe8-bmin`) and
+  `FE8_BMIN_DIR=C:/progs/bmin-e60f65b` (a bmin checkout at `e60f65b`). With
+  either empty (`-DFE8_SDL2W_DIR= -DFE8_BMIN_DIR=`) CMake fetches that
+  dependency at the commit pinned in CMakeLists.txt (override with `FE8_SDL2W_REV` / `FE8_BMIN_REV`). The
+  sdl2w pin is the `fe8-bmin` head on GitHub (TODO(owner): repin to the merge
+  commit once PR #3 is merged to main); the bmin pin is `e60f65b`.
 - Dear ImGui is fetched at the same tag as the SDL3 build, with its SDL2 and
   SDL_Renderer backends compiled in (not used yet).
 - The SDL2 DLLs are delay-loaded and copied next to `fe8.exe`; the image is at

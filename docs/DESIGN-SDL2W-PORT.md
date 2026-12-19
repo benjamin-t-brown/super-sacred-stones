@@ -64,10 +64,13 @@ Decided with the owner (2026-12-17):
 
 ### 1. Build and dependencies
 
-- sdl2w comes in through CMake `FetchContent` pinned to a commit (not
-  `main`), compiled as a static library exactly as vortexxe does
-  (`../vortexxe/CMakeLists.txt`), with its headers staged under the build
-  tree.
+- sdl2w (the bmin version, branch `fe8-bmin`) and bmin (`e60f65b`) come in
+  through CMake `FetchContent` pinned to commits (not `main`), or from local
+  checkouts (`FE8_SDL2W_DIR`, `FE8_BMIN_DIR`). They are compiled from source as
+  static libraries (`libbmin.a`, `libsdl2w.a`) and consumed only through their
+  classic headers, staged under `<build>/sdl2w-bundle/include/{bmin,sdl2w}`;
+  never named modules (`CMAKE_CXX_SCAN_FOR_MODULES` stays OFF). The checkouts
+  are read-only. The model is carcer-wayward-world's CMake and `deps.lock`.
 - Windows: MSYS2 UCRT64 packages (`SDL2`, `SDL2_image`, `SDL2_mixer`,
   `SDL2_ttf`, `SDL2_gfx`; SDL2 2.32.10 is installed), the same compiler setup
   as vortexxe's `windows` preset. Later targets use VitaSDK's SDL2 (2.32.8,
@@ -339,6 +342,10 @@ Phases 1 to 5 are Windows x86-64 only. Each has a scenario gate.
   (bmin at `e60f65b`, the head of its `experiment/cpp-modules`), with
   `FE8_SDL2W_DIR` and `FE8_BMIN_DIR` selecting local checkouts during
   development.
+  Implemented: the CMake builds `libbmin.a` and `libsdl2w.a` directly from
+  those sources (no dependency Makefiles); the sdl2w pin is the
+  `fe8-bmin` head `11b0080`, published as PR #3 (TODO(owner): repin to the
+  merge commit once it is merged to main).
 - Other users of sdl2w: vortexxe, zag2000 and scoundrel use the std-type API
   and are pinned to `d75745d` so a bmin `main` doesn't break them.
   carcer-wayward-world pins `experiment/cpp-modules` by commit and must keep
