@@ -120,7 +120,7 @@ void UpdateScale()
 
 // Automatically move focus into a newly selected page only on Vita (where the
 // controller is the primary menu input) and for scenario-driven virtual input.
-// Desktop and Android production builds keep focus on the sidebar entry.
+// Desktop production builds keep focus on the sidebar entry.
 bool AutoFocusPage()
 {
 #if defined(__vita__) || defined(FE8_VITA)
@@ -390,7 +390,7 @@ void PageVideo()
         sHost.applyConfig();
 }
 
-// Gamepad rumble. The second-screen and device-vibration options of the SDL3
+// Gamepad rumble. The second-screen and device-vibration options of the removed SDL3
 // frontend are dropped by design (docs/DESKTOP.md).
 void PageExtras()
 {

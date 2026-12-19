@@ -2,7 +2,7 @@
 #define PORT_PLATFORM_H
 
 /*
- * fire-emblem-ss-recomp: native (PC / Android) build glue for the game code.
+ * fire-emblem-ss-recomp: native (PC) build glue for the game code.
  *
  * The port maps the GBA memory regions at their hardware addresses in the
  * host process (EWRAM 0x02000000, IWRAM 0x03000000, I/O 0x04000000, palette,

@@ -40,6 +40,7 @@ VITA3K_TITLE_ID = "FE8GMEU01"
 VITA3K_ROM = VITA3K_DATA / "fe8_eu.gba"
 VITA3K_LOG = VITA3K_ROOT / "portable" / "vita3k.log"
 DEFAULT_VPK = REPO_ROOT / "build-vita-test-eu" / "fe8.vpk"
+DEFAULT_SDL_EXE = REPO_ROOT / "build-windows-harness" / "fe8.exe"
 DEFAULT_REFERENCE_EXE = REPO_ROOT / "build-sdl-harness" / "fe8.exe"
 # Captures of vita-display-* scenarios are compared against the desktop SDL
 # capture of the same step (see compare_captures).
@@ -1762,7 +1763,7 @@ def main():
                         help="PS Vita IP for --target vita-hw (default FE8_VITA_IP or 192.168.0.148)")
     parser.add_argument("--reference-exe", type=Path, default=DEFAULT_REFERENCE_EXE,
                         help="desktop SDL executable whose captures vita-display-* scenarios are compared "
-                             "against on vita3k/vita-hw (default build-sdl-harness/fe8.exe)")
+                             "against on vita3k/vita-hw (default build-sdl-harness/fe8.exe; Vita only, until the Vita phase)")
     parser.add_argument("--no-reference", action="store_true",
                         help="skip the desktop reference comparison on vita3k/vita-hw")
     parser.add_argument("--strip-tint", action="store_true",
@@ -1828,8 +1829,10 @@ def main():
     elif args.target != "vita3k":
         if args.install_vpk or args.vpk:
             parser.error("--vpk/--install-vpk are only used with --target vita3k or vita-hw")
+        if not args.exe and args.target == "sdl":
+            args.exe = DEFAULT_SDL_EXE
         if not args.exe:
-            parser.error("--exe is required for headless and sdl targets")
+            parser.error("--exe is required for the headless target")
         if not args.rom:
             parser.error("--rom is required for headless and sdl targets")
     if args.install_vpk:

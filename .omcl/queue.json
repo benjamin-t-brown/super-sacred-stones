@@ -10891,15 +10891,278 @@
         "rationale": "Claude Sonnet implements (claude runner); Sol reviews (codex runner)."
       },
       "max_attempts": 2,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 2,
       "history": [
         {
           "event": "created",
           "timestamp": "2026-12-18T06:04:00Z",
           "note": "Created by facilitator from docs/DESIGN-SDL2W-PORT.md with owner approval."
+        },
+        {
+          "attempt": 1,
+          "started_at": "2026-12-19T03:18:40Z",
+          "finished_at": "2026-12-19T03:30:19Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\P8-06\\attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 355.04,
+            "status": "DONE",
+            "summary": "sdl2w is now the default desktop host. The SDL3 host, the SDL3 dependency, the Android build and the second-screen code are removed, and docs and test-harness defaults point at the new build. The windows and windows-harness presets and the headless build all succeed. All 38 scenario runs pass on `--target sdl`. Headless passed 34 of 38 runs. The 4 failures are `prologue-to-ch3-eirika` (a sweep that needs gdb) and the three SDL-only scenarios (`savestate-combo`, `sdl-display-menu`, `sdl-menu-parity`), which pass on `--target sdl`. I ran the scenarios before a last comment-only edit (menu.cpp, platform.h) and rebuilt all three builds afterwards; I did not re-run the scenarios.\n\n- **Removed:** `port/src/host_sdl.c`, `port/src/second_screen.c`, `port/src/android_launcher.c`, `port/include/port_screen2.h`, `android/`, and the Android CI workflow and script. Deletions are left in the working tree, not staged.\n- **CMakeLists.txt:** `FE8_HOST` defaults to `sdl2w`. The `sdl` branch, the SDL3 tag and FetchContent, the SDL3 ImGui backends, the OpenMP link and the ANDROID branches are gone. `FE8_HOST=vita` (or a VITA toolchain) now stops early with a CMake error pointing at `docs/DESIGN-SDL2W-PORT.md` and `packaging/vita/README.md`.\n- **Second-screen code:** `port_screen2.h` and `Port_SecondScreen*` are gone from frame.c, host_headless.c and config.c, with the `fe8_headless --screen2` and `--touch2` options. `second_screen` and `[rumble] device` are still read from old settings files and ignored. The `secondScreen` and `rumbleDevice` config fields are removed, and the `__ANDROID__` paths in config.c and main.c are removed.\n- **Kept on purpose:** `port/game/screen2_game.c` and `include/port/screen2.h` stay as a plain game-state snapshot for the widescreen unit panel, threat indicators and map battle stats. `Port_S2Frame` is still called each frame. The `#else #include <SDL3/SDL.h>` branch in `port_config.h` is Vita-only, so I left it.\n- **tools/port/test_harness.py:** the default sdl exe and reference exe now point at `build-windows-harness/fe8.exe`, and `--target sdl` no longer needs `--exe`.\n- **Docs and scripts:**\n  - docs/DESKTOP.md is rewritten for the Windows and sdl2w build. Its parity checklist still describes the removed SDL3 host and the dropped Android and second-screen features, as history.\n  - docs/PORT.md: the second-screen section is replaced and the Android memory and rumble text is removed.\n  - README.md is updated for Windows and sdl2w.\n  - packaging/vita/README.md has a status note that the Vita build is excluded until the Vita phase.\n  - `build-desktop.sh` takes `sdl2w|headless`.\n- **CI (`.github/workflows/build.yml`):** I removed the AppImage, Android and release jobs and kept the Linux headless smoke test. This goes beyond the task text, so check you're happy with it.\n- **Not done:** `packaging/linux/build-appimage.sh` still exists. I did not run, build or measure anything Vita, and I added no threads.",
+            "files_changed": [
+              "CMakeLists.txt",
+              "README.md",
+              "build-desktop.sh",
+              "docs/DESKTOP.md",
+              "docs/PORT.md",
+              "include/port/platform.h",
+              "packaging/vita/README.md",
+              "port/include/port_config.h",
+              "port/src/config.c",
+              "port/src/frame.c",
+              "port/src/host_headless.c",
+              "port/src/main.c",
+              "port/src/menu.cpp",
+              "tools/port/test_harness.py",
+              ".github/workflows/build.yml",
+              "port/src/host_sdl.c",
+              "port/src/second_screen.c",
+              "port/src/android_launcher.c",
+              "port/include/port_screen2.h",
+              "android/",
+              "​.github/workflows/android-launch.yml",
+              ".github/scripts/android-launch.sh"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --preset windows",
+                "passed": true,
+                "notes": "configures with sdl2w default"
+              },
+              {
+                "command": "cmake --build build-windows",
+                "passed": true,
+                "notes": "builds, no errors"
+              },
+              {
+                "command": "cmake --preset windows-harness",
+                "passed": true,
+                "notes": "ok"
+              },
+              {
+                "command": "cmake --build build-windows-harness",
+                "passed": true,
+                "notes": "builds, no errors"
+              },
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "builds, no errors"
+              },
+              {
+                "command": "cmake -DFE8_HOST=vita",
+                "passed": true,
+                "notes": "fails with the intended clear error message"
+              },
+              {
+                "command": "python3 tools/port/test_harness.py --target sdl --jobs 2 (all scenarios except campaign and vita-perf-*)",
+                "passed": true,
+                "notes": "38 of 38 runs pass"
+              },
+              {
+                "command": "python3 tools/port/test_harness.py --target headless --jobs 2 (same scenarios)",
+                "passed": true,
+                "notes": "34 pass; the 4 failures are the gdb-only sweep and the three SDL-only scenarios, which are not headless scenarios"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 344.39,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "All five build commands passed, along with 44 desktop SDL runs and 41 headless runs. An SDL3 include and dedicated second-screen code remain, the Windows playtest helper requests the deleted host, and the port guide still describes the old frontend.",
+            "acceptance_checks": [
+              {
+                "criterion": "Default to sdl2w, remove SDL3, Android and second-screen code, and reject the Vita build clearly.",
+                "passed": false,
+                "evidence": "A fresh configure selected sdl2w. The Android directory, SDL3 host, SDL3 FetchContent, SDL3 ImGui backends and second-screen renderer are gone. FE8_HOST=vita failed with a message pointing to the design doc and Vita README. The shared config header still includes SDL3 in its fallback branch, and the game still compiles and calls second-screen cursor handling. A menu harness run accepted legacy second_screen and device keys and omitted both when rewriting settings.ini."
+              },
+              {
+                "criterion": "Both Windows presets and the headless build succeed, and the required scenario runs pass.",
+                "passed": true,
+                "evidence": "Both preset configurations, both Windows builds and the headless Ninja build exited successfully. The verified EU ROM passed all 44 P8-05 desktop cases through the default hidden --target sdl executable and all 41 applicable headless cases. Both hosts passed both campaign routes. The desktop save-state round trip restored HP from 7 to 40 within the same build, and savestate.c is unchanged."
+              },
+              {
+                "criterion": "README, DESKTOP.md and PORT.md describe the current frontend.",
+                "passed": false,
+                "evidence": "README.md and docs/DESKTOP.md describe SDL3, Android and the second screen as retired. docs/PORT.md still names host_sdl.c as the active frontend and cites the SDL3 rumble API."
+              },
+              {
+                "criterion": "Preserve fixed addressing and verify the Windows dependency, threading and repository constraints.",
+                "passed": true,
+                "evidence": "All three executables are AMD64 PE images at 0x10000000 with relocations stripped and both ASLR flags clear. Fixed GBA mappings and ELF fixed-image linker flags are unchanged. Desktop imports and build inputs use the permitted SDL2 libraries, sdl2w and the ImGui SDL2 backends. No new thread creation or Asyncify was found. No ROMs, build outputs or frame dumps were tracked. No Vita target was built or run. Review artifacts were removed, and tracked files and .omcl state were left untouched."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/include/port_config.h:36",
+                "description": "The shared configuration header still contains an SDL3 include behind the fallback branch. The CMake exclusion prevents compilation of that branch today, but SDL3 source-level dependency code remains.",
+                "required_fix": "Remove the SDL3 include fallback from the shared header and keep compatibility with legacy settings names through the SDL2 path."
+              },
+              {
+                "severity": "major",
+                "file": "port/game/screen2_game.c:452",
+                "description": "The full second-display snapshot and queued touch-to-cursor handling remain. Port_S2Snapshot and Port_S2MoveCursor have no callers, and AgbStep still invokes Port_S2Frame on every iteration to service that abandoned queue.",
+                "required_fix": "Remove the second-display-only snapshot, map rendering data and cursor request code, along with its declarations and frame-loop call. Preserve the data and functions used by the widescreen unit panel and map battle stats."
+              },
+              {
+                "severity": "major",
+                "file": "playtest-win.sh:75",
+                "description": "The Windows debug playtest helper configures FE8_HOST=sdl on a clean build or --rebuild. Reproducing that configure step exited with the invalid-host error. The existing debug output path also allows an old SDL3 executable to be reused without rebuilding.",
+                "required_fix": "Configure the helper with sdl2w and use a new debug build directory or validate the cached host before reusing an executable."
+              },
+              {
+                "severity": "major",
+                "file": "docs/PORT.md:45",
+                "description": "The current architecture and pacing sections point to deleted host_sdl.c, and the rumble section names SDL_RumbleGamepad, an SDL3 API.",
+                "required_fix": "Describe how host_sdl2w.cpp presents frames, update the pacing references, and name the SDL2 rumble API."
+              },
+              {
+                "severity": "minor",
+                "file": "tools/port/test_harness.py:43",
+                "description": "Changing DEFAULT_REFERENCE_EXE also changes the Vita-only capture-comparison default. The requested change concerns the desktop --target sdl executable.",
+                "required_fix": "Give --target sdl its own default executable path and preserve the existing Vita reference configuration until the Vita phase."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-19T03:30:19Z",
+          "finished_at": "2026-12-19T03:42:34Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\P8-06\\attempt_2",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 490.05,
+            "status": "DONE",
+            "summary": "Attempt 2 addressed all reviewer findings. (1) Removed the SDL3 include fallback from port_config.h. (2) Removed the second-display-only code from screen2_game.c and screen2.h: Port_S2Snapshot, Port_S2MoveCursor, Port_S2Frame, the map-picture renderer and the mapPx/mapVersion fields. The AgbStep call to Port_S2Frame is gone. The unit-panel, forecast and map-battle-stats snapshot is kept. (3) playtest-win.sh now configures FE8_HOST=sdl2w in new build-sdl2w-<region>-dbg dirs, so old SDL3 exes aren't reused. (4) docs/PORT.md now cites host_sdl2w.cpp for the host, frame presentation and pacing, and SDL_GameControllerRumble for rumble. README no longer mentions Android. (5) test_harness.py: --target sdl has its own DEFAULT_SDL_EXE (build-windows-harness/fe8.exe), and the Vita reference default is back to build-sdl-harness. Verification: the windows, windows-harness and headless builds all succeed. On --target sdl every scenario passes except two: campaign (a long sweep) was killed by my 150 s timeout, and prologue-to-ch3-eirika (a gdb sweep) was skipped. The resume-suspend, resume-suspend-wrong-slot and suspend-save scenarios were re-run together and pass. I did not run the vita-* scenarios (Vita is out of scope). The 21 non-sdl, non-vita headless scenarios pass. Remaining SDL3 mentions are comments about legacy settings spellings and the Vita-exclusion CMake messages.",
+            "files_changed": [
+              "port/include/port_config.h",
+              "port/game/screen2_game.c",
+              "include/port/screen2.h",
+              "src/main.c",
+              "playtest-win.sh",
+              "docs/PORT.md",
+              "README.md",
+              "tools/port/test_harness.py"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --preset windows; cmake --build build-windows",
+                "passed": true,
+                "notes": "builds"
+              },
+              {
+                "command": "cmake --preset windows-harness; cmake --build build-windows-harness",
+                "passed": true,
+                "notes": "builds"
+              },
+              {
+                "command": "ninja -C build-headless-eu -j4",
+                "passed": true,
+                "notes": "builds"
+              },
+              {
+                "command": "test_harness.py --target sdl, each scenario individually",
+                "passed": true,
+                "notes": "all pass except campaign (killed by my 150s timeout) and prologue-to-ch3-eirika (skipped, needs gdb); resume-suspend, resume-suspend-wrong-slot and suspend-save re-run together and pass; vita-* not run"
+              },
+              {
+                "command": "test_harness.py --target headless (21 non-sdl, non-vita scenarios)",
+                "passed": true,
+                "notes": "all pass"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 244.07,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "All five build commands passed, and the EU ROM passed all 44 desktop SDL runs and all 41 applicable headless runs. Second-screen-only code remains, the README still advertises device vibration, and the CMake diff removes existing POSIX headless OpenMP support.",
+            "acceptance_checks": [
+              {
+                "criterion": "Default to sdl2w, remove SDL3, Android and second-screen code, and reject Vita configuration clearly.",
+                "passed": false,
+                "evidence": "A fresh configure selected sdl2w. The SDL3 host, dependency and ImGui backends, Android directory and build paths, and second-screen renderer and input hooks are gone. FE8_HOST=vita stopped with links to the design doc and Vita README. A legacy-settings run accepted both old keys and omitted them on rewrite. The game snapshot still contains second-screen-only fields and executable fallback branches."
+              },
+              {
+                "criterion": "Both Windows presets and the headless build succeed, and all required scenarios pass.",
+                "passed": true,
+                "evidence": "Both preset configurations, both Windows builds and the headless Ninja build exited successfully. The default --target sdl executable passed 44 of 44 runs, and headless passed 41 of 41. Both suites passed both campaign routes and the GDB prologue sweep. The desktop save-state test restored HP from 7 to 40 within the same build, and the serialization code is unchanged."
+              },
+              {
+                "criterion": "Current documentation reflects the removal of SDL3, Android and the second screen.",
+                "passed": false,
+                "evidence": "The desktop and port guides describe the new frontend and the second-screen removal. README.md still promises vibration on the device itself, and docs/DESKTOP.md says the obsolete keys are kept even though the settings writer drops them."
+              },
+              {
+                "criterion": "Preserve fixed addressing and POSIX headless behavior, and respect the Windows dependency, threading and repository constraints.",
+                "passed": false,
+                "evidence": "All three executables are AMD64 PE images at 0x10000000 with relocations stripped and both ASLR flags clear. The GBA mappings and ELF linker flags are unchanged. The Windows build uses SDL 2.32.10 and the permitted frontend dependencies. No new thread creation or Asyncify was found. The diff removes the existing optional OpenMP linkage for POSIX headless builds. No ROMs or build artifacts are tracked. Review artifacts were removed, and no Vita target was built or run."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/game/screen2_game.c:45",
+                "description": "Deleting the full second-screen snapshot left an unused sState and the standalone ASCII and HP-getter branches. Every remaining SnapshotText caller sets sidebar to true. include/port/screen2.h also retains the second-screen army roster, camera, and touch-control fields that the remaining snapshot never fills.",
+                "required_fix": "Remove the unused state, standalone branches, and fields that served the second screen. Preserve the unit-panel forecast, localized text, read-only HP behavior, and map battle stats."
+              },
+              {
+                "severity": "major",
+                "file": "CMakeLists.txt:234",
+                "description": "Removing OpenMP discovery and linkage from fe8_port also changes Linux and macOS headless builds on systems where OpenMP was found. The pre-change conditional already excluded sdl2w.",
+                "required_fix": "Preserve the existing optional OpenMP behavior for POSIX headless builds and keep it disabled for the Windows sdl2w frontend."
+              },
+              {
+                "severity": "minor",
+                "file": "README.md:66",
+                "description": "The current feature list still advertises vibration on the device itself after device vibration was removed.",
+                "required_fix": "Describe rumble as a gamepad feature."
+              },
+              {
+                "severity": "minor",
+                "file": "docs/DESKTOP.md:139",
+                "description": "The settings checklist says second_screen and device are kept. The legacy-settings run showed that both keys are accepted on load and omitted when settings.ini is rewritten.",
+                "required_fix": "Document that the keys are ignored on load and omitted on rewrite."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
         }
-      ]
+      ],
+      "total_duration_sec": 1433.82,
+      "facilitator_note": "Accepted 2026-12-18 after facilitator fixes for the attempt-2 review: removed the remaining second-screen-only state (sState, the ASCII/standalone text and HP-getter branches, and the roster/camera/cursor/chapter/turn/gold/terrain fields of PortS2State that only the second screen read), restored the optional OpenMP for POSIX/Windows headless builds (still off for sdl2w and Vita), README rumble now gamepad-only, and DESKTOP.md says second_screen and [rumble] device are ignored on load and left out on rewrite. Builds warning-free; 38/38 sdl runs with the harness default exe and 34/34 headless runs pass."
     },
     {
       "phase": "Phase 8: sdl2w port (Windows)",

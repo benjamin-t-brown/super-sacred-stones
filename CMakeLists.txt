@@ -1,7 +1,7 @@
 # fire-emblem-ss-recomp — native build of Fire Emblem: The Sacred Stones
-# (fireemblem8u decomp) for PC/Android.
+# (fireemblem8u decomp) for PC.
 #
-#   cmake -B build -G Ninja -DFE8_HOST=headless   # or sdl
+#   cmake -B build -G Ninja -DFE8_HOST=headless   # or sdl2w (default)
 #   cmake --build build
 #
 # The GBA ROM build is still the upstream Makefile; this file only drives the
@@ -11,7 +11,10 @@ cmake_minimum_required(VERSION 3.22)
 project(fire_emblem_ss_recomp C ASM)
 
 set(FE8_REGION "us" CACHE STRING "Game region: us, eu")
-set(FE8_HOST "sdl" CACHE STRING "Frontend: sdl, sdl2w, headless or vita")
+set(FE8_HOST "sdl2w" CACHE STRING "Frontend: sdl2w or headless (vita is excluded until the Vita phase)")
+if(VITA OR FE8_HOST STREQUAL "vita")
+    message(FATAL_ERROR "The Vita build is excluded until the Vita phase of the sdl2w port (its SDL3 host was removed): see docs/DESIGN-SDL2W-PORT.md and packaging/vita/README.md. Use FE8_HOST=sdl2w or headless.")
+endif()
 if(VITA OR FE8_HOST STREQUAL "vita")
     option(FE8_VITA_TEST "Enable Vita test input/warp/frame-dump hooks (never enable for release)" OFF)
 elseif(FE8_VITA_TEST)
@@ -25,7 +28,7 @@ set(FE8_GAME_WARNINGS "-w" CACHE STRING "Warning flags for the game code")
 set(FE8_IMAGE_BASE "0x10000000" CACHE STRING "Load address of the game image")
 
 # Scenario harness (docs/DESIGN-TEST-HARNESS.md). Headless test builds always
-# include it; SDL desktop/Vita test builds opt in, and Vita test builds turn it
+# include it; sdl2w desktop/Vita test builds opt in, and Vita test builds turn it
 # on with FE8_VITA_TEST.
 if(FE8_HOST STREQUAL "headless")
     set(FE8_TEST_HARNESS_DEFAULT ON)
@@ -43,7 +46,6 @@ endif()
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
-set(FE8_SDL3_TAG "release-3.4.18" CACHE STRING "SDL3 version fetched when no SDL3 is installed")
 set(FE8_IMGUI_TAG "v1.92.9b" CACHE STRING "Dear ImGui version (options menu)")
 # sdl2w frontend (docs/DESIGN-SDL2W-PORT.md): the bmin version of sdl2w
 # (experiment/cpp-modules line) consumed through its classic headers and static
@@ -202,7 +204,6 @@ add_library(fe8_port STATIC
     port/src/frame.c
     port/src/main.c
     port/src/savestate.c
-    port/src/second_screen.c
     port/src/unit_panel.c
     port/src/threat_indicators.c
     port/src/map_battle_stats.c
@@ -230,19 +231,18 @@ if(VITA OR FE8_HOST STREQUAL "vita")
         target_compile_definitions(fe8_port PRIVATE FE8_VITA_TEST=1)
     endif()
 endif()
-if(NOT ANDROID AND NOT VITA AND NOT FE8_HOST STREQUAL "vita" AND NOT FE8_HOST STREQUAL "sdl2w")
+# Optional OpenMP for the headless build's software PPU; the sdl2w frontend
+# stays single-threaded (docs/DESIGN-SDL2W-PORT.md).
+if(NOT VITA AND NOT FE8_HOST STREQUAL "vita" AND NOT FE8_HOST STREQUAL "sdl2w")
     find_package(OpenMP COMPONENTS C)
     if(OpenMP_C_FOUND)
         target_link_libraries(fe8_port PRIVATE OpenMP::OpenMP_C)
     endif()
 endif()
 target_link_libraries(fe8_port PUBLIC m)
-if(ANDROID)
-    target_link_libraries(fe8_port PUBLIC log)
-endif()
 
 # The game image is placed below 4 GiB: a non-PIE executable at
-# FE8_IMAGE_BASE on desktop (Android loads its library there at run time).
+# FE8_IMAGE_BASE.
 function(fe8_low_image target)
     if(WIN32)
         set_target_properties(${target} PROPERTIES POSITION_INDEPENDENT_CODE OFF)
@@ -251,7 +251,7 @@ function(fe8_low_image target)
         target_link_options(${target} PRIVATE -fuse-ld=lld
             "-Wl,--image-base=${FE8_IMAGE_BASE}"
             -Wl,--disable-dynamicbase -Wl,--disable-high-entropy-va -Wl,--disable-reloc-section)
-    elseif(NOT ANDROID)
+    else()
         set_target_properties(${target} PROPERTIES POSITION_INDEPENDENT_CODE OFF)
         target_link_options(${target} PRIVATE -no-pie -fuse-ld=lld "-Wl,--image-base=${FE8_IMAGE_BASE}")
     endif()
@@ -267,7 +267,7 @@ elseif(FE8_FORCE_PIC)
 else()
     set(FE8_CODE_MODEL_FLAGS -fno-pic -fno-pie)
 endif()
-if(NOT ANDROID AND NOT VITA AND NOT FE8_HOST STREQUAL "vita")
+if(NOT VITA AND NOT FE8_HOST STREQUAL "vita")
     foreach(lib fe8_game fe8_port)
         set_target_properties(${lib} PROPERTIES POSITION_INDEPENDENT_CODE OFF)
         target_compile_options(${lib} PRIVATE ${FE8_CODE_MODEL_FLAGS})
@@ -296,98 +296,9 @@ if(FE8_HOST STREQUAL "headless")
     if(WIN32)
         target_link_options(fe8_pacing_test PRIVATE -fuse-ld=lld)
     endif()
-elseif(FE8_HOST STREQUAL "sdl")
-    if(WIN32)
-        find_package(SDL3 CONFIG QUIET COMPONENTS SDL3-shared)
-    elseif(NOT ANDROID)
-        find_package(SDL3 CONFIG QUIET)
-    endif()
-    if((WIN32 AND NOT TARGET SDL3::SDL3-shared) OR (NOT WIN32 AND NOT TARGET SDL3::SDL3))
-        # No system SDL3 (always the case on Android): build it from source.
-        include(FetchContent)
-        if(WIN32)
-            set(SDL_SHARED ON)
-        endif()
-        set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
-        set(SDL_TESTS OFF CACHE BOOL "" FORCE)
-        set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
-        FetchContent_Declare(SDL3
-            GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
-            GIT_TAG ${FE8_SDL3_TAG}
-            GIT_SHALLOW TRUE)
-        FetchContent_MakeAvailable(SDL3)
-    endif()
-    # Options menu: Dear ImGui with its SDL3 + SDL_Renderer backends.
-    enable_language(CXX)
-    include(FetchContent)
-    FetchContent_Declare(imgui
-        GIT_REPOSITORY https://github.com/ocornut/imgui.git
-        GIT_TAG ${FE8_IMGUI_TAG}
-        GIT_SHALLOW TRUE)
-    FetchContent_MakeAvailable(imgui)
-    add_library(fe8_imgui STATIC
-        ${imgui_SOURCE_DIR}/imgui.cpp
-        ${imgui_SOURCE_DIR}/imgui_draw.cpp
-        ${imgui_SOURCE_DIR}/imgui_tables.cpp
-        ${imgui_SOURCE_DIR}/imgui_widgets.cpp
-        ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp
-        ${imgui_SOURCE_DIR}/backends/imgui_impl_sdlrenderer3.cpp)
-    target_include_directories(fe8_imgui PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
-    target_compile_definitions(fe8_imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS IMGUI_DISABLE_DEMO_WINDOWS
-                                               IMGUI_DISABLE_DEBUG_TOOLS)
-    if(WIN32)
-        # The SDL backend provides these handlers without eager Win32 GUI imports.
-        target_compile_definitions(fe8_imgui PRIVATE IMGUI_DISABLE_WIN32_DEFAULT_CLIPBOARD_FUNCTIONS
-                                                      IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
-        target_link_libraries(fe8_imgui PUBLIC SDL3::Headers)
-    else()
-        target_link_libraries(fe8_imgui PUBLIC SDL3::SDL3)
-    endif()
-
-    set(FE8_SDL_SOURCES port/src/host_sdl.c port/src/config.c port/src/menu.cpp)
-    if(FE8_TEST_HARNESS)
-        list(APPEND FE8_SDL_SOURCES port/src/harness.c port/src/harness_config.c port/src/harness_json.c)
-    endif()
-    if(ANDROID)
-        # SDLActivity loads libmain.so and calls its SDL_main, which loads the
-        # game (libgame.so) at a reserved address below 4 GiB and runs it.
-        add_library(game SHARED ${FE8_SDL_SOURCES})
-        set(FE8_EXE game)
-        add_library(main SHARED port/src/android_launcher.c)
-        target_link_libraries(main PRIVATE dl log)
-        target_compile_definitions(main PRIVATE FE8_IMAGE_BASE=${FE8_IMAGE_BASE})
-        add_dependencies(main game)
-    else()
-        if(WIN32)
-            add_executable(fe8 ${FE8_SDL_SOURCES} packaging/windows/fe8.rc)
-        else()
-            add_executable(fe8 ${FE8_SDL_SOURCES})
-        endif()
-        set(FE8_EXE fe8)
-        fe8_low_image(fe8)
-    endif()
-    if(FE8_TEST_HARNESS)
-        target_compile_definitions(${FE8_EXE} PRIVATE FE8_TEST_HARNESS=1)
-    endif()
-    target_compile_options(${FE8_EXE} PRIVATE $<$<COMPILE_LANGUAGE:C>:-std=gnu11> -Wall -Wextra)
-    target_compile_features(${FE8_EXE} PRIVATE cxx_std_17)
-    target_link_libraries(${FE8_EXE} PRIVATE fe8_port fe8_game fe8_port fe8_imgui)
-    if(WIN32)
-        # Loading the Win32 GUI DLLs reserves low memory. Delay SDL until the GBA
-        # mappings exist. LLD can delay-load the DLL directly, including with SDL
-        # packages that ship a GNU-format import archive.
-        set(FE8_SDL_DLL "$<TARGET_FILE:SDL3::SDL3-shared>")
-        target_link_options(${FE8_EXE} PRIVATE "-Wl,--delayload=$<TARGET_FILE_NAME:SDL3::SDL3-shared>")
-        target_link_libraries(${FE8_EXE} PRIVATE "${FE8_SDL_DLL}" delayimp)
-        add_custom_command(TARGET ${FE8_EXE} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${FE8_SDL_DLL}" "$<TARGET_FILE_DIR:${FE8_EXE}>"
-            VERBATIM)
-    else()
-        target_link_libraries(${FE8_EXE} PRIVATE SDL3::SDL3)
-    endif()
 elseif(FE8_HOST STREQUAL "sdl2w")
     if(NOT WIN32)
-        message(FATAL_ERROR "FE8_HOST=sdl2w is only available on Windows so far")
+        message(FATAL_ERROR "FE8_HOST=sdl2w is only available on Windows so far (Linux follows in its phase)")
     endif()
     enable_language(CXX)
     # Classic headers only: no C++ module dependency scanning for this
@@ -538,104 +449,7 @@ elseif(FE8_HOST STREQUAL "sdl2w")
     target_link_libraries(fe8 PRIVATE fe8_port fe8_game fe8_port fe8_sdl2w fe8_bmin fe8_imgui
         ${FE8_SDL2_DLL_PATHS} delayimp)
 elseif(FE8_HOST STREQUAL "vita")
-    if(NOT VITA)
-        message(FATAL_ERROR "FE8_HOST=vita requires the VitaSDK CMake toolchain")
-    endif()
-    include("${VITASDK}/share/vita.cmake" REQUIRED)
-    # SDL3 has an upstream PS Vita backend; build it statically for VitaSDK.
-    include(FetchContent)
-    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
-    set(SDL_STATIC ON CACHE BOOL "" FORCE)
-    set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
-    set(SDL_TESTS OFF CACHE BOOL "" FORCE)
-    set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
-    FetchContent_Declare(SDL3
-        GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
-        GIT_TAG ${FE8_SDL3_TAG}
-        GIT_SHALLOW TRUE)
-    FetchContent_MakeAvailable(SDL3)
-    # Options menu: Dear ImGui with its SDL3 + SDL_Renderer backends.
-    enable_language(CXX)
-    FetchContent_Declare(imgui
-        GIT_REPOSITORY https://github.com/ocornut/imgui.git
-        GIT_TAG ${FE8_IMGUI_TAG}
-        GIT_SHALLOW TRUE)
-    FetchContent_MakeAvailable(imgui)
-    add_library(fe8_imgui STATIC
-        ${imgui_SOURCE_DIR}/imgui.cpp
-        ${imgui_SOURCE_DIR}/imgui_draw.cpp
-        ${imgui_SOURCE_DIR}/imgui_tables.cpp
-        ${imgui_SOURCE_DIR}/imgui_widgets.cpp
-        ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp
-        ${imgui_SOURCE_DIR}/backends/imgui_impl_sdlrenderer3.cpp)
-    target_include_directories(fe8_imgui PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
-    target_compile_definitions(fe8_imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS IMGUI_DISABLE_DEMO_WINDOWS
-                                               IMGUI_DISABLE_DEBUG_TOOLS
-                                               IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
-    target_link_libraries(fe8_imgui PUBLIC SDL3::SDL3)
-
-    set(FE8_SDL_SOURCES port/src/host_sdl.c port/src/config.c port/src/menu.cpp port/src/save_writer.c)
-    if(FE8_TEST_HARNESS)
-        list(APPEND FE8_SDL_SOURCES port/src/harness.c port/src/harness_config.c port/src/harness_json.c)
-    endif()
-    add_executable(fe8_vita ${FE8_SDL_SOURCES})
-    target_compile_definitions(fe8_vita PRIVATE FE8_VITA=1)
-    if(FE8_VITA_TEST)
-        target_compile_definitions(fe8_vita PRIVATE FE8_VITA_TEST=1)
-    endif()
-    if(FE8_TEST_HARNESS)
-        target_compile_definitions(fe8_vita PRIVATE FE8_TEST_HARNESS=1)
-    endif()
-    target_compile_options(fe8_vita PRIVATE $<$<COMPILE_LANGUAGE:C>:-std=gnu11> -Wall -Wextra)
-    target_compile_features(fe8_vita PRIVATE cxx_std_17)
-    target_link_libraries(fe8_vita PRIVATE fe8_port fe8_game fe8_port fe8_imgui SDL3::SDL3)
-    target_link_options(fe8_vita PRIVATE
-        "-Wl,-T,${CMAKE_SOURCE_DIR}/packaging/vita/fe8_vita.ld")
-    set_property(TARGET fe8_vita APPEND PROPERTY
-        LINK_DEPENDS "${CMAKE_SOURCE_DIR}/packaging/vita/fe8_vita.ld")
-    target_link_libraries(fe8_vita PRIVATE
-        SceDisplay_stub SceCtrl_stub SceAudio_stub SceIofilemgr_stub
-        SceSysmem_stub SceLibKernel_stub ScePower_stub)
-    if(FE8_TEST_HARNESS)
-        target_link_libraries(fe8_vita PRIVATE SceGxm_stub)
-    endif()
-    if(FE8_REGION STREQUAL "eu")
-        set(VITA_TITLEID "FE8GMEU01")
-        set(VITA_APP_NAME "Super Sacred Stones")
-    else()
-        set(VITA_TITLEID "FE8GMUS01")
-        set(VITA_APP_NAME "Super Sacred Stones")
-    endif()
-    set(VITA_VERSION "01.00")
-    # No MEMSIZE (-m) or PHYCONT (-pm) flags: -m marks a "system mode" app with
-    # a fixed budget and no CDRAM, which left SDL's GXM renderer out of memory
-    # (see packaging/vita/README.md). UNSAFE keeps ux0:data access for the ROM.
-    vita_create_self(fe8_vita.self fe8_vita UNSAFE)
-    # Bubble icon, boot image and LiveArea art come from
-    # tools/vita/make_livearea.py (8-bit indexed PNGs, as the installer needs).
-    set(VITA_SCE_SYS ${CMAKE_SOURCE_DIR}/packaging/vita/sce_sys)
-    vita_create_vpk(fe8.vpk ${VITA_TITLEID} fe8_vita.self
-        VERSION ${VITA_VERSION}
-        NAME "${VITA_APP_NAME}"
-        FILE ${VITA_SCE_SYS}/icon0.png sce_sys/icon0.png
-        FILE ${VITA_SCE_SYS}/pic0.png sce_sys/pic0.png
-        FILE ${VITA_SCE_SYS}/livearea/contents/bg.png sce_sys/livearea/contents/bg.png
-        FILE ${VITA_SCE_SYS}/livearea/contents/startup.png sce_sys/livearea/contents/startup.png
-        FILE ${VITA_SCE_SYS}/livearea/contents/template.xml sce_sys/livearea/contents/template.xml)
-    # Build-generated association of the ELF with the SELF inside the VPK,
-    # used by tools/vita/deploy.py to symbolize crashes only against the ELF
-    # that belongs to the deployed eboot.bin.
-    add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/fe8_vita.stamp
-        COMMAND ${CMAKE_COMMAND} -DELF=$<TARGET_FILE:fe8_vita>
-            -DSELF=${CMAKE_CURRENT_BINARY_DIR}/fe8_vita.self
-            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/fe8_vita.stamp
-            -P ${CMAKE_SOURCE_DIR}/packaging/vita/stamp.cmake
-        DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/fe8.vpk fe8_vita
-            ${CMAKE_SOURCE_DIR}/packaging/vita/stamp.cmake
-        VERBATIM)
-    add_custom_target(fe8_vita_stamp ALL
-        DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/fe8_vita.stamp)
-    set(FE8_EXE fe8_vita)
+    message(FATAL_ERROR "FE8_HOST=vita does not build until the Vita phase of the sdl2w port: the Vita host was the SDL3 frontend, which is removed. See docs/DESIGN-SDL2W-PORT.md (Vita phase) and packaging/vita/README.md.")
 else()
-    message(FATAL_ERROR "FE8_HOST must be sdl, sdl2w, headless or vita")
+    message(FATAL_ERROR "FE8_HOST must be sdl2w or headless")
 endif()

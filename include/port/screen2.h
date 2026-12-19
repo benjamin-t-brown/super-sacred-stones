@@ -2,12 +2,12 @@
 #define PORT_S2_STATE_H
 
 /*
- * fire-emblem-ss-recomp: what the second screen (AYN Thor's lower display, or
- * a second window on PC) shows of the battle map, read from the game state by
- * port/game/screen2_game.c and drawn by port/src/second_screen.c.
+ * fire-emblem-ss-recomp: game-state snapshot (unit panel details, battle forecast,
+ * map battle stats) read from the game state by port/game/screen2_game.c and
+ * drawn by the widescreen unit panel.
  *
- * Shared by game code and port code: plain C types only. The standalone
- * snapshot uses ASCII, and the unit snapshot keeps System font accents.
+ * Shared by game code and port code: plain C types only. Text keeps the
+ * System font's accented letters.
  */
 
 #ifdef __cplusplus
@@ -15,7 +15,6 @@ extern "C" {
 #endif
 
 #define PORT_S2_NAME_LEN 16
-#define PORT_S2_MAX_UNITS 128
 #define PORT_S2_MAX_ITEMS 5
 
 enum {
@@ -81,30 +80,11 @@ struct PortS2Forecast {
 struct PortS2State {
     int onMap;  /* 0: no battle map (title, world map, menus...) */
     unsigned char windowColor;
-    char chapter[32];
-    int turn;
-    int phase;  /* PORT_S2_FACTION_* of the side whose turn it is */
-    int gold;
-    int canControl;  /* player phase, cursor free: touches move it */
-
-    int mapW, mapH;              /* tiles */
-    const unsigned int* mapPx;   /* ABGR, (mapW*16) x (mapH*16) */
-    unsigned int mapVersion;     /* changes when mapPx changes */
-    int cursorX, cursorY;        /* tiles */
-    int cameraX, cameraY;        /* pixels: the top-left of the main screen */
-    int cameraW;                 /* pixels: its width (wider with the widescreen) */
-
-    char terrain[PORT_S2_NAME_LEN];
-
-    int unitCount;
-    struct PortS2Unit units[PORT_S2_MAX_UNITS];
 
     struct PortS2Detail detail;  /* the unit under the cursor (or acting) */
     struct PortS2Forecast forecast;
 };
 
-/* Refreshes and returns the snapshot. Game thread only. */
-const struct PortS2State* Port_S2Snapshot(void);
 /* Lightweight, read-only sidebar snapshot with stricter fog/visibility checks. */
 const struct PortS2State* Port_S2UnitSnapshot(void);
 
@@ -116,13 +96,6 @@ static inline int Port_S2StandingFrame(unsigned long long frame)
     static const unsigned char anim[] = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 1 };
     return anim[(frame / 4) % sizeof(anim)];
 }
-
-/* Asks the game to put the map cursor on a tile (and the camera on it).
- * Applied at the next frame boundary, when the player can move the cursor. */
-void Port_S2MoveCursor(int x, int y);
-
-/* Called by AgbMain's loop after each update (applies queued requests). */
-void Port_S2Frame(void);
 
 #ifdef __cplusplus
 }

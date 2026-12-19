@@ -97,7 +97,6 @@ void AgbStep(void)
     ExecMainUpdate();
     SoftResetIfKeyComboPressed();
 #ifdef PLATFORM_PC
-    Port_S2Frame();
     Port_HostFrameBoundary();
 #endif
 }

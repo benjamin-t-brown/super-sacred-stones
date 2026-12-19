@@ -24,7 +24,6 @@
 //   [touch]
 //   a = right 0.205 0.620 0.085 a ; anchor, x, y, radius (window heights), input
 #include "port_config.h"
-#include "port_screen2.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -84,8 +83,6 @@ static const char* const sFilterNames[PORT_FILTER_COUNT] = { "none", "lcd", "crt
 
 static const char* const sWideNames[PORT_WIDE_COUNT] = { "off", "auto", "16:10", "16:9", "2:1" };
 
-static const char* const sScreen2Names[PORT_SCREEN2_COUNT] = { "off", "map", "unit", "army" };
-
 const char* PortConfig_InputName(int input)
 {
     return (input >= 0 && input < PORT_INPUT_COUNT) ? sInputNames[input] : "?";
@@ -120,11 +117,6 @@ int PortConfig_WideWidth(int widescreen, float screenAspect)
     if (width > 320)
         width = 320;
     return width & ~1;
-}
-
-const char* PortConfig_SecondScreenName(int mode)
-{
-    return (mode >= 0 && mode < PORT_SCREEN2_COUNT) ? sScreen2Names[mode] : "off";
 }
 
 void PortConfig_DefaultTouchLayout(PortConfig* cfg)
@@ -200,19 +192,13 @@ void PortConfig_Defaults(PortConfig* cfg)
     cfg->syncToDisplay = false;
     cfg->frameBlend = false;
     cfg->rumbleGamepad = false;
-    cfg->rumbleDevice = false;
     cfg->rumbleStrength = 100;
-    cfg->secondScreen = PORT_SCREEN2_OFF;
 #if defined(_WIN32) || defined(FE8_VITA) || defined(__vita__)
     cfg->skipIntro = true;
 #endif
     PortConfig_DefaultBindings(cfg);
     PortConfig_DefaultTouchLayout(cfg);
-#ifdef __ANDROID__
-    cfg->fullscreen = true;
-    // Only shows on devices with a second display.
-    cfg->secondScreen = PORT_SCREEN2_MAP;
-#elif defined(FE8_VITA) || defined(__vita__)
+#if defined(FE8_VITA) || defined(__vita__)
     cfg->fullscreen = true;
 #else
     // Steam Deck (Steam sets SteamDeck=1 there): full screen, like a console.
@@ -380,11 +366,8 @@ bool PortConfig_Load(PortConfig* cfg, const char* path)
                     cfg->widescreen = w;
                 else if (ParseBool(value))
                     cfg->widescreen = PORT_WIDE_16_9;
-            } else if (strcmp(key, "second_screen") == 0) {
-                const int m = FindName(sScreen2Names, PORT_SCREEN2_COUNT, value);
-                if (m >= 0)
-                    cfg->secondScreen = m;
             }
+            // second_screen (removed with the second screen) is read and ignored.
 #if defined(_WIN32) || defined(FE8_VITA) || defined(__vita__)
         } else if (strcmp(section, "game") == 0) {
             if (strcmp(key, "skip_intro") == 0)
@@ -393,8 +376,6 @@ bool PortConfig_Load(PortConfig* cfg, const char* path)
         } else if (strcmp(section, "rumble") == 0) {
             if (strcmp(key, "gamepad") == 0)
                 cfg->rumbleGamepad = ParseBool(value);
-            else if (strcmp(key, "device") == 0)
-                cfg->rumbleDevice = ParseBool(value);
             else if (strcmp(key, "strength") == 0)
                 cfg->rumbleStrength = ParseInt(value, 0, 100, cfg->rumbleStrength);
         } else if (strcmp(section, "audio") == 0) {
@@ -460,7 +441,7 @@ bool PortConfig_Save(const PortConfig* cfg, const char* path)
     fprintf(f, "widescreen_unit_panel = %s\n", cfg->widescreenUnitPanel ? "true" : "false");
     fprintf(f, "engage_indicators = %s\n", cfg->engageIndicators ? "true" : "false");
     fprintf(f, "map_battle_stats = %s ; HP/Hit/Mt/Crt during map-only battles\n", cfg->mapBattleStats ? "true" : "false");
-    fprintf(f, "second_screen = %s ; off | map | unit | army\n\n", sScreen2Names[cfg->secondScreen]);
+    fprintf(f, "\n");
 
 #if defined(_WIN32) || defined(FE8_VITA) || defined(__vita__)
     fprintf(f, "[game]\n");
@@ -468,7 +449,6 @@ bool PortConfig_Save(const PortConfig* cfg, const char* path)
 #endif
     fprintf(f, "[rumble]\n");
     fprintf(f, "gamepad = %s\n", cfg->rumbleGamepad ? "true" : "false");
-    fprintf(f, "device = %s ; the phone's own vibrator (Android)\n", cfg->rumbleDevice ? "true" : "false");
     fprintf(f, "strength = %d ; percent\n\n", cfg->rumbleStrength);
 
     fprintf(f, "[audio]\n");

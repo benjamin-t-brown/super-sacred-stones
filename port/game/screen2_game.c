@@ -1,11 +1,6 @@
-// The game side of the second screen (include/port/screen2.h): a snapshot of
-// the battle map, the units, the unit under the cursor and the battle
-// forecast, plus the full map picture and the units' standing sprites, drawn
-// from the chapter's own tileset and palettes.
-//
-// Everything is read, never written, except for the cursor requests, which
-// are applied between two frames the same way the game moves the cursor to a
-// unit (TrySetCursorOn).
+// Game-state snapshot for the widescreen unit panel (include/port/screen2.h):
+// the unit under the cursor, the battle forecast, the map battle readout and
+// the units' standing sprites. Everything is read, never written.
 #include "global.h"
 #include "proc.h"
 #include "constants/items.h"
@@ -37,36 +32,15 @@
 extern struct ProcCmd gProc_BMapMain[];
 extern UnitIconWait unit_icon_wait_table[];
 extern u16 gPal_MapSprite[];
-extern u16 CONST_DATA gUnknown_0880D374[];
 
 const u16 *Port_BmTilesetConfig(void);
 int Port_StatusNameTextId(int status);
 
-static struct PortS2State sState;
-
 // ---- text -------------------------------------------------------------------
 
-// Latin-1 letters without their accents (the second screen's font is ASCII).
-static char PlainChar(u8 c)
-{
-    static const char hi[] =
-        "AAAAAAACEEEEIIII" // C0
-        "DNOOOOOxOUUUUYPs" // D0
-        "aaaaaaaceeeeiiii" // E0
-        "dnooooo/ouuuuypy"; // F0
-
-    if (c >= 0x20 && c < 0x7F)
-        return c;
-    if (c >= 0xC0)
-        return hi[c - 0xC0];
-    return 0;
-}
-
-// Cache localized game text. The standalone renderer uses ASCII, while the
-// sidebar can use the accented characters of the System font.
+// Cache localized game text, keeping the System font's accented letters.
 struct SnapshotText {
     char scratch[0x1000];
-    bool8 sidebar;
 };
 
 static void CopyMsg(struct SnapshotText *text, char *out, int size, int id)
@@ -98,21 +72,13 @@ static void CopyMsg(struct SnapshotText *text, char *out, int size, int id)
 
     n = 0;
     for (src = (const u8 *)cache[slot].text; *src && n < size - 1; src++)
-        out[n++] = text->sidebar ? *src : PlainChar(*src);
+        out[n++] = *src;
     while (n > 0 && out[n - 1] == ' ')
         n--;
     out[n] = 0;
 }
 
-// ---- map picture ------------------------------------------------------------
-
 #define MAP_MAX 64
-
-static u8 sTileGfx[0x8000];   // the tileset, as BG3 sees it (chr 0x000-0x3FF)
-static u16 sTilePal[10 * 16]; // palettes 6-15
-static const void *sTileGfxSrc[3];
-static unsigned int sMapPx[MAP_MAX * 16 * MAP_MAX * 16];
-static u32 sMapHash;
 
 static unsigned int Bgr555(u16 c)
 {
@@ -121,81 +87,6 @@ static unsigned int Bgr555(u16 c)
     g = g << 3 | g >> 2;
     b = b << 3 | b >> 2;
     return 0xFF000000u | b << 16 | g << 8 | r;
-}
-
-static void LoadTileset(void)
-{
-    const struct ROMChapterData *ch = GetROMChapterStruct(gPlaySt.chapterIndex);
-    const void *obj1 = CHAPTER_ASSET(ch->map.obj1Id);
-    const void *obj2 = CHAPTER_ASSET(ch->map.obj2Id);
-    const void *pal = CHAPTER_ASSET(ch->map.paletteId);
-
-    if (obj1 == sTileGfxSrc[0] && obj2 == sTileGfxSrc[1] && pal == sTileGfxSrc[2])
-        return;
-    sTileGfxSrc[0] = obj1;
-    sTileGfxSrc[1] = obj2;
-    sTileGfxSrc[2] = pal;
-    memset(sTileGfx, 0, sizeof(sTileGfx));
-    if (obj1)
-        Decompress(obj1, sTileGfx);
-    if (obj2)
-        Decompress(obj2, sTileGfx + 0x4000);
-    if (pal)
-        memcpy(sTilePal, pal, sizeof(sTilePal));
-    sMapHash = 0;
-}
-
-static void DrawMapTile(int x, int y, u16 entry)
-{
-    const int pitch = gBmMapSize.x * 16;
-    const u8 *gfx = sTileGfx + (entry & 0x3FF) * 32;
-    const int hflip = (entry >> 10) & 1, vflip = (entry >> 11) & 1;
-    const int pal = (entry >> 12) - 6;
-    unsigned int *out = sMapPx + y * pitch + x;
-    int row, col;
-
-    for (row = 0; row < 8; row++) {
-        const int sy = vflip ? 7 - row : row;
-        for (col = 0; col < 8; col++) {
-            const int sx = hflip ? 7 - col : col;
-            const u8 b = gfx[sy * 4 + sx / 2];
-            const int i = (sx & 1) ? b >> 4 : b & 15;
-            // Colour 0 is the backdrop: palette 0's first colour.
-            out[row * pitch + col] = (pal >= 0 && pal < 10) ? Bgr555(sTilePal[pal * 16 + i]) : 0xFF000000u;
-        }
-    }
-}
-
-// Redraws the map when its tiles or the fog changed (DisplayBmTile's output).
-static void UpdateMapPicture(void)
-{
-    const u16 *config = Port_BmTilesetConfig();
-    u32 hash = 2166136261u;
-    int x, y;
-
-    LoadTileset();
-    for (y = 0; y < gBmMapSize.y; y++) {
-        for (x = 0; x < gBmMapSize.x; x++) {
-            hash = (hash ^ gBmMapBaseTiles[y][x]) * 16777619u;
-            hash = (hash ^ (gBmMapFog[y][x] ? 1 : 0)) * 16777619u;
-        }
-    }
-    hash ^= (u32)(unsigned long)sTileGfxSrc[0] ^ (gBmMapSize.x << 8 | gBmMapSize.y);
-    if (hash == sMapHash && sState.mapPx)
-        return;
-    sMapHash = hash;
-    for (y = 0; y < gBmMapSize.y; y++) {
-        for (x = 0; x < gBmMapSize.x; x++) {
-            const u16 *tile = config + gBmMapBaseTiles[y][x];
-            const u16 base = gBmMapFog[y][x] ? (6 << 12) : (11 << 12);
-            DrawMapTile(x * 16 + 0, y * 16 + 0, base + tile[0]);
-            DrawMapTile(x * 16 + 8, y * 16 + 0, base + tile[1]);
-            DrawMapTile(x * 16 + 0, y * 16 + 8, base + tile[2]);
-            DrawMapTile(x * 16 + 8, y * 16 + 8, base + tile[3]);
-        }
-    }
-    sState.mapPx = sMapPx;
-    sState.mapVersion++;
 }
 
 // ---- standing map sprites ---------------------------------------------------
@@ -293,11 +184,8 @@ static void FillUnit(struct SnapshotText *text, struct PortS2Unit *out, struct U
     out->x = unit->xPos;
     out->y = unit->yPos;
     out->maxHp = GetUnitMaxHp(unit);
-    // The native current-HP getter can write to the unit when it clamps.
-    if (text->sidebar)
-        out->hp = unit->curHP < 0 ? 0 : unit->curHP > out->maxHp ? out->maxHp : unit->curHP;
-    else
-        out->hp = GetUnitCurrentHp(unit);
+    // Clamped here: the native current-HP getter can write to the unit.
+    out->hp = unit->curHP < 0 ? 0 : unit->curHP > out->maxHp ? out->maxHp : unit->curHP;
     out->level = unit->level;
     out->acted = (unit->state & US_UNSELECTABLE) != 0;
     out->boss = (UNIT_CATTRIBUTES(unit) & CA_BOSS) != 0;
@@ -423,9 +311,8 @@ static struct Unit *CollectDetails(struct PortS2State *s, struct SnapshotText *t
     s->windowColor = gPlaySt.config.windowColor & 3;
     s->detail.valid = 0;
     s->forecast.valid = 0;
-    s->terrain[0] = 0;
 
-    if (text->sidebar && gPlaySt.faction != FACTION_BLUE) {
+    if (gPlaySt.faction != FACTION_BLUE) {
         if (gActiveUnit && SidebarUnitVisible(gActiveUnit, FALSE)) {
             unit = gActiveUnit;
             FillDetail(text, &s->detail, unit);
@@ -435,13 +322,12 @@ static struct Unit *CollectDetails(struct PortS2State *s, struct SnapshotText *t
         const bool8 acting = !id && Proc_Find(gProcScr_PlayerPhase) && !IdlePlayerPhase();
         unit = id ? GetUnit(id) : acting ? gActiveUnit : NULL;
 
-        CopyMsg(text, s->terrain, sizeof(s->terrain), gUnknown_0880D374[gBmMapTerrain[y][x]]);
-        if (unit && (!text->sidebar || SidebarUnitVisible(unit, acting)))
+        if (unit && SidebarUnitVisible(unit, acting))
             FillDetail(text, &s->detail, unit);
     }
 
     if (bksel && gBattleActor.unit.pCharacterData && gBattleTarget.unit.pCharacterData &&
-        (!text->sidebar || (gBattleActor.unit.pClassData && gBattleTarget.unit.pClassData))) {
+        gBattleActor.unit.pClassData && gBattleTarget.unit.pClassData) {
         s->forecast.valid = 1;
         FillFighter(text, &s->forecast.attacker, &gBattleActor, &gBattleTarget, bksel->hitCountA, bksel->isEffectiveA);
         FillFighter(text, &s->forecast.defender, &gBattleTarget, &gBattleActor, bksel->hitCountB, bksel->isEffectiveB);
@@ -449,66 +335,10 @@ static struct Unit *CollectDetails(struct PortS2State *s, struct SnapshotText *t
     return unit;
 }
 
-const struct PortS2State *Port_S2Snapshot(void)
-{
-    struct PortS2State *s = &sState;
-    struct SnapshotText text;
-    struct Unit *unit;
-    int x, y;
-    text.sidebar = FALSE;
-
-    s->onMap = OnMap();
-    s->unitCount = 0;
-    s->detail.valid = 0;
-    s->forecast.valid = 0;
-    if (!s->onMap)
-        return s;
-
-    CopyMsg(&text, s->chapter, sizeof(s->chapter), GetROMChapterStruct(gPlaySt.chapterIndex)->chapTitleTextId);
-    s->turn = gPlaySt.chapterTurnNumber;
-    s->phase = gPlaySt.faction == FACTION_RED ? PORT_S2_FACTION_RED
-             : gPlaySt.faction == FACTION_GREEN ? PORT_S2_FACTION_GREEN
-             : PORT_S2_FACTION_BLUE;
-    s->gold = gPlaySt.partyGoldAmount;
-    s->canControl = IdlePlayerPhase() != NULL;
-    s->mapW = gBmMapSize.x;
-    s->mapH = gBmMapSize.y;
-    s->cursorX = gBmSt.playerCursor.x;
-    s->cursorY = gBmSt.playerCursor.y;
-    // With the widescreen the main screen shows more on the sides.
-    s->cameraX = gBmSt.camera.x - Port_WideLeft();
-    s->cameraW = DISPLAY_WIDTH + Port_WideLeft() + Port_WideRight();
-    if (s->cameraX < 0) {
-        s->cameraW += s->cameraX;
-        s->cameraX = 0;
-    }
-    if (s->cameraX + s->cameraW > s->mapW * 16)
-        s->cameraW = s->mapW * 16 - s->cameraX;
-    s->cameraY = gBmSt.camera.y;
-    UpdateMapPicture();
-
-    // The units the map shows (enemies hidden by the fog are not on it).
-    for (y = 0; y < gBmMapSize.y; y++) {
-        for (x = 0; x < gBmMapSize.x; x++) {
-            const int id = gBmMapUnit[y][x];
-            if (!id || s->unitCount >= PORT_S2_MAX_UNITS)
-                continue;
-            unit = GetUnit(id);
-            if (!UNIT_IS_VALID(unit) || !unit->pClassData || (unit->state & (US_HIDDEN | US_DEAD)))
-                continue;
-            FillUnit(&text, &s->units[s->unitCount++], unit);
-        }
-    }
-
-    CollectDetails(s, &text);
-    return s;
-}
-
 const struct PortS2State *Port_S2UnitSnapshot(void)
 {
     static struct PortS2State view;
     struct SnapshotText text;
-    text.sidebar = TRUE;
 
     memset(&view, 0, sizeof(view));
     view.onMap = OnMap();
@@ -537,7 +367,7 @@ u16 *GetBattleInfoPalByFaction(struct Unit *unit);
 
 static void CaptureMapBattle(struct PortMapBattle *mb)
 {
-    struct SnapshotText *text = &(struct SnapshotText){ .sidebar = TRUE };
+    struct SnapshotText *text = &(struct SnapshotText){ 0 };
     struct BattleUnit *const units[2] = { &gBattleActor, &gBattleTarget };
 
     memset(mb, 0, sizeof(*mb));
@@ -896,32 +726,4 @@ int Port_MapBattleSnapshot(struct PortMapBattle *out)
     // No overlay under a battle quote.
     out->hidden = BattleEventEngineExists() != 0;
     return out->count;
-}
-
-// ---- requests ---------------------------------------------------------------
-
-static int sMoveX = -1, sMoveY = -1;
-
-void Port_S2MoveCursor(int x, int y)
-{
-    sMoveX = x;
-    sMoveY = y;
-}
-
-void Port_S2Frame(void)
-{
-    ProcPtr proc;
-    const int x = sMoveX, y = sMoveY;
-
-    if (x < 0)
-        return;
-    sMoveX = sMoveY = -1;
-    proc = IdlePlayerPhase();
-    if (!proc || x >= gBmMapSize.x || y >= gBmMapSize.y)
-        return;
-    // Not while the cursor is still sliding from one tile to the next.
-    if ((gBmSt.playerCursorDisplay.x | gBmSt.playerCursorDisplay.y) & 0xF)
-        return;
-    EnsureCameraOntoPosition(proc, x, y);
-    SetCursorMapPosition(x, y);
 }

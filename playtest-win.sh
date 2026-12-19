@@ -2,8 +2,8 @@
 # Windows MSYS2 playtest helper for super-sacred-stones (RelWithDebInfo + gdb).
 #
 # Usage:
-#   ./playtest-win.sh                         # run EU build-eu-dbg/fe8.exe under gdb (auto-trace on crash)
-#   ./playtest-win.sh --us                    # run US build-us-dbg/fe8.exe under gdb
+#   ./playtest-win.sh                         # run EU build-sdl2w-eu-dbg/fe8.exe under gdb (auto-trace on crash)
+#   ./playtest-win.sh --us                    # run US build-sdl2w-us-dbg/fe8.exe under gdb
 #   ./playtest-win.sh /path/to/rom.gba        # override ROM path
 #   ./playtest-win.sh --rebuild               # reconfigure/rebuild debug build first
 #   ./playtest-win.sh --interactive           # keep gdb interactive on crash
@@ -55,7 +55,7 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-BUILD_DIR="$REPO_ROOT/build-${REGION}-dbg"
+BUILD_DIR="$REPO_ROOT/build-sdl2w-${REGION}-dbg"
 EXE="$BUILD_DIR/fe8.exe"
 LOG_FILE="$BUILD_DIR/last-playtest.log"
 DEFAULT_ROM="$EU_ROM"
@@ -72,7 +72,7 @@ fi
 if [[ "$REBUILD" -eq 1 || ! -x "$EXE" ]]; then
     echo "=== Building RelWithDebInfo SDL frontend ($REGION) in $BUILD_DIR ==="
     cmake -S "$REPO_ROOT" -B "$BUILD_DIR" -G Ninja \
-        -DFE8_HOST=sdl -DFE8_REGION="$REGION" -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+        -DFE8_HOST=sdl2w -DFE8_REGION="$REGION" -DCMAKE_BUILD_TYPE=RelWithDebInfo \
         -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_ASM_COMPILER=clang
     ninja -C "$BUILD_DIR" -j4
 fi

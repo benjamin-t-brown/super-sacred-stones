@@ -15,6 +15,14 @@ The GBA regions are ordinary aligned ELF sections generated into
 sections. The generated `fe8.vpk` uses Title ID `FE8GMEU01` (EU) or
 `FE8GMUS01` (US).
 
+> **Status (sdl2w port, phase 3):** the Vita build is excluded until the Vita
+> phase of `docs/DESIGN-SDL2W-PORT.md`. The SDL3 host (`port/src/host_sdl.c`)
+> and its SDL3/ImGui build were removed, so configuring `FE8_HOST=vita` stops
+> with a CMake error pointing at that design doc. The text below describes the
+> previous SDL3-based Vita port and is kept as the reference for the Vita
+> phase; nothing here builds or is verified today. The second screen and
+> Android rows of the checklist refer to features that were dropped.
+
 The Vita target builds the shared SDL3 frontend (`port/src/host_sdl.c`,
 `port/src/config.c` and `port/src/menu.cpp`) and Dear ImGui. SDL3 is fetched
 from the tag in `FE8_SDL3_TAG` (`release-3.4.18`, which includes the upstream

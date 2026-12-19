@@ -16,7 +16,6 @@
 // With the widescreen option the frame is wider than 240 px (widescreen.c).
 #include "port.h"
 #include "port_game.h"
-#include "port_screen2.h"
 #if defined(__vita__) && defined(FE8_VITA_TEST)
 #include "port_harness.h"
 #endif
@@ -176,7 +175,7 @@ const uint32_t* Port_PpuRenderFrame(int width)
 
 static void UpdateKeys(void)
 {
-    uint16_t pressed = (Port_HostPollKeys() | Port_SecondScreenKeys()) & PORT_KEY_MASK;
+    uint16_t pressed = Port_HostPollKeys() & PORT_KEY_MASK;
     // KEYINPUT is active-low.
     Port_IoWrite16(IO_KEYINPUT, (uint16_t)(~pressed & PORT_KEY_MASK));
 }

@@ -10,9 +10,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#ifdef __ANDROID__
-#include <android/log.h>
-#endif
 #ifdef FE8_VITA
 #include <psp2/io/fcntl.h>
 #include <psp2/io/stat.h>
@@ -356,9 +353,7 @@ void Port_Log(const char* fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
-#ifdef __ANDROID__
-    __android_log_vprint(ANDROID_LOG_INFO, "fe8", fmt, ap);
-#elif defined(FE8_VITA)
+#ifdef FE8_VITA
     char line[1024];
     vsnprintf(line, sizeof(line), fmt, ap);
     Port_VitaLog(line);
@@ -373,9 +368,7 @@ _Noreturn void Port_Fatal(const char* fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
-#ifdef __ANDROID__
-    __android_log_vprint(ANDROID_LOG_FATAL, "fe8", fmt, ap);
-#elif defined(FE8_VITA)
+#ifdef FE8_VITA
     char line[1024];
     vsnprintf(line, sizeof(line), fmt, ap);
     Port_VitaLog("FATAL: ");

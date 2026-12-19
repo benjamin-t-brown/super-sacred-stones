@@ -32,8 +32,6 @@ typedef SDL_GameControllerAxis SDL_GamepadAxis;
 #define SDL_GAMEPAD_AXIS_RIGHTY SDL_CONTROLLER_AXIS_RIGHTY
 #define SDL_GAMEPAD_AXIS_LEFT_TRIGGER SDL_CONTROLLER_AXIS_TRIGGERLEFT
 #define SDL_GAMEPAD_AXIS_RIGHT_TRIGGER SDL_CONTROLLER_AXIS_TRIGGERRIGHT
-#else
-#include <SDL3/SDL.h>
 #endif
 #include <stdbool.h>
 
@@ -137,7 +135,6 @@ typedef struct PortConfig {
     bool widescreenUnitPanel;
     bool engageIndicators;
     bool mapBattleStats;
-    int secondScreen; // PORT_SCREEN2_* (port_screen2.h): AYN Thor's lower screen, a window on PC
 #if defined(_WIN32) || defined(FE8_VITA) || defined(__vita__)
     // [game]
     bool skipIntro;
@@ -155,7 +152,6 @@ typedef struct PortConfig {
     PortTouchButton touch[PORT_TOUCH_BUTTON_COUNT];
     // [rumble]
     bool rumbleGamepad; // the gamepad's motors
-    bool rumbleDevice;  // the phone's / handheld's own vibrator (Android)
     int rumbleStrength; // percent
 } PortConfig;
 
@@ -169,7 +165,6 @@ const char* PortConfig_FilterName(int filter);
 // Picture width for a widescreen setting on a screen of the given aspect
 // ratio (width / height; only used by PORT_WIDE_AUTO).
 int PortConfig_WideWidth(int widescreen, float screenAspect);
-const char* PortConfig_SecondScreenName(int mode);
 
 #ifdef __cplusplus
 }
