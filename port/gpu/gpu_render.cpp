@@ -1908,10 +1908,10 @@ SDL_Texture* Previous()
     return sPublished >= 2 ? sTarget[sPrevious] : nullptr;
 }
 
+#ifndef FE8_VITA
 bool ReadBack(SDL_Renderer* renderer, std::vector<uint32_t>* pixels, int* width, bool published)
 {
     SDL_Texture* target = published ? Target() : (sPendingDrawn ? sTarget[sPending] : nullptr);
-    // Vita phase: target readback for harness captures and state thumbnails.
     if (!target || SDL_SetRenderTarget(renderer, target) != 0)
         return false;
     pixels->assign((size_t)sTargetW * GPU_LINES, 0);
@@ -1920,6 +1920,14 @@ bool ReadBack(SDL_Renderer* renderer, std::vector<uint32_t>* pixels, int* width,
     *width = sTargetW;
     return rc == 0 && restored;
 }
+#endif
+
+#ifdef FE8_VITA_TEST
+SDL_Texture* PendingTarget()
+{
+    return sPendingDrawn ? sTarget[sPending] : nullptr;
+}
+#endif
 
 void Shutdown()
 {

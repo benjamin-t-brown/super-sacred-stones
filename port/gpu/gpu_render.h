@@ -51,8 +51,14 @@ void Publish();
 SDL_Texture* Target();
 SDL_Texture* Previous();
 
+#ifdef FE8_VITA_TEST
+SDL_Texture* PendingTarget();
+#endif
+
+#ifndef FE8_VITA
 // Reads the pending or published picture as ABGR8888 (width x 160).
 bool ReadBack(SDL_Renderer* renderer, std::vector<uint32_t>* pixels, int* width, bool published = false);
+#endif
 
 void Shutdown();
 

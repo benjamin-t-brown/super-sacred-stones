@@ -4,6 +4,9 @@
 // (arrows + Enter, Esc closes), mouse and touch.
 #include "port_menu.h"
 #include "port.h"
+#ifdef FE8_TEST_HARNESS
+#include "port_pacing.h"
+#endif
 
 #include "imgui.h"
 #include "imgui_impl_sdl2.h"
@@ -138,10 +141,11 @@ bool AutoFocusPage()
 
 bool AnyGamepadInputHeld()
 {
-    bool held = false;
 #ifdef FE8_TEST_HARNESS
-    held = sTestDriven && sTestKeys != 0;
+    if (sTestDriven)
+        return sTestKeys != 0;
 #endif
+    bool held = false;
     for (int i = 0; i < SDL_NumJoysticks() && !held; i++) {
         if (!SDL_IsGameController(i))
             continue;
@@ -227,6 +231,10 @@ void GamepadLabel(const PortBinding& b, char* out, size_t size)
 
 void Close()
 {
+#ifdef FE8_TEST_HARNESS
+    if (sTestDriven)
+        ImGui_ImplSDL2_SetGamepadMode(ImGui_ImplSDL2_GamepadMode_AutoFirst);
+#endif
     sOpen = false;
     sEditing = false;
     sDragging = false;
@@ -787,6 +795,10 @@ bool PortMenu_IsOpen(void)
 #ifdef FE8_TEST_HARNESS
 void PortMenu_SetTestKeys(uint16_t keys)
 {
+    if (!sTestDriven) {
+        // Polling the real pad would queue a release before each held test key.
+        ImGui_ImplSDL2_SetGamepadMode(ImGui_ImplSDL2_GamepadMode_Manual, nullptr, 0);
+    }
     sTestKeys = keys;
     sTestDriven = true;
 }
@@ -858,10 +870,10 @@ void PortMenu_Render(void)
     ImGui_ImplSDLRenderer2_NewFrame();
     ImGui_ImplSDL2_NewFrame();
 #ifdef FE8_TEST_HARNESS
-    // Virtual gamepad navigation for scenario tests (real gamepad polling in
-    // the SDL3 backend is overwritten by these explicit key states).
     if (sTestDriven) {
         ImGuiIO& testIo = ImGui::GetIO();
+        // Scenario presses are measured in GBA frames.
+        testIo.DeltaTime = PORT_GBA_FRAME_NS / 1e9f;
         testIo.BackendFlags |= ImGuiBackendFlags_HasGamepad;
         testIo.AddKeyEvent(ImGuiKey_GamepadDpadUp, (sTestKeys & PORT_KEY_UP) != 0);
         testIo.AddKeyEvent(ImGuiKey_GamepadDpadDown, (sTestKeys & PORT_KEY_DOWN) != 0);

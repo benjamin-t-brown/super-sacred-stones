@@ -710,7 +710,7 @@ void Harness_WriteImage(const char *name, const uint32_t *pixels, int width, int
         WritePpm(name, ".ppm", pixels, width, height);
 }
 
-bool Harness_Present(const uint32_t *pixels, int width, int height)
+bool Harness_Present(const uint32_t *pixels, const uint32_t *screen_frame, int width, int height)
 {
     if (sRun.status || sRun.complete)
         return false;
@@ -724,11 +724,10 @@ bool Harness_Present(const uint32_t *pixels, int width, int height)
         Step *step = &sRun.config.steps[i];
         if (step->op == DUMP && step->state == RUNNING)
             Capture(step, pixels, width, height);
-        // The game picture itself (panel, arrows, badges, boxes) beside the
-        // presented screen, which a host display queue can lag behind: the
-        // runner compares this one against the desktop capture.
+        // Capture the game picture before scaling, with its display overlays.
+        // Headless has just the software frame.
         if (step->op == DUMP_SCREEN && step->state == RUNNING)
-            WritePpm(step->name, ".frame.ppm", pixels, width, height);
+            WritePpm(step->name, ".frame.ppm", screen_frame ? screen_frame : pixels, width, height);
     }
     if (Frame() > (unsigned)sRun.config.frames)
         Harness_Fail(4, "frame limit reached inside engine update");

@@ -180,9 +180,8 @@ Runtime data is read from and written to `ux0:data/super-sacred-stones/`:
 
 ## Opt-in test build
 
-Release builds (`FE8_VITA_TEST=OFF`, the default) ignore `input.txt` and
-`warp.txt` and never write PPM frame dumps. Build test hooks separately so the
-release VPK never contains them:
+Release builds (`FE8_VITA_TEST=OFF`, the default) compile out the scenario,
+capture, performance and log stress hooks. Build the test VPK separately:
 
 ```sh
 cmake -S . -B build-vita-test-eu -G Ninja \
@@ -191,19 +190,13 @@ cmake -S . -B build-vita-test-eu -G Ninja \
 cmake --build build-vita-test-eu
 ```
 
-In a `FE8_VITA_TEST=ON` build, ignored VitaFS files under
-`ux0:data/super-sacred-stones/` enable repeatable captures:
-
-- `input.txt` holds scripted controller steps (`wait N`, `press KEYS [N]`,
-  `tap KEYS [N]`, `#` comments) injected through the same `Port_HostPollKeys`
-  path as SceCtrl, with up to 96 automated frame dumps
-  (`frame_<region>_NNN.ppm`). An optional `snapshot START END STEP` line
-  schedules additional dumps at frames in that inclusive range (step-aligned,
-  sharing the 96-dump limit) without consuming a controller segment. Malformed
-  lines, files over 16 KiB, and scripts over 128 segments are reported in the
-  log instead of silently truncating.
-- `warp.txt` holds a chapter number and provides the same chapter warp as
-  desktop `FE8_WARP`; malformed or truncated contents are logged and ignored.
+The shared scenario runner stages `scenario.json` and save fixtures under
+`ux0:data/super-sacred-stones/test/`. Each run keeps its trace, SRAM,
+settings, quick saves and captures in `test/run/`.
+`test/realtime.txt` enables GBA-clock pacing and performance logging.
+In paced runs, `test/realsaves.txt` sends isolated SRAM writes through the
+background save writer. `test/logstress.txt` starts the four-thread log
+stress check at startup.
 
 ## Display parity evidence
 
@@ -218,16 +211,20 @@ fail the run unless the Vita draws it like the desktop does:
 | `vita-display-danger` (`danger-badge`) | `!` badge and red tinge on an enemy with a weapon effective against the selected mounted unit |
 | `vita-display-parity` (`display-selection`, `display-forecast`, `display-battle`) | Panel on a selected unit, the pre-battle forecast, and a map-animation battle with HIT/MT/CRT boxes plus the panel BATTLE card |
 | `sdl-display-menu` (`menu-video`, `menu-panel`) | Panel enabled from the options menu (Video page), persisted in `settings.ini`, and shown after the menu closes |
+| `sdl-menu-parity` (`menu-touch`, `menu-toggled`) | Controller navigation on the Touch Controls page and a change from Automatic to Always, persisted in `settings.ini` |
 
 How the comparison works (`compare_with_reference` in `tools/port/test_harness.py`):
 
-- Every `dump_screen` step also writes `NAME.frame.ppm`, the 284x160 game
-  frame the renderer produced (panel, arrows, badges and boxes are drawn into
-  it). The runner runs the same scenario on the desktop SDL build
-  (`build-sdl-harness/fe8.exe`, `--reference-exe`) and compares each
-  `NAME.frame.ppm` with the desktop one. The Vita `NAME.ppm` (the 960x544
-  display read-back) is kept as visual evidence only: Vita3K's display queue
-  can hand back an older frame, so it is not what is compared.
+- Both Vita targets require GPU renderer statistics for every successful
+  scenario. Every recorded frame must use the GPU renderer.
+- Every `dump_screen` step also writes `NAME.frame.ppm`, the GPU game frame
+  before scaling (284x160 in the 16:9 scenarios and 240x160 at native width).
+  It includes the panel, arrows, badges and boxes. The runner runs the same
+  scenario on the desktop SDL build
+  (`build-windows-harness/fe8.exe`, `--reference-exe`) and compares each
+  `NAME.frame.ppm` with the desktop one. For chained scenarios, each build
+  generates its own SRAM fixture. The Vita `NAME.ppm` captures the 960x544
+  display, including the menu and touch controls when visible.
 - A pixel differs when a channel differs by more than 40. The 44-column unit
   panel and the map area must each differ in at most 0.5% of their pixels.
 - Small features cover far less than 0.5% of the frame (the danger badge is 35
@@ -476,10 +473,11 @@ presented game frame, indexed by the frame count) and closes after 15 frames
 and also exactly on every `map_ready`, `battle_start`, `battle_end` and
 `run_end` trace event, so none straddles a boundary. The windows are kept in
 memory and written in one block at `run_end`, with a `perf stages:` line every
-8 windows and a `perf slow frame:` line per frame over 20 ms (see below). The
-runner takes only the lines appended by the current run: the pulled log must
-extend the pre-run baseline (or, after one rotation, the rotated `.old` must
-extend a non-empty baseline and differ from the pre-run `.old`); an empty or
+8 windows. The sdl2w test build logs details for the first 256 frames over
+20 ms as `perf slow frame:` and reports any excess. The windows count every
+slow frame. The runner takes only the lines appended by the current run. The
+pulled log must extend the pre-run baseline. After one rotation, the rotated
+`.old` must extend a non-empty baseline and differ from the pre-run `.old`. An empty or
 absent baseline proves nothing (presence is tracked apart from content, so a
 newly appearing empty `.old` is also a change), so a rotated log without a
 pre-run file to match fails the scenario instead of guessing. Baselines are

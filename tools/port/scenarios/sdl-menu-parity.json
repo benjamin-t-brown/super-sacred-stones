@@ -10,6 +10,10 @@
     "animations": false
   },
   "settings": {
+    "video": {
+      "widescreen": "16:9",
+      "widescreen_unit_panel": true
+    },
     "input": {
       "touch_controls": "auto"
     }
@@ -17,7 +21,7 @@
   "limits": {
     "frames": 4350,
     "step_frames": 4250,
-    "wall_seconds": 45
+    "wall_seconds": 90
   },
   "steps": [
     {

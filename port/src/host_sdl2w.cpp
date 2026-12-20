@@ -22,6 +22,10 @@
 
 #include <sys/stat.h>
 #ifdef FE8_VITA
+#ifdef FE8_VITA_TEST
+#include <psp2/display.h>
+#include <psp2/gxm.h>
+#endif
 #include <psp2/io/fcntl.h>
 #include <psp2/io/stat.h>
 #include <psp2/power.h>
@@ -94,14 +98,21 @@ struct PerfDryFrame {
     uint64_t frame;
     unsigned count;
 };
+struct PerfSlowFrame {
+    uint64_t frame, ns, stageNs[PORT_PERF_INPUT + 1];
+};
 constexpr size_t kPerfWindows = 512;
 constexpr size_t kPerfDryFrames = 256;
+constexpr size_t kPerfSlowFrames = 256;
+constexpr uint64_t kSlowFrameNs = 20000000;
 PerfWindow sPerfWindow;
 PerfWindow sPerfWindows[kPerfWindows];
 PerfDryFrame sPerfDryFrames[kPerfDryFrames];
-size_t sPerfWindowCount, sPerfDryCount;
-unsigned sPerfWindowsLost, sPerfDryLost, sPerfLastDropped;
+PerfSlowFrame sPerfSlowFrames[kPerfSlowFrames];
+size_t sPerfWindowCount, sPerfDryCount, sPerfSlowCount;
+unsigned sPerfWindowsLost, sPerfDryLost, sPerfSlowLost, sPerfLastDropped;
 uint64_t sPerfTick, sPerfStageBegin, sPerfFrameBegin;
+uint64_t sPerfFrameStages[PORT_PERF_INPUT + 1], sPerfFramePpu;
 #endif
 #endif
 
@@ -127,8 +138,10 @@ std::string sRomCachePath;
 char sRegionSuffix[8];
 bool sNoAudio;
 bool sSkipIntroArg;
+#if !defined(FE8_VITA) || defined(FE8_VITA_TEST)
 uint64_t sMaxFrames; // 0 = run until the window is closed
 uint64_t sComboAt;   // test aid: hold A+B+Start+Select from this frame on (0 = off)
+#endif
 bool sHarness;
 bool sPaceScenario; // FE8_PACE_SCENARIO: a scenario run at the GBA clock (audio checks)
 
@@ -155,8 +168,9 @@ bool sTouchVisible;
 int sFrameW = GBA_SCREEN_WIDTH;
 PortWideLayout sLastLayout;
 uint64_t sPresented;
-#ifdef FE8_TEST_HARNESS
-bool sScreenCapture; // harness: read the window back after this step's draw
+#ifdef FE8_VITA
+const uint32_t* sVitaFrame;
+int sVitaFrameWidth, sVitaFrameOrigin;
 #endif
 
 // Input.
@@ -717,7 +731,11 @@ void EndEffect(SDL_Texture* target, const SDL_FRect* dst)
     if (!target)
         return;
     SDL_RenderCopyF(sRenderer, sMask, nullptr, nullptr);
+#ifdef FE8_VITA
+    SDL_SetRenderTarget(sRenderer, sWindow->getDraw().getIntermediate());
+#else
     SDL_SetRenderTarget(sRenderer, nullptr);
+#endif
     const bool exact = (int)dst->w == sMaskW && (int)dst->h == sMaskH;
     SDL_SetTextureScaleMode(target, exact ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
     SDL_RenderCopyF(sRenderer, target, nullptr, dst);
@@ -729,7 +747,12 @@ void DrawScene(float blend, bool touchPad = true)
 {
     const SDL_FRect dst = GameRect();
 
+#ifdef FE8_VITA
+    // SDL2W scales this texture to the Vita display after the loop step.
+    SDL_SetRenderTarget(sRenderer, sWindow->getDraw().getIntermediate());
+#else
     SDL_SetRenderTarget(sRenderer, nullptr);
+#endif
     SDL_SetRenderDrawColor(sRenderer, 0, 0, 0, 255);
     SDL_RenderClear(sRenderer);
     SDL_FRect game;
@@ -772,6 +795,15 @@ bool SaveState(int slot, char* error, size_t errorSize)
     std::vector<uint8_t> buf(size + kThumbBytes);
 
     Port_StateSave(buf.data());
+#ifdef FE8_VITA
+    // The software PPU picture is already available here. A thumbnail should
+    // never require putting a scratch GPU readback on the player's display.
+    if (sVitaFrame) {
+        for (int y = 0; y < GBA_SCREEN_HEIGHT; ++y)
+            memcpy(buf.data() + size + (size_t)y * GBA_SCREEN_WIDTH * 4,
+                   sVitaFrame + (size_t)y * sVitaFrameWidth + sVitaFrameOrigin, GBA_SCREEN_WIDTH * 4);
+    }
+#else
     if (gpu::Target()) {
         std::vector<uint32_t> pixels;
         int width;
@@ -785,6 +817,7 @@ bool SaveState(int slot, char* error, size_t errorSize)
             memcpy(buf.data() + size + (size_t)y * GBA_SCREEN_WIDTH * 4, pixels.data() + (size_t)y * width + origin,
                    GBA_SCREEN_WIDTH * 4);
     }
+#endif
     FILE* f = fopen(StatePath(slot).c_str(), "wb");
     const bool ok = f && fwrite(buf.data(), 1, buf.size(), f) == buf.size();
     if (f && fclose(f) != 0)
@@ -1135,8 +1168,10 @@ uint16_t PollRealKeys()
         sFastForwardHeld = held;
     }
     keys |= TouchKeys();
+#if !defined(FE8_VITA) || defined(FE8_VITA_TEST)
     if (sComboAt && Port_FrameCount() >= sComboAt && Port_FrameCount() < sComboAt + 10)
         keys |= PORT_KEY_A | PORT_KEY_B | PORT_KEY_START | PORT_KEY_SELECT;
+#endif
 
     // After a menu closes, the buttons that closed it may still be held: the
     // game only sees input again once everything was released.
@@ -1523,7 +1558,11 @@ void WaitTick(uint64_t frameNs)
 // present (sdl2w's own, after the loop step).
 void PresentAgain()
 {
+#ifdef FE8_VITA
+    sWindow->getDraw().renderIntermediate();
+#else
     SDL_RenderPresent(sRenderer);
+#endif
     if (sSyncDivisor && VsyncWorks() && !FastForwarding())
         CheckRefreshRate(NowNs());
     const float blend =
@@ -1664,10 +1703,86 @@ bool WriteFileSafely(const std::string& path, const uint8_t* data, size_t size)
 }
 #endif
 
+#ifdef FE8_VITA_TEST
+// GXM only exposes the displayed buffer. Blit the texture at 1:1 and
+// wait until the buffer is displayed before reading the requested region.
+bool ReadVitaTexture(SDL_Texture* texture, int width, int height, std::vector<uint32_t>* pixels)
+{
+    // Drain prior flips before recording which buffer is currently displayed.
+    SceDisplayFrameBuf previous{};
+    previous.size = sizeof(previous);
+    if (sceGxmDisplayQueueFinish() < 0 || sceDisplayWaitVblankStart() < 0 ||
+        sceDisplayGetFrameBuf(&previous, SCE_DISPLAY_SETBUF_IMMEDIATE) < 0) {
+        SDL_SetError("Vita display framebuffer is unavailable");
+        return false;
+    }
+    const SDL_Rect region{0, 0, width, height};
+    if (!texture || SDL_SetRenderTarget(sRenderer, nullptr) != 0 ||
+        SDL_RenderSetViewport(sRenderer, nullptr) != 0 ||
+        SDL_RenderSetClipRect(sRenderer, nullptr) != 0)
+        return false;
+    // A queued window flip can latch while this scratch frame is being
+    // submitted. Tag the scratch frame outside the rectangle we return.
+    static uint8_t captureId;
+    const bool scratch = width < kVitaWidth && height < kVitaHeight;
+    if (scratch)
+        ++captureId;
+    // Use the center of each color band to tolerate channel rounding.
+    constexpr uint32_t markerMask = 0x00f0f0f0u;
+    const uint32_t marker = 0x00b80808u | ((captureId & 0xf0u) << 8) | ((captureId & 0x0fu) << 4);
+    const SDL_Rect tagRect{kVitaWidth - 4, kVitaHeight - 4, 4, 4};
+    // The compositor can expose the marker before all tiles reach guest
+    // memory. A scannable clear color detects tiles the blit hasn't replaced.
+    constexpr uint32_t clear = 0x00f612dbu;
+    pixels->resize((size_t)width * height);
+    uint32_t tag = 0;
+    for (int attempt = 0; attempt < 24; ++attempt) {
+        if (SDL_SetRenderDrawColor(sRenderer, clear & 255, (clear >> 8) & 255, clear >> 16, 255) != 0 ||
+            SDL_RenderClear(sRenderer) != 0 ||
+            SDL_RenderCopy(sRenderer, texture, nullptr, &region) != 0)
+            return false;
+        if (scratch && (SDL_SetRenderDrawColor(sRenderer, marker & 255, (marker >> 8) & 255, marker >> 16, 255) != 0 ||
+                        SDL_RenderFillRect(sRenderer, &tagRect) != 0))
+            return false;
+        SDL_RenderPresent(sRenderer);
+        if (sceGxmDisplayQueueFinish() < 0 || sceDisplayWaitVblankStart() < 0)
+            break;
+        // Depending on the vblank boundary, the finished buffer is either
+        // pending scanout or already on the display.
+        for (const auto sync : {SCE_DISPLAY_SETBUF_NEXTFRAME, SCE_DISPLAY_SETBUF_IMMEDIATE}) {
+            SceDisplayFrameBuf fb{};
+            fb.size = sizeof(fb);
+            if (sceDisplayGetFrameBuf(&fb, sync) < 0 || !fb.base ||
+                fb.width != kVitaWidth || fb.height != kVitaHeight || fb.pitch < fb.width)
+                continue;
+            const auto* source = static_cast<const uint32_t*>(fb.base);
+            tag = source[(size_t)(kVitaHeight - 2) * fb.pitch + kVitaWidth - 2] & 0x00ffffffu;
+            const bool tagged = (tag & markerMask) == (marker & markerMask);
+            if (scratch ? !tagged : (fb.base == previous.base || tagged))
+                continue;
+            for (int y = 0; y < height; ++y)
+                memcpy(pixels->data() + (size_t)y * width, source + (size_t)y * fb.pitch, width * sizeof(uint32_t));
+            if (std::none_of(pixels->begin(), pixels->end(), [](uint32_t pixel) {
+                    return (pixel & 0x00ffffffu) == clear;
+                }))
+                return true;
+        }
+    }
+    SDL_SetError("Vita display did not produce a complete %s capture (tag %06x, expected %06x)",
+                 scratch ? "game-frame" : "screen", (unsigned)tag, (unsigned)marker);
+    return false;
+}
+#endif
+
 #ifdef FE8_TEST_HARNESS
 // Window capture for the harness's dump_screen: the renderer's output as ABGR.
 bool ReadRendererOutput(std::vector<uint32_t>* pixels, int* width, int* height)
 {
+#ifdef FE8_VITA_TEST
+    *width = kVitaWidth;
+    *height = kVitaHeight;
+    return ReadVitaTexture(sWindow->getDraw().getIntermediate(), *width, *height, pixels);
+#else
     int w = 0, h = 0;
     if (SDL_GetRendererOutputSize(sRenderer, &w, &h) != 0 || w <= 0 || h <= 0) {
         SDL_SetError("renderer has no output size");
@@ -1686,6 +1801,7 @@ bool ReadRendererOutput(std::vector<uint32_t>* pixels, int* width, int* height)
     *width = w;
     *height = h;
     return true;
+#endif
 }
 #endif
 
@@ -1774,6 +1890,39 @@ void PaceStep()
 }
 
 #ifdef FE8_VITA_TEST
+int VitaLogStressWorker(void* data)
+{
+    const int id = *static_cast<const int*>(data);
+    for (int n = 0; n < 300; ++n) {
+        Port_Log("stress t=%d n=%04d", id, n);
+        if (n % 7 == id)
+            Port_VitaLogFlush();
+        if (n % 40 == 0)
+            SDL_Delay(1);
+    }
+    return 0;
+}
+
+void VitaLogStress()
+{
+    if (!VitaPathExists(VITA_TEST_DIR "/logstress.txt"))
+        return;
+    int ids[] = {0, 1, 2, 3};
+    SDL_Thread* threads[4]{};
+    Port_Log("log stress begin threads=4 lines=300");
+    Port_VitaLogFlush();
+    for (int id : ids) {
+        threads[id] = SDL_CreateThread(VitaLogStressWorker, "fe8_log_stress", &ids[id]);
+        if (!threads[id])
+            Port_Log("stress worker %d failed to start: %s", id, SDL_GetError());
+    }
+    for (SDL_Thread* thread : threads)
+        if (thread)
+            SDL_WaitThread(thread, nullptr);
+    Port_Log("log stress end");
+    Port_VitaLogFlush();
+}
+
 void SampleVitaFrame(uint64_t frame)
 {
     const uint64_t now = NowNs();
@@ -1785,7 +1934,20 @@ void SampleVitaFrame(uint64_t frame)
     sPerfWindow.end = frame + 1;
     sPerfWindow.ns += elapsed;
     sPerfWindow.worst = std::max(sPerfWindow.worst, elapsed);
-    sPerfWindow.slow += elapsed > 20000000ull;
+    for (int stage = PORT_PERF_START; stage <= PORT_PERF_INPUT; ++stage)
+        sPerfWindow.stageNs[stage] += sPerfFrameStages[stage];
+    sPerfWindow.ppuNs += sPerfFramePpu;
+    if (elapsed > kSlowFrameNs) {
+        sPerfWindow.slow++;
+        if (sPerfSlowCount < kPerfSlowFrames) {
+            PerfSlowFrame& slow = sPerfSlowFrames[sPerfSlowCount++];
+            slow.frame = frame;
+            slow.ns = elapsed;
+            std::copy_n(sPerfFrameStages, PORT_PERF_INPUT + 1, slow.stageNs);
+        } else {
+            sPerfSlowLost++;
+        }
+    }
     sPerfWindow.dropped += sAudioDropped - sPerfLastDropped;
     sPerfLastDropped = sAudioDropped;
     if (sAudioOn) {
@@ -1818,6 +1980,8 @@ bool LoopStep()
         FinishMenuSession();
 #ifdef FE8_VITA_TEST
     sPerfFrameBegin = begin;
+    sPerfFramePpu = 0;
+    std::fill_n(sPerfFrameStages, PORT_PERF_INPUT + 1, 0);
     const uint64_t frameBefore = Port_FrameCount();
 #endif
     const bool menuPause = PortMenu_IsOpen() && !sHarness;
@@ -1850,8 +2014,12 @@ bool LoopStep()
         SampleVitaFrame(frameBefore);
 #endif
     sStepEndNs = NowNs();
+#if !defined(FE8_VITA) || defined(FE8_VITA_TEST)
     // Frame limit applied after drawing, so the last frame is presented.
     return !(sMaxFrames && sPresented >= sMaxFrames);
+#else
+    return true;
+#endif
 }
 
 #ifdef _WIN32
@@ -1978,14 +2146,16 @@ bool Port_HostInit(const PortHostConfig* cfg)
 {
     const char* noAudio = SDL_getenv("FE8_NO_AUDIO");
     sNoAudio = noAudio && *noAudio && strcmp(noAudio, "0") != 0;
+    const char* saveArg = nullptr;
+#if !defined(FE8_VITA) || defined(FE8_VITA_TEST)
     const char* scenarioPath = nullptr;
     const char* scenarioOut = nullptr;
-    const char* scenarioSave = nullptr;
-    const char* saveArg = nullptr;
+#endif
 #ifdef FE8_TEST_HARNESS
     const char* sRomArgCStr = nullptr;
 #endif
     bool scenarioArgs = false;
+#if !defined(FE8_VITA) || defined(FE8_VITA_TEST)
     for (int i = 1; i < cfg->argc; i++) {
         if (strcmp(cfg->argv[i], "--scenario") == 0)
             scenarioArgs = true;
@@ -2042,6 +2212,7 @@ bool Port_HostInit(const PortHostConfig* cfg)
         return false;
     }
 #endif
+#endif
     for (int i = 1; !scenarioArgs && i < cfg->argc; i++) {
         const std::string a = cfg->argv[i];
         const bool hasValue = i + 1 < cfg->argc;
@@ -2049,6 +2220,7 @@ bool Port_HostInit(const PortHostConfig* cfg)
             sNoAudio = true;
         else if (a == "--skip-intro")
             sSkipIntroArg = true;
+#if !defined(FE8_VITA) || defined(FE8_VITA_TEST)
         else if (a == "--frames" && hasValue)
             sMaxFrames = strtoull(cfg->argv[++i], nullptr, 10);
         else if (a == "--combo-at" && hasValue)
@@ -2057,6 +2229,7 @@ bool Port_HostInit(const PortHostConfig* cfg)
             scenarioPath = cfg->argv[++i];
         else if (a == "--out" && hasValue)
             scenarioOut = cfg->argv[++i];
+#endif
         else if (a == "--save" && hasValue)
             saveArg = cfg->argv[++i];
         else if (a == "--rom" && hasValue)
@@ -2064,9 +2237,9 @@ bool Port_HostInit(const PortHostConfig* cfg)
         else if (a.rfind("--", 0) != 0)
             sRomArgPath = a;
     }
-    scenarioSave = saveArg;
-#ifndef FE8_TEST_HARNESS
-    (void)scenarioSave;
+#ifdef FE8_TEST_HARNESS
+    const char* scenarioSave = saveArg;
+#elif !defined(FE8_VITA)
     (void)scenarioOut;
 #endif
 
@@ -2104,7 +2277,14 @@ bool Port_HostInit(const PortHostConfig* cfg)
         *c = (char)SDL_tolower((unsigned char)*c);
     sRomCachePath = prefPath + "rom" + sRegionSuffix + ".gba";
 #endif
-    sSavePath = saveArg && !scenarioPath ? std::string(saveArg) : prefPath + "fe8" + sRegionSuffix + ".sav";
+    sSavePath = prefPath + "fe8" + sRegionSuffix + ".sav";
+#if !defined(FE8_VITA) || defined(FE8_VITA_TEST)
+    if (saveArg && !scenarioPath)
+        sSavePath = saveArg;
+#else
+    if (saveArg)
+        sSavePath = saveArg;
+#endif
     sDataDir = prefPath;
 #ifdef FE8_TEST_HARNESS
     // Scenario runs keep settings.ini and save states in the run directory so
@@ -2122,11 +2302,13 @@ bool Port_HostInit(const PortHostConfig* cfg)
 #ifdef FE8_VITA
     const int windowW = kVitaWidth, windowH = kVitaHeight;
     const bool resizable = false;
+    const bool useIntermediate = true;
 #else
     const int startW =
         PortConfig_WideWidth(sConfig.widescreen == PORT_WIDE_AUTO ? PORT_WIDE_OFF : sConfig.widescreen, 1.5f);
     const int windowW = startW * sConfig.windowScale, windowH = GBA_SCREEN_HEIGHT * sConfig.windowScale;
     const bool resizable = true;
+    const bool useIntermediate = false;
 #endif
     try {
         sdl2w::Window::init();
@@ -2138,12 +2320,17 @@ bool Port_HostInit(const PortHostConfig* cfg)
                                            .h = windowH,
                                            .x = SDL_WINDOWPOS_CENTERED,
                                            .y = SDL_WINDOWPOS_CENTERED,
+#ifdef FE8_VITA
+                                           .renderW = kVitaWidth,
+                                           .renderH = kVitaHeight,
+#else
                                            .renderW = GBA_SCREEN_WIDTH,
                                            .renderH = GBA_SCREEN_HEIGHT,
+#endif
                                            .resizable = resizable,
                                            .controllerAsKeys = false,
                                            .windowSizedIntermediate = true,
-                                           .useIntermediate = false });
+                                           .useIntermediate = useIntermediate });
     } catch (const std::exception& e) {
         Port_Log("sdl2w: init failed: %s", e.what());
         return false;
@@ -2179,6 +2366,9 @@ bool Port_HostInit(const PortHostConfig* cfg)
     ApplyVideoConfig();
     sTouchVisible = sConfig.touchControls == PORT_TOUCH_ON;
     InitMenu();
+#ifdef FE8_VITA_TEST
+    VitaLogStress();
+#endif
     sSyncLog = SDL_getenv("FE8_SYNC_LOG") != nullptr;
     sNextFrameNs = NowNs();
     sSyncLogNs = sNextFrameNs;
@@ -2358,33 +2548,44 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
 #endif
         return false;
     }
+#ifdef FE8_VITA
+    sVitaFrame = abgr;
+    sVitaFrameWidth = width;
+    sVitaFrameOrigin = origin;
+#endif
 #ifdef FE8_TEST_HARNESS
     if (Harness_Active()) {
         const bool capture = Harness_CapturePending();
-        if (sGpuOracle) {
-            std::vector<uint32_t> gpuPixels;
+        const bool screenCapture = Harness_ScreenCapturePending();
+        std::vector<uint32_t> gpuPixels;
+        if (sGpuOracle || screenCapture) {
+#ifdef FE8_VITA_TEST
+            const bool read = ReadVitaTexture(gpu::PendingTarget(), width, height, &gpuPixels);
+#else
             int gw = 0;
-            if (!gpu::ReadBack(sRenderer, &gpuPixels, &gw) || gw != width) {
+            const bool read = gpu::ReadBack(sRenderer, &gpuPixels, &gw) && gw == width;
+#endif
+            if (!read) {
                 Harness_Fail(3, "cannot read the GPU target back: %s", SDL_GetError());
                 return false;
             }
-            GpuOracleCompare(abgr, gpuPixels.data(), width, plan, origin, overlay);
-            if (Harness_Status())
-                return false;
+            if (sGpuOracle) {
+                GpuOracleCompare(abgr, gpuPixels.data(), width, plan, origin, overlay);
+                if (Harness_Status())
+                    return false;
+            }
         }
-        // Raw harness dumps pin reference PPU pixels. Screen dumps and the
-        // oracle read the GPU picture through their respective capture paths.
-        if (!Harness_Present(abgr, width, height))
+        // Raw dumps pin the software PPU. Screen dumps also save the unscaled GPU frame.
+        if (!Harness_Present(abgr, screenCapture ? gpuPixels.data() : nullptr, width, height))
             return false;
         if (capture)
             Harness_GpuCheckpoint(true, "none");
-        sScreenCapture = Harness_ScreenCapturePending();
         ++sPresented;
         // Scenario runs keep the picture width fixed, unless a test resizes the window.
         if (sConfig.widescreen == PORT_WIDE_AUTO && SDL_getenv("FE8_TEST_WINDOW"))
             Port_WideSetWidth(WantedFrameWidth());
         const bool menuOpen = PortMenu_IsOpen();
-        if ((Port_FrameCount() % 4) != 0 && !capture && !sScreenCapture && !menuOpen
+        if ((Port_FrameCount() % 4) != 0 && !capture && !menuOpen
 #ifdef FE8_VITA_TEST
             && !sPaceScenario
 #endif
@@ -2406,11 +2607,10 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
             if (!PortMenu_IsOpen())
                 FinishMenuSession();
         }
-        if (sScreenCapture) {
+        if (screenCapture) {
             // Read back here, while the capture requests that wanted this
             // frame are still the active ones (the game step's boundary may
             // start the next request before the loop draws).
-            sScreenCapture = false;
             if (!sSceneDrawn) {
                 DrawScene(1.0f);
                 sSceneDrawn = true;
@@ -2876,14 +3076,14 @@ void Port_HostPerfMark(int stage)
     if (!sPaceScenario)
         return;
     const uint64_t now = NowNs();
-    sPerfWindow.stageNs[stage] += now - (stage == PORT_PERF_START ? sPerfFrameBegin : sPerfStageBegin);
+    sPerfFrameStages[stage] += now - (stage == PORT_PERF_START ? sPerfFrameBegin : sPerfStageBegin);
     sPerfStageBegin = now;
 }
 
 void Port_HostPerfAdd(int sub, uint64_t ns)
 {
     if (sub == PORT_PERFSUB_PPU)
-        sPerfWindow.ppuNs += ns;
+        sPerfFramePpu += ns;
 }
 
 void Port_HostPerfFlush(void)
@@ -2926,6 +3126,20 @@ void Port_HostPerfWrite(void)
             report += line;
         }
     }
+    for (size_t i = 0; i < sPerfSlowCount; ++i) {
+        const PerfSlowFrame& slow = sPerfSlowFrames[i];
+        uint64_t stageNs = 0;
+        for (uint64_t ns : slow.stageNs)
+            stageNs += ns;
+        const uint64_t waitNs = slow.ns > stageNs ? slow.ns - stageNs : 0;
+        snprintf(line, sizeof(line),
+                 "perf slow frame: index=%llu delta_ms=%.2f game=%.2f render=%.2f apu=%.2f present=%.2f input=%.2f wait=%.2f\n",
+                 (unsigned long long)slow.frame, slow.ns * 1e-6,
+                 slow.stageNs[PORT_PERF_START] * 1e-6, slow.stageNs[PORT_PERF_RENDERED] * 1e-6,
+                 slow.stageNs[PORT_PERF_AUDIO] * 1e-6, slow.stageNs[PORT_PERF_PRESENTED] * 1e-6,
+                 slow.stageNs[PORT_PERF_INPUT] * 1e-6, waitNs * 1e-6);
+        report += line;
+    }
     for (size_t i = 0; i < sPerfDryCount; ++i) {
         snprintf(line, sizeof(line), "perf dry frame: index=%llu count=%u\n",
                  (unsigned long long)sPerfDryFrames[i].frame, sPerfDryFrames[i].count);
@@ -2938,6 +3152,10 @@ void Port_HostPerfWrite(void)
     if (sPerfDryLost || sPerfWindowsLost) {
         snprintf(line, sizeof(line), "perf dry frames lost: %u\nperf windows lost: %u\n",
                  sPerfDryLost, sPerfWindowsLost);
+        report += line;
+    }
+    if (sPerfSlowLost) {
+        snprintf(line, sizeof(line), "perf slow frames lost: %u\n", sPerfSlowLost);
         report += line;
     }
     if (!report.empty())

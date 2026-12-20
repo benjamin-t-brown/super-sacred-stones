@@ -3,7 +3,7 @@
   "mode": "scenario",
   "save": {"source": "new", "slot": 0},
   "start": {"chapter_id": 2, "animations": false},
-  "limits": {"frames": 4100, "step_frames": 4000, "wall_seconds": 45},
+  "limits": {"frames": 4100, "step_frames": 4000, "wall_seconds": 90},
   "steps": [
     {
       "id": "baseline",

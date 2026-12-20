@@ -14313,8 +14313,8 @@
     {
       "id": "V11-02",
       "phase": "Phase 11: PS Vita port on sdl2w + GPU renderer (design phase 7)",
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "max_attempts": 2,
       "depends_on": [
         "V11-01"
@@ -14336,13 +14336,169 @@
         "port/src/host_sdl2w.cpp",
         "tools/port/test_harness.py"
       ],
-      "history": [],
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-20T07:07:33Z",
+          "finished_at": "2026-12-20T07:48:12Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\V11-02\\attempt_1",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 1,
+            "duration_sec": 2439.06,
+            "status": "ERROR",
+            "summary": "",
+            "files_changed": [],
+            "checks_run": [],
+            "blocked_reason": null,
+            "error": "codex exited with code 1 and no valid JSON result (see C:\\progs\\super-sacred-stones\\.omcl\\runs\\V11-02\\attempt_1\\implementor_stderr.log)."
+          },
+          "reviewer": null
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-20T07:48:12Z",
+          "finished_at": "2026-12-20T07:48:15Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\V11-02\\attempt_2",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 1,
+            "duration_sec": 3.01,
+            "status": "ERROR",
+            "summary": "",
+            "files_changed": [],
+            "checks_run": [],
+            "blocked_reason": null,
+            "error": "codex exited with code 1 and no valid JSON result (see C:\\progs\\super-sacred-stones\\.omcl\\runs\\V11-02\\attempt_2\\implementor_stderr.log)."
+          },
+          "reviewer": null
+        },
+        {
+          "event": "facilitator_unblock",
+          "timestamp": "2026-12-20T17:03:28Z",
+          "note": "Previous attempt hit a Codex usage-limit (infrastructure) error after 40m of work. Keep the partial V11-02 changes already in the working tree (CMakeLists.txt, packaging/vita/README.md, port/gpu/gpu_render.{cpp,h}, port/include/port_harness.h, port/src/harness.c, host_headless.c, host_sdl2w.cpp, menu.cpp, tools/port/scenarios/sdl-menu-parity.json, tools/port/test_harness.py), inspect what remains (the previous run was debugging sdl-menu-parity on Vita3K), and finish all V11-02 acceptance criteria.",
+          "reset_attempts": true
+        },
+        {
+          "attempt": 1,
+          "started_at": "2026-12-20T17:03:29Z",
+          "finished_at": "2026-12-20T18:06:00Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\V11-02\\attempt_1",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 2785.69,
+            "status": "DONE",
+            "summary": "Completed the sdl2w Vita harness hooks for GPU captures, deterministic menu input, paced runs, real SRAM writes, and log stress. All 11 scenarios passed on hidden Vita3K with 44,837 of 44,837 frames rendered on the GPU. All 19 desktop capture comparisons passed within the harness tolerances. The menu and save-state scenarios now allow 90 seconds of host wall time and retain their original frame limits.",
+            "files_changed": [
+              "CMakeLists.txt",
+              "packaging/vita/README.md",
+              "port/gpu/gpu_render.cpp",
+              "port/gpu/gpu_render.h",
+              "port/include/port_harness.h",
+              "port/src/harness.c",
+              "port/src/host_headless.c",
+              "port/src/host_sdl2w.cpp",
+              "port/src/menu.cpp",
+              "tools/port/scenarios/savestate-combo.json",
+              "tools/port/scenarios/sdl-menu-parity.json",
+              "tools/port/test_harness.py"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-vita-eu && cmake --build build-vita-test-eu",
+                "passed": true,
+                "notes": "Both Vita VPKs built without warnings."
+              },
+              {
+                "command": "VitaSDK readelf, nm, and strings checks on both Vita ELFs",
+                "passed": true,
+                "notes": "Both passed the documented link-layout checks. The release ELF contains no harness, capture, performance, or log-stress hooks."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target vita3k --install-vpk --vpk build-vita-test-eu/fe8.vpk --jobs 1 --scenario tools/port/scenarios/vita-suspend-prologue.json --scenario tools/port/scenarios/vita-resume-prologue.json --scenario tools/port/scenarios/vita-animated-battle.json --scenario tools/port/scenarios/vita-map-animation-battle.json --scenario tools/port/scenarios/vita-display-panel.json --scenario tools/port/scenarios/vita-display-threat.json --scenario tools/port/scenarios/vita-display-danger.json --scenario tools/port/scenarios/vita-display-parity.json --scenario tools/port/scenarios/sdl-display-menu.json --scenario tools/port/scenarios/sdl-menu-parity.json --scenario tools/port/scenarios/savestate-combo.json --out build-vita-test-eu/v11-acceptance-final",
+                "passed": true,
+                "notes": "All 11 passed with zero fallback frames. Every screen capture included a 960×544 readback. Across 19 unscaled desktop comparisons, three pixels exceeded the major-difference threshold and all comparisons passed."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target vita3k --vita-realtime --jobs 1 --scenario tools/port/scenarios/savestate-combo.json --scenario tools/port/scenarios/vita-suspend-prologue.json --scenario tools/port/scenarios/vita-perf-save.json --out build-vita-test-eu/v11-hook-smoke",
+                "passed": true,
+                "notes": "Verified 13 completed real SRAM writes, 1,200 ordered log-stress records, and all four performance record types. The log retained 256 slow-frame details and reported 54 additional slow frames, which remained included in the window totals."
+              },
+              {
+                "command": "cmake --build build-windows && cmake --build build-windows-harness && cmake --build build-headless-eu",
+                "passed": true,
+                "notes": "All three builds passed without warnings. PE headers confirmed image base 0x10000000 with dynamic base and high-entropy VA disabled."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --oracle --starter --jobs 10 --exe build-windows-harness/fe8.exe --rom <EU ROM>",
+                "passed": true,
+                "notes": "All six passed. The oracle compared 66,306 GPU frames with zero mismatches."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target headless --starter --jobs 10 --exe build-headless-eu/fe8_headless.exe --rom <EU ROM>",
+                "passed": true,
+                "notes": "All six passed."
+              },
+              {
+                "command": "python -B tools/vita/test_run_evidence.py && git diff --check",
+                "passed": true,
+                "notes": "Offline Vita evidence checks and whitespace checks passed. Temporary test flags were removed, the emulator configuration was restored, and no game or emulator processes remained."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 965.28,
+            "verdict": "APPROVE",
+            "summary": "Independent review of V11-02 confirms all Vita harness hooks (FE8_VITA_TEST) in host_sdl2w.cpp, menu.cpp, harness.c, gpu_render.cpp, CMakeLists.txt, and test_harness.py are cleanly implemented, release builds compile out all test/perf/capture/logstress hooks, both Vita ELFs pass all link-layout checks, all 11 Vita/SDL parity scenarios pass on hidden Vita3K with 100% GPU frames and desktop reference parity, and all desktop builds and --starter suites remain green.",
+            "acceptance_checks": [
+              {
+                "criterion": "Both build-vita-eu (release) and build-vita-test-eu (test) build cleanly and pass the packaging/vita/README.md link-layout checks",
+                "evidence": "cmake --build build-vita-eu and cmake --build build-vita-test-eu exited 0. arm-vita-eabi-readelf -SW/-sW and arm-vita-eabi-nm -nS confirmed on both ELFs that .fe8_data, .fe8_state, .fe8_bss, .data, and .bss are cleanly separated, the four banim sheet buffers sit 0x1000 apart at __start_fe8_bss in a..d order, representative game globals fall inside __start_fe8_*..__stop_fe8_*, sChannels/sApu are in .fe8_state, and newlib/port/host state are outside the game reset bounds.",
+                "passed": true
+              },
+              {
+                "criterion": "All 11 Vita/SDL parity scenarios pass on --target vita3k --install-vpk --vpk build-vita-test-eu/fe8.vpk --jobs 1 with 100% GPU frames and desktop reference pixel parity",
+                "evidence": "Ran all 11 scenarios (vita-suspend-prologue, vita-resume-prologue, vita-animated-battle, vita-map-animation-battle, vita-display-panel, vita-display-threat, vita-display-danger, vita-display-parity, sdl-display-menu, sdl-menu-parity, savestate-combo) via tools/port/test_harness.py --target vita3k --install-vpk --vpk build-vita-test-eu/fe8.vpk --jobs 1. All 11 passed (11 runs complete) with 44,837/44,837 (100.0%) GPU frames and desktop reference pixel parity.",
+                "passed": true
+              },
+              {
+                "criterion": "Release VPK (FE8_VITA_TEST=OFF) compiles out all test/harness/perf hooks",
+                "evidence": "CMakeLists.txt forces FE8_TEST_HARNESS to FE8_VITA_TEST on Vita builds. arm-vita-eabi-nm and arm-vita-eabi-strings on build-vita-eu/fe8_vita returned 0 matches for Harness_*, Port_HostPerf*, VitaLogStress*, ReadVitaTexture, SampleVitaFrame, PendingTarget, PortMenu_SetTestKeys, perf window/stages/slow/dry strings, logstress.txt, realtime.txt, realsaves.txt, and scenario.json (compared to 9 string matches in build-vita-test-eu/fe8_vita).",
+                "passed": true
+              },
+              {
+                "criterion": "Desktop builds (build-windows, build-windows-harness, build-headless-eu) remain warning-free and --starter --jobs 10 passes on both --target sdl --oracle and --target headless",
+                "evidence": "cmake --build build-windows, build-windows-harness, and build-headless-eu exited 0, with llvm-readobj confirming ImageBase 0x10000000 and no DYNAMIC_BASE/HIGH_ENTROPY_VA. tools/port/test_harness.py --target sdl --oracle --starter --jobs 10 passed all 6 runs (100.0% GPU frames, 66,306 oracle frames, 0 mismatches), --target headless --starter --jobs 10 passed all 6 runs, and tools/vita/test_run_evidence.py and git diff --check exited 0.",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
       "verification_commands": [
         "cmake --build build-vita-eu && cmake --build build-vita-test-eu",
         "python tools/port/test_harness.py --target vita3k --install-vpk --vpk build-vita-test-eu/fe8.vpk --jobs 1 --scenario tools/port/scenarios/vita-suspend-prologue.json --scenario tools/port/scenarios/vita-resume-prologue.json --scenario tools/port/scenarios/vita-animated-battle.json --scenario tools/port/scenarios/vita-map-animation-battle.json --scenario tools/port/scenarios/vita-display-panel.json --scenario tools/port/scenarios/vita-display-threat.json --scenario tools/port/scenarios/vita-display-danger.json --scenario tools/port/scenarios/vita-display-parity.json --scenario tools/port/scenarios/sdl-display-menu.json --scenario tools/port/scenarios/sdl-menu-parity.json --scenario tools/port/scenarios/savestate-combo.json",
         "cmake --build build-windows && cmake --build build-windows-harness && cmake --build build-headless-eu",
         "python tools/port/test_harness.py --target sdl --oracle --starter --jobs 10 --exe build-windows-harness/fe8.exe"
-      ]
+      ],
+      "blocked_reason": null,
+      "total_duration_sec": 6193.4
     },
     {
       "id": "V11-03",

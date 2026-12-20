@@ -41,10 +41,8 @@ VITA3K_ROM = VITA3K_DATA / "fe8_eu.gba"
 VITA3K_LOG = VITA3K_ROOT / "portable" / "vita3k.log"
 DEFAULT_VPK = REPO_ROOT / "build-vita-test-eu" / "fe8.vpk"
 DEFAULT_SDL_EXE = REPO_ROOT / "build-windows-harness" / "fe8.exe"
-DEFAULT_REFERENCE_EXE = REPO_ROOT / "build-sdl-harness" / "fe8.exe"
-# Captures of vita-display-* scenarios are compared against the desktop SDL
-# capture of the same step (see compare_captures).
-COMPARE_PREFIX = ("vita-display", "sdl-display")
+DEFAULT_REFERENCE_EXE = DEFAULT_SDL_EXE
+# Vita game-frame captures are compared with the desktop capture of the same step.
 COMPARE_CHANNEL_DELTA = 40   # per-channel difference that makes a pixel "different"
 COMPARE_MAX_DIFFERENT = 0.005  # allowed fraction of different pixels per region
 COMPARE_FEATURE_MISS = 0.10   # allowed fraction of a feature's own pixels that differ
@@ -809,10 +807,18 @@ def prepare_vita_test(config, directory):
     # The runner owns only scenario.json, run/ and fixtures/ in the test
     # directory; anything else there is left alone.
     for owned in (VITA3K_RUN, VITA3K_FIXTURES):
-        if owned.is_dir():
-            shutil.rmtree(owned)
-        elif owned.exists():
-            owned.unlink()
+        for attempt in range(5):
+            try:
+                if owned.is_dir():
+                    shutil.rmtree(owned)
+                elif owned.exists():
+                    owned.unlink()
+                break
+            except OSError as error:
+                # Windows can still hold a run file briefly after a timeout.
+                if getattr(error, "winerror", None) != 32 or attempt == 4:
+                    raise
+                time.sleep(0.25)
     VITA3K_RUN.mkdir(parents=True, exist_ok=True)
     VITA3K_FIXTURES.mkdir(parents=True, exist_ok=True)
     vita_config = copy.deepcopy(config)
@@ -830,8 +836,8 @@ def prepare_vita_test(config, directory):
 @contextmanager
 def vita3k_test_config():
     """Patch Vita3K's config for the run and restore it afterwards: keep guest
-    framebuffer writes visible to CPU readback, and mute the emulator's output
-    (the game still mixes audio, so the m4a paths stay exercised)."""
+    framebuffer writes visible to CPU readback, keep info-level diagnostics
+    without per-operation tracing, and mute the emulator's audio output."""
     path = VITA3K_ROOT / "portable" / "config.yml"
     if not path.is_file():
         yield
@@ -839,7 +845,7 @@ def vita3k_test_config():
     original = path.read_bytes()
     text = original.decode("utf-8", errors="surrogateescape")
     updated = text
-    for key, value in (("disable-surface-sync", "false"), ("audio-volume", "0")):
+    for key, value in (("disable-surface-sync", "false"), ("log-level", "2"), ("audio-volume", "0")):
         if re.search(rf"(?m)^{key}:", updated):
             updated = re.sub(rf"(?m)^{key}:.*$", f"{key}: {value}", updated)
         else:
@@ -852,6 +858,30 @@ def vita3k_test_config():
     finally:
         if changed:
             path.write_bytes(original)
+
+
+@contextmanager
+def vita3k_pacing_flags(args, name):
+    """Stage the hardware pacing flags for an emulator perf run as well."""
+    if not vita_paced(args, name):
+        yield
+        return
+    originals = {}
+    try:
+        for filename, enabled in (("realtime.txt", True), ("realsaves.txt", name.startswith("vita-perf-save"))):
+            path = VITA3K_TEST / filename
+            originals[path] = path.read_bytes() if path.exists() else None
+            if enabled:
+                path.write_bytes(b"1\n")
+            else:
+                path.unlink(missing_ok=True)
+        yield
+    finally:
+        for path, original in originals.items():
+            if original is None:
+                path.unlink(missing_ok=True)
+            else:
+                path.write_bytes(original)
 
 
 def run_vita3k(directory, timeout):
@@ -1492,7 +1522,26 @@ def run_reference(args, config, plan_config, directory, label):
     return reference, None
 
 
-def compare_with_reference(args, name, config, directory):
+def reference_save(args, entry, directory):
+    """Generate a dependency's SRAM on the same build that will load it."""
+    config = for_host(copy.deepcopy(entry["config"]), "sdl")
+    dependency = entry.get("dependency")
+    if dependency:
+        source, error = reference_save(args, dependency, directory)
+        if error:
+            return None, error
+        config["save"].pop("from_scenario")
+        config["save"]["path"] = str(source)
+    reference, error = run_reference(args, config, config, directory, f"reference-save-{entry['name']}")
+    if error:
+        return None, error
+    save = reference / "run.sav"
+    if not save.is_file():
+        return None, f"desktop producer {entry['name']} did not write {save.name}"
+    return save, None
+
+
+def compare_with_reference(args, config, directory, dependency):
     """Run the scenario on the desktop SDL build and compare every dump_screen
     capture of the (Vita) run directory against it. For each display feature the
     scenario turns on, a second desktop run with only that feature off gives
@@ -1500,6 +1549,12 @@ def compare_with_reference(args, name, config, directory):
     names = [step["name"] for step in config.get("steps", []) if step.get("op") == "dump_screen"]
     if not names:
         return []
+    if dependency:
+        save, error = reference_save(args, dependency, directory)
+        if error:
+            return [error]
+        config["save"].pop("from_scenario")
+        config["save"]["path"] = str(save)
     reference, error = run_reference(args, config, config, directory, "reference")
     if error:
         return [error]
@@ -1520,6 +1575,11 @@ def compare_with_reference(args, name, config, directory):
             failures.append(f"{capture}: capture missing ({'run' if not mine.is_file() else 'reference'})")
             continue
         try:
+            sw, sh, screen = read_ppm(directory / f"{capture}.ppm")
+            if (sw, sh) != (960, 544):
+                failures.append(f"{capture}: Vita screen capture is {sw}x{sh}, expected 960x544")
+            elif not any(screen) and any(read_ppm(mine)[2]):
+                failures.append(f"{capture}: Vita display is black despite a visible game frame")
             masks = {}
             for feature, off in features.items():
                 _, differing = region_counts(theirs, off / f"{capture}.frame.ppm", None, COMPARE_FEATURE_DELTA)
@@ -1586,7 +1646,8 @@ def execute(args, entry, dependency_dir=None):
         if args.target == "vita3k":
             prepare_vita_test(config, directory)
             stage_settings(directory, VITA3K_RUN, config.get("settings"))
-            status, diagnostic = run_vita3k(directory, timeout)
+            with vita3k_pacing_flags(args, name):
+                status, diagnostic = run_vita3k(directory, timeout)
         elif args.target == "vita-hw":
             status, diagnostic = run_vita_hw(args, entry, directory, config)
         else:
@@ -1635,18 +1696,18 @@ def execute(args, entry, dependency_dir=None):
         if not expected_status:
             failures.extend(record["message"] for record in trace if record["type"] == "error")
         gpu = next((record for record in trace if record["type"] == "gpu"), None)
-        if args.target == "sdl" and not expected_status and not failures:
+        if args.target in ("sdl", "vita3k", "vita-hw") and not expected_status and not failures:
             if gpu is None:
                 failures.append("gpu: the run recorded no GPU renderer statistics")
-            elif gpu["gpu_frames"] != gpu["frames"] or any(gpu.get("fallback_reasons", {}).values()):
+            elif not gpu["frames"] or gpu["gpu_frames"] != gpu["frames"] or any(gpu.get("fallback_reasons", {}).values()):
                 failures.append("gpu: the run did not render every frame on the GPU")
         if args.oracle and gpu is not None and gpu["oracle_mismatches"]:
             failures.append(f"gpu oracle: {gpu['oracle_mismatches']} mismatching frames")
         elif args.oracle and gpu is not None and not expected_status and not failures and not gpu["oracle_frames"]:
             failures.append("gpu oracle: the run reached no GPU pixel comparison")
         if (args.target in ("vita3k", "vita-hw") and not expected_status and not failures
-                and name.startswith(COMPARE_PREFIX) and not args.no_reference):
-            failures.extend(compare_with_reference(args, name, reference_config, directory))
+                and not args.no_reference):
+            failures.extend(compare_with_reference(args, reference_config, directory, entry.get("dependency")))
         if args.target == "vita-hw" and vita_paced(args, name) and not expected_status:
             perf = json.loads((directory / "perf_windows.json").read_text(encoding="utf-8"))
             failures.extend(vita_perf_report(directory, name, trace, perf["windows"], perf["error"],
@@ -1813,8 +1874,8 @@ def main():
     parser.add_argument("--ip", default=None,
                         help="PS Vita IP for --target vita-hw (default FE8_VITA_IP or 192.168.0.148)")
     parser.add_argument("--reference-exe", type=Path, default=DEFAULT_REFERENCE_EXE,
-                        help="desktop SDL executable whose captures vita-display-* scenarios are compared "
-                             "against on vita3k/vita-hw (default build-sdl-harness/fe8.exe; Vita only, until the Vita phase)")
+                        help="desktop SDL executable for Vita capture comparisons "
+                             "(default build-windows-harness/fe8.exe)")
     parser.add_argument("--no-reference", action="store_true",
                         help="skip the desktop reference comparison on vita3k/vita-hw")
     parser.add_argument("--strip-tint", action="store_true",
@@ -1826,8 +1887,7 @@ def main():
     parser.add_argument("--compare", nargs=2, metavar=("CAPTURE", "REFERENCE"), type=Path,
                         help="compare two captures (.ppm) as the runner does and exit")
     parser.add_argument("--vita-realtime", action="store_true",
-                        help="pace --target vita-hw vita-perf-* runs in real time and log frame times; vita-display-* "
-                             "runs are paced too, so every frame renders as in normal play (no perf checks)")
+                        help="pace vita-perf-* runs in real time and log frame times on vita3k or vita-hw")
     inputs = parser.add_mutually_exclusive_group(required=False)
     inputs.add_argument("--scenario", action="append", type=Path, help="scenario or sweep JSON (repeatable)")
     inputs.add_argument("--starter", action="store_true", help="run the bundled focused scenarios and early sweep")
@@ -1940,6 +2000,8 @@ def main():
         args.rom = args.rom.resolve()
         if not args.rom.is_file():
             parser.error("--rom must name an existing file")
+    if args.reference_exe:
+        args.reference_exe = args.reference_exe.resolve()
     if args.target == "vita3k":
         if not VITA3K_EXE.is_file():
             parser.error(f"Vita3K not found: {VITA3K_EXE}")
