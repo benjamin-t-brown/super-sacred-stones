@@ -601,6 +601,11 @@ void MenuDrawTouchPad(int highlight)
 
 void HandleFinger(const SDL_TouchFingerEvent& e, bool down, bool pressed)
 {
+#ifdef FE8_VITA
+    // Ignore the PS Vita rear touchpad (port 1); only accept front screen (port 0).
+    if (e.touchId != 0)
+        return;
+#endif
     int w, h;
     int slot = -1;
     OutputSize(&w, &h);

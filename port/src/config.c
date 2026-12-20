@@ -174,7 +174,11 @@ void PortConfig_Defaults(PortConfig* cfg)
     cfg->integerScaling = false;
     cfg->smoothScaling = false;
     cfg->volume = 100;
+#ifdef FE8_VITA
+    cfg->touchControls = PORT_TOUCH_OFF;
+#else
     cfg->touchControls = PORT_TOUCH_AUTO;
+#endif
     cfg->touchOpacity = 35;
     cfg->stickDeadzone = 40;
     cfg->fastForwardSpeed = 3;
