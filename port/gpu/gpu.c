@@ -95,8 +95,8 @@ static uint16_t Reg16(const GpuBand *band, int offset)
 const char *Gpu_FallbackName(int reason)
 {
     static const char *const names[GPU_FB_COUNT] = {
-        "none",         "no_snapshot", "cpu_composed", "forced_blank", "obj_window",  "color_effect",
-        "bg_mosaic",    "sprite_mode", "sprite_order", "renderer",
+        "none",         "no_snapshot", "cpu_composed", "forced_blank", "obj_window",
+        "bg_mosaic",    "sprite_mode", "renderer",
     };
     return reason >= 0 && reason < GPU_FB_COUNT ? names[reason] : "unknown";
 }
@@ -356,7 +356,8 @@ static bool AffineBgOpaque(const GpuSnapshot *snapshot, const GpuPlan *plan, con
 // Marks the pixels a colour effect can actually change: per pixel, the visible
 // layers (enabled, shown by the window, opaque) are ordered like the PPU does;
 // the top one must be a first target (or a semi-transparent sprite) and, for
-// alpha, the one below a second target; fades need a non-zero EVY. Pixels in a
+// alpha, the one below a second target; fades need a non-zero EVY. The sprite layer
+// is the lowest OAM index's opaque pixel, as in the PPU. Pixels in a
 // window without the effect flag are exact.
 int Gpu_BlendMask(const GpuSnapshot *snapshot, const GpuPlan *plan, uint8_t *mask)
 {
@@ -411,7 +412,7 @@ int Gpu_BlendMask(const GpuSnapshot *snapshot, const GpuPlan *plan, uint8_t *mas
                     continue;
                 const int prio = (attr2 >> 10) & 3;
                 for (int x = x0 < 0 ? 0 : x0; x < x0 + bw && x < GPU_PICTURE_WIDTH; x++) {
-                    if (prio >= objPrio[x] || !(WindowFlags(band, x, y) & 0x10))
+                    if (objPrio[x] != 255) // the lowest OAM index with an opaque pixel wins, whatever the priorities
                         continue;
                     int sx = x - x0, sy = y - y0;
                     if (affine) {
@@ -445,7 +446,7 @@ int Gpu_BlendMask(const GpuSnapshot *snapshot, const GpuPlan *plan, uint8_t *mas
                             continue;
                         key = (Reg16(band, 0x08 + l * 2) & 3) * 8 + 1 + l;
                     } else {
-                        if (objPrio[x] == 255)
+                        if (objPrio[x] == 255 || !(flags & 0x10))
                             continue;
                         key = objPrio[x] * 8;
                     }
@@ -460,14 +461,19 @@ int Gpu_BlendMask(const GpuSnapshot *snapshot, const GpuPlan *plan, uint8_t *mas
                     }
                 }
                 if (topId == 5)
-                    belowId = -1;
+                    belowId = 5; // the PPU blends a backdrop first target with itself
                 else if (belowId < 0)
                     belowId = 5; // the backdrop
                 const bool blendBelow = belowId >= 0 && (second & (1 << belowId)) != 0;
                 bool changes = false;
-                if (topId == 4 && objSemi[x] && blendBelow && alphaOn)
-                    changes = true;
-                else if (first & (1 << topId)) {
+                if (topId == 4 && objSemi[x]) {
+                    // A semi-transparent sprite is a forced first target: it blends with a second
+                    // target below it, else a brightness effect applies.
+                    if (blendBelow)
+                        changes = alphaOn;
+                    else if (mode >= 2)
+                        changes = evy != 0;
+                } else if (first & (1 << topId)) {
                     if (mode == 1)
                         changes = blendBelow && alphaOn;
                     else if (mode == 2 || mode == 3)

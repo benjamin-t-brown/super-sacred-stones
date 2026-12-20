@@ -625,6 +625,7 @@ struct SpriteTex {
 std::unordered_map<uint64_t, SpriteTex> sSprites;
 uint32_t sObjLut[256];      // OBJ palette as ABGR, this frame
 uint32_t sObjLutTint[256];  // the same with the host's tint (a fifth of 255, 48, 40)
+uint32_t sObjLutTintQ[256]; // the tinted colours cut to five bits per channel, as the PPU does before an effect
 
 struct Obj {
     bool present = false;    // not hidden, not the prohibited shape
@@ -636,8 +637,8 @@ struct Obj {
     int pa = 256, pb = 0, pc = 0, pd = 256;    // affine matrix (8.8 fixed point)
     bool bpp8 = false, hflip = false, vflip = false, tint = false;
     int baseTile = 0, bank = 0;
-    SpriteTex* tex[2] = {};  // by DISPCNT 1D mapping flag
-    bool prepared[2] = {};
+    SpriteTex* tex[4] = {};  // by DISPCNT 1D mapping flag; 2 and 3: tinted colours quantized to five bits
+    bool prepared[4] = {};
 };
 Obj sObj[128];
 
@@ -689,9 +690,11 @@ void ParseOam(const GpuSnapshot& snap)
     }
 }
 
-SpriteTex* PrepareSprite(SDL_Renderer* renderer, const GpuSnapshot& snap, Obj& o, bool obj1d)
+SpriteTex* PrepareSprite(SDL_Renderer* renderer, const GpuSnapshot& snap, Obj& o, bool obj1d, bool quant = false)
 {
-    const int variant = obj1d ? 1 : 0;
+    if (quant && !o.tint)
+        return PrepareSprite(renderer, snap, o, obj1d, false);
+    const int variant = (obj1d ? 1 : 0) + (quant ? 2 : 0);
     if (o.prepared[variant])
         return o.tex[variant];
     o.prepared[variant] = true;
@@ -713,7 +716,7 @@ SpriteTex* PrepareSprite(SDL_Renderer* renderer, const GpuSnapshot& snap, Obj& o
     const uint8_t* pal = snap.palette + 0x200 + (o.bpp8 ? 0 : o.bank * 32);
     uint64_t key = Fnv(0xCBF29CE484222325ull ^ (uint64_t)(o.tw * 131 + o.th * 7 + (o.bpp8 ? 1 : 0) + (o.affine ? 1000003 : 0)), bytes,
                        (size_t)(tw * th) * cellBytes);
-    key = Fnv(key, pal, o.bpp8 ? 512 : 32) ^ (o.tint ? 0x7A1D5EEDull : 0);
+    key = Fnv(key, pal, o.bpp8 ? 512 : 32) ^ (o.tint ? 0x7A1D5EEDull : 0) ^ (quant ? 0x51A7C0DEull : 0);
     const auto found = sSprites.find(key);
     SpriteTex* st;
     if (found != sSprites.end() && found->second.tex && found->second.w == o.tw && found->second.h == o.th) {
@@ -746,7 +749,7 @@ SpriteTex* PrepareSprite(SDL_Renderer* renderer, const GpuSnapshot& snap, Obj& o
                 }
                 const size_t at = (size_t)y * o.tw + x;
                 if (ci) {
-                    pix[(size_t)(y + pad) * pw + x + pad] = (o.tint ? sObjLutTint : sObjLut)[o.bpp8 ? ci : o.bank * 16 + ci];
+                    pix[(size_t)(y + pad) * pw + x + pad] = (o.tint ? (quant ? sObjLutTintQ : sObjLutTint) : sObjLut)[o.bpp8 ? ci : o.bank * 16 + ci];
                     fresh.opaque[at] = 1;
                 }
             }
@@ -1013,6 +1016,7 @@ bool PlanRegion(const GpuBand& band, uint8_t ctrl, const Item* items, int n, con
     }
     fx->objFirst = effect == 1 && (first & 0x10);
     int reals = 0;
+    bool blendsOverBackdrop = false;
     for (int i = 0; i < n; i++) {
         const bool candidate = items[i].bg == 4 ? (fx->objFirst || items[i].semi)
                                                 : (effect == 1 && (first & (1 << items[i].bg)));
@@ -1032,6 +1036,7 @@ bool PlanRegion(const GpuBand& band, uint8_t ctrl, const Item* items, int n, con
             seconds += (second & (1 << items[j].bg)) ? 1 : 0;
         if (seconds == i - start + (toBackdrop ? 1 : 0)) {
             fx->real[i] = true;
+            blendsOverBackdrop |= toBackdrop && fx->evb != 0;
             reals++;
         } else if (seconds != 0) {
             return false;
@@ -1041,18 +1046,15 @@ bool PlanRegion(const GpuBand& band, uint8_t ctrl, const Item* items, int n, con
         return false;
     if (effect == 1 && (first & 0x20) && (second & 0x20)) {
         const uint16_t c = band.regs.backdrop;
-        // A blended layer over the (blended) backdrop would blend with a colour a
-        // little off the raw backdrop the PPU uses; fine when that is small.
-        if (reals) {
-            const int top = std::max(std::max(c & 0x1F, (c >> 5) & 0x1F), (c >> 10) & 0x1F) * 8;
-            if (fx->evb * std::max(fx->eva + fx->evb - 16, 0) * top > 3 * 256)
-                return false;
-        }
         uint32_t out = 0xFF000000u;
         for (int ch = 0; ch < 3; ch++) {
             const int v = (c >> (ch * 5)) & 0x1F;
             out |= (uint32_t)(std::min(31, (v * fx->eva + v * fx->evb) >> 4) << 3) << (ch * 8);
         }
+        // Only exposed backdrop pixels self-blend. The recipe path uses the raw
+        // backdrop as the second contribution when another layer covers it.
+        if (blendsOverBackdrop && out != Gpu_Rgb555ToAbgr(c))
+            return false;
         fx->backdrop = true;
         fx->backdropAbgr = out;
     }
@@ -1157,6 +1159,63 @@ bool DrawOverlay(SDL_Renderer* renderer, int width, const uint32_t* pixels)
            SDL_RenderCopy(renderer, sOverlayTex, nullptr, nullptr) == 0;
 }
 
+// Draws one sprite's texture (a copy with flips, or the affine quad) in the current blend state,
+// inside the current clip rectangle.
+bool DrawObjCopy(SDL_Renderer* renderer, const Obj& o, SDL_Texture* tex, int origin)
+{
+    const bool identity = o.affine && o.pa == 256 && o.pb == 0 && o.pc == 0 && o.pd == 256;
+    // A double-size sprite's texture sits in the middle of its bounds.
+    const SDL_Rect dst = o.affine ? SDL_Rect{ origin + o.x + (o.w - o.tw) / 2, o.y + (o.h - o.th) / 2, o.tw, o.th }
+                                  : SDL_Rect{ origin + o.x, o.y, o.w, o.h };
+    const int flip = (o.hflip ? SDL_FLIP_HORIZONTAL : 0) | (o.vflip ? SDL_FLIP_VERTICAL : 0);
+    if (!o.affine || identity) {
+        const SDL_Rect inner = { 1, 1, o.tw, o.th };  // inside the padding
+        return SDL_RenderCopyEx(renderer, tex, o.affine ? &inner : nullptr, &dst, 0.0,
+                                nullptr, (SDL_RendererFlip)flip) == 0;
+    }
+    // A transformed sprite: a quad, clipped to the sprite's bounds.
+    if (!o.pa && !o.pb && !o.pc && !o.pd) {
+        // Every pixel samples the centre texel: stretch it over the bounds.
+        const SDL_Rect centre = { 1 + o.tw / 2, 1 + o.th / 2, 1, 1 };
+        const SDL_Rect all = { origin + o.x, o.y, o.w, o.h };
+        return SDL_RenderCopy(renderer, tex, &centre, &all) == 0;
+    }
+    SDL_Rect cur, clip;
+    const SDL_Rect bounds = { origin + o.x, o.y, o.w, o.h };
+    SDL_RenderGetClipRect(renderer, &cur);  // Vita phase: clip rect
+    if (!SDL_IntersectRect(&cur, &bounds, &clip))
+        return true;
+    const double cx = o.x + o.w / 2, cy = o.y + o.h / 2;
+    const Affine f = { o.pa / 256.0, o.pb / 256.0, o.pc / 256.0, o.pd / 256.0,
+                       o.tw / 2.0 - (o.pa * cx + o.pb * cy) / 256.0,
+                       o.th / 2.0 - (o.pc * cx + o.pd * cy) / 256.0 };
+    SDL_Vertex vq[4];
+    // A rank-1 or very steep matrix, or a quad beyond kMaxCoord: texel by texel.
+    const bool quad = AffineInvertible(f) && !AffineTooSteep(f) &&
+                      QuadVerts(f, o.tw, o.th, 1, 0.5, origin, 0, 0, 0,
+                                TextureAlpha(tex), vq);
+    // Vita phase: SDL_RenderSetClipRect (affine sprite bounds)
+    bool drawn = SDL_RenderSetClipRect(renderer, &clip) == 0;
+    if (drawn && quad) {
+        drawn = DrawQuadVerts(renderer, tex, vq);
+    } else if (drawn) {
+        const int x0 = std::max(0, -o.x), x1 = std::min(o.w, kScreenWidth - o.x);
+        const int y0 = std::max(0, -o.y), y1 = std::min(o.h, GPU_LINES - o.y);
+        drawn = DrawTexels(renderer, tex, x0, x1, y0, y1, origin + o.x, o.y,
+                           [&](int bx, int by, int* tx, int* ty) {
+                               const int rx = bx - o.w / 2, ry = by - o.h / 2;
+                               const int sx = ((o.pa * rx + o.pb * ry) >> 8) + o.tw / 2,
+                                         sy = ((o.pc * rx + o.pd * ry) >> 8) + o.th / 2;
+                               if (sx < 0 || sx >= o.tw || sy < 0 || sy >= o.th)
+                                   return false;
+                               *tx = sx + 1;
+                               *ty = sy + 1;
+                               return true;
+                           });
+    }
+    return SDL_RenderSetClipRect(renderer, &cur) == 0 && drawn;
+}
+
 int sDrawFallback;  // why the last Draw returned false (GPU_FB_*)
 
 // Three native-resolution targets (see gpu_render.h): roles rotate on Publish.
@@ -1217,6 +1276,289 @@ bool End(SDL_Renderer* renderer, bool ok)
     return ok;
 }
 
+// ---- the exact path: per-pixel recipes --------------------------------------------
+// A band the layered passes cannot draw exactly (mixed second targets, two blended
+// layers, EVA + EVB < 16, brightness fades over non-target layers, tinted sprites in
+// an effect, sprites that overlap across priorities) is resolved per pixel. The CPU only
+// decides *which layers* a pixel shows (the PPU's walk over the layers' opacity, the
+// lowest OAM index winning the sprite layer) and groups the pixels by recipe: top layer,
+// the layer below and the effect. The colours are made by the renderer: each layer is
+// drawn as an image (a BG from its cached texture, the sprites in OAM order into their
+// own target) and added into the picture through the recipe's mask texture, white on the
+// recipe's pixels, with a colour-mod and alpha-mod scale: a plain pixel copies its layer,
+// a blend adds the top at EVA/16 and the one below at EVB/16, a fade scales the layer
+// and adds white. Every pixel belongs to one recipe, so the sum is exact apart from the
+// 5-bit truncation of the effect (the oracle's blend tolerance). Tinted sprites come from
+// a second sprite target with the tint cut to five bits, as the PPU does before an effect.
+
+struct Recipe {
+    int top, below, op;  // layers: 0..3 BG, 4 sprites, 5 backdrop (below -1: none); op: 0 plain, 1 blend, 2 brighten, 3 darken
+};
+
+SDL_Texture* sAux[3];  // scratch, sprites, sprites with quantized tint (frame width x 160 targets)
+SDL_Texture* sMask;    // recipe mask (240 x 160)
+int sAuxW;
+
+void DestroyAux()
+{
+    for (SDL_Texture*& t : sAux) {
+        if (t)
+            SDL_DestroyTexture(t);
+        t = nullptr;
+    }
+    if (sMask)
+        SDL_DestroyTexture(sMask);
+    sMask = nullptr;
+    sAuxW = 0;
+}
+
+bool EnsureAux(SDL_Renderer* renderer, int width)
+{
+    if (sAux[0] && sAux[1] && sAux[2] && sMask && sAuxW == width)
+        return true;
+    DestroyAux();
+    for (SDL_Texture*& t : sAux) {
+        t = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_TARGET, width, GPU_LINES);
+        if (!t || SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND) != 0) {
+            DestroyAux();
+            return false;
+        }
+    }
+    sMask = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, kScreenWidth, GPU_LINES);
+    if (!sMask) {
+        DestroyAux();
+        return false;
+    }
+    sAuxW = width;
+    return true;
+}
+
+bool FillTarget(SDL_Renderer* renderer, const SDL_Rect& rect, Uint8 r, Uint8 g, Uint8 b, Uint8 a)
+{
+    return SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE) == 0 &&
+           SDL_SetRenderDrawColor(renderer, r, g, b, a) == 0 && SDL_RenderFillRect(renderer, &rect) == 0;
+}
+
+// Selects `target` for drawing inside the band's clip rectangle.
+bool SelectTarget(SDL_Renderer* renderer, SDL_Texture* target, const SDL_Rect& clip)
+{
+    // Vita phase: render target switches within a frame
+    return SDL_SetRenderTarget(renderer, target) == 0 && SDL_RenderSetClipRect(renderer, &clip) == 0;
+}
+
+bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap, const GpuPlan& plan,
+                   const GpuBand& band, SDL_Texture* mainTarget, const BandWin& bw, const int* vis, int nvis,
+                   bool obj1d)
+{
+    const uint16_t dispcnt = Io16(band, 0), bldcnt = Io16(band, 0x50), alpha = Io16(band, 0x52);
+    const bool objOn = (dispcnt & 0x1000) != 0;
+    const int effect = (bldcnt >> 6) & 3, first = bldcnt & 0x3F, second = (bldcnt >> 8) & 0x3F;
+    const int eva = std::min(alpha & 0x1F, 16), evb = std::min((alpha >> 8) & 0x1F, 16),
+              evy = std::min(Io16(band, 0x54) & 0x1F, 16);
+    const int variant = obj1d ? 1 : 0;
+    if (!EnsureAux(renderer, width))
+        return false;
+
+    // The BG layers' textures, kept for this band.
+    sRegionNo++;
+    Layer* layers[4] = {};
+    int bgPrio[4];
+    for (int bg = 0; bg < 4; bg++) {
+        bgPrio[bg] = Io16(band, 8 + bg * 2) & 3;
+        if (!(dispcnt & (0x100 << bg)) || (plan.affine && bg == 3))
+            continue;
+        layers[bg] = PrepareLayer(renderer, plan.affine && bg == 2 ? AffineCfgOf(band) : CfgOf(band, bg), snap);
+        if (!layers[bg])
+            return false;
+    }
+    int order[4] = { 0, 1, 2, 3 };  // by priority, then BG number
+    std::stable_sort(order, order + 4, [&](int a, int b) { return bgPrio[a] < bgPrio[b]; });
+
+    // The sprite layer: the lowest OAM index with an opaque pixel wins.
+    static int16_t winner[kScreenWidth * GPU_LINES];
+    bool tinted = false;
+    for (int y = band.first; y < band.first + band.count; y++)
+        for (int x = 0; x < kScreenWidth; x++)
+            winner[y * kScreenWidth + x] = -1;
+    for (int k = nvis - 1; k >= 0; k--) {
+        const Obj& o = sObj[vis[k]];
+        tinted = tinted || o.tint;
+        for (int y = std::max(o.y, band.first); y < std::min(o.y + o.h, band.first + band.count); y++)
+            for (int x = std::max(o.x, 0); x < std::min(o.x + o.w, kScreenWidth); x++)
+                if (ObjOpaque(o, *o.tex[variant], x, y))
+                    winner[y * kScreenWidth + x] = (int16_t)vis[k];
+    }
+
+    // Per pixel: the PPU's walk over the layers (its top two) and the effect it applies.
+    static uint8_t recipeAt[kScreenWidth * GPU_LINES];
+    std::vector<Recipe> recipes;
+    bool usesObj = false;
+    for (int y = band.first; y < band.first + band.count; y++) {
+        for (int x = 0; x < kScreenWidth; x++) {
+            const int c = CtrlAt(bw, x, y);
+            const int ctrl = c < 0 ? 0x3F : c;
+            const int w = objOn && (ctrl & 0x10) ? winner[y * kScreenWidth + x] : -1;
+            int top = 5, below = 5, found = 0;
+            const auto consider = [&](int layer) {
+                if (found == 0)
+                    top = layer;
+                else if (found == 1)
+                    below = layer;
+                found++;
+            };
+            bool emitted = false;
+            for (int oi = 0; oi < 4 && found < 2; oi++) {
+                const int bg = order[oi];
+                if (w >= 0 && !emitted && bgPrio[bg] >= sObj[w].prio) {
+                    consider(4);
+                    emitted = true;
+                    if (found >= 2)
+                        break;
+                }
+                const Layer* l = layers[bg];
+                if (!l || !(ctrl & (1 << bg)))
+                    continue;
+                bool opaque;
+                if (plan.affine && bg == 2) {
+                    const AffineBg a = AffineBgOf(band, plan);
+                    int sx = (int)(((int64_t)plan.bg2RefX[y] + (int64_t)a.pa * x) >> 8),
+                        sy = (int)(((int64_t)plan.bg2RefY[y] + (int64_t)a.pc * x) >> 8);
+                    if (a.wrap) {
+                        sx &= a.size - 1;
+                        sy &= a.size - 1;
+                    }
+                    opaque = sx >= 0 && sx < a.size && sy >= 0 && sy < a.size &&
+                             (l->pix[(size_t)(sy + l->border) * (a.size + 2 * l->border) + (size_t)(sx + l->border)] >> 24);
+                } else {
+                    const int mapW = l->cfg.wTiles * 8, mapH = l->cfg.hTiles * 8;
+                    const int sx = (x + Io16(band, 0x10 + bg * 4)) & (mapW - 1),
+                              sy = (y + (Io16(band, 0x12 + bg * 4) & 0x1FF)) & (mapH - 1);
+                    opaque = (l->pix[(size_t)sy * mapW + (size_t)sx] >> 24) != 0;
+                }
+                if (opaque)
+                    consider(bg);
+            }
+            if (w >= 0 && !emitted && found < 2)
+                consider(4);
+            int op = 0, u = -1;
+            if (ctrl & 0x20) {
+                if (top == 4 && sObj[w].semi) {
+                    if (second & (1 << below)) {
+                        op = 1;
+                        u = below;
+                    } else if (effect >= 2) {
+                        op = effect;
+                    }
+                } else if (first & (1 << top)) {
+                    if (effect == 1 && (second & (1 << below))) {
+                        op = 1;
+                        u = below;
+                    } else if (effect >= 2) {
+                        op = effect;
+                    }
+                }
+            }
+            const Recipe r = { top, u, op };
+            size_t id = 0;
+            while (id < recipes.size() &&
+                   (recipes[id].top != r.top || recipes[id].below != r.below || recipes[id].op != r.op))
+                id++;
+            if (id == recipes.size())
+                recipes.push_back(r);
+            recipeAt[y * kScreenWidth + x] = (uint8_t)id;
+            usesObj = usesObj || top == 4 || u == 4;
+        }
+    }
+
+    // Images of the sprite layer, in OAM order (the lowest index drawn last), raw and with
+    // the tint cut to five bits.
+    const SDL_Rect clip = { origin, band.first, kScreenWidth, band.count };
+    const SDL_Rect strip = { 0, band.first, width, band.count };
+    if (usesObj) {
+        for (int q = 0; q < (tinted ? 2 : 1); q++) {
+            if (!SelectTarget(renderer, sAux[1 + q], clip) || !FillTarget(renderer, clip, 0, 0, 0, 0))
+                return false;
+            for (int k = nvis - 1; k >= 0; k--) {
+                Obj& o = sObj[vis[k]];
+                SpriteTex* st = q ? PrepareSprite(renderer, snap, o, obj1d, true) : o.tex[variant];
+                if (!st || SDL_SetTextureBlendMode(st->tex, SDL_BLENDMODE_BLEND) != 0 ||
+                    SDL_SetTextureAlphaMod(st->tex, 255) != 0 || !DrawObjCopy(renderer, o, st->tex, origin))
+                    return false;
+            }
+        }
+    }
+
+    if (!SelectTarget(renderer, mainTarget, clip) || !FillTarget(renderer, clip, 0, 0, 0, 255))
+        return false;
+    static uint32_t maskPixels[kScreenWidth * GPU_LINES];
+    const SDL_Rect maskRows = { 0, band.first, kScreenWidth, band.count };
+    const SDL_Rect maskDst = { origin, band.first, kScreenWidth, band.count };
+    const uint32_t backdrop = Gpu_Rgb555ToAbgr(band.regs.backdrop);
+
+    // Adds `scale`/16 of a layer's image (layer 5: the backdrop, 6: the flat colour) on the recipe's pixels.
+    const auto contribute = [&](int layer, bool quant, int scale, uint32_t flat) -> bool {
+        if (scale <= 0)
+            return true;
+        if (layer >= 5) {
+            const uint32_t c = layer == 5 ? backdrop : flat;
+            const bool ok = SDL_SetTextureBlendMode(sMask, SDL_BLENDMODE_ADD) == 0 &&
+                            SDL_SetTextureColorMod(sMask, (Uint8)c, (Uint8)(c >> 8), (Uint8)(c >> 16)) == 0 &&
+                            SDL_SetTextureAlphaMod(sMask, AlphaOf(scale)) == 0 &&
+                            SDL_RenderCopy(renderer, sMask, &maskRows, &maskDst) == 0;
+            // Always back to neutral, so a failure here cannot tint the cached mask's next use.
+            return SDL_SetTextureColorMod(sMask, 255, 255, 255) == 0 && ok;
+        }
+        // The layer's image over black, kept to the recipe's pixels, then added.
+        if (!SelectTarget(renderer, sAux[0], clip) || !FillTarget(renderer, clip, 0, 0, 0, 255))
+            return false;
+        if (layer == 4) {
+            if (SDL_RenderCopy(renderer, sAux[quant && tinted ? 2 : 1], &strip, &strip) != 0)
+                return false;
+        } else if (plan.affine && layer == 2) {
+            if (!DrawAffineBg(renderer, *layers[layer], band, plan, origin))
+                return false;
+        } else if (!DrawLayer(renderer, *layers[layer], layer, band, origin)) {
+            return false;
+        }
+        if (SDL_SetTextureBlendMode(sMask, SDL_BLENDMODE_MOD) != 0 || SDL_SetTextureAlphaMod(sMask, 255) != 0 ||
+            SDL_RenderCopy(renderer, sMask, &maskRows, &maskDst) != 0 || !SelectTarget(renderer, mainTarget, clip))
+            return false;
+        return SDL_SetTextureBlendMode(sAux[0], SDL_BLENDMODE_ADD) == 0 &&
+               SDL_SetTextureAlphaMod(sAux[0], AlphaOf(scale)) == 0 &&
+               SDL_RenderCopy(renderer, sAux[0], &strip, &strip) == 0 &&
+               SDL_SetTextureBlendMode(sAux[0], SDL_BLENDMODE_BLEND) == 0 && SDL_SetTextureAlphaMod(sAux[0], 255) == 0;
+    };
+
+    for (size_t id = 0; id < recipes.size(); id++) {
+        const Recipe& r = recipes[id];
+        for (int y = band.first; y < band.first + band.count; y++)
+            for (int x = 0; x < kScreenWidth; x++)
+                maskPixels[y * kScreenWidth + x] = recipeAt[y * kScreenWidth + x] == id ? 0xFFFFFFFFu : 0u;
+        if (SDL_UpdateTexture(sMask, &maskRows, &maskPixels[band.first * kScreenWidth], kScreenWidth * 4) != 0)
+            return false;
+        if (SDL_SetTextureColorMod(sMask, 255, 255, 255) != 0)
+            return false;
+        bool ok;
+        switch (r.op) {
+        case 0:
+            ok = contribute(r.top, false, 16, 0);
+            break;
+        case 1:
+            ok = contribute(r.top, true, eva, 0) && contribute(r.below, true, evb, 0);
+            break;
+        case 2:
+            ok = contribute(r.top, true, 16 - evy, 0) && contribute(6, false, evy, 0xFFF8F8F8u);
+            break;
+        default:
+            ok = contribute(r.top, true, 16 - evy, 0);
+            break;
+        }
+        if (!ok)
+            return false;
+    }
+    return SDL_SetTextureBlendMode(sMask, SDL_BLENDMODE_BLEND) == 0 && SDL_SetRenderTarget(renderer, mainTarget) == 0;
+}
+
 }  // namespace
 
 #ifdef FE8_GPU_RENDER_TEST
@@ -1242,6 +1584,7 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
         const uint32_t c = sObjLut[i];
         sObjLutTint[i] = 0xFF000000u | (((4 * ((c >> 16) & 255u) + 40u) / 5) << 16) |
                          (((4 * ((c >> 8) & 255u) + 48u) / 5) << 8) | ((4 * (c & 255u) + 255u) / 5);
+        sObjLutTintQ[i] = sObjLutTint[i] & 0xFFF8F8F8u;
     }
     ParseOam(snapshot);
     bool ok = SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE) == 0;
@@ -1305,7 +1648,8 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
                 if (!seen && nctrl < 8)
                     ctrls[nctrl++] = c;
             }
-        for (int m = 0; m < nctrl && ok; m++) {
+        bool complex = false;  // a region the layered passes cannot draw exactly: the whole band is resolved per pixel
+        for (int m = 0; m < nctrl && ok && !complex; m++) {
             const uint8_t ctrl = ctrls[m];
             // BGs this region shows (the PPU draws nothing for BG3 in the affine modes).
             const int bgs = (dispcnt >> 8) & ctrl & (plan.affine ? 0x7 : 0xF);
@@ -1335,8 +1679,8 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
             int gprio[128];
             for (int k = 0; k < nvis; k++)
                 gprio[vis[k]] = group[sObj[vis[k]].prio];
-            for (int a = 0; objs && a < nvis && ok; a++) {
-                for (int b = a + 1; b < nvis && ok; b++) {
+            for (int a = 0; objs && a < nvis && ok && !complex; a++) {
+                for (int b = a + 1; b < nvis && ok && !complex; b++) {
                     const Obj &lo = sObj[vis[a]], &hi = sObj[vis[b]];
                     if (gprio[vis[a]] <= gprio[vis[b]])
                         continue;
@@ -1344,12 +1688,11 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
                               x1 = std::min(std::min(lo.x + lo.w, hi.x + hi.w), kScreenWidth);
                     const int y0 = std::max(std::max(lo.y, hi.y), band.first),
                               y1 = std::min(std::min(lo.y + lo.h, hi.y + hi.h), band.first + band.count);
-                    for (int y = y0; y < y1 && ok; y++)
+                    for (int y = y0; y < y1 && !complex; y++)
                         for (int x = x0; x < x1; x++)
                             if (CtrlAt(bw, x, y) == ctrl && ObjOpaque(lo, *lo.tex[variant], x, y) &&
                                 ObjOpaque(hi, *hi.tex[variant], x, y)) {
-                                ok = false;  // priority quirk: the software frame is used
-                                sDrawFallback = GPU_FB_SPRITE_ORDER;
+                                complex = true;  // priority quirk: the lowest OAM index wins, resolved per pixel
                                 break;
                             }
                 }
@@ -1359,7 +1702,7 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
             // BGs (BG3 first), then the sprite group of that priority.
             Item items[8];
             int nitems = 0;
-            for (int priority = 3; priority >= 0 && ok; priority--) {
+            for (int priority = 3; priority >= 0 && ok && !complex; priority--) {
                 for (int bg = 3; bg >= 0; bg--)
                     if ((bgs & (1 << bg)) && (Io16(band, 8 + bg * 2) & 3) == priority)
                         items[nitems++] = Item{ bg, false, false };
@@ -1375,7 +1718,7 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
             sRegionNo++;
             Layer* layers[8] = {};
             bool covers[8] = {};
-            for (int it = 0; it < nitems && ok; it++) {
+            for (int it = 0; it < nitems && ok && !complex; it++) {
                 if (items[it].bg >= 4)
                     continue;
                 const bool affineBg = plan.affine && items[it].bg == 2;
@@ -1385,25 +1728,25 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
                                              : LayerCovers(*layers[it], items[it].bg, band));
             }
             RegionFx fx;
-            if (ok && (!PlanRegion(band, ctrl, items, nitems, covers, &fx) ||
-                       TintedEffect(band, bw, ctrl, items, covers, nitems, fx, vis, nvis, gprio, variant))) {
-                ok = false;
-                sDrawFallback = GPU_FB_COLOR_EFFECT;
-            }
+            if (ok && !complex && (!PlanRegion(band, ctrl, items, nitems, covers, &fx) ||
+                                   TintedEffect(band, bw, ctrl, items, covers, nitems, fx, vis, nvis, gprio, variant)))
+                complex = true;  // mixed targets, two blended layers, tinted sprites ...: resolved per pixel
+            if (complex)
+                break;
             // Blended sprites must not overlap other sprites: the PPU blends
             // the winning sprite with the layer below the sprite layer.
-            for (int a = 0; ok && a < nitems; a++) {
+            for (int a = 0; ok && !complex && a < nitems; a++) {
                 if (items[a].bg != 4 || !fx.real[a])
                     continue;
-                for (int x = 0; ok && x < nvis; x++)
-                    for (int y = x + 1; ok && y < nvis; y++) {
+                for (int x = 0; !complex && x < nvis; x++)
+                    for (int y = x + 1; !complex && y < nvis; y++) {
                         const Obj &p = sObj[vis[x]], &q = sObj[vis[y]];
-                        if (p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h) {
-                            ok = false;
-                            sDrawFallback = GPU_FB_SPRITE_ORDER;
-                        }
+                        if (p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h)
+                            complex = true;
                     }
             }
+            if (complex)
+                break;
             if (ok && fx.backdrop) {
                 const uint32_t bc = fx.backdropAbgr;
                 ok = SDL_SetRenderDrawColor(renderer, (Uint8)bc, (Uint8)(bc >> 8), (Uint8)(bc >> 16), 255) == 0 &&
@@ -1431,61 +1774,9 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
                             if (gprio[vis[k]] != item.prio)
                                 continue;
                             const bool blended = fx.real[it] && (o.semi || fx.objFirst);
-                            const bool identity = o.affine && o.pa == 256 && o.pb == 0 && o.pc == 0 && o.pd == 256;
-                            // A double-size sprite's texture sits in the middle of its bounds.
-                            const SDL_Rect dst = o.affine ? SDL_Rect{ origin + o.x + (o.w - o.tw) / 2,
-                                                                      o.y + (o.h - o.th) / 2, o.tw, o.th }
-                                                          : SDL_Rect{ origin + o.x, o.y, o.w, o.h };
-                            const int flip = (o.hflip ? SDL_FLIP_HORIZONTAL : 0) | (o.vflip ? SDL_FLIP_VERTICAL : 0);
                             SDL_Texture*& tex = o.tex[variant]->tex;
-                            if (!Passes(tex, blended, fx.eva, fx.evb, [&] {
-                                    if (!o.affine || identity) {
-                                        const SDL_Rect inner = { 1, 1, o.tw, o.th };  // inside the padding
-                                        return SDL_RenderCopyEx(renderer, tex, o.affine ? &inner : nullptr, &dst, 0.0,
-                                                                nullptr, (SDL_RendererFlip)flip) == 0;
-                                    }
-                                    // A transformed sprite: a quad, clipped to the sprite's bounds.
-                                    if (!o.pa && !o.pb && !o.pc && !o.pd) {
-                                        // Every pixel samples the centre texel: stretch it over the bounds.
-                                        const SDL_Rect centre = { 1 + o.tw / 2, 1 + o.th / 2, 1, 1 };
-                                        const SDL_Rect all = { origin + o.x, o.y, o.w, o.h };
-                                        return SDL_RenderCopy(renderer, tex, &centre, &all) == 0;
-                                    }
-                                    SDL_Rect cur, clip;
-                                    const SDL_Rect bounds = { origin + o.x, o.y, o.w, o.h };
-                                    SDL_RenderGetClipRect(renderer, &cur);  // Vita phase: clip rect
-                                    if (!SDL_IntersectRect(&cur, &bounds, &clip))
-                                        return true;
-                                    const double cx = o.x + o.w / 2, cy = o.y + o.h / 2;
-                                    const Affine f = { o.pa / 256.0, o.pb / 256.0, o.pc / 256.0, o.pd / 256.0,
-                                                       o.tw / 2.0 - (o.pa * cx + o.pb * cy) / 256.0,
-                                                       o.th / 2.0 - (o.pc * cx + o.pd * cy) / 256.0 };
-                                    SDL_Vertex vq[4];
-                                    // A rank-1 or very steep matrix, or a quad beyond kMaxCoord: texel by texel.
-                                    const bool quad = AffineInvertible(f) && !AffineTooSteep(f) &&
-                                                      QuadVerts(f, o.tw, o.th, 1, 0.5, origin, 0, 0, 0,
-                                                                TextureAlpha(tex), vq);
-                                    // Vita phase: SDL_RenderSetClipRect (affine sprite bounds)
-                                    bool drawn = SDL_RenderSetClipRect(renderer, &clip) == 0;
-                                    if (drawn && quad) {
-                                        drawn = DrawQuadVerts(renderer, tex, vq);
-                                    } else if (drawn) {
-                                        const int x0 = std::max(0, -o.x), x1 = std::min(o.w, kScreenWidth - o.x);
-                                        const int y0 = std::max(0, -o.y), y1 = std::min(o.h, GPU_LINES - o.y);
-                                        drawn = DrawTexels(renderer, tex, x0, x1, y0, y1, origin + o.x, o.y,
-                                                           [&](int bx, int by, int* tx, int* ty) {
-                                                               const int rx = bx - o.w / 2, ry = by - o.h / 2;
-                                                               const int sx = ((o.pa * rx + o.pb * ry) >> 8) + o.tw / 2,
-                                                                         sy = ((o.pc * rx + o.pd * ry) >> 8) + o.th / 2;
-                                                               if (sx < 0 || sx >= o.tw || sy < 0 || sy >= o.th)
-                                                                   return false;
-                                                               *tx = sx + 1;
-                                                               *ty = sy + 1;
-                                                               return true;
-                                                           });
-                                    }
-                                    return SDL_RenderSetClipRect(renderer, &cur) == 0 && drawn;
-                                }) || !ResetTexture(tex))
+                            if (!Passes(tex, blended, fx.eva, fx.evb, [&] { return DrawObjCopy(renderer, o, tex, origin); }) ||
+                                !ResetTexture(tex))
                                 return false;
                         }
                         return true;
@@ -1495,6 +1786,8 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
                     ok = DrawFade(renderer, bw, origin, ctrl, fx);
             }
         }
+        if (ok && complex)
+            ok = DrawBandExact(renderer, width, origin, snapshot, plan, band, sTarget[sPending], bw, vis, nvis, obj1d);
     }
     if (ok && overlay && !corrupt)
         ok = DrawOverlay(renderer, width, overlay);
@@ -1566,6 +1859,7 @@ bool ReadBack(SDL_Renderer* renderer, std::vector<uint32_t>* pixels, int* width)
 void Shutdown()
 {
     DestroyTargets();
+    DestroyAux();
     for (auto& kv : sSprites)
         SDL_DestroyTexture(kv.second.tex);
     sSprites.clear();

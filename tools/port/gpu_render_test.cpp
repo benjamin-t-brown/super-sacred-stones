@@ -8,6 +8,7 @@
 #define SDL_MAIN_HANDLED
 #include <SDL2/SDL.h>
 
+#include <algorithm>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -229,6 +230,18 @@ void CheckLayerTextureState(SDL_Renderer* r)
     CHECK(Now().uploads > beforeRetry.uploads);
 }
 
+// Draws the planned frame and returns the red channel of its first pixel (-1 on a failed draw).
+int DrawTintedRed(SDL_Renderer* r, const GpuPlan& plan)
+{
+    std::vector<uint32_t> pixels;
+    int width = 0;
+    if (!gpu::Draw(r, 240, 0, *Gpu_Snapshot(), plan, false, nullptr) || !gpu::ReadBack(r, &pixels, &width) ||
+        pixels.empty())
+        return -1;
+    gpu::Publish();
+    return (int)(pixels[0] & 255);
+}
+
 void CheckTintAndTextureState(SDL_Renderer* r)
 {
     static GpuPlan plan;
@@ -254,16 +267,16 @@ void CheckTintAndTextureState(SDL_Renderer* r)
     Put16(io, 0x50, 0x2000);  // backdrop is a second target
     Put16(io, 0x52, 16);      // EVA=16, EVB=0 still quantizes the tinted first target
     record();
-    CheckRejectedDraw(r, plan, GPU_FB_COLOR_EFFECT);
+    CHECK(DrawTintedRed(r, plan) == 152);  // quantized tint (159 -> 152), blended 16/16 with the backdrop
 
     Put16(sOam, 0, 0);
     Put16(io, 0x50, 0x0090);  // brighten OBJ
     Put16(io, 0x54, 1);
     record();
-    CheckRejectedDraw(r, plan, GPU_FB_COLOR_EFFECT);
+    CHECK(std::abs(DrawTintedRed(r, plan) - 152) <= 10);  // EVY 1/16 of white over the quantized tint
     Put16(io, 0x54, 0);  // the PPU still quantizes the tinted target of a zero-strength fade
     record();
-    CheckRejectedDraw(r, plan, GPU_FB_COLOR_EFFECT);
+    CHECK(DrawTintedRed(r, plan) == 152);
 
     // The same tinted OBJ can draw if its window disables effects.
     Put16(io, 0x54, 1);
@@ -492,8 +505,7 @@ void CheckAffineClippedFade(SDL_Renderer* r, bool backdropToo)
     Gpu_SnapshotEnd(sVram, sPalette, sOam);
     CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan) && plan.affine);
     if (!gpu::Draw(r, 240, 0, *Gpu_Snapshot(), plan, false, nullptr)) {
-        // BG2 alone cannot be faded over a backdrop it does not cover: the software frame is used.
-        if (backdropToo || gpu::DrawFallbackReason() != GPU_FB_COLOR_EFFECT) {
+        if (true) {
             printf("FAIL clipped affine fade: draw refused (reason %d)\n", gpu::DrawFallbackReason());
             sFailures++;
         }
@@ -705,6 +717,8 @@ void CheckMidFrame(SDL_Renderer* r)
 
 }  // namespace
 
+#include "../../port/gpu/test_exact.inc"
+
 int main()
 {
     SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
@@ -882,6 +896,7 @@ int main()
 
     CheckLayerTextureState(r);
     CheckTintAndTextureState(r);
+    CheckExactEffects(r);
     CheckMidFrame(r);
     gpu::Shutdown();
     SDL_DestroyRenderer(r);
@@ -896,6 +911,9 @@ int main()
     SDL_Renderer* hw = nullptr;
     if (SDL_InitSubSystem(SDL_INIT_VIDEO) == 0) {
         window = SDL_CreateWindow("gpu_render_test", 0, 0, 64, 64, SDL_WINDOW_HIDDEN);
+#ifdef _WIN32
+        SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "direct3d11", SDL_HINT_OVERRIDE);
+#endif
         hw = window ? SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED) : nullptr;
     }
     SDL_Surface* surface2 = nullptr;
@@ -918,6 +936,10 @@ int main()
     SDL_GetRendererInfo(hw, &info);
     printf("affine tests on the %s renderer\n", info.name);
     Gpu_SnapshotSetEnabled(true);
+    if (sPrecise) {
+        printf("colour-effect tests on the %s renderer\n", info.name);
+        CheckExactEffects(hw);
+    }
     CheckAffineBg(hw);
     CheckAffineSprites(hw);
     gpu::Shutdown();

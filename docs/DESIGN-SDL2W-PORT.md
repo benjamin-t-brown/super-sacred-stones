@@ -201,7 +201,7 @@ index first). Backdrop colour first.
 | 4bpp/8bpp tiles, palettes | CPU conversion into cached textures | yes |
 | WIN0/WIN1 rectangles | per-layer clip rectangles | yes |
 | Alpha blend (BLDCNT/BLDALPHA), EVA+EVB=16 | 1st-target layers drawn with alpha EVA/16 over what is below | yes when every layer below is a 2nd target (or none is), else approximated |
-| Alpha blend, EVA+EVB≠16 | one blend pass (alpha 1-EVB/16) plus one additive pass ((EVA+EVB-16)/16); EVA+EVB<16 stays software | yes for EVA+EVB≥16 |
+| Alpha blend, EVA+EVB≠16 | Layered blend and additive passes where applicable. Per-pixel render-target contributions handle EVA+EVB<16 and cases that need an unmodified lower layer. | within oracle tolerance |
 | Brightness fade (BLDY) | black/white rectangle at EVY/16 after the target layers | yes when targets are contiguous in draw order |
 | Semi-transparent sprites | sprite drawn with alpha EVA/16 | as alpha blend |
 | Affine sprites and BG2 | `SDL_RenderGeometry` quads (R10-02) | yes (sampling matched, see below) |
@@ -294,22 +294,35 @@ listed approximation). Scenarios fail on unexplained differences.
   backdrop first target exists.
 
 - Colour effects (R9-04, `PlanRegion` in `gpu_render.cpp`; `Gpu_ClassifyBand` no
-  longer rejects effects, the renderer decides per window region and reports
-  `color_effect`): alpha blends with every layer below a 2nd target (the layers
+  longer rejects effects): alpha blends with every layer below a 2nd target (the layers
   below a BG that covers the whole band, found from the layer cache's
   fully-opaque cells, are ignored), semi-transparent sprites as forced first
-  targets (blended sprites must not overlap other sprites: `sprite_order`), the
-  backdrop as first+second target (its colour is computed), and BLDY fades as a
-  black or white (248) rectangle after the topmost target layer when every
-  layer under it that can show (down to the highest one that covers the whole
-  band, else the backdrop too) is a first target. Sprites the host tints
-  (threat indicators' effective-weapon highlight) get a tinted palette
-  (`GpuSnapshot.objTint`). Blends and fades that can use a tinted OBJ fall back
-  as `color_effect` because the PPU quantizes the tint to five bits before
-  applying the effect, including alpha with EVA=16 and EVB=0. More than one
-  blended layer in a region, a mix of 2nd-target and other layers below,
-  EVA+EVB<16 and fades with a non-target layer that can show below the topmost
-  target stay on the software path.
+  targets, the backdrop as first+second target (its colour is computed), and
+  BLDY fades as a black or white (248) rectangle after the topmost target layer
+  when every layer under it that can show is a first target. Sprites the host
+  tints (threat indicators' effective-weapon highlight) get a tinted palette
+  (`GpuSnapshot.objTint`).
+- The exact path (R10-03, "the exact path: per-pixel recipes" in `gpu_render.cpp`):
+  a window region the layered passes above cannot draw exactly (mixed 2nd-target
+  and other layers below, two blended layers, EVA+EVB<16, fades with a non-target
+  layer below, a backdrop that must both self-blend and supply its raw colour
+  as a lower layer, tinted sprites in an effect, and
+  sprites that overlap across priorities, the PPU's quirk where the lowest OAM
+  index wins the pixel whatever the priorities) is resolved per pixel. The CPU walks the
+  layers' opacity like the PPU (the lowest OAM index owning the sprite layer) and
+  groups the pixels by recipe (top layer, layer below, effect); the renderer makes
+  the colours: each layer is an image (BGs from their cached textures, the sprites
+  drawn in OAM order into their own render target, a second sprite target with the
+  tint cut to five bits as the PPU does before an effect), and the recipe's mask
+  texture (white on its pixels) adds the top layer at EVA/16 and the one below at
+  EVB/16 (a fade scales the layer and adds white) with standard blend modes and
+  colour/alpha mod. Every pixel belongs to one recipe, so the sum is exact apart
+  from the 5-bit truncation, within the oracle's blend tolerance. `color_effect`
+  and `sprite_order` no longer exist, and `sprite_mode` is gone for tinted and
+  semi-transparent sprites (only OBJ-window and mosaic sprites remain, as
+  `obj_window` and the mosaic reasons). `fe8_gpu_render_test` checks 18 scenes
+  (`port/gpu/test_exact.inc`) against a per-pixel reference written from the PPU's
+  rules on the software renderer and on Direct3D 11 when available.
 - Overlays and widescreen (R9-04): the GPU draws the GBA picture's 240 columns
   at `nativeOrigin` into a target cleared to black; everything the CPU composes
   goes into one frame-wide transparent overlay that `Draw` uploads and draws last
@@ -346,7 +359,7 @@ listed approximation). Scenarios fail on unexplained differences.
 **Windows GPU coverage (R10-01 baseline, table updated by R10-02).** The EU
 `windows-harness` build passed 52 SDL runs from 48 scenario files with
 `--oracle --jobs 2`; the R10-01 baseline had 283,796 frame comparisons and
-zero mismatches, the table below (after R10-02) 300,538 and zero. The same runs passed
+zero mismatches, the table of R10-02 (historical, before R10-03) 300,538 and zero. The same runs passed
 with the default GPU setting and produced identical frame counts. The
 sweep includes every scenario file except `campaign` and `vita-perf-*`.
 
@@ -368,6 +381,12 @@ run that had them, for example animated-battle 93.5 % to 96.8 %, eu-class-reel
 64.2 % to 77.7 %, prologue-to-ch3-eirika 83.8 % to 86.8 %, gpu-world-map 87.4 %
 to 91.0 %; wide-title-menu had none of them and is unchanged.
 
+R10-03 removed `color_effect` and `sprite_order` (and the tinted and
+semi-transparent part of `sprite_mode`) from every run: the only fallbacks left
+are `obj_window` (gpu-promotion 253, the three eu-class-reel runs 300 each),
+and every run has 0 oracle mismatches. Rows were re-measured on the
+`windows-harness` build; the totals are the frames presented in the run.
+
 The table uses runner names, including separate rows for scenario
 variants. GPU share covers all presented frames from startup through
 scenario completion. Each fallback frame is counted once under its
@@ -376,58 +395,58 @@ presentation.
 
 | scenario | GPU / total frames | share | fallback frames by reason | oracle mismatches |
 |---|---|---|---|---|
-| animated-battle | 7167 / 7400 | 96.8 % | color_effect 139, sprite_order 94 | 0 |
-| effective-weapon | 3747 / 3886 | 96.4 % | color_effect 139 | 0 |
-| eu-battle-popup-it | 7267 / 7500 | 96.9 % | color_effect 139, sprite_order 94 | 0 |
-| eu-class-reel | 10880 / 14000 | 77.7 % | sprite_order 1792, color_effect 1028, obj_window 300 | 0 |
-| eu-class-reel-es | 10880 / 14000 | 77.7 % | sprite_order 1792, color_effect 1028, obj_window 300 | 0 |
-| eu-class-reel-wide | 10880 / 14000 | 77.7 % | sprite_order 1792, color_effect 1028, obj_window 300 | 0 |
-| eu-item-popups-it | 4231 / 4542 | 93.2 % | color_effect 249, sprite_order 62 | 0 |
-| eu-juna-fruit-popup | 4705 / 5000 | 94.1 % | color_effect 233, sprite_order 62 | 0 |
-| eu-stat-booster-popup | 4705 / 5000 | 94.1 % | color_effect 233, sprite_order 62 | 0 |
-| gpu-anima-fire | 5067 / 5300 | 95.6 % | color_effect 139, sprite_order 94 | 0 |
-| gpu-critical-hit | 5079 / 5300 | 95.8 % | color_effect 139, sprite_order 82 | 0 |
-| gpu-dark-flux | 5065 / 5300 | 95.6 % | color_effect 140, sprite_order 95 | 0 |
-| gpu-level-up | 5067 / 5300 | 95.6 % | color_effect 139, sprite_order 94 | 0 |
-| gpu-light-lightning | 5072 / 5300 | 95.7 % | color_effect 139, sprite_order 89 | 0 |
-| gpu-long-range-bolting | 5068 / 5300 | 95.6 % | color_effect 139, sprite_order 93 | 0 |
-| gpu-map-only-battle | 5129 / 5300 | 96.8 % | color_effect 171 | 0 |
-| gpu-promotion | 4870 / 5300 | 91.9 % | obj_window 253, color_effect 165, sprite_order 12 | 0 |
-| gpu-ranged-bow | 5073 / 5300 | 95.7 % | color_effect 139, sprite_order 88 | 0 |
-| gpu-staff-heal | 5149 / 5300 | 97.2 % | color_effect 139, sprite_order 12 | 0 |
-| gpu-world-map | 23651 / 26000 | 91.0 % | color_effect 1873, sprite_order 476 | 0 |
-| map-anim-combat | 4429 / 4600 | 96.3 % | color_effect 171 | 0 |
-| map-anim-stats-4x3 | 4461 / 4600 | 97.0 % | color_effect 139 | 0 |
-| map-anim-stats-layout-4x3 | 5861 / 6000 | 97.7 % | color_effect 139 | 0 |
-| map-anim-stats-layout-undocked | 5861 / 6000 | 97.7 % | color_effect 139 | 0 |
-| map-anim-stats-long-range-native | 4461 / 4600 | 97.0 % | color_effect 139 | 0 |
-| map-anim-stats-long-range-undocked | 4461 / 4600 | 97.0 % | color_effect 139 | 0 |
-| map-anim-stats-monster-stone | 4461 / 4600 | 97.0 % | color_effect 139 | 0 |
-| map-anim-stats-nocounter | 4461 / 4600 | 97.0 % | color_effect 139 | 0 |
-| map-anim-stats-pose-4x3 | 4061 / 4200 | 96.7 % | color_effect 139 | 0 |
-| map-anim-stats-pose-undocked | 4061 / 4200 | 96.7 % | color_effect 139 | 0 |
-| map-anim-stats-restore | 5329 / 5500 | 96.9 % | color_effect 171 | 0 |
-| map-anim-stats-wide-panel | 4461 / 4600 | 97.0 % | color_effect 139 | 0 |
-| prologue-to-ch3-eirika | 38188 / 44019 | 86.8 % | color_effect 5163, sprite_order 668 | 0 |
+| animated-battle | 7400 / 7400 | 100.0 % | none | 0 |
+| effective-weapon | 3886 / 3886 | 100.0 % | none | 0 |
+| eu-battle-popup-it | 7500 / 7500 | 100.0 % | none | 0 |
+| eu-class-reel | 13700 / 14000 | 97.9 % | obj_window 300 | 0 |
+| eu-class-reel-es | 13700 / 14000 | 97.9 % | obj_window 300 | 0 |
+| eu-class-reel-wide | 13700 / 14000 | 97.9 % | obj_window 300 | 0 |
+| eu-item-popups-it | 4542 / 4542 | 100.0 % | none | 0 |
+| eu-juna-fruit-popup | 5000 / 5000 | 100.0 % | none | 0 |
+| eu-stat-booster-popup | 5000 / 5000 | 100.0 % | none | 0 |
+| gpu-anima-fire | 5300 / 5300 | 100.0 % | none | 0 |
+| gpu-critical-hit | 5300 / 5300 | 100.0 % | none | 0 |
+| gpu-dark-flux | 5300 / 5300 | 100.0 % | none | 0 |
+| gpu-level-up | 5300 / 5300 | 100.0 % | none | 0 |
+| gpu-light-lightning | 5300 / 5300 | 100.0 % | none | 0 |
+| gpu-long-range-bolting | 5300 / 5300 | 100.0 % | none | 0 |
+| gpu-map-only-battle | 5300 / 5300 | 100.0 % | none | 0 |
+| gpu-promotion | 5047 / 5300 | 95.2 % | obj_window 253 | 0 |
+| gpu-ranged-bow | 5300 / 5300 | 100.0 % | none | 0 |
+| gpu-staff-heal | 5300 / 5300 | 100.0 % | none | 0 |
+| gpu-world-map | 26000 / 26000 | 100.0 % | none | 0 |
+| map-anim-combat | 4600 / 4600 | 100.0 % | none | 0 |
+| map-anim-stats-4x3 | 4600 / 4600 | 100.0 % | none | 0 |
+| map-anim-stats-layout-4x3 | 6000 / 6000 | 100.0 % | none | 0 |
+| map-anim-stats-layout-undocked | 6000 / 6000 | 100.0 % | none | 0 |
+| map-anim-stats-long-range-native | 4600 / 4600 | 100.0 % | none | 0 |
+| map-anim-stats-long-range-undocked | 4600 / 4600 | 100.0 % | none | 0 |
+| map-anim-stats-monster-stone | 4600 / 4600 | 100.0 % | none | 0 |
+| map-anim-stats-nocounter | 4600 / 4600 | 100.0 % | none | 0 |
+| map-anim-stats-pose-4x3 | 4200 / 4200 | 100.0 % | none | 0 |
+| map-anim-stats-pose-undocked | 4200 / 4200 | 100.0 % | none | 0 |
+| map-anim-stats-restore | 5500 / 5500 | 100.0 % | none | 0 |
+| map-anim-stats-wide-panel | 4600 / 4600 | 100.0 % | none | 0 |
+| prologue-to-ch3-eirika | 44019 / 44019 | 100.0 % | none | 0 |
 | resume-suspend | 33 / 33 | 100.0 % | none | 0 |
 | resume-suspend-wrong-slot | 0 / 0 | 0.0 % | none | 0 |
-| savestate-combo | 3861 / 4000 | 96.5 % | color_effect 139 | 0 |
-| sdl-display-menu | 4091 / 4230 | 96.7 % | color_effect 139 | 0 |
-| sdl-menu-parity | 4041 / 4180 | 96.7 % | color_effect 139 | 0 |
-| suspend-save | 3726 / 3865 | 96.4 % | color_effect 139 | 0 |
-| vita-animated-battle | 4467 / 4700 | 95.0 % | color_effect 139, sprite_order 94 | 0 |
-| vita-battle-counter | 6349 / 6500 | 97.7 % | color_effect 139, sprite_order 12 | 0 |
-| vita-battle-levelup | 5667 / 5900 | 96.0 % | color_effect 139, sprite_order 94 | 0 |
-| vita-display-danger | 4661 / 4800 | 97.1 % | color_effect 139 | 0 |
-| vita-display-panel | 4661 / 4800 | 97.1 % | color_effect 139 | 0 |
-| vita-display-parity | 4661 / 4800 | 97.1 % | color_effect 139 | 0 |
-| vita-display-threat | 4661 / 4800 | 97.1 % | color_effect 139 | 0 |
-| vita-help-box | 4059 / 4198 | 96.7 % | color_effect 139 | 0 |
-| vita-map-animation-battle | 4429 / 4600 | 96.3 % | color_effect 171 | 0 |
+| savestate-combo | 4000 / 4000 | 100.0 % | none | 0 |
+| sdl-display-menu | 4230 / 4230 | 100.0 % | none | 0 |
+| sdl-menu-parity | 4180 / 4180 | 100.0 % | none | 0 |
+| suspend-save | 3865 / 3865 | 100.0 % | none | 0 |
+| vita-animated-battle | 4700 / 4700 | 100.0 % | none | 0 |
+| vita-battle-counter | 6500 / 6500 | 100.0 % | none | 0 |
+| vita-battle-levelup | 5900 / 5900 | 100.0 % | none | 0 |
+| vita-display-danger | 4800 / 4800 | 100.0 % | none | 0 |
+| vita-display-panel | 4800 / 4800 | 100.0 % | none | 0 |
+| vita-display-parity | 4800 / 4800 | 100.0 % | none | 0 |
+| vita-display-threat | 4800 / 4800 | 100.0 % | none | 0 |
+| vita-help-box | 4198 / 4198 | 100.0 % | none | 0 |
+| vita-map-animation-battle | 4600 / 4600 | 100.0 % | none | 0 |
 | vita-resume-prologue | 49 / 49 | 100.0 % | none | 0 |
-| vita-suspend-prologue | 3739 / 3878 | 96.4 % | color_effect 139 | 0 |
-| wide-chapter-intro | 1359 / 1390 | 97.8 % | sprite_order 31 | 0 |
-| wide-title-menu | 1115 / 1490 | 74.8 % | sprite_order 257, color_effect 118 | 0 |
+| vita-suspend-prologue | 3878 / 3878 | 100.0 % | none | 0 |
+| wide-chapter-intro | 1390 / 1390 | 100.0 % | none | 0 |
+| wide-title-menu | 1490 / 1490 | 100.0 % | none | 0 |
 
 - Affine BG2, affine and double-size sprites, mid-frame changes (R10-02,
   `Gpu_PlanFrame`, `gpu_render.cpp`):
@@ -505,11 +524,7 @@ presentation.
     (the software renderer only gets a gross-error check when no accelerated
     renderer exists), against per-pixel references written from the PPU's
     formulas, and a mid-frame palette and DISPCNT case.
-- Phase 5 still needs: mosaic, OBJ window, per-pixel mixed-target blends (a
-  1st-target layer over a mix of 2nd-target and other layers, two blended
-  layers, EVA+EVB<16), colour effects on tinted OBJ, fades that leave a
-  non-target layer below, the sprite priority quirk, forced blank frames,
-  and then removing the fallback.
+- Phase 5 still needs: mosaic, OBJ window, forced blank frames, and then removing the fallback.
 
 **Switches.** `[video] gpu_renderer = true|false` (default `true` since R9-04; `false` is the software picture)
 and `FE8_GPU=0|1` (overrides the setting). `Port_Log` and, in scenario runs,

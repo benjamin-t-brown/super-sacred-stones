@@ -68,10 +68,8 @@ enum {
     GPU_FB_CPU_COMPOSED,    // host overlays (unit panel, pillars, battle readout)
     GPU_FB_FORCED_BLANK,
     GPU_FB_OBJ_WINDOW,
-    GPU_FB_COLOR_EFFECT,    // blending or a fade that changes pixels
     GPU_FB_BG_MOSAIC,
     GPU_FB_SPRITE_MODE,     // OBJ-window or mosaic sprite
-    GPU_FB_SPRITE_ORDER,    // overlapping sprites in the PPU's priority quirk
     GPU_FB_RENDERER,        // an SDL call failed
     GPU_FB_COUNT,
 };
@@ -127,7 +125,7 @@ int Gpu_BuildBands(const GpuLineRegs *lines, int lineCount, GpuBand *out, int ma
 // text BGs and (mode 1/2) the affine BG2, plus (Gpu_PlanFrame) regular, affine and
 // semi-transparent sprites, WIN0/WIN1 and colour effects (no OBJ-window
 // sprites, no OBJ window, no mosaic). The effect itself is checked by the renderer,
-// per window region (GPU_FB_COLOR_EFFECT when it cannot draw it exactly). Fills
+// per window region (the exact path draws what the layered passes cannot). Fills
 // `*backdropAbgr`.
 bool Gpu_ClassifyBand(const GpuBand *band, uint32_t *backdropAbgr);
 // Builds and classifies the bands of the snapshot. `overlay` is true when CPU
