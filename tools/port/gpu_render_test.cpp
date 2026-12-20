@@ -17,6 +17,7 @@
 #include "gpu_render.h"
 
 static int sFailures;
+static bool sPrecise = true;  // the renderer samples at sub-pixel precision (not SDL's software renderer)
 
 #define CHECK(cond)                                                                                                    \
     do {                                                                                                               \
@@ -42,6 +43,14 @@ void Put16(uint8_t* p, int offset, uint16_t v)
 {
     p[offset] = (uint8_t)v;
     p[offset + 1] = (uint8_t)(v >> 8);
+}
+
+// Starts the frame at line 0 from that line's registers (the frame-start latch), then records the line.
+void SnapLine(int line, const uint8_t* io, const uint8_t* palette)
+{
+    if (line == 0)
+        Gpu_SnapshotBegin(io);
+    Gpu_SnapshotLine(line, io, palette);
 }
 
 // A 64x32 4bpp map: entry (cx, cy) shows tile 1 + (cx * 7 + cy * 3) % 11 in palette bank cx & 3, with flips.
@@ -75,7 +84,6 @@ void Fill()
 void Record(int hofs, int vofs, int splitH = -1, int splitV = 0)
 {
     uint8_t io[0x400] = { 0 };
-    Gpu_SnapshotBegin();
     for (int line = 0; line < GPU_LINES; line++) {
         const bool lower = splitH >= 0 && line >= 80;
         Put16(io, 0, 0x0100);  // mode 0, BG0
@@ -85,7 +93,7 @@ void Record(int hofs, int vofs, int splitH = -1, int splitV = 0)
         Put16(io, 0x12, (uint16_t)(lower ? splitV : vofs));
         Put16(io, 0x50, (uint16_t)sBldcnt);
         Put16(io, 0x54, (uint16_t)sBldy);
-        Gpu_SnapshotLine(line, io, sPalette);
+        SnapLine(line, io, sPalette);
     }
     Gpu_SnapshotEnd(sVram, sPalette, sOam);
 }
@@ -235,9 +243,8 @@ void CheckTintAndTextureState(SDL_Renderer* r)
     Put16(sOam, 4, 0);
 
     const auto record = [&] {
-        Gpu_SnapshotBegin();
         for (int line = 0; line < GPU_LINES; line++)
-            Gpu_SnapshotLine(line, io, sPalette);
+            SnapLine(line, io, sPalette);
         Gpu_SnapshotEnd(sVram, sPalette, sOam);
         Gpu_SnapshotObjTint(tinted);
         CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
@@ -293,6 +300,407 @@ void CheckTintAndTextureState(SDL_Renderer* r)
     }
     CHECK(gpu::Draw(r, 240, 0, *Gpu_Snapshot(), plan, false, overlay.data()));
     CHECK(gpu::ReadBack(r, &pixels, &width) && !pixels.empty() && pixels[0] == Abgr(0));
+}
+
+
+// ---- affine BG2, affine and double-size sprites, per-band palette ------------------
+// The reference is the software PPU formulas (port/ppu/src/mode1.c) written
+// out per pixel, independent of gpu_render.cpp.
+
+struct AffineCase {
+    const char* name;
+    int pa, pb, pc, pd;
+    int32_t refX, refY;  // 1/256 texel at line 0
+    int sizeBits;        // BG2CNT size 0..3 (128..1024)
+    bool wrap;
+};
+
+uint32_t Bg2Ref(const AffineCase& c, int x, int y)
+{
+    const int map = 128 << c.sizeBits;
+    int sx = ((c.refX + c.pb * y) + c.pa * x) >> 8, sy = ((c.refY + c.pd * y) + c.pc * x) >> 8;
+    if (c.wrap) {
+        sx &= map - 1;
+        sy &= map - 1;
+    } else if (sx < 0 || sx >= map || sy < 0 || sy >= map) {
+        return Abgr(0);
+    }
+    const int tile = sVram[8 * 0x800 + (sy >> 3) * (map >> 3) + (sx >> 3)];
+    const int ci = sVram[tile * 64 + (sy & 7) * 8 + (sx & 7)];
+    return ci ? Abgr(ci) : Abgr(0);
+}
+
+void FillAffine()
+{
+    memset(sVram, 0, sizeof(sVram));
+    for (int t = 1; t < 40; t++)
+        for (int i = 0; i < 64; i++)
+            sVram[t * 64 + i] = (uint8_t)(((i * 3 + t * 7) % 13 == 0) ? 0 : 1 + (i * 5 + t * 11) % 200);
+    for (int i = 0; i < 16 * 16; i++)
+        sVram[8 * 0x800 + i] = (uint8_t)((i * 7 + i / 16 * 3) % 40);  // tile 0 stays transparent
+    for (int i = 0; i < 256; i++)
+        Put16(sPalette, i * 2, (uint16_t)((i * 2237 + 11) & 0x7FFF));
+    Put16(sPalette, 0, 0x2345);
+    memset(sOam, 0, sizeof(sOam));
+    for (int k = 0; k < 128; k++)
+        Put16(sOam, k * 8, 0x0200);
+}
+
+// Draws the recorded frame and counts the pixels that differ from `want(x, y)`.
+template <class F>
+int CountDiff(SDL_Renderer* r, const GpuPlan& plan, F want, const char* what)
+{
+    if (!gpu::Draw(r, 240, 0, *Gpu_Snapshot(), plan, false, nullptr)) {
+        printf("FAIL %s: draw refused (reason %d): %s\n", what, gpu::DrawFallbackReason(), SDL_GetError());
+        sFailures++;
+        return -1;
+    }
+    std::vector<uint32_t> px;
+    int w = 0;
+    if (!gpu::ReadBack(r, &px, &w) || w != 240) {
+        printf("FAIL %s: readback\n", what);
+        sFailures++;
+        return -1;
+    }
+    gpu::Publish();
+    int bad = 0;
+    for (int y = 0; y < GPU_LINES; y++)
+        for (int x = 0; x < 240; x++)
+            if (px[(size_t)y * 240 + x] != want(x, y) && bad++ == 0)
+                printf("  %s: first difference at %d,%d: gpu %08X want %08X\n", what, x, y, px[(size_t)y * 240 + x],
+                       want(x, y));
+    if (bad)
+        printf("  %s: %d of %d pixels differ\n", what, bad, 240 * GPU_LINES);
+    // Without sub-pixel sampling only a gross error (a wrong quad) is detectable.
+    return sPrecise ? bad : (bad < 240 * GPU_LINES / 3 ? 0 : bad);
+}
+
+void RecordAffineLine(uint8_t* io, const AffineCase& c)
+{
+    Put16(io, 0, 0x0401);  // mode 1, BG2
+    Put16(io, 0x0C, (uint16_t)((8 << 8) | (c.sizeBits << 14) | (c.wrap ? 0x2000 : 0)));
+    Put16(io, 0x20, (uint16_t)c.pa);
+    Put16(io, 0x22, (uint16_t)c.pb);
+    Put16(io, 0x24, (uint16_t)c.pc);
+    Put16(io, 0x26, (uint16_t)c.pd);
+    Put16(io, 0x28, (uint16_t)c.refX);
+    Put16(io, 0x2A, (uint16_t)(((uint32_t)c.refX >> 16) & 0x0FFF));
+    Put16(io, 0x2C, (uint16_t)c.refY);
+    Put16(io, 0x2E, (uint16_t)(((uint32_t)c.refY >> 16) & 0x0FFF));
+}
+
+// A half-transparent wrapped BG2 over the backdrop: every pixel is blended once,
+// including along the seams between wrapped copies of the map.
+void CheckAffineBlendSeams(SDL_Renderer* r)
+{
+    static GpuPlan plan;
+    const AffineCase cases[] = {
+        { "rotated", 222, -128, 128, 222, 20 * 256, 100 * 256, 0, true },
+        { "zoom out x1.5", 384, 0, 0, 384, 0, 0, 0, true },
+    };
+    for (const AffineCase& c : cases) {
+        FillAffine();
+        uint8_t io[0x400] = { 0 };
+        for (int line = 0; line < GPU_LINES; line++) {
+            RecordAffineLine(io, c);
+            Put16(io, 0x50, 0x2044);  // alpha: BG2 first target, backdrop second
+            Put16(io, 0x52, 0x0808);  // 8/16 + 8/16
+            SnapLine(line, io, sPalette);
+        }
+        Gpu_SnapshotEnd(sVram, sPalette, sOam);
+        CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan) && plan.affine);
+        if (!gpu::Draw(r, 240, 0, *Gpu_Snapshot(), plan, false, nullptr)) {
+            printf("FAIL blended affine BG2 (%s): draw refused\n", c.name);
+            sFailures++;
+            continue;
+        }
+        std::vector<uint32_t> px;
+        int w = 0;
+        CHECK(gpu::ReadBack(r, &px, &w) && w == 240);
+        gpu::Publish();
+        int bad = 0;
+        const uint32_t back = Abgr(0);
+        for (int y = 0; y < GPU_LINES && !px.empty(); y++)
+            for (int x = 0; x < 240; x++) {
+                const uint32_t bg = Bg2Ref(c, x, y);
+                uint32_t want = 0xFF000000u;
+                for (int ch = 0; ch < 24; ch += 8)
+                    want |= (((bg >> ch) & 255) + ((back >> ch) & 255)) / 2 << ch;
+                if (!Near(px[(size_t)y * 240 + x], want, sPrecise ? 10 : 255) && bad++ == 0)
+                    printf("  blended %s: first difference at %d,%d: gpu %08X want %08X\n", c.name, x, y,
+                           px[(size_t)y * 240 + x], want);
+            }
+        if (bad)
+            printf("FAIL blended affine BG2 (%s): %d pixels differ\n", c.name, bad);
+        CHECK(bad == 0);
+    }
+}
+
+// In mode 2 the software PPU leaves the affine BG3 transparent (port/ppu/src/mode1.c
+// clears it): only the backdrop shows, and the GPU path does the same.
+void CheckMode2Bg3(SDL_Renderer* r)
+{
+    static GpuPlan plan;
+    FillAffine();
+    uint8_t io[0x400] = { 0 };
+    for (int line = 0; line < GPU_LINES; line++) {
+        Put16(io, 0, 0x0802);  // mode 2, BG3
+        Put16(io, 0x0E, (uint16_t)(8 << 8));
+        Put16(io, 0x30, 256);
+        Put16(io, 0x36, 256);
+        SnapLine(line, io, sPalette);
+    }
+    Gpu_SnapshotEnd(sVram, sPalette, sOam);
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan) && plan.affine);
+    CHECK(CountDiff(r, plan, [&](int, int) { return Abgr(0); }, "mode 2 BG3 stays transparent") == 0);
+}
+
+// A line-zero callback clears the BG2 enable after the PPU latched DISPCNT at the start of the
+// frame: the affine path keeps drawing BG2 from the latch (the GPU plan uses the same one).
+void CheckLineZeroDispcnt(SDL_Renderer* r)
+{
+    static GpuPlan plan;
+    const AffineCase c = { "", 256, 0, 0, 256, 0, 0, 0, true };
+    FillAffine();
+    uint8_t io[0x400] = { 0 };
+    RecordAffineLine(io, c);
+    Gpu_SnapshotBegin(io);  // frame start: BG2 on
+    for (int line = 0; line < GPU_LINES; line++) {
+        RecordAffineLine(io, c);
+        Put16(io, 0, 0x0001);  // the callback cleared the BG2 enable
+        Gpu_SnapshotLine(line, io, sPalette);
+    }
+    Gpu_SnapshotEnd(sVram, sPalette, sOam);
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan) && plan.affine);
+    CHECK(CountDiff(r, plan, [&](int x, int y) { return Bg2Ref(c, x, y); }, "line-zero DISPCNT change") == 0);
+}
+
+// A clipped identity BG2 scrolled left by eight texels under a BG2-only darken: the exposed
+// left columns show the undarkened backdrop, never a darkened one.
+void CheckAffineClippedFade(SDL_Renderer* r, bool backdropToo)
+{
+    static GpuPlan plan;
+    const AffineCase c = { "", 256, 0, 0, 256, -2048, 0, 0, false };
+    FillAffine();
+    uint8_t io[0x400] = { 0 };
+    for (int line = 0; line < GPU_LINES; line++) {
+        RecordAffineLine(io, c);
+        Put16(io, 0x50, backdropToo ? 0x00E4 : 0x00C4);  // darken, BG2 (and the backdrop) first target
+        Put16(io, 0x54, 8);       // by 8/16
+        SnapLine(line, io, sPalette);
+    }
+    Gpu_SnapshotEnd(sVram, sPalette, sOam);
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan) && plan.affine);
+    if (!gpu::Draw(r, 240, 0, *Gpu_Snapshot(), plan, false, nullptr)) {
+        // BG2 alone cannot be faded over a backdrop it does not cover: the software frame is used.
+        if (backdropToo || gpu::DrawFallbackReason() != GPU_FB_COLOR_EFFECT) {
+            printf("FAIL clipped affine fade: draw refused (reason %d)\n", gpu::DrawFallbackReason());
+            sFailures++;
+        }
+        return;
+    }
+    std::vector<uint32_t> px;
+    int w = 0;
+    CHECK(gpu::ReadBack(r, &px, &w) && w == 240);
+    gpu::Publish();
+    int bad = 0;
+    for (int y = 0; y < GPU_LINES && !px.empty(); y++)
+        for (int x = 0; x < 240; x++) {
+            uint32_t want = Abgr(0);
+            if (backdropToo || Bg2Ref(c, x, y) != Abgr(0)) {
+                want = 0xFF000000u;
+                for (int ch = 0; ch < 24; ch += 8)
+                    want |= (((Bg2Ref(c, x, y) >> ch) & 255) / 2) << ch;
+            }
+            if (!Near(px[(size_t)y * 240 + x], want, 12) && bad++ == 0)
+                printf("  clipped fade: first difference at %d,%d: gpu %08X want %08X\n", x, y,
+                       px[(size_t)y * 240 + x], want);
+        }
+    if (bad)
+        printf("FAIL clipped affine fade: %d pixels differ\n", bad);
+    CHECK(bad == 0);
+}
+
+void CheckAffineBg(SDL_Renderer* r)
+{
+    static GpuPlan plan;
+    const AffineCase cases[] = {
+        { "identity", 256, 0, 0, 256, 0, 0, 1, true },
+        { "identity, scrolled", 256, 0, 0, 256, 37 * 256, 11 * 256 + 128, 1, true },
+        { "identity, clipped (overflow off)", 256, 0, 0, 256, -30 * 256, -20 * 256, 1, false },
+        { "identity, 128 map wrapping", 256, 0, 0, 256, 5 * 256, 3 * 256, 0, true },
+        { "zoom in x2", 128, 0, 0, 128, 3 * 256, 5 * 256, 1, true },
+        { "zoom out x1.5", 384, 0, 0, 384, 0, 0, 2, true },
+        { "zoom out x4, small map", 1024, 0, 0, 1024, 0, 0, 0, true },
+        { "mirrored", -256, 0, 0, 256, 239 * 256, 0, 1, true },
+        { "rotated", 222, -128, 128, 222, 20 * 256, 100 * 256, 1, true },
+        { "rotated, clipped", 222, -128, 128, 222, 20 * 256, 100 * 256, 1, false },
+        { "shear with fractions", 300, 77, -41, 200, 1234, -4321, 1, true },
+        { "1024 map, rotated", 181, 181, -181, 181, 500 * 256, 500 * 256, 3, true },
+        { "singular (rank 1)", 256, 256, 256, 256, 3 * 256, 5 * 256, 1, true },
+        { "singular, clipped", 256, 256, 256, 256, 3 * 256, 5 * 256, 1, false },
+        { "zero matrix", 0, 0, 0, 0, 77 * 256, 33 * 256, 1, true },
+        { "near singular: vertices out of range", 256, 256, 256, 257, 10 * 256, 10 * 256, 1, true },
+        { "zoom out x11.7: hundreds of wrapped copies", 3000, 0, 0, 3000, 0, 0, 0, true },
+        { "very steep, rotated", 20000, -9000, 9000, 20000, 0, 0, 2, true },
+        { "right edge: fractional, clipped", 256, 0, 0, 255, -1, 0, 0, false },
+        { "bottom edge: fractional, clipped", 255, 0, 0, 256, 0, -1, 0, false },
+        { "right edge: fractional X reference", 256, 0, 0, 256, -1, 0, 0, false },
+        { "near singular, clipped 128", 2405, 819, 2380, 816, -158314, -181803, 0, false },
+        { "near singular, wrapped 512", 2208, 1762, -52, -19, 189608, 136657, 2, true },
+    };
+    for (const AffineCase& c : cases) {
+        FillAffine();
+        uint8_t io[0x400] = { 0 };
+        for (int line = 0; line < GPU_LINES; line++) {
+            RecordAffineLine(io, c);
+            SnapLine(line, io, sPalette);
+        }
+        Gpu_SnapshotEnd(sVram, sPalette, sOam);
+        CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan) && plan.affine);
+        char name[96];
+        snprintf(name, sizeof(name), "affine BG2 (%s)", c.name);
+        CHECK(CountDiff(r, plan, [&](int x, int y) { return Bg2Ref(c, x, y); }, name) == 0);
+    }
+
+    CheckAffineBlendSeams(r);
+    CheckAffineClippedFade(r, false);
+    CheckAffineClippedFade(r, true);
+    CheckMode2Bg3(r);
+    CheckLineZeroDispcnt(r);
+
+    // An HBlank matrix change: three bands with different matrices; the internal
+    // reference advances by PB/PD within a band and is reloaded by a BG2X/BG2Y write.
+    FillAffine();
+    uint8_t io[0x400] = { 0 };
+    const AffineCase band[3] = {
+        { "", 256, 0, 0, 256, 10 * 256, 0, 1, true },
+        { "", 200, -60, 60, 200, 30 * 256, 70 * 256, 1, true },
+        { "", 512, 0, 0, 512, 0, 90 * 256, 1, true },
+    };
+    const int first[3] = { 0, 50, 110 };
+    for (int line = 0; line < GPU_LINES; line++) {
+        RecordAffineLine(io, band[line >= 110 ? 2 : line >= 50 ? 1 : 0]);
+        SnapLine(line, io, sPalette);
+    }
+    Gpu_SnapshotEnd(sVram, sPalette, sOam);
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan) && plan.bandCount == 3);
+    CHECK(CountDiff(r, plan, [&](int x, int y) {
+              const int b = y >= 110 ? 2 : y >= 50 ? 1 : 0;
+              return Bg2Ref(band[b], x, y - first[b]);
+          }, "affine BG2, three bands") == 0);
+}
+
+// A 16x16 4bpp sprite (1D mapping, tiles 0..3, bank 1) with an affine matrix.
+struct SpriteCase {
+    const char* name;
+    int pa, pb, pc, pd;
+    bool doubleSize;
+    int x, y;
+};
+
+void CheckAffineSprites(SDL_Renderer* r)
+{
+    static GpuPlan plan;
+    const SpriteCase cases[] = {
+        { "identity", 256, 0, 0, 256, false, 100, 60 },
+        { "identity, double-size", 256, 0, 0, 256, true, 100, 60 },
+        { "zoom in x2, double-size", 128, 0, 0, 128, true, 90, 50 },
+        { "zoom out x2", 512, 0, 0, 512, false, 100, 60 },
+        { "rotated 30 degrees, double-size", 222, -128, 128, 222, true, 100, 60 },
+        { "rotated 30 degrees, clipped to the bounds", 222, -128, 128, 222, false, 100, 60 },
+        { "mirrored", -256, 0, 0, 256, false, 100, 60 },
+        { "shear", 256, 100, -50, 256, true, 100, 60 },
+        { "partly off the left edge", 200, 90, -90, 200, true, -12, 60 },
+        { "zero matrix: one texel over the bounds", 0, 0, 0, 0, false, 100, 60 },
+        { "zero matrix, double-size", 0, 0, 0, 0, true, 100, 60 },
+        { "magnified x64", 4, 0, 0, 4, true, 100, 60 },
+        { "rank 1 (a line)", 256, 256, 256, 256, false, 100, 60 },
+        { "rank 1, double-size", 128, -128, -64, 64, true, 100, 60 },
+        { "near singular: vertices out of range", 256, 256, 256, 257, true, 100, 60 },
+        { "very steep", 20000, -9000, 9000, 20000, true, 100, 60 },
+        { "rank 1, partly off the left edge", 256, 256, 256, 256, true, -12, 60 },
+        { "near singular A", 1982, -598, 3450, -1042, false, 100, 60 },
+        { "near singular B, double-size", 3057, -1753, 3860, -2214, true, 100, 60 },
+    };
+    for (const SpriteCase& c : cases) {
+        FillAffine();
+        for (int t = 0; t < 4; t++)
+            for (int i = 0; i < 32; i++)
+                sVram[0x10000 + t * 32 + i] =
+                    (uint8_t)(((i + t) % 5 == 0) ? 0 : (1 + (i * 3 + t) % 15) | ((1 + (i + t * 2) % 15) << 4));
+        for (int i = 0; i < 16; i++)
+            Put16(sPalette, 0x200 + (16 + i) * 2, (uint16_t)((i * 4001 + 5) & 0x7FFF));
+        const int tw = 16, th = 16, bw = c.doubleSize ? 32 : 16, bh = bw;
+        Put16(sOam, 0, (uint16_t)((c.y & 0xFF) | 0x100 | (c.doubleSize ? 0x200 : 0)));  // affine, 16x16 square
+        Put16(sOam, 2, (uint16_t)((c.x & 0x1FF) | (1 << 14)));
+        Put16(sOam, 4, (uint16_t)(0 | (1 << 12)));
+        Put16(sOam, 6, (uint16_t)c.pa);
+        Put16(sOam, 14, (uint16_t)c.pb);
+        Put16(sOam, 22, (uint16_t)c.pc);
+        Put16(sOam, 30, (uint16_t)c.pd);
+        uint8_t io[0x400] = { 0 };
+        for (int line = 0; line < GPU_LINES; line++) {
+            Put16(io, 0, 0x1040);  // OBJ, 1D mapping
+            SnapLine(line, io, sPalette);
+        }
+        Gpu_SnapshotEnd(sVram, sPalette, sOam);
+        CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+        char name[96];
+        snprintf(name, sizeof(name), "affine sprite (%s)", c.name);
+        CHECK(CountDiff(r, plan, [&](int x, int y) {
+                  const int bx = x - c.x, by = y - c.y;
+                  if (bx < 0 || bx >= bw || by < 0 || by >= bh)
+                      return Abgr(0);
+                  const int rx = bx - bw / 2, ry = by - bh / 2;
+                  const int sx = ((c.pa * rx + c.pb * ry) >> 8) + tw / 2, sy = ((c.pc * rx + c.pd * ry) >> 8) + th / 2;
+                  if (sx < 0 || sx >= tw || sy < 0 || sy >= th)
+                      return Abgr(0);
+                  const uint8_t byte = sVram[0x10000 + ((sy >> 3) * 2 + (sx >> 3)) * 32 + (sy & 7) * 4 + (sx & 7) / 2];
+                  const int ci = (sx & 1) ? byte >> 4 : byte & 15;
+                  return ci ? Abgr(256 + 16 + ci) : Abgr(0);
+              }, name) == 0);
+    }
+}
+
+// Mid-frame changes: the backdrop of every band is the end-of-frame palette
+// entry 0 (the PPU converts the palette once), and in mode 0 the layers follow
+// DISPCNT per line while the BG map and scroll registers follow the band.
+void CheckMidFrame(SDL_Renderer* r)
+{
+    static GpuPlan plan;
+    FillAffine();
+    memset(sVram, 0, sizeof(sVram));
+    for (int i = 0; i < 32; i++)
+        sVram[32 + i] = 0x11;  // tile 1: colour 1
+    for (int i = 0; i < 32; i++)
+        sVram[64 + i] = 0x22;  // tile 2: colour 2
+    for (int c = 0; c < 32 * 32; c++) {
+        Put16(sVram, 8 * 0x800 + c * 2, (uint16_t)((c & 1) ? 1 : 0));
+        Put16(sVram, 9 * 0x800 + c * 2, 2);
+    }
+    for (int i = 0; i < 256; i++)
+        Put16(sPalette, i * 2, 0);
+    Put16(sPalette, 2, 0x001F);
+    Put16(sPalette, 4, 0x7C00);
+    Put16(sPalette, 0, 0x03E0);  // the palette at the end of the frame: backdrop green
+    uint8_t io[0x400] = { 0 };
+    for (int line = 0; line < GPU_LINES; line++) {
+        uint8_t pal[GPU_PALETTE_BYTES];
+        memcpy(pal, sPalette, sizeof(pal));
+        Put16(pal, 0, (uint16_t)(line < 40 ? 0x001F : 0x2345));  // changed by an HBlank palette write
+        Put16(io, 0, (uint16_t)(line < 80 ? 0x0100 : 0x0200));   // BG0 on the first half, BG1 on the second
+        Put16(io, 8, (uint16_t)(8 << 8));
+        Put16(io, 10, (uint16_t)(9 << 8));
+        SnapLine(line, io, pal);
+    }
+    Gpu_SnapshotEnd(sVram, sPalette, sOam);
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan) && plan.bandCount == 2);
+    CHECK(CountDiff(r, plan, [&](int x, int y) {
+              if (y >= 80)
+                  return Abgr(2);  // BG1: tile 2 everywhere
+              return (x >> 3) & 1 ? Abgr(1) : Abgr(0);  // BG0: odd map cells show tile 1, even ones the backdrop
+          }, "mid-frame palette and DISPCNT") == 0);
 }
 
 }  // namespace
@@ -403,7 +811,6 @@ int main()
         Put16(sOam, 8, 64);
         Put16(sOam, 10, 104);
         Put16(sOam, 12, (uint16_t)(2 | (0 << 10)));
-        Gpu_SnapshotBegin();
         for (int line = 0; line < GPU_LINES; line++) {
             Put16(io, 0, 0x3140);                                   // mode 0, BG0, OBJ 1D, OBJ, WIN0
             Put16(io, 8, (uint16_t)(0x4000 | (8 << 8) | 1));        // BG0 priority 1
@@ -411,7 +818,7 @@ int main()
             Put16(io, 0x44, (uint16_t)((56 << 8) | 80));            // WIN0 y 56..80
             Put16(io, 0x48, 0x0010);                                // inside WIN0: OBJ only
             Put16(io, 0x4A, 0x003F);                                // outside: everything
-            Gpu_SnapshotLine(line, io, sPalette);
+            SnapLine(line, io, sPalette);
         }
         Gpu_SnapshotEnd(sVram, sPalette, sOam);
         CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
@@ -447,13 +854,12 @@ int main()
         memset(sPalette, 0, sizeof(sPalette));
         Put16(sPalette, 2, 0x001F);  // BG colour 1: red
         Put16(sPalette, 0, 0x2345);
-        Gpu_SnapshotBegin();
         for (int line = 0; line < GPU_LINES; line++) {
             const int band = line / 18;
             Put16(io, 0, 0x0300);                                            // mode 0, BG0 + BG1
             Put16(io, 8, (uint16_t)(((10 + band) << 8) | 0x0C));             // BG0: block 10+band, char base 3
             Put16(io, 10, (uint16_t)((band << 8) | 0x0C | 1));               // BG1: block band, priority 1
-            Gpu_SnapshotLine(line, io, sPalette);
+            SnapLine(line, io, sPalette);
         }
         Gpu_SnapshotEnd(sVram, sPalette, sOam);
         CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan) && plan.bandCount == 9);
@@ -476,9 +882,50 @@ int main()
 
     CheckLayerTextureState(r);
     CheckTintAndTextureState(r);
+    CheckMidFrame(r);
     gpu::Shutdown();
     SDL_DestroyRenderer(r);
     SDL_FreeSurface(surface);
+
+    // Transformed quads need sub-pixel sampling that SDL's software renderer does
+    // not have (it rasterizes triangles on whole pixels and texels): use the
+    // platform's accelerated renderer on a hidden window when there is one.
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    SDL_setenv("SDL_VIDEODRIVER", "windows", 1);
+    SDL_Window* window = nullptr;
+    SDL_Renderer* hw = nullptr;
+    if (SDL_InitSubSystem(SDL_INIT_VIDEO) == 0) {
+        window = SDL_CreateWindow("gpu_render_test", 0, 0, 64, 64, SDL_WINDOW_HIDDEN);
+        hw = window ? SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED) : nullptr;
+    }
+    SDL_Surface* surface2 = nullptr;
+    if (!hw) {
+        printf("no accelerated renderer (%s): affine sampling is checked loosely on the software renderer\n",
+               SDL_GetError());
+        SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+        SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
+        SDL_InitSubSystem(SDL_INIT_VIDEO);
+        surface2 = SDL_CreateRGBSurfaceWithFormat(0, 64, 64, 32, SDL_PIXELFORMAT_ABGR8888);
+        hw = surface2 ? SDL_CreateSoftwareRenderer(surface2) : nullptr;
+        sPrecise = false;
+    }
+    if (!hw) {
+        printf("FAIL: no renderer for the affine tests\n");
+        return 1;
+    }
+    SDL_RendererInfo info;
+    SDL_GetRendererInfo(hw, &info);
+    printf("affine tests on the %s renderer\n", info.name);
+    Gpu_SnapshotSetEnabled(true);
+    CheckAffineBg(hw);
+    CheckAffineSprites(hw);
+    gpu::Shutdown();
+    SDL_DestroyRenderer(hw);
+    if (window)
+        SDL_DestroyWindow(window);
+    if (surface2)
+        SDL_FreeSurface(surface2);
     SDL_Quit();
     printf(sFailures ? "FAILED (%d)\n" : "OK\n", sFailures);
     return sFailures ? 1 : 0;

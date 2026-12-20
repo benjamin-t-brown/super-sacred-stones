@@ -179,8 +179,9 @@ clip rectangle of its lines.
   Scrolling is then only a source-rectangle change, so the map camera costs
   nothing. Palette fades re-convert only the changed tiles and palette
   banks, using a per-tile cache under the layer texture.
-- *Affine BG2*: the same, drawn with `SDL_RenderGeometry` using the band's
-  matrix; wrap-around draws the neighbouring copies.
+- *Affine BG2*: the same (R10-02), a source-rectangle copy for a translation
+  and `SDL_RenderGeometry` quads with the band's matrix otherwise; wrap-around
+  draws the neighbouring copies.
 - *Sprites*: each OAM entry's pixels (tiles, palette bank, size) are
   converted to a cached texture keyed by content; regular sprites are
   copies with flips, affine and double-size sprites are geometry quads.
@@ -203,8 +204,8 @@ index first). Backdrop colour first.
 | Alpha blend, EVA+EVB≠16 | one blend pass (alpha 1-EVB/16) plus one additive pass ((EVA+EVB-16)/16); EVA+EVB<16 stays software | yes for EVA+EVB≥16 |
 | Brightness fade (BLDY) | black/white rectangle at EVY/16 after the target layers | yes when targets are contiguous in draw order |
 | Semi-transparent sprites | sprite drawn with alpha EVA/16 | as alpha blend |
-| Affine sprites and BG2 | `SDL_RenderGeometry` quads | yes up to sampling |
-| HBlank per-line changes | bands | yes |
+| Affine sprites and BG2 | `SDL_RenderGeometry` quads (R10-02) | yes (sampling matched, see below) |
+| HBlank per-line changes (scroll, palette, DISPCNT) | bands from the inputs the PPU uses (R10-02) | yes |
 | Mosaic | render to a downscaled target, nearest upscale | approximated |
 | OBJ window | mask texture with modulate blending | approximated |
 | 5-bit colour precision | 8-bit blending | ±10 per channel only on affected pixels (`GPU_TOLERANCE_BLEND`: the PPU truncates to 5 bits, one step is 8), ±1 elsewhere |
@@ -342,9 +343,10 @@ listed approximation). Scenarios fail on unexplained differences.
   so the next GPU frame can recreate it. `gpu_render_test` injects failures and
   checks that they leave the published targets intact.
 
-**Windows GPU coverage baseline (R10-01).** The EU `windows-harness` build
-passed 52 SDL runs from 48 scenario files with `--oracle --jobs 2`,
-with 283,796 frame comparisons and zero mismatches. The same runs passed
+**Windows GPU coverage (R10-01 baseline, table updated by R10-02).** The EU
+`windows-harness` build passed 52 SDL runs from 48 scenario files with
+`--oracle --jobs 2`; the R10-01 baseline had 283,796 frame comparisons and
+zero mismatches, the table below (after R10-02) 300,538 and zero. The same runs passed
 with the default GPU setting and produced identical frame counts. The
 sweep includes every scenario file except `campaign` and `vita-perf-*`.
 
@@ -357,6 +359,15 @@ reference pixels while the oracle checks the GPU output. The world-map
 fixture uses the chapter win operation to reach the opening travel
 sequence, then focuses and selects Ide through the world-map controls.
 
+R10-02 removed the `mode` and `midframe` reasons and the affine part of
+`sprite_mode` from every one of these runs: the R10-01 table had `mode` frames
+(71 to 1,484 per run) and `sprite_mode` frames (70 to 992) in 48 of them and
+none with `midframe`; the table below has none of the three, and the two names no
+longer exist (every valid affine input is drawn). The GPU share rose in every
+run that had them, for example animated-battle 93.5 % to 96.8 %, eu-class-reel
+64.2 % to 77.7 %, prologue-to-ch3-eirika 83.8 % to 86.8 %, gpu-world-map 87.4 %
+to 91.0 %; wide-title-menu had none of them and is unchanged.
+
 The table uses runner names, including separate rows for scenario
 variants. GPU share covers all presented frames from startup through
 scenario completion. Each fallback frame is counted once under its
@@ -365,65 +376,140 @@ presentation.
 
 | scenario | GPU / total frames | share | fallback frames by reason | oracle mismatches |
 |---|---|---|---|---|
-| animated-battle | 6922 / 7400 | 93.5 % | sprite_mode 184, color_effect 139, sprite_order 84, mode 71 | 0 |
-| effective-weapon | 3544 / 3886 | 91.2 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
-| eu-battle-popup-it | 7022 / 7500 | 93.6 % | sprite_mode 184, color_effect 139, sprite_order 84, mode 71 | 0 |
-| eu-class-reel | 8992 / 14000 | 64.2 % | sprite_order 1742, mode 1354, color_effect 942, sprite_mode 670, obj_window 300 | 0 |
-| eu-class-reel-es | 8986 / 14000 | 64.2 % | sprite_order 1742, mode 1354, color_effect 942, sprite_mode 676, obj_window 300 | 0 |
-| eu-class-reel-wide | 8992 / 14000 | 64.2 % | sprite_order 1742, mode 1354, color_effect 942, sprite_mode 670, obj_window 300 | 0 |
-| eu-item-popups-it | 3962 / 4542 | 87.2 % | color_effect 241, sprite_mode 216, mode 71, sprite_order 52 | 0 |
-| eu-juna-fruit-popup | 4436 / 5000 | 88.7 % | color_effect 225, sprite_mode 216, mode 71, sprite_order 52 | 0 |
-| eu-stat-booster-popup | 4436 / 5000 | 88.7 % | color_effect 225, sprite_mode 216, mode 71, sprite_order 52 | 0 |
-| gpu-anima-fire | 4807 / 5300 | 90.7 % | sprite_mode 199, color_effect 139, sprite_order 84, mode 71 | 0 |
-| gpu-critical-hit | 4795 / 5300 | 90.5 % | sprite_mode 219, color_effect 139, sprite_order 76, mode 71 | 0 |
-| gpu-dark-flux | 4793 / 5300 | 90.4 % | sprite_mode 213, color_effect 139, sprite_order 84, mode 71 | 0 |
-| gpu-level-up | 4770 / 5300 | 90.0 % | sprite_mode 236, color_effect 139, sprite_order 84, mode 71 | 0 |
-| gpu-light-lightning | 4826 / 5300 | 91.1 % | sprite_mode 185, color_effect 139, sprite_order 79, mode 71 | 0 |
-| gpu-long-range-bolting | 4822 / 5300 | 91.0 % | sprite_mode 185, color_effect 139, sprite_order 83, mode 71 | 0 |
-| gpu-map-only-battle | 4926 / 5300 | 92.9 % | color_effect 171, sprite_mode 132, mode 71 | 0 |
-| gpu-promotion | 4564 / 5300 | 86.1 % | obj_window 253, sprite_mode 245, color_effect 165, mode 71, sprite_order 2 | 0 |
-| gpu-ranged-bow | 4823 / 5300 | 91.0 % | sprite_mode 189, color_effect 139, sprite_order 78, mode 71 | 0 |
-| gpu-staff-heal | 4884 / 5300 | 92.2 % | sprite_mode 204, color_effect 139, mode 71, sprite_order 2 | 0 |
-| gpu-world-map | 22728 / 26000 | 87.4 % | color_effect 1872, sprite_mode 741, sprite_order 446, mode 213 | 0 |
-| map-anim-combat | 4226 / 4600 | 91.9 % | color_effect 171, sprite_mode 132, mode 71 | 0 |
-| map-anim-stats-4x3 | 4258 / 4600 | 92.6 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
-| map-anim-stats-layout-4x3 | 5658 / 6000 | 94.3 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
-| map-anim-stats-layout-undocked | 5658 / 6000 | 94.3 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
-| map-anim-stats-long-range-native | 4249 / 4600 | 92.4 % | sprite_mode 141, color_effect 139, mode 71 | 0 |
-| map-anim-stats-long-range-undocked | 4249 / 4600 | 92.4 % | sprite_mode 141, color_effect 139, mode 71 | 0 |
-| map-anim-stats-monster-stone | 4258 / 4600 | 92.6 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
-| map-anim-stats-nocounter | 4258 / 4600 | 92.6 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
-| map-anim-stats-pose-4x3 | 3849 / 4200 | 91.6 % | sprite_mode 141, color_effect 139, mode 71 | 0 |
-| map-anim-stats-pose-undocked | 3849 / 4200 | 91.6 % | sprite_mode 141, color_effect 139, mode 71 | 0 |
-| map-anim-stats-restore | 5126 / 5500 | 93.2 % | color_effect 171, sprite_mode 132, mode 71 | 0 |
-| map-anim-stats-wide-panel | 4258 / 4600 | 92.6 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
-| prologue-to-ch3-eirika | 36893 / 44019 | 83.8 % | color_effect 4002, mode 1484, sprite_mode 992, sprite_order 648 | 0 |
+| animated-battle | 7167 / 7400 | 96.8 % | color_effect 139, sprite_order 94 | 0 |
+| effective-weapon | 3747 / 3886 | 96.4 % | color_effect 139 | 0 |
+| eu-battle-popup-it | 7267 / 7500 | 96.9 % | color_effect 139, sprite_order 94 | 0 |
+| eu-class-reel | 10880 / 14000 | 77.7 % | sprite_order 1792, color_effect 1028, obj_window 300 | 0 |
+| eu-class-reel-es | 10880 / 14000 | 77.7 % | sprite_order 1792, color_effect 1028, obj_window 300 | 0 |
+| eu-class-reel-wide | 10880 / 14000 | 77.7 % | sprite_order 1792, color_effect 1028, obj_window 300 | 0 |
+| eu-item-popups-it | 4231 / 4542 | 93.2 % | color_effect 249, sprite_order 62 | 0 |
+| eu-juna-fruit-popup | 4705 / 5000 | 94.1 % | color_effect 233, sprite_order 62 | 0 |
+| eu-stat-booster-popup | 4705 / 5000 | 94.1 % | color_effect 233, sprite_order 62 | 0 |
+| gpu-anima-fire | 5067 / 5300 | 95.6 % | color_effect 139, sprite_order 94 | 0 |
+| gpu-critical-hit | 5079 / 5300 | 95.8 % | color_effect 139, sprite_order 82 | 0 |
+| gpu-dark-flux | 5065 / 5300 | 95.6 % | color_effect 140, sprite_order 95 | 0 |
+| gpu-level-up | 5067 / 5300 | 95.6 % | color_effect 139, sprite_order 94 | 0 |
+| gpu-light-lightning | 5072 / 5300 | 95.7 % | color_effect 139, sprite_order 89 | 0 |
+| gpu-long-range-bolting | 5068 / 5300 | 95.6 % | color_effect 139, sprite_order 93 | 0 |
+| gpu-map-only-battle | 5129 / 5300 | 96.8 % | color_effect 171 | 0 |
+| gpu-promotion | 4870 / 5300 | 91.9 % | obj_window 253, color_effect 165, sprite_order 12 | 0 |
+| gpu-ranged-bow | 5073 / 5300 | 95.7 % | color_effect 139, sprite_order 88 | 0 |
+| gpu-staff-heal | 5149 / 5300 | 97.2 % | color_effect 139, sprite_order 12 | 0 |
+| gpu-world-map | 23651 / 26000 | 91.0 % | color_effect 1873, sprite_order 476 | 0 |
+| map-anim-combat | 4429 / 4600 | 96.3 % | color_effect 171 | 0 |
+| map-anim-stats-4x3 | 4461 / 4600 | 97.0 % | color_effect 139 | 0 |
+| map-anim-stats-layout-4x3 | 5861 / 6000 | 97.7 % | color_effect 139 | 0 |
+| map-anim-stats-layout-undocked | 5861 / 6000 | 97.7 % | color_effect 139 | 0 |
+| map-anim-stats-long-range-native | 4461 / 4600 | 97.0 % | color_effect 139 | 0 |
+| map-anim-stats-long-range-undocked | 4461 / 4600 | 97.0 % | color_effect 139 | 0 |
+| map-anim-stats-monster-stone | 4461 / 4600 | 97.0 % | color_effect 139 | 0 |
+| map-anim-stats-nocounter | 4461 / 4600 | 97.0 % | color_effect 139 | 0 |
+| map-anim-stats-pose-4x3 | 4061 / 4200 | 96.7 % | color_effect 139 | 0 |
+| map-anim-stats-pose-undocked | 4061 / 4200 | 96.7 % | color_effect 139 | 0 |
+| map-anim-stats-restore | 5329 / 5500 | 96.9 % | color_effect 171 | 0 |
+| map-anim-stats-wide-panel | 4461 / 4600 | 97.0 % | color_effect 139 | 0 |
+| prologue-to-ch3-eirika | 38188 / 44019 | 86.8 % | color_effect 5163, sprite_order 668 | 0 |
 | resume-suspend | 33 / 33 | 100.0 % | none | 0 |
 | resume-suspend-wrong-slot | 0 / 0 | 0.0 % | none | 0 |
-| savestate-combo | 3658 / 4000 | 91.5 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
-| sdl-display-menu | 3888 / 4230 | 91.9 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
-| sdl-menu-parity | 3838 / 4180 | 91.8 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
-| suspend-save | 3523 / 3865 | 91.2 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
-| vita-animated-battle | 4222 / 4700 | 89.8 % | sprite_mode 184, color_effect 139, sprite_order 84, mode 71 | 0 |
-| vita-battle-counter | 6074 / 6500 | 93.4 % | sprite_mode 214, color_effect 139, mode 71, sprite_order 2 | 0 |
-| vita-battle-levelup | 5370 / 5900 | 91.0 % | sprite_mode 236, color_effect 139, sprite_order 84, mode 71 | 0 |
-| vita-display-danger | 4458 / 4800 | 92.9 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
-| vita-display-panel | 4458 / 4800 | 92.9 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
-| vita-display-parity | 4458 / 4800 | 92.9 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
-| vita-display-threat | 4458 / 4800 | 92.9 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
-| vita-help-box | 3685 / 4198 | 87.8 % | sprite_mode 303, color_effect 139, mode 71 | 0 |
-| vita-map-animation-battle | 4226 / 4600 | 91.9 % | color_effect 171, sprite_mode 132, mode 71 | 0 |
+| savestate-combo | 3861 / 4000 | 96.5 % | color_effect 139 | 0 |
+| sdl-display-menu | 4091 / 4230 | 96.7 % | color_effect 139 | 0 |
+| sdl-menu-parity | 4041 / 4180 | 96.7 % | color_effect 139 | 0 |
+| suspend-save | 3726 / 3865 | 96.4 % | color_effect 139 | 0 |
+| vita-animated-battle | 4467 / 4700 | 95.0 % | color_effect 139, sprite_order 94 | 0 |
+| vita-battle-counter | 6349 / 6500 | 97.7 % | color_effect 139, sprite_order 12 | 0 |
+| vita-battle-levelup | 5667 / 5900 | 96.0 % | color_effect 139, sprite_order 94 | 0 |
+| vita-display-danger | 4661 / 4800 | 97.1 % | color_effect 139 | 0 |
+| vita-display-panel | 4661 / 4800 | 97.1 % | color_effect 139 | 0 |
+| vita-display-parity | 4661 / 4800 | 97.1 % | color_effect 139 | 0 |
+| vita-display-threat | 4661 / 4800 | 97.1 % | color_effect 139 | 0 |
+| vita-help-box | 4059 / 4198 | 96.7 % | color_effect 139 | 0 |
+| vita-map-animation-battle | 4429 / 4600 | 96.3 % | color_effect 171 | 0 |
 | vita-resume-prologue | 49 / 49 | 100.0 % | none | 0 |
-| vita-suspend-prologue | 3536 / 3878 | 91.2 % | color_effect 139, sprite_mode 132, mode 71 | 0 |
-| wide-chapter-intro | 1218 / 1390 | 87.6 % | mode 71, sprite_mode 70, sprite_order 31 | 0 |
+| vita-suspend-prologue | 3739 / 3878 | 96.4 % | color_effect 139 | 0 |
+| wide-chapter-intro | 1359 / 1390 | 97.8 % | sprite_order 31 | 0 |
 | wide-title-menu | 1115 / 1490 | 74.8 % | sprite_order 257, color_effect 118 | 0 |
 
-- Phase 5 still needs: affine BG2 and affine/double-size sprites, mosaic, OBJ
-  window, per-pixel mixed-target blends (a 1st-target layer over a mix of 2nd-target
-  and other layers, two blended layers, EVA+EVB<16), colour effects on tinted OBJ,
-  fades that leave a non-target layer below, the sprite priority quirk, mid-frame
-  palette changes (none seen in the gate sweep), forced blank frames, and then
-  removing the fallback.
+- Affine BG2, affine and double-size sprites, mid-frame changes (R10-02,
+  `Gpu_PlanFrame`, `gpu_render.cpp`):
+  - *Inputs the PPU uses.* `Gpu_PlanFrame` builds the bands from normalised
+    lines: every line's backdrop is entry 0 of the end-of-frame palette (the PPU
+    converts the palette once, after all the HBlank writes), the BG mode is the
+    one at the start of the frame (GBA modes 1 and 2 are the PPU's affine path:
+    BG0/BG1 text, BG2 affine, BG3 draws nothing; the other modes, bitmap ones
+    included, are drawn as text BGs), and DISPCNT is the frame-start value on the
+    affine path but per line otherwise (layers, windows, OBJ mapping), with
+    the mode and forced-blank bits always the frame's. An HBlank palette or
+    DISPCNT change is therefore ordinary bands; the BG registers, windows and
+    colour-effect registers were already per band. `GpuPlan.affine` and
+    `bg2RefX/Y` (BG2's internal reference per line: BG2PB/PD advance it, a changed
+    BG2X/BG2Y reloads it, as `virtuappu_mode1_affine_precompute`; the host's HDMA
+    write strobes are never set in this port) carry the rest.
+  - *Affine BG2.* The map (128 to 1024 pixels square, one byte per cell, 8bpp,
+    palette index straight into the BG palette) is a cached layer texture like
+    the text BGs (same per-cell hash cache, `BgCfg.affine`), with a one texel
+    border. A translation matrix (PA = PD = 256, PB = PC = 0: scrolling, the
+    usual case) is the same source-rectangle copy as a text BG, wrapped or clipped.
+    Anything else is `SDL_RenderGeometry`: for each wrapped copy of the map that
+    the band can reach one quad from the band's matrix and the reference point
+    of its first line. The quad is the texture proper (the border only catches
+    the rasterizer's snapping), and neighbouring copies share their edge
+    vertices exactly, so every pixel is drawn, and blended, once. A singular
+    or very steep matrix (an entry beyond 16 texels per pixel), a band that
+    reaches more than 64 copies and vertices beyond 16,000 pixels are drawn
+    texel by texel instead: runs of equal source texels become one-texel
+    `SDL_RenderCopy` stretches computed with the PPU's integer formula and the
+    plan's per-line reference points. That is exact but slower; no scenario
+    reaches it.
+  - *Mode 2 BG3.* The software PPU leaves the affine BG3 of mode 2 transparent
+    (`port/ppu/src/mode1.c` clears it) and the software PPU is the reference, so
+    the GPU path draws nothing for it either; `gpu_render_test` pins that (a
+    mode 2 frame with BG3 on shows the backdrop only). This is an approved exception
+    to "draw affine BG3" (owner decision, 2026-12-19).
+  - *Non-wrapping edges.* A clipped (overflow off) map's quad reaches half a texel into
+    its transparent border, so texels at a fractional edge keep their pixels; a band
+    is marked opaque (`AffineCovers`) only when the sampled source rectangle at the
+    actual offset lies inside the map. `gpu_render_test` has right- and bottom-edge
+    cases and a clipped-fade case.
+  - *Affine and double-size sprites.* The cached sprite texture gets a transparent
+    border; the quad is the whole texture transformed by the OAM matrix about
+    the centre of the sprite's bounds, clipped to the bounds. An identity matrix
+    is a plain copy, an all-zero matrix (every pixel samples the centre texel) is
+    a one-texel stretch, and a rank-1, very steep or very far matrix is drawn
+    texel by texel inside the sprite's bounds like a BG2 (the same formula as the
+    PPU), so no affine sprite is `sprite_mode`; only OBJ-window and mosaic sprites are. Affine sprites join the ordering, tint and
+    blend logic through the same per-pixel model (`ObjOpaque`, `Gpu_BlendMask`).
+  - *Sampling.* The PPU samples texel floor(F(x, y)) for the pixel whose corner is
+    (x, y); a renderer samples at the pixel centre. The quad's texture
+    coordinate at a point s is F(s - 0.5) plus a bias of 1/1024 texel (F is a
+    multiple of 1/256 texel on a pixel; samplers quantize to 1/256), and the
+    vertices are rounded to a 1/64 pixel grid with their coordinates derived
+    from the rounded positions, so the rasterizer's own snapping changes
+    nothing. A sprite's quad stops half a texel inside its transparent one texel
+    border, so its edge falls on transparent texels; a map's quad is the texture
+    proper and a pixel the rasterizer assigns to a copy by a hair samples the
+    border, which repeats the opposite edge when overflow wraps (transparent
+    otherwise), so seams are exact. `SDL_RenderGeometry` ignores the texture's
+    alpha modulation (checked on Direct3D 11, OpenGL and the software renderer),
+    so the vertices carry it. SDL's software renderer rasterizes triangles on
+    whole pixels and texels and cannot do this; the Direct3D 11 renderer matches
+    the PPU exactly in `gpu_render_test` (eighteen BG2 matrices including rotation,
+    shear with fractions, zoom out to 4 and 11.7 texels per pixel, 1024 maps,
+    singular, zero, near-singular and steep matrices, three bands with HBlank
+    matrices, and two half-transparent wrapped BG2 over the backdrop checking
+    the seams; seventeen sprite cases, rank-1 and steep ones included) and in
+    every scenario.
+  - *Test.* `fe8_gpu_test` checks the normalised bands (palette and DISPCNT
+    changes, latched DISPCNT in mode 1, the per-line BG2 reference) and that
+    affine sprites are classified; `fe8_gpu_render_test` runs the text-BG tests on
+    the software renderer, then the affine tests on a hidden Direct3D 11 window
+    (the software renderer only gets a gross-error check when no accelerated
+    renderer exists), against per-pixel references written from the PPU's
+    formulas, and a mid-frame palette and DISPCNT case.
+- Phase 5 still needs: mosaic, OBJ window, per-pixel mixed-target blends (a
+  1st-target layer over a mix of 2nd-target and other layers, two blended
+  layers, EVA+EVB<16), colour effects on tinted OBJ, fades that leave a
+  non-target layer below, the sprite priority quirk, forced blank frames,
+  and then removing the fallback.
 
 **Switches.** `[video] gpu_renderer = true|false` (default `true` since R9-04; `false` is the software picture)
 and `FE8_GPU=0|1` (overrides the setting). `Port_Log` and, in scenario runs,

@@ -21,8 +21,11 @@ bool Gpu_SnapshotEnabled(void)
     return sEnabled;
 }
 
-void Gpu_SnapshotBegin(void)
+void Gpu_SnapshotBegin(const uint8_t *io)
 {
+    sSnapshot.frameDispcnt = (uint16_t)(io[0] | (io[1] << 8));
+    sSnapshot.frameRefX = (uint32_t)io[0x28] | ((uint32_t)io[0x29] << 8) | ((uint32_t)io[0x2A] << 16) | ((uint32_t)io[0x2B] << 24);
+    sSnapshot.frameRefY = (uint32_t)io[0x2C] | ((uint32_t)io[0x2D] << 8) | ((uint32_t)io[0x2E] << 16) | ((uint32_t)io[0x2F] << 24);
     sSnapshot.valid = false;
     sSnapshot.linesSeen = 0;
     memset(sSnapshot.objTint, 0, sizeof(sSnapshot.objTint));
@@ -92,8 +95,8 @@ static uint16_t Reg16(const GpuBand *band, int offset)
 const char *Gpu_FallbackName(int reason)
 {
     static const char *const names[GPU_FB_COUNT] = {
-        "none",         "no_snapshot", "cpu_composed", "midframe",     "forced_blank",  "mode",
-        "obj_window",   "color_effect", "bg_mosaic",  "sprite_mode",  "sprite_order", "renderer",
+        "none",         "no_snapshot", "cpu_composed", "forced_blank", "obj_window",  "color_effect",
+        "bg_mosaic",    "sprite_mode", "sprite_order", "renderer",
     };
     return reason >= 0 && reason < GPU_FB_COUNT ? names[reason] : "unknown";
 }
@@ -134,8 +137,8 @@ static bool ObjSupported(const GpuSnapshot *snapshot, const GpuBand *band)
             x -= 512;
         if (x + w <= 0)
             continue; // entirely off the left edge (x >= 240 wrapped negative above)
-        if (affine || ((attr0 >> 10) & 3) >= 2)
-            return false; // affine, OBJ window (semi-transparent sprites are drawn)
+        if (((attr0 >> 10) & 3) >= 2)
+            return false; // OBJ window (affine and semi-transparent sprites are drawn)
         if (mosaicOn && (attr0 & 0x1000))
             return false;
     }
@@ -151,15 +154,11 @@ static int ClassifyBand(const GpuBand *band, uint32_t *backdropAbgr)
     if (dispcnt & FORCED_BLANK)
         return GPU_FB_FORCED_BLANK;
     if (dispcnt & LAYERS) {
-        // Text BGs only: mode 0, or mode 1 with its affine BG2 off (BG3 does
-        // not exist in mode 1, so an enabled BG3 there stays on the software
-        // path); no OBJ window and no BG mosaic. Sprites (checked against the
-        // OAM by Gpu_PlanFrame), the WIN0/WIN1 rectangles and the colour
-        // effects are drawn (gpu_render.cpp decides per window region whether
-        // the effect is one it can draw exactly).
-        const int mode = dispcnt & 7;
-        if (mode > 1 || (mode == 1 && (dispcnt & (0x400 | 0x800))))
-            return GPU_FB_MODE;
+        // Text BGs, and in mode 1/2 the affine BG2 (the renderer draws it); no
+        // OBJ window and no BG mosaic. Sprites (checked against the OAM by
+        // Gpu_PlanFrame), the WIN0/WIN1 rectangles and the colour effects are
+        // drawn (gpu_render.cpp decides per window region whether the effect is
+        // one it can draw exactly).
         if (dispcnt & OBJWIN)
             return GPU_FB_OBJ_WINDOW;
         for (int bg = 0; bg < 4; bg++)
@@ -175,32 +174,74 @@ bool Gpu_ClassifyBand(const GpuBand *band, uint32_t *backdropAbgr)
     return ClassifyBand(band, backdropAbgr) == GPU_FB_NONE;
 }
 
+static int32_t SignExtend28(uint32_t v)
+{
+    int32_t r = (int32_t)(v & 0x0FFFFFFFu);
+    return (v & 0x08000000u) ? (int32_t)(r | (int32_t)0xF0000000u) : r;
+}
+
+static uint32_t LineReg32(const GpuLineRegs *l, int offset)
+{
+    return (uint32_t)l->io[offset] | ((uint32_t)l->io[offset + 1] << 8) | ((uint32_t)l->io[offset + 2] << 16) |
+           ((uint32_t)l->io[offset + 3] << 24);
+}
+
 bool Gpu_PlanFrame(const GpuSnapshot *snapshot, bool overlay, GpuPlan *plan)
 {
-    enum { MODE_AND_LAYERS = 0x1F07 };
+    static GpuLineRegs lines[GPU_LINES];
 
     plan->bandCount = 0;
     plan->allSupported = false;
     plan->reason = GPU_FB_NO_SNAPSHOT;
     plan->tolerance = GPU_TOLERANCE;
+    plan->affine = false;
     if (!snapshot->valid)
         return false;
-    plan->bandCount = Gpu_BuildBands(snapshot->line, GPU_LINES, plan->band, GPU_MAX_BANDS);
-    plan->tolerance = GPU_TOLERANCE;
+    // The software PPU builds its colours from the palette as it is at the end
+    // of the frame (so every line's backdrop is that palette's entry 0) and
+    // picks the BG mode once, at the start of the frame (captured by
+    // Gpu_SnapshotBegin before any scanline callback runs). GBA modes 1 and 2 are drawn by its
+    // affine path, which also latches the whole DISPCNT for the frame; the other
+    // modes are drawn as text BGs and read DISPCNT (layers, windows, OBJ
+    // mapping) per line. The bands are built from those values, so an HBlank
+    // palette or DISPCNT change draws exactly the inputs the PPU uses.
+    const uint16_t frameBackdrop = (uint16_t)(snapshot->palette[0] | (snapshot->palette[1] << 8));
+    const uint16_t frameDispcnt = snapshot->frameDispcnt;
+    const int frameMode = frameDispcnt & 7;
+    plan->affine = frameMode == 1 || frameMode == 2;
+    for (int y = 0; y < GPU_LINES; y++) {
+        lines[y] = snapshot->line[y];
+        uint16_t dispcnt = (uint16_t)(lines[y].io[0] | (lines[y].io[1] << 8));
+        dispcnt = plan->affine ? frameDispcnt : (uint16_t)((dispcnt & 0xFF40) | (frameDispcnt & 0x00BF));
+        lines[y].io[0] = (uint8_t)dispcnt;
+        lines[y].io[1] = (uint8_t)(dispcnt >> 8);
+        lines[y].backdrop = frameBackdrop;
+    }
+    plan->bandCount = Gpu_BuildBands(lines, GPU_LINES, plan->band, GPU_MAX_BANDS);
     plan->allSupported = !overlay;
     plan->reason = overlay ? GPU_FB_CPU_COMPOSED : GPU_FB_NONE;
-    // The software PPU builds its colours from the palette as it is at the end
-    // of the frame, and latches the mode and layer enables at the start of the
-    // frame (line 0 is recorded before any scanline callback runs). A band
-    // whose own values differ from those (an HBlank palette or DISPCNT change)
-    // is left to the software path rather than drawn from different inputs.
-    const uint16_t frameBackdrop = (uint16_t)(snapshot->palette[0] | (snapshot->palette[1] << 8));
-    const uint16_t frameDispcnt = (uint16_t)(snapshot->line[0].io[0] | (snapshot->line[0].io[1] << 8));
+    if (plan->affine && (frameDispcnt & 0x400)) {
+        int32_t refX = SignExtend28(snapshot->frameRefX);
+        int32_t refY = SignExtend28(snapshot->frameRefY);
+        int32_t prevX = refX, prevY = refY;
+        for (int y = 0; y < GPU_LINES; y++) {
+            const GpuLineRegs *l = &snapshot->line[y];
+            const int32_t rx = SignExtend28(LineReg32(l, 0x28)), ry = SignExtend28(LineReg32(l, 0x2C));
+            if (rx != prevX)
+                refX = rx;
+            if (ry != prevY)
+                refY = ry;
+            prevX = rx;
+            prevY = ry;
+            plan->bg2RefX[y] = refX;
+            plan->bg2RefY[y] = refY;
+            refX += (int16_t)(l->io[0x22] | (l->io[0x23] << 8));
+            refY += (int16_t)(l->io[0x26] | (l->io[0x27] << 8));
+        }
+    }
     for (int i = 0; i < plan->bandCount; i++) {
         GpuBand *band = &plan->band[i];
-        const bool sameInputs = band->regs.backdrop == frameBackdrop &&
-                                (Reg16(band, 0) & MODE_AND_LAYERS) == (frameDispcnt & MODE_AND_LAYERS);
-        int reason = sameInputs ? ClassifyBand(band, &plan->backdrop[i]) : GPU_FB_MIDFRAME;
+        int reason = ClassifyBand(band, &plan->backdrop[i]);
         if (reason == GPU_FB_NONE && (Reg16(band, 0) & 0x1000) && !ObjSupported(snapshot, band))
             reason = GPU_FB_SPRITE_MODE;
         plan->supported[i] = reason == GPU_FB_NONE;
@@ -238,10 +279,12 @@ static uint16_t WindowFlags(const GpuBand *band, int x, int y)
 static bool SpriteOpaque(const GpuSnapshot *snapshot, uint16_t attr0, uint16_t attr1, uint16_t attr2, int w, int h,
                          int dispcnt, int sx, int sy)
 {
-    if (attr1 & 0x1000)
-        sx = w - 1 - sx;
-    if (attr1 & 0x2000)
-        sy = h - 1 - sy;
+    if (!(attr0 & 0x100)) { // affine sprites have no flips (attr1 bits 9..13 are the matrix)
+        if (attr1 & 0x1000)
+            sx = w - 1 - sx;
+        if (attr1 & 0x2000)
+            sy = h - 1 - sy;
+    }
     const bool eight = (attr0 & 0x2000) != 0;
     const int tile = attr2 & 0x3FF, tw = w / 8;
     const int row = sy / 8, col = sx / 8;
@@ -290,12 +333,31 @@ static bool BgOpaque(const GpuSnapshot *snapshot, const GpuBand *band, int bg, i
     return eight ? v != 0 : (((tx & 1) ? v >> 4 : v & 0xF) != 0);
 }
 
+// True when the affine BG2 has an opaque pixel at screen position (x, y).
+static bool AffineBgOpaque(const GpuSnapshot *snapshot, const GpuPlan *plan, const GpuBand *band, int x, int y)
+{
+    const uint16_t cnt = Reg16(band, 0x0C);
+    const int map = 128 << (cnt >> 14);
+    const int pa = (int16_t)Reg16(band, 0x20), pc = (int16_t)Reg16(band, 0x24);
+    int sx = (plan->bg2RefX[y] + pa * x) >> 8, sy = (plan->bg2RefY[y] + pc * x) >> 8;
+
+    if (cnt & 0x2000) {
+        sx &= map - 1;
+        sy &= map - 1;
+    } else if (sx < 0 || sx >= map || sy < 0 || sy >= map) {
+        return false;
+    }
+    const uint32_t mapAddr = (uint32_t)((cnt >> 8) & 0x1F) * 0x800u + (uint32_t)((sy >> 3) * (map >> 3) + (sx >> 3));
+    const uint32_t tile = mapAddr < GPU_VRAM_BYTES ? snapshot->vram[mapAddr] : 0u;
+    const uint32_t addr = (uint32_t)((cnt >> 2) & 3) * 0x4000u + tile * 64u + (uint32_t)((sy & 7) * 8 + (sx & 7));
+    return addr < GPU_VRAM_BYTES && snapshot->vram[addr] != 0;
+}
+
 // Marks the pixels a colour effect can actually change: per pixel, the visible
 // layers (enabled, shown by the window, opaque) are ordered like the PPU does;
 // the top one must be a first target (or a semi-transparent sprite) and, for
 // alpha, the one below a second target; fades need a non-zero EVY. Pixels in a
-// window without the effect flag are exact. Affine sprites are skipped (a frame
-// with one on screen never takes the GPU path).
+// window without the effect flag are exact.
 int Gpu_BlendMask(const GpuSnapshot *snapshot, const GpuPlan *plan, uint8_t *mask)
 {
     static const uint8_t heights[3][4] = { { 8, 16, 32, 64 }, { 8, 8, 16, 32 }, { 16, 32, 32, 64 } };
@@ -327,21 +389,39 @@ int Gpu_BlendMask(const GpuSnapshot *snapshot, const GpuPlan *plan, uint8_t *mas
                 const uint16_t attr0 = (uint16_t)(e[0] | (e[1] << 8)), attr1 = (uint16_t)(e[2] | (e[3] << 8));
                 const uint16_t attr2 = (uint16_t)(e[4] | (e[5] << 8));
                 const int shape = (attr0 >> 14) & 3, gfx = (attr0 >> 10) & 3;
-                if ((attr0 & 0x300) || shape == 3 || gfx == 2)
+                const bool affine = (attr0 & 0x100) != 0;
+                if ((!affine && (attr0 & 0x200)) || shape == 3 || gfx == 2)
                     continue;
                 const int h = heights[shape][(attr1 >> 14) & 3], w = widths[shape][(attr1 >> 14) & 3];
+                const int bw = affine && (attr0 & 0x200) ? w * 2 : w, bh = affine && (attr0 & 0x200) ? h * 2 : h;
+                int pa = 0, pb = 0, pc = 0, pd = 0;
+                if (affine) {
+                    const uint8_t *m = snapshot->oam + ((attr1 >> 9) & 0x1F) * 32;
+                    pa = (int16_t)(m[6] | (m[7] << 8));
+                    pb = (int16_t)(m[14] | (m[15] << 8));
+                    pc = (int16_t)(m[22] | (m[23] << 8));
+                    pd = (int16_t)(m[30] | (m[31] << 8));
+                }
                 int y0 = attr0 & 0xFF, x0 = attr1 & 0x1FF;
                 if (y0 >= GPU_LINES)
                     y0 -= 256;
                 if (x0 >= GPU_PICTURE_WIDTH)
                     x0 -= 512;
-                if (y < y0 || y >= y0 + h)
+                if (y < y0 || y >= y0 + bh)
                     continue;
                 const int prio = (attr2 >> 10) & 3;
-                for (int x = x0 < 0 ? 0 : x0; x < x0 + w && x < GPU_PICTURE_WIDTH; x++) {
+                for (int x = x0 < 0 ? 0 : x0; x < x0 + bw && x < GPU_PICTURE_WIDTH; x++) {
                     if (prio >= objPrio[x] || !(WindowFlags(band, x, y) & 0x10))
                         continue;
-                    if (SpriteOpaque(snapshot, attr0, attr1, attr2, w, h, dispcnt, x - x0, y - y0)) {
+                    int sx = x - x0, sy = y - y0;
+                    if (affine) {
+                        const int rx = sx - bw / 2, ry = sy - bh / 2;
+                        sx = ((pa * rx + pb * ry) >> 8) + w / 2;
+                        sy = ((pc * rx + pd * ry) >> 8) + h / 2;
+                        if (sx < 0 || sx >= w || sy < 0 || sy >= h)
+                            continue;
+                    }
+                    if (SpriteOpaque(snapshot, attr0, attr1, attr2, w, h, dispcnt, sx, sy)) {
                         objPrio[x] = (uint8_t)prio;
                         objSemi[x] = gfx == 1;
                     }
@@ -356,8 +436,12 @@ int Gpu_BlendMask(const GpuSnapshot *snapshot, const GpuPlan *plan, uint8_t *mas
                 for (int l = 0; l < 5; l++) {
                     int key;
                     if (l < 4) {
-                        if (!(dispcnt & (0x100 << l)) || !(flags & (1 << l)) ||
-                            !BgOpaque(snapshot, band, l, x, y))
+                        if (!(dispcnt & (0x100 << l)) || !(flags & (1 << l)))
+                            continue;
+                        if (plan->affine && l == 3)
+                            continue; // the PPU draws nothing for BG3 in the affine modes
+                        if (!(plan->affine && l == 2 ? AffineBgOpaque(snapshot, plan, band, x, y)
+                                                     : BgOpaque(snapshot, band, l, x, y)))
                             continue;
                         key = (Reg16(band, 0x08 + l * 2) & 3) * 8 + 1 + l;
                     } else {

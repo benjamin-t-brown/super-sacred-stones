@@ -48,6 +48,10 @@ typedef struct {
 typedef struct {
     bool valid; // all 160 lines and the end-of-frame memory were captured
     int linesSeen;
+    // DISPCNT and the BG2 reference points as they are when the frame starts,
+    // before any scanline callback: the software PPU latches them there.
+    uint16_t frameDispcnt;
+    uint32_t frameRefX, frameRefY;
     GpuLineRegs line[GPU_LINES];
     uint8_t vram[GPU_VRAM_BYTES];
     uint8_t palette[GPU_PALETTE_BYTES];
@@ -62,13 +66,11 @@ enum {
     GPU_FB_NONE,
     GPU_FB_NO_SNAPSHOT,     // no scanned frame (forced blank before the scan)
     GPU_FB_CPU_COMPOSED,    // host overlays (unit panel, pillars, battle readout)
-    GPU_FB_MIDFRAME,        // an HBlank palette or DISPCNT change
     GPU_FB_FORCED_BLANK,
-    GPU_FB_MODE,            // bitmap or affine BG mode / affine BG enabled
     GPU_FB_OBJ_WINDOW,
     GPU_FB_COLOR_EFFECT,    // blending or a fade that changes pixels
     GPU_FB_BG_MOSAIC,
-    GPU_FB_SPRITE_MODE,     // affine, double-size, semi-transparent or mosaic sprite
+    GPU_FB_SPRITE_MODE,     // OBJ-window or mosaic sprite
     GPU_FB_SPRITE_ORDER,    // overlapping sprites in the PPU's priority quirk
     GPU_FB_RENDERER,        // an SDL call failed
     GPU_FB_COUNT,
@@ -84,6 +86,15 @@ typedef struct {
     bool allSupported; // every band is drawn by the GPU path
     int reason;        // GPU_FB_*: why not (the first band that is not supported)
     int tolerance;     // the oracle's per-channel tolerance outside colour-effect pixels (GPU_TOLERANCE)
+    // The software PPU draws GBA modes 1 and 2 with BG2 as an affine map (BG3
+    // draws nothing) and latches DISPCNT once for the frame; in mode 0 (and the
+    // bitmap modes, which it draws as mode 0) DISPCNT is per line. The bands'
+    // `regs` are normalised to exactly what the PPU uses: that DISPCNT and the
+    // end-of-frame palette's backdrop.
+    bool affine;
+    // BG2's internal reference point (1/256 texel) at the start of each line, as
+    // the PPU accumulates it (a changed BG2X/BG2Y register reloads it, PB/PD advance it).
+    int32_t bg2RefX[GPU_LINES], bg2RefY[GPU_LINES];
 } GpuPlan;
 
 typedef struct {
@@ -103,7 +114,7 @@ typedef struct {
 // ---- snapshot (called by port/src/frame.c) ---------------------------------
 void Gpu_SnapshotSetEnabled(bool enabled);
 bool Gpu_SnapshotEnabled(void);
-void Gpu_SnapshotBegin(void);
+void Gpu_SnapshotBegin(const uint8_t *io);
 void Gpu_SnapshotLine(int line, const uint8_t *io, const uint8_t *palette);
 void Gpu_SnapshotObjTint(const bool *tinted); // 128 entries, this frame
 void Gpu_SnapshotEnd(const uint8_t *vram, const uint8_t *palette, const uint8_t *oam);
@@ -112,9 +123,9 @@ const GpuSnapshot *Gpu_Snapshot(void);
 // ---- bands and classifier ---------------------------------------------------
 // Groups consecutive lines with identical registers; returns the band count.
 int Gpu_BuildBands(const GpuLineRegs *lines, int lineCount, GpuBand *out, int maxBands);
-// True when the GPU path may draw this band: the backdrop colour alone, or mode 0
-// (or mode 1 without BG2) with text BGs, plus (Gpu_PlanFrame) regular and
-// semi-transparent sprites, WIN0/WIN1 and colour effects (no affine or OBJ-window
+// True when the GPU path may draw this band: the backdrop colour alone, or
+// text BGs and (mode 1/2) the affine BG2, plus (Gpu_PlanFrame) regular, affine and
+// semi-transparent sprites, WIN0/WIN1 and colour effects (no OBJ-window
 // sprites, no OBJ window, no mosaic). The effect itself is checked by the renderer,
 // per window region (GPU_FB_COLOR_EFFECT when it cannot draw it exactly). Fills
 // `*backdropAbgr`.

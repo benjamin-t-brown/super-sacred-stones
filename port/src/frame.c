@@ -219,7 +219,7 @@ void Port_RunFrame(void)
     // snapshot is recorded alongside: per-line registers in PreLine(), the
     // memory at the end of the frame.
     if (Gpu_SnapshotEnabled())
-        Gpu_SnapshotBegin();
+        Gpu_SnapshotBegin(gPortIo);
 #if defined(__vita__) && defined(FE8_VITA_TEST)
     if (Harness_Active() && !Harness_CapturePending() && !Port_HostScenarioPaced()) {
         // Hardware scenarios run unpaced: keep scanline timing/IRQs but skip

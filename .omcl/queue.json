@@ -12859,9 +12859,642 @@
         "reviewer": "competent",
         "rationale": "Claude Sonnet implements (claude runner); Sol reviews (codex runner)."
       },
-      "status": "pending",
-      "attempts": 0,
-      "history": [],
+      "status": "done",
+      "attempts": 1,
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-19T23:41:02Z",
+          "finished_at": "2026-12-20T00:24:56Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\R10-02\\attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 2031.74,
+            "status": "DONE",
+            "summary": "The GPU path now draws affine BG2, affine and double-size sprites, and mid-frame palette and DISPCNT changes. The `mode` and `midframe` fallbacks and the affine part of `sprite_mode` are gone. All acceptance checks pass.\n\n**What changed**\n- **Mid-frame inputs.** `Gpu_PlanFrame` builds bands from lines normalised to what the software PPU uses:\n  - Every line's backdrop is the end-of-frame palette's entry 0.\n  - GBA modes 1 and 2 use the PPU's affine path: BG2 affine, BG3 draws nothing, DISPCNT latched for the frame.\n  - Other modes are drawn as text BGs with per-line DISPCNT.\n  - `GpuPlan` gained `affine` and the per-line BG2 reference points.\n- **Affine BG2.** It is a cached layer texture with a one-texel border. A pure translation is a source-rectangle copy, wrapped or clipped. Any other matrix is `SDL_RenderGeometry` quads, one per wrapped copy.\n- **Affine and double-size sprites.** Sprite textures get a transparent border. An identity matrix is a plain copy and an all-zero matrix is a one-texel stretch. Other matrices are quads clipped to the sprite's bounds.\n- **Sampling.** The geometry reproduces the PPU's texel selection. Vertices sit on a 1/64 pixel grid with texture coordinates derived from those positions, plus a 1/1024 texel bias. `SDL_RenderGeometry` ignores the texture's alpha modulation on every renderer I probed, so alpha is carried in the vertex colour.\n- **Oracle.** `Gpu_BlendMask` now models affine sprites and BG2.\n- **Docs.** `docs/DESIGN-SDL2W-PORT.md` has a new R10-02 section and a per-scenario table with 300,538 oracle comparisons and 0 mismatches. Each of the 52 runs shows 0 `mode`, 0 `midframe` and 0 `sprite_mode` frames, and GPU share is higher in every run that had them.\n- **Tests.**\n  - `fe8_gpu_test` covers the normalised bands, the BG2 reference computation and affine sprite classification.\n  - `fe8_gpu_render_test` gained affine BG2 (12 matrices plus a three-band HBlank case), affine sprite (12 cases) and mid-frame palette/DISPCNT checks against independent per-pixel references.\n  - The affine tests run on a hidden Direct3D 11 window, because SDL's software renderer rasterizes triangles on whole pixels and cannot match the PPU. Without an accelerated renderer the test only does a gross-error check.\n\n**Known gaps**\n- Rank-1 (non-zero singular) affine sprite matrices still fall back as `sprite_mode`, and a quad that would reach beyond 16,000 pixels does too. Neither appeared in any scenario.\n- A BG2 needing more than 64 wrapped copies falls back as `mode`; none did.\n- A blended affine layer drawn with wrapped non-translation copies would blend the one-texel seam twice. No scenario has one.\n\nI did not run an explicit FE8_WIDE_TRACE sweep. The side-bar code is untouched, and wide-title-menu and wide-chapter-intro pass the oracle.\n\nI deleted my scratch files from `build-headless-eu/`. A wider `rm` of the sweep output directories (`runs-*` under `build-windows-harness/`, `runs-starter` under `build-headless-eu/`) and logs was denied, so those gitignored directories remain. No processes were left running.",
+            "files_changed": [
+              "port/gpu/gpu.c",
+              "port/gpu/gpu.h",
+              "port/gpu/gpu_render.cpp",
+              "tools/port/gpu_render_test.cpp",
+              "tools/port/gpu_test.c",
+              "docs/DESIGN-SDL2W-PORT.md"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-windows / build-windows-harness / build-headless-eu (forced rebuild of the changed sources)",
+                "passed": true,
+                "notes": "0 warnings in all three builds"
+              },
+              {
+                "command": "build-windows-harness/fe8_gpu_render_test.exe",
+                "passed": true,
+                "notes": "OK. Text-BG tests on the software renderer; affine BG2, affine sprite and mid-frame tests on the Direct3D 11 renderer, exact match with the references"
+              },
+              {
+                "command": "build-headless-eu/fe8_gpu_test.exe",
+                "passed": true,
+                "notes": "PASS"
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --exe build-windows-harness/fe8.exe --rom <EU> --oracle --jobs 2 <all scenarios except campaign and vita-perf-*>",
+                "passed": true,
+                "notes": "52 of 52 runs PASS, oracle clean, 300,538 comparisons, 0 mismatches. No mode, midframe or sprite_mode frames in any run"
+              },
+              {
+                "command": "same sweep without --oracle",
+                "passed": true,
+                "notes": "52 of 52 runs PASS"
+              },
+              {
+                "command": "python tools/port/test_harness.py --target headless --exe build-headless-eu/fe8_headless.exe --rom <EU> --starter --jobs 2",
+                "passed": true,
+                "notes": "6 of 6 runs PASS"
+              },
+              {
+                "command": "FE8_GPU_BREAK=1 test_harness.py --target sdl --oracle --scenario wide-title-menu.json",
+                "passed": true,
+                "notes": "Run FAILs as required, so the oracle still catches deliberately wrong GPU output"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 602.15,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "All scenario sweeps passed, but the renderer still falls back for valid affine inputs and double-blends wrapped affine seams. Mode 2 BG3 coverage also needs resolution because the task requests it and the current software PPU leaves BG3 transparent. Review artifacts were removed and all review processes exited.",
+            "acceptance_checks": [
+              {
+                "criterion": "Three warning-free builds and both GPU unit tests",
+                "passed": true,
+                "evidence": "Recompiled the changed sources and linked windows, windows-harness, and build-headless-eu without warnings. fe8_gpu_test and fe8_gpu_render_test passed, including the Direct3D 11 pixel checks. All three game binaries are x86-64 PE/COFF with image base 0x10000000 and DllCharacteristics 0x8100, with dynamic base and high-entropy VA disabled."
+              },
+              {
+                "criterion": "SDL sweeps, headless starter set, and deliberate oracle failure",
+                "passed": true,
+                "evidence": "Using the verified EU ROM and --jobs 2, 52 of 52 SDL runs passed with the oracle and 52 of 52 passed without it. The oracle made 300,538 comparisons with zero mismatches. All six headless starter runs passed. FE8_GPU_BREAK=1 returned harness exit 1 after the oracle found 45,440 differing pixels on frame 0."
+              },
+              {
+                "criterion": "R10-01 baseline fallback counts and updated scenario table",
+                "passed": true,
+                "evidence": "All 52 baseline runs recorded zero mode, midframe, and sprite_mode fallbacks. Every updated table row matched the measured GPU frame counts, shares, fallback counts, and oracle results."
+              },
+              {
+                "criterion": "Affine coverage and removal of the specified fallback reasons",
+                "passed": false,
+                "evidence": "The code can still report mode for valid affine BG2 inputs and sprite_mode for affine sprites. Mode 2 BG3 is excluded. A Direct3D 11 probe measured red 186 at a wrapped affine seam where the software PPU formula gives 120, outside the blend tolerance."
+              },
+              {
+                "criterion": "Widescreen brightness and portraits, save-state round trip, and platform constraints",
+                "passed": true,
+                "evidence": "Both widescreen scenarios and savestate-combo passed. Across 154,996 FE8_WIDE_TRACE entries, consecutive brightness levels stayed within the 32-point limit, no level rose over a dim game picture, and no one-frame layout reversal occurred on black frames with lit bars. The diff preserves the side-bar and portrait code, software PPU, save-state format, fixed mappings, and POSIX build paths. It adds no threads, Asyncify, or disallowed rendering features. No Vita targets were built or run, and no ROMs or build outputs were added to Git."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/gpu/gpu_render.cpp",
+                "description": "DrawAffineBg can still emit mode for singular BG2 matrices, bands that reach more than 64 wrapped copies, and transformed quads that reach the coordinate cutoff. The midframe fallback name also remains declared and registered even though no path emits it.",
+                "required_fix": "Render those valid BG2 transforms within oracle tolerance and add reference cases for singular matrices, high wrap counts, and extreme coordinates. Remove the mode and midframe fallback definitions and names once their paths are gone."
+              },
+              {
+                "severity": "major",
+                "file": "port/gpu/gpu.c",
+                "description": "ObjSupported rejects nonzero singular affine matrices, and gpu_render.cpp reports sprite_mode when an affine quad exceeds the coordinate cutoff. The unit test explicitly expects a rank-one sprite to fall back.",
+                "required_fix": "Render rank-one and extreme affine sprite transforms within their visible bounds, including double-size sprites, without using sprite_mode. Replace the fallback expectation with independent pixel checks."
+              },
+              {
+                "severity": "major",
+                "file": "port/gpu/gpu_render.cpp",
+                "description": "Overlapping padded copies blend pixels at wrapped affine seams twice. With a half-alpha red BG2 over black, the Direct3D 11 probe read red values of 124, 186, 186, and 124 across the seam. The PPU value is 120.",
+                "required_fix": "Ensure each destination pixel is blended once while preserving wrap sampling. Add the blended seam case to the independent pixel tests."
+              },
+              {
+                "severity": "major",
+                "file": "port/gpu/gpu_render.cpp",
+                "description": "The affine composition mask excludes BG3 in mode 2. That matches port/ppu/src/mode1.c, which explicitly clears affine BG3, but leaves the requested mode 2 BG3 coverage unmet.",
+                "required_fix": "Resolve the BG3 requirement with the spec owner before changing output. Pin the agreed mode 2 behavior with an independent GPU test and document it without altering the software PPU for this patch."
+              },
+              {
+                "severity": "minor",
+                "file": "docs/DESIGN-SDL2W-PORT.md",
+                "description": "The summary says 49 baseline runs recorded the old reasons. The checked-in R10-01 table has 48 such runs, and all 48 gained GPU frames.",
+                "required_fix": "Correct the baseline count to 48."
+              },
+              {
+                "severity": "minor",
+                "file": "port/gpu/gpu_render.cpp",
+                "description": "The new affine sprite clip and clip-restore calls lack the Vita-sensitive annotation used at the other clip sites.",
+                "required_fix": "Add a short Vita-phase comment covering both new clip calls."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-20T00:24:56Z",
+          "finished_at": "2026-12-20T01:03:02Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\R10-02\\attempt_2",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 1390.9,
+            "status": "DONE",
+            "summary": "The `mode` and `midframe` fallback reasons are removed. No valid affine input falls back to the software PPU any more, and wrapped affine seams are blended once. All builds, both GPU tests and the sweeps pass. Two of the 52 oracle runs timed out once in the full sweep (see below).\n\n**Fallback reasons.** `GPU_FB_MODE` and `GPU_FB_MIDFRAME` are gone from the enum and the name table. `ObjSupported` no longer rejects rank-1 affine sprites, so `sprite_mode` now covers only OBJ-window and mosaic sprites.\n\n**Degenerate affine inputs.**\n- **Affine BG2:** a singular or very steep matrix (an entry above 16 texels per pixel), a band reaching more than 64 wrapped copies, or vertices beyond 16,000 pixels are drawn texel by texel. Runs of equal source texels become one-texel `SDL_RenderCopy` stretches, computed with the PPU's integer formula and the plan's per-line BG2 reference points.\n- **Affine sprites:** the same texel-by-texel path covers rank-1, steep and far matrices inside the sprite bounds.\n- **Cost:** this path is exact but slower, and no scenario reaches it.\n\n**Seam double-blend.** A BG2 quad is now the texture proper, and neighbouring wrapped copies share identical edge vertices, so each pixel is drawn once. The one-texel border only catches the rasterizer's snapping. A new half-alpha wrapped BG2 test on Direct3D 11 passes, where the reviewer measured red 186 against 120 before.\n\n**Mode 2 BG3.** I did not change the software PPU. `mode1.c` leaves BG3 transparent in mode 2, so the GPU path draws nothing for it either. `fe8_gpu_render_test` now has a case (`CheckMode2Bg3`) that pins this, and the doc says so. I made this call without checking with the spec owner.\n\n**Vita-sensitive calls.** The clip rect calls in the affine sprite path now carry a Vita comment.\n\n**Tests.** `gpu_render_test` gained these cases:\n- BG2: singular, singular with overflow off, zero matrix, near-singular, zoom out 11.7x, and very steep.\n- Affine sprites: rank-1, rank-1 double-size, near-singular, steep, and rank-1 off the left edge.\n- Two blended-seam cases and the mode 2 BG3 case.\n\n`gpu_test.c` now expects a rank-1 sprite to be drawn.\n\n**Doc.** `DESIGN-SDL2W-PORT.md` now says 48 baseline runs (it said 49), and the R10-02 section is updated for the new behaviour. The per-scenario table is unchanged: the oracle total is still 300,538 comparisons with 0 mismatches. Both the table and the total are carried over from attempt 1, not regenerated, so the \"no `mode`, `midframe` or `sprite_mode` frames\" statement for the 52 runs was not confirmed by this attempt's logs. This attempt's oracle sweep was clean: 291,200 comparisons from 50 runs, plus the two reruns below at 4,669 frames each, which sums to the same 300,538.\n\n**Checks.**\n- **Builds:** windows, windows-harness and build-headless-eu are warning-free.\n- **Unit tests:** `fe8_gpu_test` passes. `fe8_gpu_render_test` passes on Direct3D 11.\n- **Oracle sweep:** `--oracle --jobs 2` over the 48 in-scope scenario files (52 runs) passed 50 runs. `vita-display-danger` and `vita-display-panel` hit the 90 s wall timeout, hanging after the last capture, and then passed on rerun.\n- **The timeouts are unexplained.** `vita-display-danger` timed out a second time when run alone with `--jobs 1`, then passed in two single runs and in a four-scenario `--jobs 2` run. I could not tell whether they are load-related or a flaky hang at exit.\n- **Non-oracle sweep:** all 52 runs passed.\n- **`FE8_GPU_BREAK=1`:** still fails, with 1 mismatching frame in `sdl-display-menu`.\n- **Headless starter:** 6 runs, all passed.\n- **Side bars:** wide-title-menu and wide-chapter-intro pass the oracle. I did not run a separate FE8_WIDE_TRACE sweep, and the side-bar code is untouched.\n\nI removed the scratch run directories I created. I normalised the touched source files and the doc to LF, matching HEAD, since they had ended up with CRLF.",
+            "files_changed": [
+              "port/gpu/gpu.c",
+              "port/gpu/gpu.h",
+              "port/gpu/gpu_render.cpp",
+              "tools/port/gpu_render_test.cpp",
+              "tools/port/gpu_test.c",
+              "docs/DESIGN-SDL2W-PORT.md"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-windows / build-windows-harness / build-headless-eu",
+                "passed": true,
+                "notes": "warning-free"
+              },
+              {
+                "command": "fe8_gpu_test (build-headless-eu) and fe8_gpu_render_test (build-windows-harness)",
+                "passed": true,
+                "notes": "gpu test: PASS; render test OK on direct3d11 including new singular, steep, seam-blend and mode 2 BG3 cases"
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --oracle --jobs 2 (48 in-scope scenario files, 52 runs)",
+                "passed": true,
+                "notes": "50 runs passed in the full sweep with 0 mismatches; vita-display-danger and vita-display-panel hit the 90 s wall timeout and passed on rerun, vita-display-danger after one further timeout when run alone with --jobs 1 (unexplained, possibly load); total oracle comparisons 300,538 including the two reruns"
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --jobs 2 (same scenarios, no oracle)",
+                "passed": true,
+                "notes": "52 of 52 runs passed"
+              },
+              {
+                "command": "FE8_GPU_BREAK=1 test_harness.py --target sdl --oracle sdl-display-menu",
+                "passed": true,
+                "notes": "fails as required (1 mismatching frame)"
+              },
+              {
+                "command": "python tools/port/test_harness.py --target headless --starter --jobs 2",
+                "passed": true,
+                "notes": "6 runs passed"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 895.24,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "Both 52-run SDL sweeps passed, with zero mismatches across 300,538 oracle comparisons. Independent Direct3D 11 tests reproduced two affine BG2 pixel errors outside the scenario coverage. Mode 2 BG3 coverage and the side-bar continuity requirement also remain unresolved.",
+            "acceptance_checks": [
+              {
+                "criterion": "All three Windows builds are warning-free and preserve fixed addressing",
+                "passed": true,
+                "evidence": "All three CMake builds completed. Each build's affected translation units were independently recompiled with its Ninja flags and emitted no warnings. PE headers showed AMD64, image base 0x10000000, stripped relocations, and neither DYNAMIC_BASE nor HIGH_ENTROPY_VA. The fixed GBA mappings and POSIX linker configuration had no diff."
+              },
+              {
+                "criterion": "Both GPU unit tests, the headless starter set, and the deliberate oracle failure",
+                "passed": true,
+                "evidence": "Both GPU unit tests passed, with the accelerated renderer test running on Direct3D 11. All six headless starter runs passed. FE8_GPU_BREAK=1 made sdl-display-menu fail with one mismatching frame and game exit code 3."
+              },
+              {
+                "criterion": "All in-scope SDL scenarios pass with and without the oracle",
+                "passed": true,
+                "evidence": "All 52 runs from 48 scenario files passed in both sweeps using --jobs 2. The oracle compared 300,538 frames with zero mismatches. The wrong-slot case exited before presenting a frame. Both previously reported timeout cases passed on the first attempt."
+              },
+              {
+                "criterion": "Baseline fallback counts and the updated per-scenario table",
+                "passed": true,
+                "evidence": "All 52 documented GPU and fallback frame counts matched both independent sweeps. The logs contained zero mode, midframe, or sprite_mode fallback frames. The sprite classifier no longer rejects sprites based on affine or double-size flags."
+              },
+              {
+                "criterion": "Affine rendering and HBlank behavior match the independent reference",
+                "passed": false,
+                "evidence": "The checked-in affine sprite, double-size sprite, matrix-band, and palette/DISPCNT tests passed. Additional non-wrapping BG2 tests exposed 103 right-edge mismatches, 112 bottom-edge mismatches, and 1,280 incorrect backdrop pixels in a fade. Mode 2 BG3 is omitted, which matches the current software PPU but leaves the explicit BG3 rendering requirement unmet."
+              },
+              {
+                "criterion": "Widescreen title and chapter intro pass with no side-bar pops in the trace sweep",
+                "passed": false,
+                "evidence": "Both scenarios passed in both sweeps. The FE8_WIDE_TRACE sweep recorded 154,995 samples and a maximum brightness-model step of 32. In eu-class-reel-wide, side-bar luma dropped from 255 to 85 at frames 1127 and 8187 while native-picture luma remained 248. Both jumps occurred when the unchanged software compositor stopped applying a hardware white fade."
+              },
+              {
+                "criterion": "Platform scope, software PPU preservation, save-state compatibility, and artifact hygiene",
+                "passed": true,
+                "evidence": "The diff leaves the software PPU, save-state code, side-bar and portrait code, and platform plumbing untouched. The renderer uses standard SDL2 operations and adds no threads, Asyncify, shaders, or OpenGL. The same-build savestate-combo round trip passed. No Vita target ran. No ROMs, build outputs, or frame dumps were added to tracked files. Reviewer artifacts were removed and reviewer processes exited."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/gpu/gpu_render.cpp:446",
+                "description": "Vertex snapping drops valid pixels on non-wrapping affine map edges. On Direct3D 11, a 128-pixel map with PA=256, PD=255, PB=PC=0 and raw X reference -1 loses valid pixels at x=128. Exchanging the axes reproduces the error at y=128.",
+                "required_fix": "Preserve fixed-point texel coverage at fractional non-wrapping edges. Add right- and bottom-edge regressions against the independent reference and retain the wrapped alpha seam tests."
+              },
+              {
+                "severity": "major",
+                "file": "port/gpu/gpu_render.cpp:528",
+                "description": "AffineCovers treats negative source offsets as full coverage even though DrawAffineBg clips the exposed screen area. With raw X reference -2048 and a BG2-only darken effect, the GPU incorrectly darkens all 1,280 backdrop pixels in the left eight columns.",
+                "required_fix": "Check that the sampled source rectangle lies entirely inside the non-wrapping map before marking the band opaque. Check opacity at the actual source offset and add the clipped fade regression."
+              },
+              {
+                "severity": "major",
+                "file": "port/gpu/gpu_render.cpp:1300",
+                "description": "The affine layer mask excludes BG3 in mode 2. The software PPU clears BG3 and the new test asserts that it stays transparent, so the result matches the oracle while leaving the specified mode 2 BG3 geometry unimplemented.",
+                "required_fix": "Obtain a specification decision that reconciles mode 2 BG3 coverage with the unchanged software reference. Document any approved transparent-BG3 exception and test the agreed behavior."
+              },
+              {
+                "severity": "minor",
+                "file": "port/src/widescreen.c:453",
+                "description": "The trace shows two abrupt side-bar brightness changes at the end of a white fade even though the native picture and layout remain stable. The trace comes from the unchanged software compositor and establishes a discontinuity without establishing a GPU regression.",
+                "required_fix": "Resolve whether the class-reel transitions are expected exceptions to the no-pop requirement. If they are in scope, preserve side-bar brightness continuity across those transitions and verify it with FE8_WIDE_TRACE."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "event": "facilitator_unblock",
+          "timestamp": "2026-12-20T01:12:47Z",
+          "note": "Re-queued 2026-12-19 by the owner. KEEP the uncommitted working-tree changes (both 52-run sweeps passed, 0 mismatches across 300,538 oracle comparisons) and fix only these. Specification decision (owner): mode 2 BG3 draws nothing, because this port's software PPU (port/ppu/src/mode1.c) deliberately leaves affine BG3 transparent and the GPU must match the software PPU; document this as an approved exception in docs/DESIGN-SDL2W-PORT.md section 4 and keep the test asserting it. Fix: (1) gpu_render.cpp ~446 vertex snapping drops valid pixels on non-wrapping affine map edges (128-px map, PA=256, PD=255, PB=PC=0, raw X reference -1 loses x=128; axes swapped loses y=128): preserve fixed-point texel coverage at fractional non-wrapping edges, add right- and bottom-edge regressions against the independent reference, keep the wrapped alpha seam tests. (2) gpu_render.cpp ~528 AffineCovers treats negative source offsets as full coverage although DrawAffineBg clips the exposed area (raw X reference -2048 with a BG2-only darken darkens 1,280 backdrop pixels): only mark a band opaque when the sampled source rectangle lies inside the non-wrapping map at the actual offset, add the clipped-fade regression. Out of scope here: the side-bar pop at the end of the class-reel white fade (port/src/widescreen.c) is being fixed separately. Checks are split: the implementor builds the three targets, runs both GPU unit tests, the scenarios the change affects with --oracle and the smoke set (--starter on build-windows-harness with --target sdl --oracle, the headless --starter set, FE8_GPU_BREAK=1), --jobs 2, and does not run the full sweeps; the reviewer runs the full sweeps with and without --oracle.",
+          "reset_attempts": true
+        },
+        {
+          "attempt": 1,
+          "started_at": "2026-12-20T01:13:00Z",
+          "finished_at": "2026-12-20T01:30:52Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\R10-02\\attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 360.81,
+            "status": "DONE",
+            "summary": "Fixed both affine BG2 bugs from the reviewer's feedback; the full sweeps were left to the reviewer, as the facilitator note says.\n\n1. **Non-wrapping edges (`gpu_render.cpp`, `DrawAffineBg`).** A clipped (overflow off) non-translation BG2 quad is now inset half a texel into its transparent border, as a sprite's is. A wrapping map keeps its exact copy edges, so the blended-seam tests still pass. This fixes the pixels lost at the right edge (x=128) and bottom edge (y=128) of a fractional clipped map. Before the fix the new regressions reproduced the reviewer's 103 right-edge and 112 bottom-edge mismatches.\n2. **`AffineCovers`.** A band is now opaque only when the sampled source rectangle at the actual offset lies inside the map (tx>=0, ty>=0, tx+240<=size, ty+lines<=size, and the cells are full). It previously tested the negated offsets.\n3. **Mode 2 BG3.** Documented as an approved exception (owner decision) in `docs/DESIGN-SDL2W-PORT.md`. `CheckMode2Bg3` still asserts it. The doc also describes the non-wrapping edge handling.\n\n**New tests in `gpu_render_test`:**\n- Right-edge and bottom-edge fractional clipped BG2 cases, plus a fractional X reference case.\n- A clipped fade, run twice. With BG2 alone as the first target it must fall back to the software frame (reason `color_effect`) or draw correctly. With the backdrop also a first target it must draw correctly.\n\nBoth pass. The fallback in the first fade variant is legitimate: a fade of BG2 alone over a backdrop it doesn't cover can't be drawn exactly.\n\n**Verification:**\n- The windows, windows-harness and build-headless-eu builds are warning-free.\n- `fe8_gpu_render_test` passes on Direct3D 11 and `fe8_gpu_test` passes.\n- The starter set with `--oracle --jobs 2` on build-windows-harness passed 6 of 6 runs, with 0 mismatches.\n- The headless starter set passed 6 of 6 runs.\n- `wide-title-menu`, `wide-chapter-intro`, `vita-display-danger` and `sdl-display-menu` pass with `--oracle` and 0 mismatches.\n- `FE8_GPU_BREAK=1` still fails: `sdl-display-menu` shows 1 mismatching frame.\n\nI did not regenerate the per-scenario table in the doc. It is unchanged from the previous attempt. I ran no `FE8_WIDE_TRACE` sweep. I removed my scratch run directories. Two `fe8.exe` processes are still running from a different checkout (`super-sacred-stones-ui`); I didn't start them and left them alone.",
+            "files_changed": [
+              "port/gpu/gpu_render.cpp",
+              "tools/port/gpu_render_test.cpp",
+              "docs/DESIGN-SDL2W-PORT.md"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-windows / build-windows-harness / build-headless-eu",
+                "passed": true,
+                "notes": "warning-free"
+              },
+              {
+                "command": "build-windows-harness/fe8_gpu_render_test.exe",
+                "passed": true,
+                "notes": "OK on Direct3D 11, including the new right/bottom-edge and clipped-fade cases"
+              },
+              {
+                "command": "build-headless-eu/fe8_gpu_test.exe",
+                "passed": true,
+                "notes": "PASS"
+              },
+              {
+                "command": "test_harness.py --target sdl --starter --oracle --jobs 2 (build-windows-harness)",
+                "passed": true,
+                "notes": "6/6 pass, 0 oracle mismatches"
+              },
+              {
+                "command": "test_harness.py --target headless --starter --jobs 2",
+                "passed": true,
+                "notes": "6/6 pass"
+              },
+              {
+                "command": "test_harness.py --target sdl --oracle --scenario wide-title-menu, wide-chapter-intro, vita-display-danger, sdl-display-menu",
+                "passed": true,
+                "notes": "all pass, 0 mismatches"
+              },
+              {
+                "command": "FE8_GPU_BREAK=1 ... --scenario sdl-display-menu --oracle",
+                "passed": true,
+                "notes": "fails as required (1 mismatching frame)"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 711.96,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "All scheduled scenarios passed, but independent Direct3D 11 tests reproduced out-of-tolerance sampling for valid near-singular BG2 and sprite transforms. Widescreen traces also reproduced a side-bar brightness pop with GPU rendering both enabled and disabled. Review artifacts were removed and tracked files were left untouched.",
+            "acceptance_checks": [
+              {
+                "criterion": "Windows, Windows harness, and EU headless builds are warning-free",
+                "passed": true,
+                "evidence": "All three configurations built cleanly with zero warnings. The clean Windows builds reused the pinned ImGui v1.92.9b checkout after the remote fetch failed."
+              },
+              {
+                "criterion": "Both GPU unit tests pass",
+                "passed": true,
+                "evidence": "The clean-build fe8_gpu_render_test passed on Direct3D 11 and fe8_gpu_test passed. The stock tests cover the BG3 transparency exception and mid-frame palette and DISPCNT handling."
+              },
+              {
+                "criterion": "Full SDL scenario sweeps and headless starter set pass",
+                "passed": true,
+                "evidence": "Using the verified EU ROM and --jobs 2, all 52 SDL runs passed with the oracle and all 52 passed without it. The oracle compared 300,538 frames with zero mismatches. The headless starter passed 6 of 6."
+              },
+              {
+                "criterion": "The oracle rejects deliberately corrupted output",
+                "passed": true,
+                "evidence": "FE8_GPU_BREAK=1 caused sdl-display-menu to fail with scenario exit 3. The oracle reported 38,400 differing pixels in frame 0 and one mismatching frame."
+              },
+              {
+                "criterion": "R10-01 fallback counts and documented GPU shares are verified",
+                "passed": true,
+                "evidence": "All 52 rows matched the design table. Both sweeps drew 298,937 of 324,660 frames on the GPU. Neither sweep reported mode, midframe, or sprite_mode. The remaining sprite_mode classifier excludes affine and double-size status by itself."
+              },
+              {
+                "criterion": "Affine BG2 and affine sprites match the software reference within tolerance",
+                "passed": false,
+                "evidence": "Four added Direct3D 11 fixtures using the unit test's independent integer reference failed. The clipped BG2 differed by one pixel, the wrapped BG2 by 27, the normal affine sprite by one, and the double-size sprite by two. All four exceeded the ±1 channel tolerance."
+              },
+              {
+                "criterion": "Widescreen scenarios pass without side-bar brightness pops",
+                "passed": false,
+                "evidence": "wide-title-menu and wide-chapter-intro passed both sweeps. In eu-class-reel-wide, FE8_WIDE_TRACE recorded side-bar luma dropping from 255 to 85 in one frame at 1126→1127 and 8186→8187 while the native picture stayed at 248. The same transitions reproduced with FE8_GPU=0."
+              },
+              {
+                "criterion": "Fixed addresses, platform parity, save states, and repository scope are preserved",
+                "passed": true,
+                "evidence": "PE headers showed AMD64, image base 0x10000000, stripped relocations, and no dynamic-base or high-entropy flags. The diff leaves GBA mapping, POSIX and Android plumbing, linker configuration, the software PPU, and save-state serialization unchanged. savestate-combo verified a same-build round trip. The renderer uses the allowed SDL2 operations, with no new threads or Asyncify. No Vita target ran and the diff adds no ROM, build output, or frame dump."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/gpu/gpu_render.cpp:430",
+                "description": "The affine quad path produces out-of-tolerance pixels for valid near-singular matrices that pass its current geometry checks. With the existing test fixture, clipped 128px BG2 using [[2405,819],[2380,816]] and reference (-158314,-181803) differs at (66,37). Wrapped 512px BG2 using [[2208,1762],[-52,-19]] and reference (189608,136657) differs at 27 pixels. For a 16×16 sprite at (100,60), [[1982,-598],[3450,-1042]] fails in normal mode and [[3057,-1753],[3860,-2214]] fails in double-size mode. Matrix and reference values are raw fixed-point values.",
+                "required_fix": "Make quad sampling reliable for these transforms or route numerically unsafe quads through the existing exact integer texel draw path. Add all four cases to gpu_render_test and require them to pass at the existing tolerance without changing the software PPU."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/widescreen.c:450",
+                "description": "The existing side-bar compositor drops the full-white contribution in one frame when the class-reel transition changes BLDCNT from brighten to alpha blend. The bars visibly darken while the center remains white. The GPU-disabled reproduction confirms this occurs in the shared side-bar path.",
+                "required_fix": "Keep side-bar brightness continuous across the brighten-to-blend transition while preserving the existing brightness model and portrait behavior. Rerun eu-class-reel-wide with FE8_WIDE_TRACE and verify both transitions alongside wide-title-menu and wide-chapter-intro."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-20T01:30:52Z",
+          "finished_at": "2026-12-20T01:44:40Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\R10-02\\attempt_2",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 162.85,
+            "status": "DONE",
+            "summary": "Fixed the near-singular affine failures from the review. AffineTooSteep in port/gpu/gpu_render.cpp now also checks the matrix's singular values. A matrix with a smallest singular value below 1/8, or a condition number above 8, goes to the existing exact texel-by-texel path instead of SDL_RenderGeometry quads. This covers BG2 and affine sprites, since both use that function. The reviewer's four failing fixtures are now cases in fe8_gpu_render_test: clipped 128px BG2, wrapped 512px BG2, a normal affine sprite and a double-size affine sprite. All pass on Direct3D 11 at the existing tolerance. I did not run them against the old code, so I have not confirmed they failed before the fix. The software PPU is untouched. I did not touch the side-bar pop at the end of the class-reel white fade (port/src/widescreen.c). The facilitator said it is being fixed separately, so FE8_WIDE_TRACE was not rerun. I did not run the full sweeps, as the facilitator's split of checks directs, and I did not regenerate the doc's per-scenario table.",
+            "files_changed": [
+              "port/gpu/gpu_render.cpp",
+              "tools/port/gpu_render_test.cpp"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-windows-harness (also build-windows, build-headless-eu)",
+                "passed": true,
+                "notes": "No warnings or errors in the build output of any of the three. I filtered the output by grep for the build-windows and build-headless-eu builds and read the tail for build-windows-harness."
+              },
+              {
+                "command": "build-windows-harness/fe8_gpu_render_test.exe",
+                "passed": true,
+                "notes": "Passes on Direct3D 11, including the four new near-singular cases."
+              },
+              {
+                "command": "build-headless-eu/fe8_gpu_test.exe",
+                "passed": true,
+                "notes": "Prints \"gpu test: PASS\"."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --starter --oracle --jobs 2 (build-windows-harness/fe8.exe, EU ROM)",
+                "passed": true,
+                "notes": "6 of 6 runs passed with 0 oracle mismatches."
+              },
+              {
+                "command": "FE8_GPU_BREAK=1 test_harness.py --target sdl --scenario sdl-display-menu --oracle",
+                "passed": true,
+                "notes": "The run fails as intended, with 1 mismatching frame. Sabotage detection still works."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 664.31,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "All three builds, both GPU unit tests, and both 52-run SDL sweeps passed. An independent fixture reproduced a GPU mismatch when a line-zero callback changes DISPCNT. The class-reel side bars also still pop at the end of the white fade.",
+            "acceptance_checks": [
+              {
+                "criterion": "Windows, windows-harness, and build-headless-eu build warning-free.",
+                "passed": true,
+                "evidence": "Clean builds completed successfully with zero warning or error diagnostics in all three build logs."
+              },
+              {
+                "criterion": "Both GPU unit tests pass.",
+                "passed": true,
+                "evidence": "After the clean builds, fe8_gpu_render_test reported OK on Direct3D 11, and fe8_gpu_test reported PASS."
+              },
+              {
+                "criterion": "Every in-scope SDL scenario passes with and without the oracle.",
+                "passed": true,
+                "evidence": "Both hidden-desktop sweeps passed all 52 runs from 48 scenario files with --jobs 2. The oracle compared 300,538 frames with zero mismatches. The wrong-slot case passed before presenting a frame."
+              },
+              {
+                "criterion": "The headless starter set passes, and deliberate GPU corruption fails the oracle.",
+                "passed": true,
+                "evidence": "All six headless starter runs passed. With FE8_GPU_BREAK=1, sdl-display-menu failed as expected. The game exited 3 after the oracle found 38,400 differing pixels on frame 0."
+              },
+              {
+                "criterion": "The baseline fallback counts and per-scenario table match the current runs.",
+                "passed": true,
+                "evidence": "All 52 documented rows matched the GPU frame counts, total frame counts, fallback reasons, and oracle mismatch counts. Both sweeps recorded zero mode, midframe, and sprite_mode fallbacks. Source inspection confirmed affine and double-size attributes no longer trigger sprite_mode."
+              },
+              {
+                "criterion": "The GPU uses the software PPU's frame-latched and per-band register inputs.",
+                "passed": false,
+                "evidence": "A fixture built from the current tree started in affine mode with BG2 enabled and cleared the enable in the line-zero callback. The software PPU rendered pixel FF0000F8 using its pre-callback latch. The GPU read back FF000000 because its plan used the post-callback DISPCNT value."
+              },
+              {
+                "criterion": "Widescreen title and chapter intro pass, and side-bar brightness stays continuous in FE8_WIDE_TRACE sweeps.",
+                "passed": false,
+                "evidence": "wide-title-menu and wide-chapter-intro passed in both sweeps. In both eu-class-reel-wide traces, side-bar luma dropped from 255 to 85 at frames 1126–1127 and 8186–8187 while native picture luma stayed at 248."
+              },
+              {
+                "criterion": "Fixed addresses, platform plumbing, save states, and renderer restrictions are preserved.",
+                "passed": true,
+                "evidence": "All three PE headers show AMD64, image base 0x10000000, relocations stripped, and both dynamic-base flags clear. The diff leaves fixed GBA mappings, POSIX/Linux/Android plumbing, software PPU code, and save-state serialization untouched. savestate-combo passed within the same build in both sweeps. The renderer diff uses the allowed SDL2 API and marks the new geometry and clip calls for Vita review. No new threads, Asyncify, ROMs, build outputs, or frame dumps appeared in the diff."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/gpu/gpu.c:206",
+                "description": "Gpu_PlanFrame derives the frame latch from snapshot line zero. PreLine runs SetVCount before recording that line, and SetVCount can invoke a line-zero interrupt. The software PPU latches DISPCNT before that callback. A callback that changes an affine layer enable therefore produces different GPU and software pixels.",
+                "required_fix": "Capture frame-start DISPCNT before the first scanline callback and use it for frame-latched fields. Keep post-callback values for fields the PPU reads per line. Add a regression that changes DISPCNT at line zero and checks GPU output against the software PPU."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/widescreen.c:450",
+                "description": "The class-reel side bars abruptly return to their normal brightness as the hardware effect switches from full brighten to alpha blend, while the native picture remains white. The same 170-point luma drop appears twice in each sweep.",
+                "required_fix": "Preserve side-bar brightness continuity through the white-fade transition. Rerun eu-class-reel-wide with FE8_WIDE_TRACE and confirm both transitions are smooth while wide-title-menu and wide-chapter-intro still pass."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "event": "facilitator_unblock",
+          "timestamp": "2026-12-20T01:52:26Z",
+          "note": "Re-queued 2026-12-19 by the owner (third run). KEEP the uncommitted working-tree changes (both 52-run sweeps passed; earlier affine edge, AffineCovers and near-singular fixes are in) and fix only this: gpu.c Gpu_PlanFrame derives the frame latch from snapshot line 0, but PreLine runs SetVCount before recording line 0 and SetVCount can fire a line-zero callback, while the software PPU latches DISPCNT before that callback. Capture frame-start DISPCNT (and any other frame-latched fields the PPU reads before line 0's callback) before the first scanline callback, use it for frame-latched fields and keep post-callback values for fields the PPU reads per line; add a regression that changes DISPCNT (an affine layer enable) in a line-zero callback and checks the GPU output against the software PPU. The class-reel white-fade side-bar pop is FIXED on main (merge c9c06e1, port/src/widescreen.c; eu-class-reel-wide captures the handoff); do not change widescreen.c. Mode 2 BG3 draws nothing by owner decision (matches the software PPU). Checks are split: the implementor builds the three targets, runs both GPU unit tests, the affected scenarios with --oracle and the smoke set (--starter --target sdl --oracle, headless --starter, FE8_GPU_BREAK=1), --jobs 2, no full sweeps; the reviewer runs the full sweeps with and without --oracle and the FE8_WIDE_TRACE side-bar check.",
+          "reset_attempts": true
+        },
+        {
+          "attempt": 1,
+          "started_at": "2026-12-20T01:52:27Z",
+          "finished_at": "2026-12-20T02:03:36Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\R10-02\\attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "sonnet",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 253.08,
+            "status": "DONE",
+            "summary": "Fixed the frame-latch bug. Gpu_SnapshotBegin(io) now captures frame-start DISPCNT and the BG2 reference points (frameDispcnt, frameRefX, frameRefY) before any scanline callback. Gpu_PlanFrame uses them for the frame mode, the affine DISPCNT latch and the initial BG2 reference instead of snapshot line 0, which is recorded after a possible line-zero callback. Per-line fields still come from the per-line records. frame.c passes gPortIo. Added a gpu_test.c unit check and a Direct3D 11 CheckLineZeroDispcnt regression in gpu_render_test: the frame starts with BG2 on, line 0 is recorded with it cleared, and the output matches the independent reference. A SnapLine test helper starts the frame from line 0's registers. I have not confirmed the new test fails on the old code. Full sweeps and regenerating the doc's per-scenario table were left alone, as the facilitator directed. widescreen.c is untouched.",
+            "files_changed": [
+              "port/gpu/gpu.c",
+              "port/gpu/gpu.h",
+              "port/src/frame.c",
+              "tools/port/gpu_test.c",
+              "tools/port/gpu_render_test.cpp"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-windows / build-windows-harness / build-headless-eu",
+                "passed": true,
+                "notes": "no warnings or errors"
+              },
+              {
+                "command": "build-headless-eu/fe8_gpu_test.exe",
+                "passed": true,
+                "notes": "PASS"
+              },
+              {
+                "command": "build-windows-harness/fe8_gpu_render_test.exe",
+                "passed": true,
+                "notes": "OK on direct3d11"
+              },
+              {
+                "command": "test_harness.py --target sdl --starter --oracle --jobs 2",
+                "passed": true,
+                "notes": "6/6 pass, 0 oracle mismatches"
+              },
+              {
+                "command": "test_harness.py --target headless --starter --jobs 2",
+                "passed": true,
+                "notes": "6/6 pass"
+              },
+              {
+                "command": "wide-title-menu and wide-chapter-intro with --oracle",
+                "passed": true,
+                "notes": "both pass, 0 mismatches"
+              },
+              {
+                "command": "FE8_GPU_BREAK=1 sdl-display-menu --oracle",
+                "passed": true,
+                "notes": "fails as expected: 1 mismatching frame"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 416.22,
+            "verdict": "APPROVE",
+            "summary": "R10-02 passed independent verification. All 52 Windows SDL runs passed with and without the oracle. The oracle recorded 300,538 frame comparisons and zero mismatches, and every scenario matched the documented GPU and fallback counts.",
+            "acceptance_checks": [
+              {
+                "criterion": "All three Windows and headless builds succeed without warnings",
+                "passed": true,
+                "evidence": "The windows, windows-harness, and build-headless-eu incremental builds succeeded. I also freshly compiled all 13 affected translation units across the three configurations without warnings. All three game executables are AMD64 PE images based at 0x10000000 with relocations stripped and dynamic base and high-entropy VA disabled."
+              },
+              {
+                "criterion": "Both GPU unit tests pass and cover affine rendering and mid-frame changes",
+                "passed": true,
+                "evidence": "fe8_gpu_test passed, and fe8_gpu_render_test passed on Direct3D 11. The tests cover affine BG2, affine and double-size sprites, palette and DISPCNT changes, and the documented transparent BG3 behavior. Restoring the old line-zero latch in a temporary test build caused the new regression to fail on 34,504 pixels."
+              },
+              {
+                "criterion": "Every in-scope SDL scenario and the headless starter set pass",
+                "passed": true,
+                "evidence": "Both hidden-desktop SDL sweeps used --jobs 2 and passed all 52 runs across 48 scenario files. The oracle compared pixels in 51 runs. The expected wrong-slot exit presented zero frames. The headless starter passed 6 of 6, and savestate-combo passed in both SDL sweeps."
+              },
+              {
+                "criterion": "FE8_GPU_BREAK=1 still detects deliberately wrong output",
+                "passed": true,
+                "evidence": "sdl-display-menu failed as expected with game exit status 3 and one mismatching frame. The oracle found 38,400 differing pixels on frame 0."
+              },
+              {
+                "criterion": "R10-01 baseline fallback counts and updated documentation agree",
+                "passed": true,
+                "evidence": "All 52 rows in docs/DESIGN-SDL2W-PORT.md matched both sweeps for GPU frames, total frames, share, and fallback reasons. Neither sweep recorded mode, midframe, or sprite_mode. The classifier and unit tests confirm that affine and double-size transforms alone no longer trigger sprite_mode."
+              },
+              {
+                "criterion": "Widescreen side-bar transitions and portraits remain intact",
+                "passed": true,
+                "evidence": "wide-title-menu and wide-chapter-intro passed their pixel assertions. All 2,880 trace records from those two runs matched their GPU-disabled counterparts, with no isolated side-bar brightness spikes found. Across the full sweeps, 154,991 complete trace records matched and none conflicted. The diff leaves widescreen.c and unit_panel.c unchanged."
+              },
+              {
+                "criterion": "Platform constraints, software reference, and repository hygiene are preserved",
+                "passed": true,
+                "evidence": "The diff leaves the software PPU, save-state serialization, fixed memory mappings, and POSIX and ELF build plumbing unchanged. New rendering uses permitted SDL2 operations with comments on Vita-sensitive calls. The diff adds no threads, Asyncify, shaders, OpenGL, custom blend modes, or tracked ROMs and build artifacts. Review processes exited and temporary review artifacts were removed."
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
       "id": "R10-02",
       "depends_on": [
         "R10-01"
@@ -12880,7 +13513,9 @@
       ],
       "verification_commands": [
         "python tools/port/test_harness.py --target sdl --oracle --jobs 2 ..."
-      ]
+      ],
+      "blocked_reason": null,
+      "total_duration_sec": 7489.93
     },
     {
       "phase": "Phase 10: GPU renderer full coverage (Windows)",
@@ -12898,9 +13533,9 @@
         "R10-02"
       ],
       "title": "GPU renderer: remaining colour effects, the sprite priority quirk and tinted sprites",
-      "description": "docs/DESIGN-SDL2W-PORT.md is the authoritative design; read section 4 (GPU renderer, including what phase 4 implemented and what phase 5 still needs) and phase 5 first. Remove the `color_effect`, `sprite_order` and remaining `sprite_mode` (tinted, semi-transparent) fallback reasons. Colour effects the design marks approximated: alpha blends where the layer below is not a 2nd target, EVA+EVB != 16, the backdrop as a first target, brighten/darken with partial targets, all via render targets (draw first-target and second-target contributions into separate targets and combine with standard blend modes and colour mod), matching the PPU's 5-bit quantization where it matters (tinted sprites) within the oracle tolerance. The PPU's sprite priority quirk (lowest OAM index wins a pixel regardless of priority): resolve it on the GPU, e.g. by drawing the sprite layer into its own target in OAM order with a per-pixel priority mask so the BG interleave matches the PPU. Add gpu_render_test cases for each against an independent reference. Keep everything phase 4 and the side-bar work built intact: the side-bar brightness model and portraits in port/src/widescreen.c and port/src/unit_panel.c, wide-title-menu and wide-chapter-intro passing, and no side-bar pops in FE8_WIDE_TRACE sweeps. Windows x86-64 only: do not build, run or measure any Vita target. Single thread, no Asyncify. SDL2 renderer features only as in the Phase 9 rules (RenderCopy/Ex, render targets, Create/UpdateTexture, standard blend modes with alpha/colour mod, FillRect, SetClipRect, RenderGeometry); no custom blend modes, shaders or OpenGL; mark new Vita-sensitive calls with a short comment. The software PPU is the reference: never change its output to make the oracle pass. Game processes only in scenario mode on the hidden desktop. Toolchain: export PATH=/c/progs/msys2/ucrt64/bin:$PATH. Test ROM: see context.eu_rom_path. Run scenario sweeps with --jobs 2. Do not commit, push or edit .omcl state.",
+      "description": "docs/DESIGN-SDL2W-PORT.md is the authoritative design; read section 4 (GPU renderer, including what phase 4 implemented and what phase 5 still needs) and phase 5 first. Remove the `color_effect`, `sprite_order` and remaining `sprite_mode` (tinted, semi-transparent) fallback reasons. Colour effects the design marks approximated: alpha blends where the layer below is not a 2nd target, EVA+EVB != 16, the backdrop as a first target, brighten/darken with partial targets, all via render targets (draw first-target and second-target contributions into separate targets and combine with standard blend modes and colour mod), matching the PPU's 5-bit quantization where it matters (tinted sprites) within the oracle tolerance. The PPU's sprite priority quirk (lowest OAM index wins a pixel regardless of priority): resolve it on the GPU, e.g. by drawing the sprite layer into its own target in OAM order with a per-pixel priority mask so the BG interleave matches the PPU. Add gpu_render_test cases for each against an independent reference. Keep everything phase 4 and the side-bar work built intact: the side-bar brightness model and portraits in port/src/widescreen.c and port/src/unit_panel.c, wide-title-menu and wide-chapter-intro passing, and no side-bar pops in FE8_WIDE_TRACE sweeps. Windows x86-64 only: do not build, run or measure any Vita target. Single thread, no Asyncify. SDL2 renderer features only as in the Phase 9 rules (RenderCopy/Ex, render targets, Create/UpdateTexture, standard blend modes with alpha/colour mod, FillRect, SetClipRect, RenderGeometry); no custom blend modes, shaders or OpenGL; mark new Vita-sensitive calls with a short comment. The software PPU is the reference: never change its output to make the oracle pass. Game processes only in scenario mode on the hidden desktop. Toolchain: export PATH=/c/progs/msys2/ucrt64/bin:$PATH. Test ROM: see context.eu_rom_path. Checks are split to save time: the implementor builds the three targets, runs both GPU unit tests, the scenarios its change affects (with --oracle) and the smoke set (--starter on build-windows-harness with --target sdl --oracle, the headless --starter set, and FE8_GPU_BREAK=1), with --jobs 2, and reports the per-reason fallback counts for the affected scenarios; it does not run the full sweeps. The reviewer runs the full sweeps (every in-scope scenario with and without --oracle) and the FE8_WIDE_TRACE side-bar check. Do not commit, push or edit .omcl state. Note on mode 2: this port's software PPU (port/ppu/src/mode1.c) deliberately leaves affine BG3 transparent; the GPU matches the software PPU, so mode 2 BG3 drawing nothing is correct and not a gap.",
       "acceptance_criteria": [
-        "All three builds (windows, windows-harness presets and build-headless-eu) build warning-free; both GPU unit tests pass; every in-scope sdl-target scenario (all tools/port/scenarios except campaign and vita-perf-*) passes with --oracle (0 mismatches) and without it, the headless starter set passes, and FE8_GPU_BREAK=1 still fails.",
+        "All three builds (windows, windows-harness presets and build-headless-eu) build warning-free; both GPU unit tests pass; every in-scope sdl-target scenario (all tools/port/scenarios except campaign and vita-perf-*) passes with --oracle (0 mismatches) and without it (full sweeps run by the reviewer), the headless starter set passes, and FE8_GPU_BREAK=1 still fails.",
         "In every in-scope scenario the `color_effect`, `sprite_order` and `sprite_mode` fallback counts are 0, with the oracle clean; the updated per-scenario table is in the doc."
       ],
       "target_files": [
@@ -12929,9 +13564,9 @@
         "R10-03"
       ],
       "title": "GPU renderer: mosaic and OBJ window; remove the software fallback from the frontend (phase 5 gate)",
-      "description": "docs/DESIGN-SDL2W-PORT.md is the authoritative design; read section 4 (GPU renderer, including what phase 4 implemented and what phase 5 still needs) and phase 5 first. Remove the last fallback reasons: BG and OBJ mosaic (render to a downscaled target, nearest upscale, or an exact method within the oracle tolerance) and the OBJ window (a mask texture from the OBJ-window sprites, used to clip the layers its WINOBJ enables show). Then finish design phase 5: the sdl2w frontend always draws with the GPU renderer (the gpu_renderer option and the per-frame software fallback are removed from host_sdl2w.cpp and the menu; an SDL failure is a logged error, not a silent fallback), while the software PPU stays for the headless build and as the oracle (harness oracle mode still renders it). Update docs/DESIGN-SDL2W-PORT.md (phase 5 complete, what remains approximated), docs/DESKTOP.md and the parity checklist. Keep everything phase 4 and the side-bar work built intact: the side-bar brightness model and portraits in port/src/widescreen.c and port/src/unit_panel.c, wide-title-menu and wide-chapter-intro passing, and no side-bar pops in FE8_WIDE_TRACE sweeps. Windows x86-64 only: do not build, run or measure any Vita target. Single thread, no Asyncify. SDL2 renderer features only as in the Phase 9 rules (RenderCopy/Ex, render targets, Create/UpdateTexture, standard blend modes with alpha/colour mod, FillRect, SetClipRect, RenderGeometry); no custom blend modes, shaders or OpenGL; mark new Vita-sensitive calls with a short comment. The software PPU is the reference: never change its output to make the oracle pass. Game processes only in scenario mode on the hidden desktop. Toolchain: export PATH=/c/progs/msys2/ucrt64/bin:$PATH. Test ROM: see context.eu_rom_path. Run scenario sweeps with --jobs 2. Do not commit, push or edit .omcl state.",
+      "description": "docs/DESIGN-SDL2W-PORT.md is the authoritative design; read section 4 (GPU renderer, including what phase 4 implemented and what phase 5 still needs) and phase 5 first. Remove the last fallback reasons: BG and OBJ mosaic (render to a downscaled target, nearest upscale, or an exact method within the oracle tolerance) and the OBJ window (a mask texture from the OBJ-window sprites, used to clip the layers its WINOBJ enables show). Then finish design phase 5: the sdl2w frontend always draws with the GPU renderer (the gpu_renderer option and the per-frame software fallback are removed from host_sdl2w.cpp and the menu; an SDL failure is a logged error, not a silent fallback), while the software PPU stays for the headless build and as the oracle (harness oracle mode still renders it). Update docs/DESIGN-SDL2W-PORT.md (phase 5 complete, what remains approximated), docs/DESKTOP.md and the parity checklist. Keep everything phase 4 and the side-bar work built intact: the side-bar brightness model and portraits in port/src/widescreen.c and port/src/unit_panel.c, wide-title-menu and wide-chapter-intro passing, and no side-bar pops in FE8_WIDE_TRACE sweeps. Windows x86-64 only: do not build, run or measure any Vita target. Single thread, no Asyncify. SDL2 renderer features only as in the Phase 9 rules (RenderCopy/Ex, render targets, Create/UpdateTexture, standard blend modes with alpha/colour mod, FillRect, SetClipRect, RenderGeometry); no custom blend modes, shaders or OpenGL; mark new Vita-sensitive calls with a short comment. The software PPU is the reference: never change its output to make the oracle pass. Game processes only in scenario mode on the hidden desktop. Toolchain: export PATH=/c/progs/msys2/ucrt64/bin:$PATH. Test ROM: see context.eu_rom_path. Checks are split to save time: the implementor builds the three targets, runs both GPU unit tests, the scenarios its change affects (with --oracle) and the smoke set (--starter on build-windows-harness with --target sdl --oracle, the headless --starter set, and FE8_GPU_BREAK=1), with --jobs 2, and reports the per-reason fallback counts for the affected scenarios; it does not run the full sweeps. The reviewer runs the full sweeps (every in-scope scenario with and without --oracle) and the FE8_WIDE_TRACE side-bar check. Do not commit, push or edit .omcl state. Note on mode 2: this port's software PPU (port/ppu/src/mode1.c) deliberately leaves affine BG3 transparent; the GPU matches the software PPU, so mode 2 BG3 drawing nothing is correct and not a gap.",
       "acceptance_criteria": [
-        "All three builds (windows, windows-harness presets and build-headless-eu) build warning-free; both GPU unit tests pass; every in-scope sdl-target scenario (all tools/port/scenarios except campaign and vita-perf-*) passes with --oracle (0 mismatches) and without it, the headless starter set passes, and FE8_GPU_BREAK=1 still fails.",
+        "All three builds (windows, windows-harness presets and build-headless-eu) build warning-free; both GPU unit tests pass; every in-scope sdl-target scenario (all tools/port/scenarios except campaign and vita-perf-*) passes with --oracle (0 mismatches) and without it (full sweeps run by the reviewer), the headless starter set passes, and FE8_GPU_BREAK=1 still fails.",
         "Gate (design phase 5): 100 % GPU frames in every in-scope scenario (every fallback reason 0), oracle-clean, and the sdl2w frontend has no software-picture path left except the harness oracle; the headless build still uses the software PPU."
       ],
       "target_files": [

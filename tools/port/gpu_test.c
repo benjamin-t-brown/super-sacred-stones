@@ -22,6 +22,14 @@ static void Put16(uint8_t *io, int offset, uint16_t v)
     io[offset + 1] = (uint8_t)(v >> 8);
 }
 
+// Starts the frame at line 0 from that line's registers (the frame-start latch), then records the line.
+static void SnapLine(int line, const uint8_t *io, const uint8_t *palette)
+{
+    if (line == 0)
+        Gpu_SnapshotBegin(io);
+    Gpu_SnapshotLine(line, io, palette);
+}
+
 // Feeds a 160 line frame into the snapshot like Port_RunFrame does. `hscroll`
 // (if not NULL) gives BG0HOFS per line; VCOUNT/DISPSTAT change on every line.
 static void RecordFrame(uint16_t dispcnt, const uint16_t *hscroll, uint16_t backdrop)
@@ -32,13 +40,12 @@ static void RecordFrame(uint16_t dispcnt, const uint16_t *hscroll, uint16_t back
     uint8_t palette[GPU_PALETTE_BYTES] = { 0 };
 
     Put16(palette, 0, backdrop);
-    Gpu_SnapshotBegin();
     for (int line = 0; line < GPU_LINES; line++) {
         Put16(io, 0, dispcnt);
         Put16(io, 6, (uint16_t)line); // VCOUNT
         Put16(io, 4, (uint16_t)(line & 3)); // DISPSTAT flags change per line
         Put16(io, 0x10, hscroll ? hscroll[line] : 0);
-        Gpu_SnapshotLine(line, io, palette);
+        SnapLine(line, io, palette);
     }
     Gpu_SnapshotEnd(vram, palette, oam);
 }
@@ -52,11 +59,10 @@ static void RecordFrameRegs(uint16_t dispcnt, int offset, uint16_t value, uint16
     uint8_t palette[GPU_PALETTE_BYTES] = { 0 };
 
     Put16(palette, 0, backdrop);
-    Gpu_SnapshotBegin();
     for (int line = 0; line < GPU_LINES; line++) {
         Put16(io, 0, dispcnt);
         Put16(io, offset, value);
-        Gpu_SnapshotLine(line, io, palette);
+        SnapLine(line, io, palette);
     }
     Gpu_SnapshotEnd(vram, palette, oam);
 }
@@ -79,7 +85,6 @@ static void RecordOpaque(uint16_t dispcnt, uint16_t bldcnt, uint16_t alpha, uint
         Put16(vram, 0x000 + i * 2, 1);
         Put16(vram, 0x800 + i * 2, 1);
     }
-    Gpu_SnapshotBegin();
     for (int line = 0; line < GPU_LINES; line++) {
         Put16(io, 0, dispcnt);
         Put16(io, 0x08, 0x0004);
@@ -91,7 +96,7 @@ static void RecordOpaque(uint16_t dispcnt, uint16_t bldcnt, uint16_t alpha, uint
         Put16(io, 0x50, bldcnt);
         Put16(io, 0x52, alpha);
         Put16(io, 0x54, evy);
-        Gpu_SnapshotLine(line, io, palette);
+        SnapLine(line, io, palette);
     }
     Gpu_SnapshotEnd(vram, palette, oam);
 }
@@ -124,18 +129,32 @@ int main(void)
     Gpu_PlanFrame(Gpu_Snapshot(), false, &plan);
     CHECK(plan.bandCount == 160);
 
-    // Mode 1 with only its text BGs (BG0, BG1) is supported; its affine BG2
-    // (and BG3, which mode 1 does not have) still falls back.
+    // Modes 1 and 2 are the PPU's affine path: BG0/BG1 text, BG2 affine, BG3 nothing.
+    {   // frame-start DISPCNT (affine, BG2 on) differs from line 0's (a line-zero callback changed it)
+        static uint8_t vram[GPU_VRAM_BYTES], oam[GPU_OAM_BYTES];
+        uint8_t io[0x400] = { 0 }, palette[GPU_PALETTE_BYTES] = { 0 };
+
+        Put16(io, 0, 0x0401);
+        Gpu_SnapshotBegin(io);
+        Put16(io, 0, 0x0001);
+        for (int line = 0; line < GPU_LINES; line++)
+            Gpu_SnapshotLine(line, io, palette);
+        Gpu_SnapshotEnd(vram, palette, oam);
+        CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan) && plan.affine);
+        CHECK(plan.bandCount == 1 && (plan.band[0].regs.io[1] & 0x04));
+    }
     RecordFrame(0x0101, NULL, 0);
-    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan) && plan.affine);
     RecordFrame(0x0301, NULL, 0);
     CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
     RecordFrame(0x0501, NULL, 0);
-    CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
     RecordFrame(0x0901, NULL, 0);
-    CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
-    RecordFrame(0x0102, NULL, 0); // mode 2: affine only
-    CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    RecordFrame(0x0102, NULL, 0); // mode 2
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan) && plan.affine);
+    RecordFrame(0x0100, NULL, 0);
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan) && !plan.affine);
 
     // Backdrop only: supported, with the colour from the palette.
     RecordFrame(0x0000, NULL, 0x7C1F); // magenta: r=31, b=31
@@ -151,7 +170,7 @@ int main(void)
     RecordFrame(0x0F00, NULL, 0x1234); // BG0-BG3
     CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
     RecordFrame(0x0501, NULL, 0x1234); // mode 1 with its affine BG2
-    CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
     RecordFrame(0x2100, NULL, 0x1234); // window 0: drawn as a clip rectangle
     CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
     RecordFrame(0x6100, NULL, 0x1234); // windows 0 and 1
@@ -161,27 +180,77 @@ int main(void)
     RecordFrame(0x1100, NULL, 0x1234); // OBJ (OAM all zero: regular 8x8 sprites)
     CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
     {
-        // Affine, OBJ-window and mosaic sprites on screen fall back; semi-transparent
-        // and hidden ones do not.
+        // OBJ-window and mosaic sprites on screen fall back; affine (any matrix,
+        // rank-1 included), double-size, semi-transparent and hidden ones do not.
         static uint8_t vram[GPU_VRAM_BYTES], oam[GPU_OAM_BYTES];
         uint8_t io[0x400] = { 0 }, palette[GPU_PALETTE_BYTES] = { 0 };
-        const uint16_t attr0[] = { 0x0100, 0x0400, 0x0200, 0x1000, 0x0108, 0x0108, 0x0800 };
-        const uint16_t attr1[] = { 0, 0, 0, 0, 0x0100, 0x0010, 0 }; // x=256 is off screen
-        const uint16_t mosaic[] = { 0, 0, 0, 0x0100, 0, 0, 0 };
-        const bool expect[] = { false, true, true, false, true, false, false };
-        for (int i = 0; i < 7; i++) {
+        const uint16_t attr0[] = { 0x0100, 0x0400, 0x0200, 0x1000, 0x0108, 0x0108, 0x0800, 0x0308, 0x0108, 0x0108 };
+        const uint16_t attr1[] = { 0, 0, 0, 0, 0x0100, 0x0010, 0, 0x0010, 0x0010, 0x0010 }; // x=256 is off screen
+        const uint16_t mosaic[] = { 0, 0, 0, 0x0100, 0, 0, 0, 0, 0, 0 };
+        const bool expect[] = { true, true, true, false, true, true, false, true, true, true };
+        for (int i = 0; i < 10; i++) {
             memset(oam, 0, sizeof(oam));
+            if (i == 7 || i == 8) { // matrix 0: identity (the zeroed ones above show one texel)
+                Put16(oam, 6, 0x0100);
+                Put16(oam, 30, 0x0100);
+            } else if (i == 9) { // singular but not zero: a line, drawn texel by texel
+                Put16(oam, 6, 0x0100);
+                Put16(oam, 14, 0x0100);
+                Put16(oam, 22, 0x0100);
+                Put16(oam, 30, 0x0100);
+            }
             Put16(oam, 0, attr0[i]);
             Put16(oam, 2, attr1[i]);
-            Gpu_SnapshotBegin();
             for (int line = 0; line < GPU_LINES; line++) {
                 Put16(io, 0, 0x1100);
                 Put16(io, 0x4C, mosaic[i]);
-                Gpu_SnapshotLine(line, io, palette);
+                SnapLine(line, io, palette);
             }
             Gpu_SnapshotEnd(vram, palette, oam);
             CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan) == expect[i]);
         }
+    }
+    // Mid-frame changes are drawn from what the PPU uses: its end-of-frame
+    // palette (the backdrop of every line) and, in mode 0, DISPCNT per line.
+    {
+        static uint8_t vram[GPU_VRAM_BYTES], oam[GPU_OAM_BYTES];
+        uint8_t io[0x400] = { 0 }, palette[GPU_PALETTE_BYTES] = { 0 };
+        for (int variant = 0; variant < 3; variant++) {
+            for (int line = 0; line < GPU_LINES; line++) {
+                uint8_t pal[GPU_PALETTE_BYTES] = { 0 };
+                Put16(pal, 0, line < 80 ? 0x001F : 0x03E0); // the palette's backdrop changes at line 80
+                // 0: layers change at line 80 (mode 0); 1: the same in mode 1 (latched); 2: mode bits change
+                const uint16_t base = variant == 1 ? 0x0001 : 0x0000;
+                Put16(io, 0, (uint16_t)(base | (line < 80 ? 0x0100 : 0x0200) | (variant == 2 && line >= 80 ? 3 : 0)));
+                SnapLine(line, io, pal);
+            }
+            Put16(palette, 0, 0x7C00);
+            Gpu_SnapshotEnd(vram, palette, oam);
+            CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+            CHECK(plan.backdrop[0] == Gpu_Rgb555ToAbgr(0x7C00));
+            if (variant == 1) // latched for the frame: one band
+                CHECK(plan.bandCount == 1);
+            else // per line: two bands (the mode bits are the frame's)
+                CHECK(plan.bandCount == 2 && (plan.band[1].regs.io[0] & 7) == 0 && plan.band[1].regs.io[1] == 0x02);
+        }
+    }
+    // BG2's reference point: advanced by PB/PD per line, reloaded when its register changes.
+    {
+        static uint8_t vram[GPU_VRAM_BYTES], oam[GPU_OAM_BYTES];
+        uint8_t io[0x400] = { 0 }, palette[GPU_PALETTE_BYTES] = { 0 };
+        for (int line = 0; line < GPU_LINES; line++) {
+            Put16(io, 0, 0x0401 | 0);
+            Put16(io, 0x22, 0x0010);              // PB = 16
+            Put16(io, 0x26, (uint16_t)-32);       // PD = -32
+            Put16(io, 0x28, line < 100 ? 0x0100 : 0x0500); // BG2X: 1 texel, then 5 from line 100
+            Put16(io, 0x2C, 0x0200);
+            SnapLine(line, io, palette);
+        }
+        Gpu_SnapshotEnd(vram, palette, oam);
+        CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+        CHECK(plan.bg2RefX[0] == 0x100 && plan.bg2RefX[1] == 0x110 && plan.bg2RefX[99] == 0x100 + 99 * 16);
+        CHECK(plan.bg2RefX[100] == 0x500 && plan.bg2RefX[101] == 0x510);
+        CHECK(plan.bg2RefY[0] == 0x200 && plan.bg2RefY[10] == 0x200 - 320);
     }
     RecordFrameRegs(0x0100, 0x08, 0x0040, 0); // BG0 mosaic
     CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
@@ -224,7 +293,6 @@ int main(void)
             memset(vram + 0x10000, 0x11, 32); // sprite tile 0: opaque
             Put16(oam, 0, 0x0400 | 20);       // semi-transparent, y 20, 8x8
             Put16(oam, 2, 40);                // x 40
-            Gpu_SnapshotBegin();
             for (int line = 0; line < GPU_LINES; line++) {
                 Put16(io, 0, variant ? 0x3000 : 0x1000);
                 Put16(io, 0x40, 0x2060);
@@ -233,7 +301,7 @@ int main(void)
                 Put16(io, 0x4A, 0x003F);
                 Put16(io, 0x50, 0x2000); // backdrop second target
                 Put16(io, 0x52, 0x0808);
-                Gpu_SnapshotLine(line, io, palette);
+                SnapLine(line, io, palette);
             }
             Gpu_SnapshotEnd(vram, palette, oam);
             CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
@@ -255,7 +323,10 @@ int main(void)
     CHECK(plan.bandCount == 1 && !plan.supported[0]);
 
     // A frame with no per-line records at all (never captured) is invalid.
-    Gpu_SnapshotBegin();
+    {
+        static const uint8_t zeroIo[0x400];
+        Gpu_SnapshotBegin(zeroIo);
+    }
     Gpu_SnapshotEnd(Gpu_Snapshot()->vram, Gpu_Snapshot()->palette, Gpu_Snapshot()->oam);
     CHECK(!Gpu_Snapshot()->valid);
     CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));

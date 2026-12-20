@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <cmath>
 #include <unordered_map>
 
 namespace gpu {
@@ -19,7 +20,7 @@ namespace {
 // or its palette bank change (compared by hash each frame); only the changed
 // rows of the texture are uploaded. Scrolling is a source rectangle change.
 
-constexpr int kMaxTiles = 64;  // map cells per side
+constexpr int kMaxTiles = 128;  // map cells per side (affine BG2 maps reach 1024 pixels)
 constexpr int kScreenWidth = 240;
 
 #ifdef FE8_GPU_RENDER_TEST
@@ -58,10 +59,12 @@ void DiscardTexture(SDL_Texture*& tex)
 struct BgCfg {
     int charBase, screenBase, wTiles, hTiles;
     bool bpp8;
+    bool affine = false;  // BG2 of GBA mode 1/2: one byte per map cell, 8bpp, no flips or palette banks
+    bool wrap = false;    // affine only: area overflow wraps (the texture border repeats the opposite edge)
     bool operator==(const BgCfg& o) const
     {
         return charBase == o.charBase && screenBase == o.screenBase && wTiles == o.wTiles && hTiles == o.hTiles &&
-               bpp8 == o.bpp8;
+               bpp8 == o.bpp8 && affine == o.affine && wrap == o.wrap;
     }
 };
 
@@ -79,6 +82,7 @@ struct Layer {
     uint64_t frame = 0;    // last frame this layer was checked in (with cfg)
     uint64_t lastUse = 0;  // for eviction
     uint64_t pinned = 0;   // region number that still draws this layer: not evictable
+    int border = 0;        // texels around the map (affine BG2: one, so quads can overlap at a seam)
     std::vector<uint32_t> pix;
     std::vector<Cell> cells;
 };
@@ -105,6 +109,14 @@ BgCfg CfgOf(const GpuBand& band, int bg)
              (cnt & 0x80) != 0 };
 }
 
+// The affine BG2's map: a square of 128..1024 pixels, 8bpp tiles, byte entries.
+BgCfg AffineCfgOf(const GpuBand& band)
+{
+    const uint16_t cnt = Io16(band, 0x0C);
+    const int tiles = 16 << (cnt >> 14);
+    return { ((cnt >> 2) & 3) * 0x4000, ((cnt >> 8) & 0x1F) * 0x800, tiles, tiles, true, true, (cnt & 0x2000) != 0 };
+}
+
 uint64_t Fnv(uint64_t h, const uint8_t* p, size_t n)
 {
     for (size_t i = 0; i < n; i++)
@@ -125,7 +137,7 @@ void VramBytes(const GpuSnapshot& snap, uint32_t addr, uint8_t* out, size_t n)
 
 void ConvertCell(Layer& l, const GpuSnapshot& snap, int cx, int cy, uint16_t entry)
 {
-    const int width = l.cfg.wTiles * 8;
+    const int width = l.cfg.wTiles * 8 + 2 * l.border;
     const bool hflip = (entry & 0x400) != 0, vflip = (entry & 0x800) != 0;
     const uint32_t tile = entry & 0x3FF;
     const uint32_t bank = l.cfg.bpp8 ? 0u : (uint32_t)(entry >> 12) * 16u;
@@ -143,7 +155,7 @@ void ConvertCell(Layer& l, const GpuSnapshot& snap, int cx, int cy, uint16_t ent
                 ci[i * 2 + 1] = packed[i] >> 4;
             }
         }
-        uint32_t* dst = &l.pix[(size_t)(cy * 8 + py) * width + (size_t)cx * 8];
+        uint32_t* dst = &l.pix[(size_t)(cy * 8 + py + l.border) * width + (size_t)cx * 8 + l.border];
         for (int px = 0; px < 8; px++) {
             const uint8_t c = ci[hflip ? 7 - px : px];
             dst[px] = c ? sBgLut[bank + c] : 0u;
@@ -188,7 +200,9 @@ Layer* PrepareLayer(SDL_Renderer* renderer, const BgCfg& cfg, const GpuSnapshot&
     if (!l.tex || !l.cfgValid || l.cfg.wTiles != w || l.cfg.hTiles != h) {
         if (l.tex)
             SDL_DestroyTexture(l.tex);
-        l.tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, w * 8, h * 8);
+        l.border = cfg.affine ? 1 : 0;
+        l.tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, w * 8 + 2 * l.border,
+                                  h * 8 + 2 * l.border);
         l.cfgValid = false;
         if (!l.tex)
             return nullptr;
@@ -196,7 +210,7 @@ Layer* PrepareLayer(SDL_Renderer* renderer, const BgCfg& cfg, const GpuSnapshot&
             DiscardTexture(l.tex);
             return nullptr;
         }
-        l.pix.assign((size_t)w * 8 * h * 8, 0u);
+        l.pix.assign((size_t)(w * 8 + 2 * l.border) * (h * 8 + 2 * l.border), 0u);
         l.cells.assign((size_t)w * h, Cell{ 0, false, 0, 0 });
     }
     l.cfg = cfg;
@@ -230,12 +244,17 @@ Layer* PrepareLayer(SDL_Renderer* renderer, const BgCfg& cfg, const GpuSnapshot&
         rowMin[cy] = -1;
         rowMax[cy] = -1;
         for (int cx = 0; cx < w; cx++) {
-            const uint32_t addr = (uint32_t)cfg.screenBase +
-                                  (uint32_t)((cx >> 5) + (cy >> 5) * blocksPerRow) * 0x800u +
-                                  (uint32_t)((cy & 31) * 32 + (cx & 31)) * 2u;
-            const uint16_t entry = addr + 1 < (uint32_t)GPU_VRAM_BYTES
-                                       ? (uint16_t)(snap.vram[addr] | (snap.vram[addr + 1] << 8))
-                                       : (uint16_t)0;
+            uint16_t entry;
+            if (cfg.affine) {
+                const uint32_t addr = (uint32_t)cfg.screenBase + (uint32_t)(cy * w + cx);
+                entry = addr < (uint32_t)GPU_VRAM_BYTES ? snap.vram[addr] : (uint16_t)0;
+            } else {
+                const uint32_t addr = (uint32_t)cfg.screenBase +
+                                      (uint32_t)((cx >> 5) + (cy >> 5) * blocksPerRow) * 0x800u +
+                                      (uint32_t)((cy & 31) * 32 + (cx & 31)) * 2u;
+                entry = addr + 1 < (uint32_t)GPU_VRAM_BYTES ? (uint16_t)(snap.vram[addr] | (snap.vram[addr + 1] << 8))
+                                                            : (uint16_t)0;
+            }
             const uint32_t tile = entry & 0x3FF;
             if (tileStamp[tile] != stamp) {
                 tileStamp[tile] = stamp;
@@ -282,9 +301,32 @@ Layer* PrepareLayer(SDL_Renderer* renderer, const BgCfg& cfg, const GpuSnapshot&
     for (int cy = 0; cy < h && ok; cy++) {
         if (rowMin[cy] < 0)
             continue;
-        const SDL_Rect r = { rowMin[cy] * 8, cy * 8, (rowMax[cy] - rowMin[cy] + 1) * 8, 8 };
-        ok = SDL_UpdateTexture(l.tex, &r, &l.pix[(size_t)cy * 8 * w * 8 + (size_t)rowMin[cy] * 8], w * 8 * 4) == 0;
+        const int b = l.border, stride = w * 8 + 2 * b;
+        const SDL_Rect r = { rowMin[cy] * 8 + b, cy * 8 + b, (rowMax[cy] - rowMin[cy] + 1) * 8, 8 };
+        ok = SDL_UpdateTexture(l.tex, &r, &l.pix[(size_t)(cy * 8 + b) * stride + (size_t)rowMin[cy] * 8 + b],
+                               stride * 4) == 0;
         uploads++;
+    }
+    if (ok && l.border && converted > 0) {
+        // The border repeats the opposite edge of the map (overflow wraps) or is transparent.
+        const int S = w * 8, stride = S + 2;
+        const auto at = [&](int x, int y) -> uint32_t& { return l.pix[(size_t)(y + 1) * stride + (size_t)(x + 1)]; };
+        for (int x = -1; x <= S; x++) {
+            const int wx = (x + S) % S;
+            at(x, -1) = cfg.wrap ? at(wx, S - 1) : 0u;
+            at(x, S) = cfg.wrap ? at(wx, 0) : 0u;
+        }
+        for (int y = 0; y < S; y++) {
+            at(-1, y) = cfg.wrap ? at(S - 1, y) : 0u;
+            at(S, y) = cfg.wrap ? at(0, y) : 0u;
+        }
+        const SDL_Rect top = { 0, 0, S + 2, 1 }, bottom = { 0, S + 1, S + 2, 1 }, left = { 0, 1, 1, S },
+                       right = { S + 1, 1, 1, S };
+        ok = SDL_UpdateTexture(l.tex, &top, &l.pix[0], stride * 4) == 0 &&
+             SDL_UpdateTexture(l.tex, &bottom, &l.pix[(size_t)(S + 1) * stride], stride * 4) == 0 &&
+             SDL_UpdateTexture(l.tex, &left, &l.pix[(size_t)stride], stride * 4) == 0 &&
+             SDL_UpdateTexture(l.tex, &right, &l.pix[(size_t)stride + S + 1], stride * 4) == 0;
+        uploads += 4;
     }
     Gpu_StatsBgLayer(w * h, converted, uploads);
     if (!ok)
@@ -292,19 +334,17 @@ Layer* PrepareLayer(SDL_Renderer* renderer, const BgCfg& cfg, const GpuSnapshot&
     return ok ? &l : nullptr;
 }
 
-// Copies the visible part of a layer for a band: the source rectangle follows
-// the scroll registers and wraps around the map, in up to four pieces.
-bool DrawLayer(SDL_Renderer* renderer, const Layer& l, int bg, const GpuBand& band, int origin)
+// Copies the visible part of a layer for a band: the source rectangle starts at
+// (sx0, sy0) for the band's first line and wraps around the map, in up to four pieces.
+bool DrawWrapped(SDL_Renderer* renderer, const Layer& l, int sx0, int sy0, const GpuBand& band, int origin)
 {
     const int mapW = l.cfg.wTiles * 8, mapH = l.cfg.hTiles * 8;
-    const int sx0 = Io16(band, 0x10 + bg * 4) & (mapW - 1);
-    const int sy0 = (band.first + (Io16(band, 0x12 + bg * 4) & 0x1FF)) & (mapH - 1);
     const int drawW = kScreenWidth;
     for (int y = 0, sy = sy0; y < band.count;) {
         const int rows = band.count - y < mapH - sy ? band.count - y : mapH - sy;
         for (int x = 0, sx = sx0; x < drawW;) {
             const int cols = drawW - x < mapW - sx ? drawW - x : mapW - sx;
-            const SDL_Rect src = { sx, sy, cols, rows };
+            const SDL_Rect src = { sx + l.border, sy + l.border, cols, rows };
             const SDL_Rect dst = { origin + x, band.first + y, cols, rows };
             if (SDL_RenderCopy(renderer, l.tex, &src, &dst) != 0)
                 return false;
@@ -317,18 +357,255 @@ bool DrawLayer(SDL_Renderer* renderer, const Layer& l, int bg, const GpuBand& ba
     return true;
 }
 
-// True when every pixel the band shows of this layer is opaque, so nothing
-// under the layer is ever visible there.
-bool LayerCovers(const Layer& l, int bg, const GpuBand& band)
+bool DrawLayer(SDL_Renderer* renderer, const Layer& l, int bg, const GpuBand& band, int origin)
 {
     const int mapW = l.cfg.wTiles * 8, mapH = l.cfg.hTiles * 8;
-    const int sx0 = Io16(band, 0x10 + bg * 4) & (mapW - 1);
-    const int sy0 = (band.first + (Io16(band, 0x12 + bg * 4) & 0x1FF)) & (mapH - 1);
-    for (int y = sy0 >> 3; y <= ((sy0 + band.count - 1) >> 3); y++)
+    return DrawWrapped(renderer, l, Io16(band, 0x10 + bg * 4) & (mapW - 1),
+                       (band.first + (Io16(band, 0x12 + bg * 4) & 0x1FF)) & (mapH - 1), band, origin);
+}
+
+// True when every pixel the band shows of this layer (a wrapped window of the
+// map starting at sx0, sy0) is opaque, so nothing under the layer is ever
+// visible there.
+bool WrappedCovers(const Layer& l, int sx0, int sy0, int count)
+{
+    for (int y = sy0 >> 3; y <= ((sy0 + count - 1) >> 3); y++)
         for (int x = sx0 >> 3; x <= ((sx0 + kScreenWidth - 1) >> 3); x++)
             if (!l.cells[(size_t)(y % l.cfg.hTiles) * l.cfg.wTiles + (x % l.cfg.wTiles)].full)
                 return false;
     return true;
+}
+
+bool LayerCovers(const Layer& l, int bg, const GpuBand& band)
+{
+    const int mapW = l.cfg.wTiles * 8, mapH = l.cfg.hTiles * 8;
+    return WrappedCovers(l, Io16(band, 0x10 + bg * 4) & (mapW - 1),
+                         (band.first + (Io16(band, 0x12 + bg * 4) & 0x1FF)) & (mapH - 1), band.count);
+}
+
+// ---- affine maps (BG2 of modes 1/2, affine sprites) ----------------------------
+// The PPU samples texel floor(F(x, y)) for the pixel whose top-left corner is
+// (x, y), F affine in the pixel coordinates:
+//   u = pa/256 * X + pb/256 * Y + cu,  v = pc/256 * X + pd/256 * Y + cv.
+// A renderer samples at the pixel centre, so the texture coordinate assigned at a
+// screen point s is F(s - 0.5) + kBias. F is a multiple of 1/256 texel at a
+// pixel, and samplers quantize coordinates to 1/256 texel (truncating or
+// rounding), so a quarter step of bias lands every sample safely inside its
+// texel. A quad is the whole texture (one wrapped copy of a map, or the sprite's
+// texture) transformed by the inverse, with a border of one texel (a sprite:
+// transparent; a map: the opposite edge when overflow wraps, so adjacent copies
+// overlap and no seam shows, else transparent); the caller clips it to the band
+// and bounds. The vertices sit on a 1/64 pixel grid and carry the texture
+// coordinate F gives for their position, so the rasterizer's own snapping
+// changes nothing.
+
+struct Affine {
+    double pa, pb, pc, pd, cu, cv;
+};
+
+constexpr double kBias = 1.0 / 1024;
+constexpr int kMaxCopies = 64;  // wrapped copies of one map per band
+constexpr double kMaxCoord = 16000;  // quad vertices further out than this are left to the software PPU
+
+bool AffineInvertible(const Affine& a)
+{
+    return a.pa * a.pd - a.pb * a.pc != 0.0;
+}
+
+// The matrix entries beyond which a quad's one-texel border is no longer a safe margin
+// for the rasterizer's sub-pixel snapping: such maps are drawn texel by texel.
+bool AffineTooSteep(const Affine& a)
+{
+    if (std::max(std::max(std::fabs(a.pa), std::fabs(a.pb)), std::max(std::fabs(a.pc), std::fabs(a.pd))) > 16.0)
+        return true;
+    // A near-singular matrix (a huge or ill-conditioned inverse) loses the rasterizer's interpolation
+    // precision across its enormous quad: the singular values bound that.
+    const double f2 = a.pa * a.pa + a.pb * a.pb + a.pc * a.pc + a.pd * a.pd, det = std::fabs(a.pa * a.pd - a.pb * a.pc);
+    const double root = std::sqrt(std::max(0.0, f2 * f2 - 4 * det * det));
+    const double smax = std::sqrt((f2 + root) / 2), smin = smax > 0 ? det / smax : 0;
+    return smin < 0.125 || smax > 8 * smin;
+}
+
+// The four vertices of copy (copyI, copyJ) of the texture; the screen position of (X, Y) is
+// (ox + X, oy + Y). The texture holds texW x texH texels of the map or sprite plus `pad`
+// transparent (a map that wraps: the opposite edge) texels all around. `inset` pulls the
+// quad edges that far into the padding: a sprite's quad starts half a texel into it; a
+// map's (inset = pad) is the texture proper, and its copies meet exactly on their shared edges (identical vertices, so each pixel is drawn, and
+// blended, once). SDL_RenderGeometry ignores the texture's alpha modulation (checked on
+// the Direct3D 11, OpenGL and software renderers), so the vertices carry `alpha`.
+// Returns false when a vertex lies beyond kMaxCoord.
+bool QuadVerts(const Affine& a, int texW, int texH, int pad, double inset, double ox, double oy, int copyI, int copyJ,
+               Uint8 alpha, SDL_Vertex v[4])
+{
+    const double det = a.pa * a.pd - a.pb * a.pc;
+    const double u0 = (double)copyI * texW, v0 = (double)copyJ * texH;
+    for (int k = 0; k < 4; k++) {
+        const double cu = u0 + ((k & 1) ? texW + pad - inset : -pad + inset),
+                     cv = v0 + ((k & 2) ? texH + pad - inset : -pad + inset);
+        const double du = cu - kBias - a.cu, dv = cv - kBias - a.cv;
+        const double X = (a.pd * du - a.pb * dv) / det + 0.5, Y = (a.pa * dv - a.pc * du) / det + 0.5;
+        // The rasterizer snaps vertices to a sub-pixel grid and interpolates from the snapped
+        // positions. Put the vertices on a coarser grid first and derive their texture
+        // coordinates from the positions actually used: the interpolated coordinate at a pixel
+        // centre is then exactly F(centre - 0.5) + bias, whatever the rasterizer does.
+        if (!(std::fabs(X) < kMaxCoord && std::fabs(Y) < kMaxCoord))
+            return false;
+        const double sx = std::round((ox + X) * 64.0) / 64.0, sy = std::round((oy + Y) * 64.0) / 64.0;
+        const double rx = sx - ox - 0.5, ry = sy - oy - 0.5;
+        const double tu = a.pa * rx + a.pb * ry + a.cu + kBias - u0 + pad;
+        const double tv = a.pc * rx + a.pd * ry + a.cv + kBias - v0 + pad;
+        v[k].position = SDL_FPoint{ (float)sx, (float)sy };
+        v[k].color = SDL_Color{ 255, 255, 255, alpha };
+        v[k].tex_coord = SDL_FPoint{ std::min(1.0f, std::max(0.0f, (float)(tu / (texW + 2 * pad)))),
+                                     std::min(1.0f, std::max(0.0f, (float)(tv / (texH + 2 * pad)))) };
+    }
+    return true;
+}
+
+bool DrawQuadVerts(SDL_Renderer* renderer, SDL_Texture* tex, SDL_Vertex v[4])
+{
+    static const int idx[6] = { 0, 1, 2, 2, 1, 3 };
+    return SDL_RenderGeometry(renderer, tex, v, 4, idx, 6) == 0;  // Vita phase: SDL_RenderGeometry (affine quads)
+}
+
+Uint8 TextureAlpha(SDL_Texture* tex)
+{
+    Uint8 alpha = 255;
+    SDL_GetTextureAlphaMod(tex, &alpha);
+    return alpha;
+}
+
+// Draws one texel per run of equal source texels: the exact (slow) path for the matrices
+// a quad cannot draw: singular, very steep or reaching beyond the vertex range. `texelAt`
+// returns false for a pixel that shows nothing, else its texel in the texture.
+template <class F>
+bool DrawTexels(SDL_Renderer* renderer, SDL_Texture* tex, int x0, int x1, int y0, int y1, int ox, int oy, F texelAt)
+{
+    for (int y = y0; y < y1; y++) {
+        int runX = 0, runTx = 0, runTy = 0, runLen = 0;
+        for (int x = x0; x <= x1; x++) {
+            int tx = 0, ty = 0;
+            const bool has = x < x1 && texelAt(x, y, &tx, &ty);
+            if (runLen && has && tx == runTx && ty == runTy) {
+                runLen++;
+                continue;
+            }
+            if (runLen) {
+                const SDL_Rect src = { runTx, runTy, 1, 1 }, dst = { ox + runX, oy + y, runLen, 1 };
+                if (SDL_RenderCopy(renderer, tex, &src, &dst) != 0)
+                    return false;
+                runLen = 0;
+            }
+            if (has) {
+                runX = x;
+                runTx = tx;
+                runTy = ty;
+                runLen = 1;
+            }
+        }
+    }
+    return true;
+}
+
+// The affine BG2 of a band, from the plan's per-line reference points.
+struct AffineBg {
+    int pa, pb, pc, pd, size;
+    int32_t refX, refY;
+    bool wrap;
+    bool translation() const { return pa == 256 && pb == 0 && pc == 0 && pd == 256; }
+};
+
+AffineBg AffineBgOf(const GpuBand& band, const GpuPlan& plan)
+{
+    const uint16_t cnt = Io16(band, 0x0C);
+    return { (int16_t)Io16(band, 0x20), (int16_t)Io16(band, 0x22), (int16_t)Io16(band, 0x24),
+             (int16_t)Io16(band, 0x26), 128 << (cnt >> 14), plan.bg2RefX[band.first], plan.bg2RefY[band.first],
+             (cnt & 0x2000) != 0 };
+}
+
+// A pure translation (the usual case) is a source-rectangle copy, as for text BGs.
+bool AffineCovers(const Layer& l, const GpuBand& band, const GpuPlan& plan)
+{
+    const AffineBg a = AffineBgOf(band, plan);
+    if (!a.translation())
+        return false;
+    const int tx = a.refX >> 8, ty = a.refY >> 8;
+    if (a.wrap)
+        return WrappedCovers(l, tx & (a.size - 1), ty & (a.size - 1), band.count);
+    // The sampled source rectangle must lie inside the map (DrawAffineBg clips what lies outside).
+    return tx >= 0 && ty >= 0 && tx + kScreenWidth <= a.size && ty + band.count <= a.size &&
+           WrappedCovers(l, tx, ty, band.count);
+}
+
+// Returns false on a renderer error. Quads draw the usual matrices; a singular or
+// very steep one, a band that reaches more than kMaxCopies wrapped copies of the map
+// or vertices beyond kMaxCoord are drawn texel by texel (exact, slower).
+bool DrawAffineBg(SDL_Renderer* renderer, const Layer& l, const GpuBand& band, const GpuPlan& plan, int origin)
+{
+    const AffineBg a = AffineBgOf(band, plan);
+    const int S = a.size;
+    if (a.translation()) {
+        const int tx = a.refX >> 8, ty = a.refY >> 8;
+        if (a.wrap)
+            return DrawWrapped(renderer, l, tx & (S - 1), ty & (S - 1), band, origin);
+        const int xa = std::max(0, -tx), xb = std::min(kScreenWidth, S - tx);
+        const int ya = std::max(0, -ty), yb = std::min(band.count, S - ty);
+        if (xa >= xb || ya >= yb)
+            return true;
+        const SDL_Rect src = { tx + xa + l.border, ty + ya + l.border, xb - xa, yb - ya };
+        const SDL_Rect dst = { origin + xa, band.first + ya, xb - xa, yb - ya };
+        return SDL_RenderCopy(renderer, l.tex, &src, &dst) == 0;
+    }
+    const Affine f = { a.pa / 256.0, a.pb / 256.0, a.pc / 256.0, a.pd / 256.0, a.refX / 256.0, a.refY / 256.0 };
+    int i0 = 0, i1 = 0, j0 = 0, j1 = 0;
+    bool quads = AffineInvertible(f) && !AffineTooSteep(f);
+    if (quads && a.wrap) {
+        // The copies the band's corners can reach.
+        double umin = 1e18, umax = -1e18, vmin = 1e18, vmax = -1e18;
+        for (int k = 0; k < 4; k++) {
+            const double X = (k & 1) ? kScreenWidth : 0, Y = (k & 2) ? band.count : 0;
+            const double u = f.pa * X + f.pb * Y + f.cu, v = f.pc * X + f.pd * Y + f.cv;
+            umin = std::min(umin, u);
+            umax = std::max(umax, u);
+            vmin = std::min(vmin, v);
+            vmax = std::max(vmax, v);
+        }
+        i0 = (int)std::floor((umin - 1) / S);
+        i1 = (int)std::floor((umax + 1) / S);
+        j0 = (int)std::floor((vmin - 1) / S);
+        j1 = (int)std::floor((vmax + 1) / S);
+        quads = (int64_t)(i1 - i0 + 1) * (j1 - j0 + 1) <= kMaxCopies;
+    }
+    // A wrapping map's copies meet exactly on the texture proper; a clipped map's quad reaches half a
+    // texel into its transparent border (as a sprite's), so texels at a fractional edge keep their pixels.
+    const double inset = a.wrap ? l.border : 0.5;
+    SDL_Vertex v[4];
+    if (quads)  // the extreme vertices are those of the corner copies
+        for (int k = 0; k < 4 && quads; k++)
+            quads = QuadVerts(f, S, S, l.border, inset, origin, band.first, (k & 1) ? i1 : i0, (k & 2) ? j1 : j0, 255, v);
+    if (quads) {
+        const Uint8 alpha = TextureAlpha(l.tex);
+        for (int j = j0; j <= j1; j++)
+            for (int i = i0; i <= i1; i++)
+                if (!QuadVerts(f, S, S, l.border, inset, origin, band.first, i, j, alpha, v) ||
+                    !DrawQuadVerts(renderer, l.tex, v))
+                    return false;
+        return true;
+    }
+    return DrawTexels(renderer, l.tex, 0, kScreenWidth, band.first, band.first + band.count, origin, 0,
+                      [&](int x, int y, int* tx, int* ty) {
+                          int sx = (int)(((int64_t)plan.bg2RefX[y] + (int64_t)a.pa * x) >> 8),
+                              sy = (int)(((int64_t)plan.bg2RefY[y] + (int64_t)a.pc * x) >> 8);
+                          if (a.wrap) {
+                              sx &= S - 1;
+                              sy &= S - 1;
+                          } else if (sx < 0 || sx >= S || sy < 0 || sy >= S) {
+                              return false;
+                          }
+                          *tx = sx + l.border;
+                          *ty = sy + l.border;
+                          return true;
+                      });
 }
 
 // ---- regular sprites --------------------------------------------------------
@@ -340,6 +617,7 @@ bool LayerCovers(const Layer& l, int bg, const GpuBand& band)
 struct SpriteTex {
     SDL_Texture* tex = nullptr;
     int w = 0, h = 0;
+    int pad = 0;                  // transparent texels around the picture (affine sprites)
     std::vector<uint8_t> opaque;  // w * h, unflipped
     uint64_t lastUse = 0;
 };
@@ -352,7 +630,10 @@ struct Obj {
     bool present = false;    // not hidden, not the prohibited shape
     bool supported = false;  // a regular or semi-transparent sprite
     bool semi = false;       // semi-transparent (attr0 mode 1): a forced first target
-    int x = 0, y = 0, w = 0, h = 0, prio = 0;
+    int x = 0, y = 0, w = 0, h = 0, prio = 0;  // w, h: the bounds (doubled for a double-size sprite)
+    int tw = 0, th = 0;                        // the texture (the sprite's own size)
+    bool affine = false;
+    int pa = 256, pb = 0, pc = 0, pd = 256;    // affine matrix (8.8 fixed point)
     bool bpp8 = false, hflip = false, vflip = false, tint = false;
     int baseTile = 0, bank = 0;
     SpriteTex* tex[2] = {};  // by DISPCNT 1D mapping flag
@@ -376,13 +657,21 @@ void ParseOam(const GpuSnapshot& snap)
         if ((!affine && (a0 & 0x200)) || shape == 3)
             continue;
         o.present = true;
-        o.supported = !affine && ((a0 >> 10) & 3) < 2;
-        o.semi = !affine && ((a0 >> 10) & 3) == 1;
-        o.w = kObjWidth[shape][(a1 >> 14) & 3];
-        o.h = kObjHeight[shape][(a1 >> 14) & 3];
-        if (affine && (a0 & 0x200)) {
-            o.w *= 2;
-            o.h *= 2;
+        o.supported = ((a0 >> 10) & 3) < 2;
+        o.semi = ((a0 >> 10) & 3) == 1;
+        o.affine = affine;
+        o.tw = o.w = kObjWidth[shape][(a1 >> 14) & 3];
+        o.th = o.h = kObjHeight[shape][(a1 >> 14) & 3];
+        if (affine) {
+            const uint8_t* m = snap.oam + ((a1 >> 9) & 0x1F) * 32;
+            o.pa = (int16_t)(m[6] | (m[7] << 8));
+            o.pb = (int16_t)(m[14] | (m[15] << 8));
+            o.pc = (int16_t)(m[22] | (m[23] << 8));
+            o.pd = (int16_t)(m[30] | (m[31] << 8));
+            if (a0 & 0x200) {
+                o.w *= 2;
+                o.h *= 2;
+            }
         }
         o.y = a0 & 0xFF;
         if (o.y >= GPU_LINES)
@@ -407,7 +696,7 @@ SpriteTex* PrepareSprite(SDL_Renderer* renderer, const GpuSnapshot& snap, Obj& o
         return o.tex[variant];
     o.prepared[variant] = true;
 
-    const int tw = o.w / 8, th = o.h / 8;
+    const int tw = o.tw / 8, th = o.th / 8;
     const size_t cellBytes = o.bpp8 ? 64 : 32;
     static uint8_t bytes[64 * 64];  // the largest sprite: 64 cells of up to 64 bytes
     for (int cy = 0; cy < th; cy++) {
@@ -422,28 +711,30 @@ SpriteTex* PrepareSprite(SDL_Renderer* renderer, const GpuSnapshot& snap, Obj& o
         }
     }
     const uint8_t* pal = snap.palette + 0x200 + (o.bpp8 ? 0 : o.bank * 32);
-    uint64_t key = Fnv(0xCBF29CE484222325ull ^ (uint64_t)(o.w * 131 + o.h * 7 + (o.bpp8 ? 1 : 0)), bytes,
+    uint64_t key = Fnv(0xCBF29CE484222325ull ^ (uint64_t)(o.tw * 131 + o.th * 7 + (o.bpp8 ? 1 : 0) + (o.affine ? 1000003 : 0)), bytes,
                        (size_t)(tw * th) * cellBytes);
     key = Fnv(key, pal, o.bpp8 ? 512 : 32) ^ (o.tint ? 0x7A1D5EEDull : 0);
     const auto found = sSprites.find(key);
     SpriteTex* st;
-    if (found != sSprites.end() && found->second.tex && found->second.w == o.w && found->second.h == o.h) {
+    if (found != sSprites.end() && found->second.tex && found->second.w == o.tw && found->second.h == o.th) {
         st = &found->second;
     } else {
         SpriteTex fresh;
-        fresh.w = o.w;
-        fresh.h = o.h;
-        fresh.tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, o.w, o.h);
+        fresh.w = o.tw;
+        fresh.h = o.th;
+        const int pad = o.affine ? 1 : 0, pw = o.tw + 2 * pad, ph = o.th + 2 * pad;
+        fresh.pad = pad;
+        fresh.tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, pw, ph);
         if (!fresh.tex)
             return nullptr;
         if (!SetTextureBlend(fresh.tex, SDL_BLENDMODE_BLEND)) {
             SDL_DestroyTexture(fresh.tex);
             return nullptr;
         }
-        std::vector<uint32_t> pix((size_t)o.w * o.h, 0u);
-        fresh.opaque.assign((size_t)o.w * o.h, 0);
-        for (int y = 0; y < o.h; y++) {
-            for (int x = 0; x < o.w; x++) {
+        std::vector<uint32_t> pix((size_t)pw * ph, 0u);
+        fresh.opaque.assign((size_t)o.tw * o.th, 0);
+        for (int y = 0; y < o.th; y++) {
+            for (int x = 0; x < o.tw; x++) {
                 const uint8_t* cell = bytes + (size_t)((y / 8) * tw + x / 8) * cellBytes;
                 const int px = x & 7, py = y & 7;
                 uint8_t ci;
@@ -453,14 +744,14 @@ SpriteTex* PrepareSprite(SDL_Renderer* renderer, const GpuSnapshot& snap, Obj& o
                     const uint8_t packed = cell[py * 4 + px / 2];
                     ci = (px & 1) ? (uint8_t)(packed >> 4) : (uint8_t)(packed & 0x0F);
                 }
-                const size_t at = (size_t)y * o.w + x;
+                const size_t at = (size_t)y * o.tw + x;
                 if (ci) {
-                    pix[at] = (o.tint ? sObjLutTint : sObjLut)[o.bpp8 ? ci : o.bank * 16 + ci];
+                    pix[(size_t)(y + pad) * pw + x + pad] = (o.tint ? sObjLutTint : sObjLut)[o.bpp8 ? ci : o.bank * 16 + ci];
                     fresh.opaque[at] = 1;
                 }
             }
         }
-        if (SDL_UpdateTexture(fresh.tex, nullptr, pix.data(), o.w * 4) != 0) {
+        if (SDL_UpdateTexture(fresh.tex, nullptr, pix.data(), pw * 4) != 0) {
             SDL_DestroyTexture(fresh.tex);
             return nullptr;
         }
@@ -492,9 +783,19 @@ void TrimSprites()
 
 bool ObjOpaque(const Obj& o, const SpriteTex& t, int sx, int sy)
 {
-    const int x = o.hflip ? o.w - 1 - (sx - o.x) : sx - o.x;
-    const int y = o.vflip ? o.h - 1 - (sy - o.y) : sy - o.y;
-    return t.opaque[(size_t)y * o.w + x] != 0;
+    int x = sx - o.x, y = sy - o.y;
+    if (o.affine) {
+        // The PPU's sampling: the matrix applied to the pixel's offset from the bounds' centre.
+        const int rx = x - o.w / 2, ry = y - o.h / 2;
+        x = ((o.pa * rx + o.pb * ry) >> 8) + o.tw / 2;
+        y = ((o.pc * rx + o.pd * ry) >> 8) + o.th / 2;
+        if (x < 0 || x >= o.tw || y < 0 || y >= o.th)
+            return false;
+    } else {
+        x = o.hflip ? o.w - 1 - x : x;
+        y = o.vflip ? o.h - 1 - y : y;
+    }
+    return t.opaque[(size_t)y * o.tw + x] != 0;
 }
 
 // ---- windows -----------------------------------------------------------------
@@ -1006,7 +1307,8 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
             }
         for (int m = 0; m < nctrl && ok; m++) {
             const uint8_t ctrl = ctrls[m];
-            const int bgs = (dispcnt >> 8) & ctrl & 0xF;  // BGs this region shows
+            // BGs this region shows (the PPU draws nothing for BG3 in the affine modes).
+            const int bgs = (dispcnt >> 8) & ctrl & (plan.affine ? 0x7 : 0xF);
             const bool objs = objOn && (ctrl & 0x10) != 0 && nvis > 0;
 
             // The software PPU lets the lowest OAM index win a pixel whatever
@@ -1076,9 +1378,11 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
             for (int it = 0; it < nitems && ok; it++) {
                 if (items[it].bg >= 4)
                     continue;
-                layers[it] = PrepareLayer(renderer, CfgOf(band, items[it].bg), snapshot);
+                const bool affineBg = plan.affine && items[it].bg == 2;
+                layers[it] = PrepareLayer(renderer, affineBg ? AffineCfgOf(band) : CfgOf(band, items[it].bg), snapshot);
                 ok = layers[it] != nullptr;
-                covers[it] = ok && LayerCovers(*layers[it], items[it].bg, band);
+                covers[it] = ok && (affineBg ? AffineCovers(*layers[it], band, plan)
+                                             : LayerCovers(*layers[it], items[it].bg, band));
             }
             RegionFx fx;
             if (ok && (!PlanRegion(band, ctrl, items, nitems, covers, &fx) ||
@@ -1111,9 +1415,12 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
                 const Item& item = items[it];
                 if (item.bg < 4) {
                     Layer& layer = *layers[it];
+                    const bool affineBg = plan.affine && item.bg == 2;
                     ok = Passes(layer.tex, fx.real[it], fx.eva, fx.evb, [&] {
-                        return ForRegion(renderer, bw, origin, ctrl,
-                                         [&] { return DrawLayer(renderer, layer, item.bg, band, origin); });
+                        return ForRegion(renderer, bw, origin, ctrl, [&] {
+                            return affineBg ? DrawAffineBg(renderer, layer, band, plan, origin)
+                                            : DrawLayer(renderer, layer, item.bg, band, origin);
+                        });
                     }) && ResetTexture(layer.tex);
                     if (!ok)
                         layer.cfgValid = false;
@@ -1124,12 +1431,60 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
                             if (gprio[vis[k]] != item.prio)
                                 continue;
                             const bool blended = fx.real[it] && (o.semi || fx.objFirst);
-                            const SDL_Rect dst = { origin + o.x, o.y, o.w, o.h };
+                            const bool identity = o.affine && o.pa == 256 && o.pb == 0 && o.pc == 0 && o.pd == 256;
+                            // A double-size sprite's texture sits in the middle of its bounds.
+                            const SDL_Rect dst = o.affine ? SDL_Rect{ origin + o.x + (o.w - o.tw) / 2,
+                                                                      o.y + (o.h - o.th) / 2, o.tw, o.th }
+                                                          : SDL_Rect{ origin + o.x, o.y, o.w, o.h };
                             const int flip = (o.hflip ? SDL_FLIP_HORIZONTAL : 0) | (o.vflip ? SDL_FLIP_VERTICAL : 0);
                             SDL_Texture*& tex = o.tex[variant]->tex;
                             if (!Passes(tex, blended, fx.eva, fx.evb, [&] {
-                                    return SDL_RenderCopyEx(renderer, tex, nullptr, &dst, 0.0, nullptr,
-                                                            (SDL_RendererFlip)flip) == 0;
+                                    if (!o.affine || identity) {
+                                        const SDL_Rect inner = { 1, 1, o.tw, o.th };  // inside the padding
+                                        return SDL_RenderCopyEx(renderer, tex, o.affine ? &inner : nullptr, &dst, 0.0,
+                                                                nullptr, (SDL_RendererFlip)flip) == 0;
+                                    }
+                                    // A transformed sprite: a quad, clipped to the sprite's bounds.
+                                    if (!o.pa && !o.pb && !o.pc && !o.pd) {
+                                        // Every pixel samples the centre texel: stretch it over the bounds.
+                                        const SDL_Rect centre = { 1 + o.tw / 2, 1 + o.th / 2, 1, 1 };
+                                        const SDL_Rect all = { origin + o.x, o.y, o.w, o.h };
+                                        return SDL_RenderCopy(renderer, tex, &centre, &all) == 0;
+                                    }
+                                    SDL_Rect cur, clip;
+                                    const SDL_Rect bounds = { origin + o.x, o.y, o.w, o.h };
+                                    SDL_RenderGetClipRect(renderer, &cur);  // Vita phase: clip rect
+                                    if (!SDL_IntersectRect(&cur, &bounds, &clip))
+                                        return true;
+                                    const double cx = o.x + o.w / 2, cy = o.y + o.h / 2;
+                                    const Affine f = { o.pa / 256.0, o.pb / 256.0, o.pc / 256.0, o.pd / 256.0,
+                                                       o.tw / 2.0 - (o.pa * cx + o.pb * cy) / 256.0,
+                                                       o.th / 2.0 - (o.pc * cx + o.pd * cy) / 256.0 };
+                                    SDL_Vertex vq[4];
+                                    // A rank-1 or very steep matrix, or a quad beyond kMaxCoord: texel by texel.
+                                    const bool quad = AffineInvertible(f) && !AffineTooSteep(f) &&
+                                                      QuadVerts(f, o.tw, o.th, 1, 0.5, origin, 0, 0, 0,
+                                                                TextureAlpha(tex), vq);
+                                    // Vita phase: SDL_RenderSetClipRect (affine sprite bounds)
+                                    bool drawn = SDL_RenderSetClipRect(renderer, &clip) == 0;
+                                    if (drawn && quad) {
+                                        drawn = DrawQuadVerts(renderer, tex, vq);
+                                    } else if (drawn) {
+                                        const int x0 = std::max(0, -o.x), x1 = std::min(o.w, kScreenWidth - o.x);
+                                        const int y0 = std::max(0, -o.y), y1 = std::min(o.h, GPU_LINES - o.y);
+                                        drawn = DrawTexels(renderer, tex, x0, x1, y0, y1, origin + o.x, o.y,
+                                                           [&](int bx, int by, int* tx, int* ty) {
+                                                               const int rx = bx - o.w / 2, ry = by - o.h / 2;
+                                                               const int sx = ((o.pa * rx + o.pb * ry) >> 8) + o.tw / 2,
+                                                                         sy = ((o.pc * rx + o.pd * ry) >> 8) + o.th / 2;
+                                                               if (sx < 0 || sx >= o.tw || sy < 0 || sy >= o.th)
+                                                                   return false;
+                                                               *tx = sx + 1;
+                                                               *ty = sy + 1;
+                                                               return true;
+                                                           });
+                                    }
+                                    return SDL_RenderSetClipRect(renderer, &cur) == 0 && drawn;
                                 }) || !ResetTexture(tex))
                                 return false;
                         }
