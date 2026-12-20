@@ -525,6 +525,14 @@ bool Harness_CapturePending(void)
     return false;
 }
 
+bool Harness_RawCapturePending(void)
+{
+    for (int i = 0; i < sRun.config.step_count; ++i)
+        if (sRun.config.steps[i].op == DUMP && sRun.config.steps[i].state == RUNNING)
+            return true;
+    return false;
+}
+
 bool Harness_ScreenCapturePending(void)
 {
     for (int i = 0; i < sRun.config.step_count; ++i)

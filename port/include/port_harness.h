@@ -73,6 +73,7 @@ _Bool Harness_Present(const uint32_t *pixels, const uint32_t *screen_frame, int 
 // Writes <name>.ppm into the run directory (GPU oracle images).
 void Harness_WriteImage(const char *name, const uint32_t *pixels, int width, int height);
 _Bool Harness_CapturePending(void);
+_Bool Harness_RawCapturePending(void);
 _Bool Harness_ScreenCapturePending(void);
 void Harness_CaptureScreen(const uint32_t *pixels, int width, int height);
 /* GPU renderer: a captured frame was GPU-drawn, or why it fell back. */

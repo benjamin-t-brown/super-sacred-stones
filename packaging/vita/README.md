@@ -626,6 +626,41 @@ verified the newest save on the card.
 The harness collected complete timing windows and returned a failing
 performance verdict. Both battle intervals exceeded the frame-time targets,
 and each scenario recorded audio underruns. The map and save scenarios
-stayed below 20 ms on every timed frame. Frame-rate work remains a separate
-phase decision. The per-run `perf.json` and logs from this verification are
-under `build-eu/v11-03-final-perf/`.
+stayed below 20 ms on every timed frame. The per-run `perf.json` and logs from
+that baseline are under `build-eu/v11-03-final-perf/`.
+
+#### V11-04 60 fps optimization and GXM cutscene blend fix
+
+Two changes brought all four paced scenarios to a passing 60 fps verdict on
+physical PS Vita hardware (2026-12-20, `build-vita-test-eu/v1104-perf-final/`):
+
+- **Skip redundant 240x160 software PPU on GPU frames.** When oracle mode and
+  raw captures are off, `Port_WideRenderFrame` uses
+  `virtuappu_mode1_render_frame_sides`, which replays `PreLine(0..159)` and
+  builds widescreen columns and overlays while omitting the 240 native columns
+  on all rows except 8 luma sample rows (`VPPU_LUMA_FIRST=8`,
+  `VPPU_LUMA_STEP=20`) used by `UpdateSideLevel`/`ShadeSides`. This dropped
+  the PPU stage from 11.4–12.6 ms to 0.88–0.94 ms (total Render ~3.0 ms).
+- **Zero-target-switch exact-path resolve on Vita GXM.** On Vita's deferred
+  GXM renderer, updating a single `sMask` texture per recipe corrupted earlier
+  draws during cutscene blends (black glitchy backgrounds and silhouettes), and
+  switching render targets to `sAux[0..2]` stalled 40–60 ms per exact-path
+  frame. Under `#ifdef FE8_VITA`, `DrawBandExact` resolves exact bands from
+  cached BG/sprite pixels (`SpriteTex::pix`) into a double-buffered 240x160
+  streaming texture (`sExactTex[2]`) with one upload/copy per band and no
+  render-target switch.
+
+| Scenario and interval | Frames | Avg ms | Worst ms | Frames >20 ms | Audio underruns | Game | Render | PPU | APU | Present | Input | Wait |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `vita-perf-map`, map | 3881 | 16.743 | 16.79 | 0 | 0 | 0.053 | 2.982 | 0.924 | 1.000 | 3.091 | 0.015 | 9.565 |
+| `vita-perf-battle-anim`, map | 636 | 16.743 | 18.51 | 0 | 0 | 0.059 | 2.997 | 0.923 | 0.998 | 3.711 | 0.016 | 8.932 |
+| `vita-perf-battle-anim`, battle | 545 | 16.743 | 19.12 | 0 | 0 | 0.059 | 3.019 | 0.900 | 1.000 | 4.971 | 0.018 | 7.667 |
+| `vita-perf-battle-map`, map | 828 | 16.743 | 16.79 | 0 | 0 | 0.056 | 2.983 | 0.924 | 1.004 | 3.251 | 0.016 | 9.401 |
+| `vita-perf-battle-map`, battle | 353 | 16.743 | 18.95 | 0 | 0 | 0.054 | 2.982 | 0.884 | 0.999 | 3.751 | 0.016 | 8.931 |
+| `vita-perf-save`, map with SRAM writes | 1841 | 16.743 | 16.81 | 0 | 0 | 0.053 | 3.009 | 0.940 | 1.001 | 3.100 | 0.019 | 9.522 |
+
+All four scenarios passed with 0 slow frames >20 ms, 0 audio underruns, 0
+dropped blocks, and 54,525,952 bytes free user memory (`vita-perf-save`
+committed 13 real SRAM writes). Cutscene blend parity (`vita-cutscene-blend`)
+and all four `vita-display-*` scenarios passed 5/5 against the desktop
+reference (`build-vita-test-eu/v1104-parity-final/`).

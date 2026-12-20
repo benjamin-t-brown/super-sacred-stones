@@ -643,6 +643,9 @@ struct SpriteTex {
     int w = 0, h = 0;
     int pad = 0;                  // transparent texels around the picture (affine sprites)
     std::vector<uint8_t> opaque;  // w * h, unflipped
+#ifdef FE8_VITA
+    std::vector<uint32_t> pix;    // w * h, unflipped ABGR8888 (for zero-target-switch exact resolve on GXM)
+#endif
     uint64_t lastUse = 0;
 };
 
@@ -763,6 +766,9 @@ SpriteTex* PrepareSprite(SDL_Renderer* renderer, const GpuSnapshot& snap, Obj& o
         }
         std::vector<uint32_t> pix((size_t)pw * ph, 0u);
         fresh.opaque.assign((size_t)o.tw * o.th, 0);
+#ifdef FE8_VITA
+        fresh.pix.assign((size_t)o.tw * o.th, 0u);
+#endif
         for (int y = 0; y < o.th; y++) {
             for (int x = 0; x < o.tw; x++) {
                 const uint8_t* cell = bytes + (size_t)((y / 8) * tw + x / 8) * cellBytes;
@@ -776,7 +782,11 @@ SpriteTex* PrepareSprite(SDL_Renderer* renderer, const GpuSnapshot& snap, Obj& o
                 }
                 const size_t at = (size_t)y * o.tw + x;
                 if (ci) {
-                    pix[(size_t)(y + pad) * pw + x + pad] = (o.tint ? (quant ? sObjLutTintQ : sObjLutTint) : sObjLut)[o.bpp8 ? ci : o.bank * 16 + ci];
+                    const uint32_t col = (o.tint ? (quant ? sObjLutTintQ : sObjLutTint) : sObjLut)[o.bpp8 ? ci : o.bank * 16 + ci];
+                    pix[(size_t)(y + pad) * pw + x + pad] = col;
+#ifdef FE8_VITA
+                    fresh.pix[at] = col;
+#endif
                     fresh.opaque[at] = 1;
                 }
             }
@@ -1352,6 +1362,7 @@ struct Recipe {
     int top, below, op;  // layers: 0..3 BG, 4 sprites, 5 backdrop (below -1: none); op: 0 plain, 1 blend, 2 brighten, 3 darken
 };
 
+#ifndef FE8_VITA
 SDL_Texture* sAux[3];  // scratch, sprites, sprites with quantized tint (frame width x 160 targets)
 SDL_Texture* sMask;    // recipe mask (240 x 160)
 int sAuxW;
@@ -1402,7 +1413,584 @@ bool SelectTarget(SDL_Renderer* renderer, SDL_Texture* target, const SDL_Rect& c
     // Vita phase: render target switches within a frame
     return SDL_SetRenderTarget(renderer, target) == 0 && SDL_RenderSetClipRect(renderer, &clip) == 0;
 }
+#endif
 
+#ifdef FE8_VITA
+// On PS Vita's deferred GXM renderer, switching render targets stalls for 40-60 ms
+// and updating a single mask texture per recipe within a frame corrupts earlier
+// draws (black glitchy backgrounds / silhouettes during cutscene blends). Resolve
+// exact-path bands directly from the cached layer/sprite pixels into a
+// double-buffered 240x160 streaming texture and blit once into mainTarget.
+SDL_Texture* sExactTex[2];
+int sExactTexIdx;
+
+void DestroyExact()
+{
+    for (SDL_Texture*& t : sExactTex) {
+        if (t)
+            SDL_DestroyTexture(t);
+        t = nullptr;
+    }
+}
+
+bool EnsureExact(SDL_Renderer* renderer)
+{
+    for (SDL_Texture*& t : sExactTex) {
+        if (!t) {
+            t = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, kScreenWidth,
+                                  GPU_LINES);
+            if (!t || SDL_SetTextureBlendMode(t, SDL_BLENDMODE_NONE) != 0) {
+                DestroyExact();
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap, const GpuPlan& plan,
+                   const GpuBand& band, SDL_Texture* mainTarget, const BandWin& bw, const int* vis, int nvis,
+                   bool obj1d)
+{
+    (void)width;
+    (void)mainTarget;
+    const uint16_t dispcnt = Io16(band, 0), bldcnt = Io16(band, 0x50), alpha = Io16(band, 0x52);
+    const bool objOn = (dispcnt & 0x1000) != 0;
+    const int effect = (bldcnt >> 6) & 3, first = bldcnt & 0x3F, second = (bldcnt >> 8) & 0x3F;
+    const int eva = std::min(alpha & 0x1F, 16), evb = std::min((alpha >> 8) & 0x1F, 16),
+              evy = std::min(Io16(band, 0x54) & 0x1F, 16);
+    const int variant = obj1d ? 1 : 0;
+    if (!EnsureExact(renderer))
+        return false;
+
+    sRegionNo++;
+    Layer* layers[4] = {};
+    int bgPrio[4];
+    for (int bg = 0; bg < 4; bg++) {
+        bgPrio[bg] = Io16(band, 8 + bg * 2) & 3;
+        if (!(dispcnt & (0x100 << bg)) || (plan.affine && bg == 3))
+            continue;
+        layers[bg] = PrepareLayer(renderer, plan.affine && bg == 2 ? AffineCfgOf(band) : CfgOf(band, bg), snap);
+        if (!layers[bg])
+            return false;
+    }
+    int order[4];
+    int norder = 0;
+    int bgMapW[4] = {}, bgMaskW[4] = {}, bgMaskH[4] = {}, bgHofs[4] = {}, bgVofs[4] = {};
+    bool bgMosaic[4] = {};
+    const uint32_t* bgPix[4] = {};
+    for (int bg = 0; bg < 4; bg++) {
+        if (!layers[bg])
+            continue;
+        order[norder++] = bg;
+        const Layer* l = layers[bg];
+        bgPix[bg] = l->pix.data();
+        bgMapW[bg] = l->cfg.wTiles * 8;
+        bgMaskW[bg] = bgMapW[bg] - 1;
+        bgMaskH[bg] = l->cfg.hTiles * 8 - 1;
+        bgHofs[bg] = Io16(band, 0x10 + bg * 4);
+        bgVofs[bg] = Io16(band, 0x12 + bg * 4);
+        bgMosaic[bg] = (Io16(band, 8 + bg * 2) & 0x40) != 0;
+    }
+    std::stable_sort(order, order + norder, [&](int a, int b) { return bgPrio[a] < bgPrio[b]; });
+
+    const uint16_t mosaicReg = Io16(band, 0x4C);
+    const int mosX = (mosaicReg & 15) + 1;
+    const int mosY = ((mosaicReg >> 4) & 15) + 1;
+    const bool hasAffBg2 = plan.affine && layers[2] != nullptr;
+    const AffineBg aff = hasAffBg2 ? AffineBgOf(band, plan) : AffineBg();
+    const int affBorder = hasAffBg2 ? layers[2]->border : 0;
+    const int affPitch = hasAffBg2 ? aff.size + 2 * affBorder : 0;
+
+    static int16_t winner[kScreenWidth * GPU_LINES];
+    static uint8_t rowHasObj[GPU_LINES];
+    static uint8_t rowHasSemi[GPU_LINES];
+    static int16_t rowObjX0[GPU_LINES], rowObjX1[GPU_LINES];
+    const bool useObj = objOn && nvis > 0;
+    if (useObj) {
+        memset(winner + band.first * kScreenWidth, 0xFF, (size_t)band.count * kScreenWidth * sizeof(int16_t));
+        memset(rowHasObj + band.first, 0, (size_t)band.count);
+        memset(rowHasSemi + band.first, 0, (size_t)band.count);
+        for (int k = 0; k < nvis; k++) {
+            const Obj& o = sObj[vis[k]];
+            const SpriteTex& st = *o.tex[variant];
+            const int y0 = std::max(o.y, band.first);
+            const int y1 = std::min(o.y + o.h, band.first + band.count);
+            const int x0 = std::max(o.x, 0);
+            const int x1 = std::min(o.x + o.w, kScreenWidth);
+            for (int y = y0; y < y1; y++) {
+                int16_t* wrow = winner + y * kScreenWidth;
+                int minX = kScreenWidth, maxX = 0;
+                for (int x = x0; x < x1; x++) {
+                    if (wrow[x] < 0 && ObjOpaque(o, st, x, y)) {
+                        wrow[x] = (int16_t)vis[k];
+                        if (x < minX) minX = x;
+                        if (x + 1 > maxX) maxX = x + 1;
+                    }
+                }
+                if (maxX > minX) {
+                    if (o.semi)
+                        rowHasSemi[y] = 1;
+                    if (!rowHasObj[y]) {
+                        rowHasObj[y] = 1;
+                        rowObjX0[y] = (int16_t)minX;
+                        rowObjX1[y] = (int16_t)maxX;
+                    } else {
+                        if (minX < rowObjX0[y]) rowObjX0[y] = (int16_t)minX;
+                        if (maxX > rowObjX1[y]) rowObjX1[y] = (int16_t)maxX;
+                    }
+                }
+            }
+        }
+    }
+
+    static uint32_t bandPixels[kScreenWidth * GPU_LINES];
+    const uint32_t backdrop = Gpu_Rgb555ToAbgr(band.regs.backdrop);
+    uint8_t ctrlRow[kScreenWidth];
+    int lastSeg = -1;
+    const bool hasWin = bw.n > 0;
+    if (!hasWin)
+        memset(ctrlRow, 0x3F, sizeof(ctrlRow));
+
+    for (int y = band.first; y < band.first + band.count; y++) {
+        if (bw.objMask) {
+            for (int x = 0; x < kScreenWidth; x++) {
+                const int c = CtrlAt(bw, x, y);
+                ctrlRow[x] = (uint8_t)(c < 0 ? 0x3F : c);
+            }
+        } else if (hasWin) {
+            int segIdx = lastSeg;
+            if (segIdx < 0 || y < bw.seg[segIdx].y0 || y >= bw.seg[segIdx].y1) {
+                segIdx = -1;
+                for (int i = 0; i < bw.n; i++) {
+                    if (y >= bw.seg[i].y0 && y < bw.seg[i].y1) {
+                        segIdx = i;
+                        break;
+                    }
+                }
+                if (segIdx != lastSeg) {
+                    lastSeg = segIdx;
+                    if (segIdx < 0) {
+                        memset(ctrlRow, 0x3F, sizeof(ctrlRow));
+                    } else {
+                        const Seg& seg = bw.seg[segIdx];
+                        for (int s = 0; s < seg.n; s++) {
+                            const int x0 = std::max(0, seg.span[s].x0);
+                            const int x1 = std::min(kScreenWidth, seg.span[s].x1);
+                            if (x1 > x0)
+                                memset(ctrlRow + x0, seg.span[s].ctrl, (size_t)(x1 - x0));
+                        }
+                    }
+                }
+            }
+        }
+
+        const uint32_t* bgRow[4] = {};
+        const int mosBaseY = (mosY > 1) ? (y - (y % mosY)) : y;
+        for (int oi = 0; oi < norder; oi++) {
+            const int bg = order[oi];
+            if (hasAffBg2 && bg == 2)
+                continue;
+            const int sy = ((bgMosaic[bg] ? mosBaseY : y) + bgVofs[bg]) & bgMaskH[bg];
+            bgRow[bg] = bgPix[bg] + (size_t)sy * bgMapW[bg];
+        }
+
+        const bool lineObj = useObj && rowHasObj[y];
+        const int16_t* wrow = lineObj ? (winner + y * kScreenWidth) : nullptr;
+        uint32_t* out = &bandPixels[(y - band.first) * kScreenWidth];
+        const int32_t affY0 = hasAffBg2 ? plan.bg2RefY[y] : 0;
+        const int32_t affX0 = hasAffBg2 ? plan.bg2RefX[y] : 0;
+        int mxBase = 0, mxRem = mosX;
+
+        if (!hasAffBg2 && mosX == 1) {
+            // Fast scanline path: no affine, no horizontal mosaic.
+            // Streams each BG row linearly in L1 cache, early-exits as soon as a
+            // pixel's top layer cannot blend (or both layers are found), and only
+            // touches sprites inside [ox0, ox1).
+            uint32_t topC[kScreenWidth], belC[kScreenWidth];
+            uint8_t topL[kScreenWidth], belL[kScreenWidth], fnd[kScreenWidth];
+            uint8_t objDone[kScreenWidth];
+            memset(fnd, 0, sizeof(fnd));
+            const int ox0 = lineObj ? rowObjX0[y] : kScreenWidth;
+            const int ox1 = lineObj ? rowObjX1[y] : 0;
+            if (lineObj)
+                memset(objDone + ox0, 0, (size_t)(ox1 - ox0));
+            const bool lineSemi = lineObj && rowHasSemi[y] && (second != 0);
+            const bool needBelow = (effect == 1 && first != 0 && second != 0) || lineSemi;
+            const uint8_t want = needBelow ? 2 : 1;
+            const bool noClamp = (eva + evb <= 16);
+            int rem = kScreenWidth;
+
+            const bool fullCtrl = !bw.objMask && bw.n == 1 && bw.seg[0].n == 1 && bw.seg[0].span[0].ctrl == 0x3F;
+            for (int oi = 0; oi < norder && rem > 0; oi++) {
+                const int bg = order[oi];
+                const int bp = bgPrio[bg];
+                const bool bgCanBlend = (effect == 1) && ((first & (1 << bg)) != 0) && (second != 0);
+                if (lineObj) {
+                    for (int x = ox0; x < ox1; x++) {
+                        if (objDone[x] || fnd[x] >= want)
+                            continue;
+                        const int w = wrow[x];
+                        if (w >= 0 && (fullCtrl || (ctrlRow[x] & 0x10)) && sObj[w].prio <= bp) {
+                            const Obj& o = sObj[w];
+                            int tx = 0, ty = 0;
+                            const uint32_t col = ObjTexel(o, x, y, &tx, &ty) ? o.tex[variant]->pix[(size_t)ty * o.tw + tx] : 0u;
+                            if (fnd[x] == 0) {
+                                topL[x] = 4;
+                                topC[x] = col;
+                                const bool objNeedBelow = (o.semi && second != 0) || (effect == 1 && (first & 0x10) && second != 0);
+                                fnd[x] = objNeedBelow ? 1 : want;
+                            } else {
+                                belL[x] = 4;
+                                belC[x] = col;
+                                fnd[x] = want;
+                            }
+                            objDone[x] = 1;
+                            if (fnd[x] == want)
+                                rem--;
+                        }
+                    }
+                    if (rem == 0)
+                        break;
+                }
+                const uint8_t bit = (uint8_t)(1u << bg);
+                const uint32_t* row = bgRow[bg];
+                const int mapW = bgMapW[bg];
+                const int sx0 = bgHofs[bg] & (mapW - 1);
+                const int seg1 = std::min(kScreenWidth, mapW - sx0);
+                const uint8_t firstDone = bgCanBlend ? 1 : want;
+                if (fullCtrl) {
+                    const uint32_t* p = row + sx0;
+                    for (int x = 0; x < seg1; x++) {
+                        const uint8_t f = fnd[x];
+                        if (f < want) {
+                            const uint32_t px = p[x];
+                            if (px >> 24) {
+                                if (f == 0) {
+                                    topL[x] = (uint8_t)bg;
+                                    topC[x] = px;
+                                    fnd[x] = firstDone;
+                                } else {
+                                    belL[x] = (uint8_t)bg;
+                                    belC[x] = px;
+                                    fnd[x] = want;
+                                }
+                                if (fnd[x] == want)
+                                    rem--;
+                            }
+                        }
+                    }
+                    p = row - seg1;
+                    for (int x = seg1; x < kScreenWidth; x++) {
+                        const uint8_t f = fnd[x];
+                        if (f < want) {
+                            const uint32_t px = p[x];
+                            if (px >> 24) {
+                                if (f == 0) {
+                                    topL[x] = (uint8_t)bg;
+                                    topC[x] = px;
+                                    fnd[x] = firstDone;
+                                } else {
+                                    belL[x] = (uint8_t)bg;
+                                    belC[x] = px;
+                                    fnd[x] = want;
+                                }
+                                if (fnd[x] == want)
+                                    rem--;
+                            }
+                        }
+                    }
+                } else {
+                    const uint32_t* p = row + sx0;
+                    for (int x = 0; x < seg1; x++) {
+                        const uint8_t f = fnd[x];
+                        if (f < want && (ctrlRow[x] & bit)) {
+                            const uint32_t px = p[x];
+                            if (px >> 24) {
+                                if (f == 0) {
+                                    topL[x] = (uint8_t)bg;
+                                    topC[x] = px;
+                                    fnd[x] = firstDone;
+                                } else {
+                                    belL[x] = (uint8_t)bg;
+                                    belC[x] = px;
+                                    fnd[x] = want;
+                                }
+                                if (fnd[x] == want)
+                                    rem--;
+                            }
+                        }
+                    }
+                    p = row - seg1;
+                    for (int x = seg1; x < kScreenWidth; x++) {
+                        const uint8_t f = fnd[x];
+                        if (f < want && (ctrlRow[x] & bit)) {
+                            const uint32_t px = p[x];
+                            if (px >> 24) {
+                                if (f == 0) {
+                                    topL[x] = (uint8_t)bg;
+                                    topC[x] = px;
+                                    fnd[x] = firstDone;
+                                } else {
+                                    belL[x] = (uint8_t)bg;
+                                    belC[x] = px;
+                                    fnd[x] = want;
+                                }
+                                if (fnd[x] == want)
+                                    rem--;
+                            }
+                        }
+                    }
+                }
+            }
+            if (lineObj && rem > 0) {
+                for (int x = ox0; x < ox1; x++) {
+                    if (objDone[x] || fnd[x] >= want)
+                        continue;
+                    const int w = wrow[x];
+                    if (w >= 0 && (fullCtrl || (ctrlRow[x] & 0x10))) {
+                        const Obj& o = sObj[w];
+                        int tx = 0, ty = 0;
+                        const uint32_t col = ObjTexel(o, x, y, &tx, &ty) ? o.tex[variant]->pix[(size_t)ty * o.tw + tx] : 0u;
+                        if (fnd[x] == 0) {
+                            topL[x] = 4;
+                            topC[x] = col;
+                        } else {
+                            belL[x] = 4;
+                            belC[x] = col;
+                        }
+                        fnd[x] = want;
+                        rem--;
+                    }
+                }
+            }
+            if (rem > 0) {
+                for (int x = 0; x < kScreenWidth; x++) {
+                    const uint8_t f = fnd[x];
+                    if (f == 0) {
+                        topL[x] = 5;
+                        topC[x] = backdrop;
+                        belL[x] = 5;
+                        belC[x] = backdrop;
+                    } else if (f == 1 && needBelow) {
+                        belL[x] = 5;
+                        belC[x] = backdrop;
+                    }
+                }
+            }
+
+            if (effect == 0 && !lineSemi) {
+                memcpy(out, topC, sizeof(topC));
+            } else if (!lineObj && effect == 1) {
+                for (int x = 0; x < kScreenWidth; x++) {
+                    const uint32_t topCol = topC[x];
+                    if ((fullCtrl || (ctrlRow[x] & 0x20)) && (first & (1 << topL[x])) && (second & (1 << belL[x]))) {
+                        const uint32_t belowCol = belC[x];
+                        if (noClamp) {
+                            const uint32_t rb = ((((topCol >> 3) & 0x001F001Fu) * (uint32_t)eva +
+                                                  ((belowCol >> 3) & 0x001F001Fu) * (uint32_t)evb) >>
+                                                 4) &
+                                                0x001F001Fu;
+                            const uint32_t gg = ((((topCol >> 11) & 0x1Fu) * (uint32_t)eva +
+                                                  ((belowCol >> 11) & 0x1Fu) * (uint32_t)evb) >>
+                                                 4);
+                            out[x] = 0xFF000000u | (rb << 3) | (gg << 11);
+                        } else {
+                            const uint32_t r1 = (topCol & 0xFFu) >> 3, g1 = ((topCol >> 8) & 0xFFu) >> 3,
+                                           b1 = ((topCol >> 16) & 0xFFu) >> 3;
+                            const uint32_t r2 = (belowCol & 0xFFu) >> 3, g2 = ((belowCol >> 8) & 0xFFu) >> 3,
+                                           b2 = ((belowCol >> 16) & 0xFFu) >> 3;
+                            const uint32_t rr = std::min(31u, (r1 * (uint32_t)eva + r2 * (uint32_t)evb) >> 4);
+                            const uint32_t gg = std::min(31u, (g1 * (uint32_t)eva + g2 * (uint32_t)evb) >> 4);
+                            const uint32_t bb = std::min(31u, (b1 * (uint32_t)eva + b2 * (uint32_t)evb) >> 4);
+                            out[x] = 0xFF000000u | (bb << 19) | (gg << 11) | (rr << 3);
+                        }
+                    } else {
+                        out[x] = topCol;
+                    }
+                }
+            } else {
+                for (int x = 0; x < kScreenWidth; x++) {
+                    const uint32_t topCol = topC[x];
+                    int op = 0;
+                    if (fullCtrl || (ctrlRow[x] & 0x20)) {
+                        const uint8_t tl = topL[x];
+                        if (tl == 4 && sObj[wrow[x]].semi) {
+                            if (second & (1 << belL[x]))
+                                op = 1;
+                            else if (effect >= 2)
+                                op = effect;
+                        } else if (first & (1 << tl)) {
+                            if (effect == 1 && (second & (1 << belL[x])))
+                                op = 1;
+                            else if (effect >= 2)
+                                op = effect;
+                        }
+                    }
+                    if (op == 0) {
+                        out[x] = topCol;
+                    } else if (op == 1) {
+                        const uint32_t belowCol = belC[x];
+                        if (noClamp) {
+                            const uint32_t rb = ((((topCol >> 3) & 0x001F001Fu) * (uint32_t)eva +
+                                                  ((belowCol >> 3) & 0x001F001Fu) * (uint32_t)evb) >>
+                                                 4) &
+                                                0x001F001Fu;
+                            const uint32_t gg = ((((topCol >> 11) & 0x1Fu) * (uint32_t)eva +
+                                                  ((belowCol >> 11) & 0x1Fu) * (uint32_t)evb) >>
+                                                 4);
+                            out[x] = 0xFF000000u | (rb << 3) | (gg << 11);
+                        } else {
+                            const uint32_t r1 = (topCol & 0xFFu) >> 3, g1 = ((topCol >> 8) & 0xFFu) >> 3,
+                                           b1 = ((topCol >> 16) & 0xFFu) >> 3;
+                            const uint32_t r2 = (belowCol & 0xFFu) >> 3, g2 = ((belowCol >> 8) & 0xFFu) >> 3,
+                                           b2 = ((belowCol >> 16) & 0xFFu) >> 3;
+                            const uint32_t rr = std::min(31u, (r1 * (uint32_t)eva + r2 * (uint32_t)evb) >> 4);
+                            const uint32_t gg = std::min(31u, (g1 * (uint32_t)eva + g2 * (uint32_t)evb) >> 4);
+                            const uint32_t bb = std::min(31u, (b1 * (uint32_t)eva + b2 * (uint32_t)evb) >> 4);
+                            out[x] = 0xFF000000u | (bb << 19) | (gg << 11) | (rr << 3);
+                        }
+                    } else if (op == 2) {
+                        const uint32_t r1 = (topCol & 0xFFu) >> 3, g1 = ((topCol >> 8) & 0xFFu) >> 3,
+                                       b1 = ((topCol >> 16) & 0xFFu) >> 3;
+                        const uint32_t rr = r1 + (((31u - r1) * (uint32_t)evy) >> 4);
+                        const uint32_t gg = g1 + (((31u - g1) * (uint32_t)evy) >> 4);
+                        const uint32_t bb = b1 + (((31u - b1) * (uint32_t)evy) >> 4);
+                        out[x] = 0xFF000000u | (bb << 19) | (gg << 11) | (rr << 3);
+                    } else {
+                        const uint32_t r1 = (topCol & 0xFFu) >> 3, g1 = ((topCol >> 8) & 0xFFu) >> 3,
+                                       b1 = ((topCol >> 16) & 0xFFu) >> 3;
+                        const uint32_t rr = r1 - ((r1 * (uint32_t)evy) >> 4);
+                        const uint32_t gg = g1 - ((g1 * (uint32_t)evy) >> 4);
+                        const uint32_t bb = b1 - ((b1 * (uint32_t)evy) >> 4);
+                        out[x] = 0xFF000000u | (bb << 19) | (gg << 11) | (rr << 3);
+                    }
+                }
+            }
+            continue;
+        }
+
+        for (int x = 0; x < kScreenWidth; x++) {
+            const uint8_t ctrl = ctrlRow[x];
+            const int w = (lineObj && (ctrl & 0x10)) ? wrow[x] : -1;
+            int top = 5, below = 5, found = 0;
+            uint32_t topCol = backdrop, belowCol = backdrop;
+            const int objPrio = w >= 0 ? sObj[w].prio : 99;
+            bool emitted = false;
+
+            for (int oi = 0; oi < norder && found < 2; oi++) {
+                const int bg = order[oi];
+                if (!emitted && bgPrio[bg] >= objPrio) {
+                    const Obj& o = sObj[w];
+                    int tx = 0, ty = 0;
+                    const uint32_t col = ObjTexel(o, x, y, &tx, &ty) ? o.tex[variant]->pix[(size_t)ty * o.tw + tx] : 0u;
+                    if (found == 0) {
+                        top = 4;
+                        topCol = col;
+                    } else {
+                        below = 4;
+                        belowCol = col;
+                    }
+                    found++;
+                    emitted = true;
+                    if (found >= 2)
+                        break;
+                }
+                if (!(ctrl & (1 << bg)))
+                    continue;
+                uint32_t px = 0;
+                if (hasAffBg2 && bg == 2) {
+                    int sx = (int)(((int64_t)affX0 + (int64_t)aff.pa * x) >> 8);
+                    int sy = (int)(((int64_t)affY0 + (int64_t)aff.pc * x) >> 8);
+                    if (aff.wrap) {
+                        sx &= aff.size - 1;
+                        sy &= aff.size - 1;
+                    }
+                    if ((unsigned)sx < (unsigned)aff.size && (unsigned)sy < (unsigned)aff.size)
+                        px = bgPix[2][(size_t)(sy + affBorder) * affPitch + (size_t)(sx + affBorder)];
+                } else {
+                    const int sx = ((bgMosaic[bg] ? mxBase : x) + bgHofs[bg]) & bgMaskW[bg];
+                    px = bgRow[bg][sx];
+                }
+                if (px >> 24) {
+                    if (found == 0) {
+                        top = bg;
+                        topCol = px;
+                    } else {
+                        below = bg;
+                        belowCol = px;
+                    }
+                    found++;
+                }
+            }
+            if (w >= 0 && !emitted && found < 2) {
+                const Obj& o = sObj[w];
+                int tx = 0, ty = 0;
+                const uint32_t col = ObjTexel(o, x, y, &tx, &ty) ? o.tex[variant]->pix[(size_t)ty * o.tw + tx] : 0u;
+                if (found == 0) {
+                    top = 4;
+                    topCol = col;
+                } else {
+                    below = 4;
+                    belowCol = col;
+                }
+            }
+
+            if (--mxRem == 0) {
+                mxBase = x + 1;
+                mxRem = mosX;
+            }
+
+            int op = 0;
+            if (ctrl & 0x20) {
+                if (top == 4 && sObj[w].semi) {
+                    if (second & (1 << below))
+                        op = 1;
+                    else if (effect >= 2)
+                        op = effect;
+                } else if (first & (1 << top)) {
+                    if (effect == 1 && (second & (1 << below)))
+                        op = 1;
+                    else if (effect >= 2)
+                        op = effect;
+                }
+            }
+            uint32_t res = topCol;
+            if (op == 1) {
+                const uint32_t r1 = (topCol & 0xFFu) >> 3, g1 = ((topCol >> 8) & 0xFFu) >> 3,
+                               b1 = ((topCol >> 16) & 0xFFu) >> 3;
+                const uint32_t r2 = (belowCol & 0xFFu) >> 3, g2 = ((belowCol >> 8) & 0xFFu) >> 3,
+                               b2 = ((belowCol >> 16) & 0xFFu) >> 3;
+                const uint32_t rr = std::min(31u, (r1 * (uint32_t)eva + r2 * (uint32_t)evb) >> 4);
+                const uint32_t gg = std::min(31u, (g1 * (uint32_t)eva + g2 * (uint32_t)evb) >> 4);
+                const uint32_t bb = std::min(31u, (b1 * (uint32_t)eva + b2 * (uint32_t)evb) >> 4);
+                res = 0xFF000000u | (bb << 19) | (gg << 11) | (rr << 3);
+            } else if (op == 2) {
+                const uint32_t r1 = (topCol & 0xFFu) >> 3, g1 = ((topCol >> 8) & 0xFFu) >> 3,
+                               b1 = ((topCol >> 16) & 0xFFu) >> 3;
+                const uint32_t rr = r1 + (((31u - r1) * (uint32_t)evy) >> 4);
+                const uint32_t gg = g1 + (((31u - g1) * (uint32_t)evy) >> 4);
+                const uint32_t bb = b1 + (((31u - b1) * (uint32_t)evy) >> 4);
+                res = 0xFF000000u | (bb << 19) | (gg << 11) | (rr << 3);
+            } else if (op == 3) {
+                const uint32_t r1 = (topCol & 0xFFu) >> 3, g1 = ((topCol >> 8) & 0xFFu) >> 3,
+                               b1 = ((topCol >> 16) & 0xFFu) >> 3;
+                const uint32_t rr = r1 - ((r1 * (uint32_t)evy) >> 4);
+                const uint32_t gg = g1 - ((g1 * (uint32_t)evy) >> 4);
+                const uint32_t bb = b1 - ((b1 * (uint32_t)evy) >> 4);
+                res = 0xFF000000u | (bb << 19) | (gg << 11) | (rr << 3);
+            }
+            out[x] = res;
+        }
+    }
+
+    SDL_Texture* tex = sExactTex[sExactTexIdx];
+    const SDL_Rect src = { 0, band.first, kScreenWidth, band.count };
+    const SDL_Rect dst = { origin, band.first, kScreenWidth, band.count };
+    return SDL_UpdateTexture(tex, &src, bandPixels, kScreenWidth * 4) == 0 &&
+           SDL_RenderSetClipRect(renderer, &dst) == 0 && SDL_RenderCopy(renderer, tex, &src, &dst) == 0;
+}
+#else
 bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap, const GpuPlan& plan,
                    const GpuBand& band, SDL_Texture* mainTarget, const BandWin& bw, const int* vis, int nvis,
                    bool obj1d)
@@ -1616,6 +2204,7 @@ bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnaps
     }
     return SDL_SetTextureBlendMode(sMask, SDL_BLENDMODE_BLEND) == 0 && SDL_SetRenderTarget(renderer, mainTarget) == 0;
 }
+#endif
 
 }  // namespace
 
@@ -1633,6 +2222,9 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
     if (!Begin(renderer, width))
         return false;
     sFrameNo++;
+#ifdef FE8_VITA
+    sExactTexIdx ^= 1;
+#endif
     for (int i = 0; i < 256; i++)
         sBgLut[i] = Gpu_Rgb555ToAbgr((uint16_t)(snapshot.palette[i * 2] | (snapshot.palette[i * 2 + 1] << 8)));
     for (int i = 0; i < 256; i++)
@@ -1932,7 +2524,11 @@ SDL_Texture* PendingTarget()
 void Shutdown()
 {
     DestroyTargets();
+#ifdef FE8_VITA
+    DestroyExact();
+#else
     DestroyAux();
+#endif
     for (auto& kv : sSprites)
         SDL_DestroyTexture(kv.second.tex);
     sSprites.clear();

@@ -140,7 +140,7 @@ void Port_PpuInit(void)
     virtuappu_mode1_pre_line_callback = PreLine;
 }
 
-const uint32_t* Port_PpuRenderFrame(int width)
+const uint32_t* Port_PpuRenderFrame(int width, int omitOrigin)
 {
     static PPUMemory sPpu;
     const uint16_t dispcnt = Port_IoRead16(IO_DISPCNT);
@@ -170,7 +170,10 @@ const uint32_t* Port_PpuRenderFrame(int width)
 #if defined(__vita__) && defined(FE8_VITA_TEST)
     const uint64_t perfStart = Port_HostPerfNowNs();
 #endif
-    virtuappu_mode1_render_frame(&sPpu);
+    if (omitOrigin < 0)
+        virtuappu_mode1_render_frame(&sPpu);
+    else
+        virtuappu_mode1_render_frame_sides(&sPpu, omitOrigin);
 #if defined(__vita__) && defined(FE8_VITA_TEST)
     Port_HostPerfAdd(PORT_PERFSUB_PPU, Port_HostPerfNowNs() - perfStart);
 #endif
@@ -215,8 +218,7 @@ void Port_RunFrame(void)
     }
 
     // 2. Draw the frame. PreLine() replays scanline 0..159 events. The
-    // software render supplies headless output and the desktop's layout and
-    // overlay inputs, as well as the harness reference. Capture the GPU's
+    // software PPU supplies side columns and any requested reference. Record the GPU's
     // per-line registers in PreLine() and its video memory after the frame.
     if (Gpu_SnapshotEnabled())
         Gpu_SnapshotBegin(gPortIo);
@@ -231,7 +233,13 @@ void Port_RunFrame(void)
         width = GBA_SCREEN_WIDTH;
     } else
 #endif
-    frame = Port_WideRenderFrame(&width);
+    {
+        bool reference = true;
+#ifdef FE8_HOST_SDL2W
+        reference = Port_HostNeedsSoftwareFrame();
+#endif
+        frame = Port_WideRenderFrame(&width, reference);
+    }
     if (Gpu_SnapshotEnabled()) {
         // The PPU returns before the scanline loop on forced blank, so PreLine()
         // never ran: record the (constant) registers for every line without

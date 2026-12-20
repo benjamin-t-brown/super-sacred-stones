@@ -82,7 +82,7 @@ void Port_ApuRunFrame(void);
 
 void Port_PpuInit(void);
 // ABGR8888, width x 160, pitch = width. 240 = the GBA screen.
-const uint32_t* Port_PpuRenderFrame(int width);
+const uint32_t* Port_PpuRenderFrame(int width, int omitOrigin);
 
 // Widescreen (port/src/widescreen.c). The width is a setting: 240 (off) or a
 // wider even number up to PORT_MAX_SCREEN_WIDTH. On the battle map the game
@@ -107,7 +107,10 @@ typedef struct PortWideLayout {
 PortWideLayout Port_WideLastLayout(void);
 void Port_WideResetLayout(void);
 // Renders this frame's picture; *width is its width (Port_WideWidth()).
-const uint32_t* Port_WideRenderFrame(int* width);
+const uint32_t* Port_WideRenderFrame(int* width, bool reference);
+#ifdef FE8_HOST_SDL2W
+bool Port_HostNeedsSoftwareFrame(void);
+#endif
 // What the CPU composed around and over the GBA picture this frame, as a frame-wide
 // x 160 ABGR image with alpha 0 where the GPU picture shows through: the 240 picture
 // columns hold only what the CPU drew over them (threat arrows, danger badges, map

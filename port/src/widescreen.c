@@ -35,6 +35,7 @@
 
 static int sWidth = GBA_SCREEN_WIDTH;
 static bool sUnitPanel;
+static bool sReference;
 
 // Reported by the game for the frame being drawn.
 static bool sFrameSet;
@@ -232,7 +233,7 @@ static const uint32_t* RenderWide(int w, bool overlay)
     }
 
     Port_ThreatPrepare();
-    uint32_t* frame = (uint32_t*)Port_PpuRenderFrame(w);
+    uint32_t* frame = (uint32_t*)Port_PpuRenderFrame(w, sReference ? -1 : origin);
     CapturePicture(frame, w, origin);
     virtuappu_mode1_ws_active = 0;
     virtuappu_mode1_ws_bg_clip = 0;
@@ -258,7 +259,7 @@ static const uint32_t* RenderWide(int w, bool overlay)
 static const uint32_t* RenderNative(bool overlay)
 {
     Port_ThreatPrepare();
-    uint32_t* frame = (uint32_t*)Port_PpuRenderFrame(GBA_SCREEN_WIDTH);
+    uint32_t* frame = (uint32_t*)Port_PpuRenderFrame(GBA_SCREEN_WIDTH, sReference ? -1 : 0);
     CapturePicture(frame, GBA_SCREEN_WIDTH, 0);
     Port_ThreatDraw(frame, GBA_SCREEN_WIDTH, 0);
     if (overlay)
@@ -313,7 +314,9 @@ static int PictureMean(const uint32_t* px, int pitch, int x0, int x1)
         return 0;
     uint64_t sum = 0;
     uint32_t n = 0;
-    for (int y = 0; y < GBA_SCREEN_HEIGHT; y += 2) {
+    const int first = sReference ? 0 : VPPU_LUMA_FIRST;
+    const int step = sReference ? 2 : VPPU_LUMA_STEP;
+    for (int y = first; y < GBA_SCREEN_HEIGHT; y += step) {
         const uint32_t* row = px + (size_t)y * pitch;
         for (int x = x0; x < x1; x += 2) {
             const uint32_t c = row[x];
@@ -542,8 +545,9 @@ static int MeanLuma(const uint32_t* f, int pitch, int x0, int x1)
     return (int)(sum / ((uint64_t)GBA_SCREEN_HEIGHT * (x1 - x0)));
 }
 
-const uint32_t* Port_WideRenderFrame(int* width)
+const uint32_t* Port_WideRenderFrame(int* width, bool reference)
 {
+    sReference = reference;
     sPictureValid = false;
     const uint32_t* frame = RenderLayout(width);
     BuildOverlay((uint32_t*)frame, *width, sLayout.nativeOrigin >= 0 ? sLayout.nativeOrigin : 0);
@@ -566,7 +570,8 @@ const uint32_t* Port_WideRenderFrame(int* width)
                  (unsigned long long)Port_FrameCount(), sBranch,
                  sLevel,
                  (Port_IoRead16(0x50) >> 6) & 3, Port_IoRead16(0x54) & 31, side,
-                 MeanLuma(frame, w, o, o + GBA_SCREEN_WIDTH < w ? o + GBA_SCREEN_WIDTH : w),
+                 sReference ? MeanLuma(frame, w, o, o + GBA_SCREEN_WIDTH)
+                            : PictureMean(frame, w, o, o + GBA_SCREEN_WIDTH),
                  sLayout.nativeOrigin, sLayout.panelWidth,
                  sBranch == 'P' ? MeanLuma(frame, w, 0, o) : -1, sPrevMean, sWhite);
     }

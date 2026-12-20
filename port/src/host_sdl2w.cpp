@@ -2548,6 +2548,15 @@ static void GpuOracleCompare(const uint32_t* abgr, const uint32_t* gpuPixels, in
 }
 #endif
 
+bool Port_HostNeedsSoftwareFrame(void)
+{
+#ifdef FE8_TEST_HARNESS
+    return Harness_Active() && (sGpuOracle || Harness_RawCapturePending());
+#else
+    return false;
+#endif
+}
+
 bool Port_HostPresent(const uint32_t* abgr, int width, int height)
 {
     const PortWideLayout layout = Port_WideLastLayout();

@@ -1,0 +1,294 @@
+{
+    "version":  1,
+    "mode":  "scenario",
+    "save":  {
+                 "slot":  0,
+                 "source":  "new"
+             },
+    "start":  {
+                  "difficulty":  "normal",
+                  "chapter_id":  0
+              },
+    "display":  {
+                    "unit_panel":  true,
+                    "width":  284,
+                    "widescreen":  true
+                },
+    "limits":  {
+                   "frames":  800,
+                   "step_frames":  760,
+                   "wall_seconds":  60
+               },
+    "steps":  [
+                  {
+                      "id":  "blend-80",
+                      "at":  {
+                                 "frame":  80
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-80"
+                  },
+                  {
+                      "id":  "blend-100",
+                      "at":  {
+                                 "frame":  100
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-100"
+                  },
+                  {
+                      "id":  "blend-120",
+                      "at":  {
+                                 "frame":  120
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-120"
+                  },
+                  {
+                      "id":  "blend-140",
+                      "at":  {
+                                 "frame":  140
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-140"
+                  },
+                  {
+                      "id":  "blend-160",
+                      "at":  {
+                                 "frame":  160
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-160"
+                  },
+                  {
+                      "id":  "blend-180",
+                      "at":  {
+                                 "frame":  180
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-180"
+                  },
+                  {
+                      "id":  "blend-200",
+                      "at":  {
+                                 "frame":  200
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-200"
+                  },
+                  {
+                      "id":  "blend-220",
+                      "at":  {
+                                 "frame":  220
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-220"
+                  },
+                  {
+                      "id":  "blend-240",
+                      "at":  {
+                                 "frame":  240
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-240"
+                  },
+                  {
+                      "id":  "blend-260",
+                      "at":  {
+                                 "frame":  260
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-260"
+                  },
+                  {
+                      "id":  "blend-280",
+                      "at":  {
+                                 "frame":  280
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-280"
+                  },
+                  {
+                      "id":  "blend-300",
+                      "at":  {
+                                 "frame":  300
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-300"
+                  },
+                  {
+                      "id":  "blend-320",
+                      "at":  {
+                                 "frame":  320
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-320"
+                  },
+                  {
+                      "id":  "blend-340",
+                      "at":  {
+                                 "frame":  340
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-340"
+                  },
+                  {
+                      "id":  "blend-360",
+                      "at":  {
+                                 "frame":  360
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-360"
+                  },
+                  {
+                      "id":  "blend-380",
+                      "at":  {
+                                 "frame":  380
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-380"
+                  },
+                  {
+                      "id":  "blend-400",
+                      "at":  {
+                                 "frame":  400
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-400"
+                  },
+                  {
+                      "id":  "blend-420",
+                      "at":  {
+                                 "frame":  420
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-420"
+                  },
+                  {
+                      "id":  "blend-440",
+                      "at":  {
+                                 "frame":  440
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-440"
+                  },
+                  {
+                      "id":  "blend-460",
+                      "at":  {
+                                 "frame":  460
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-460"
+                  },
+                  {
+                      "id":  "blend-480",
+                      "at":  {
+                                 "frame":  480
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-480"
+                  },
+                  {
+                      "id":  "blend-500",
+                      "at":  {
+                                 "frame":  500
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-500"
+                  },
+                  {
+                      "id":  "blend-505",
+                      "at":  {
+                                 "frame":  505
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-505"
+                  },
+                  {
+                      "id":  "blend-550",
+                      "at":  {
+                                 "frame":  550
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-550"
+                  },
+                  {
+                      "id":  "blend-560",
+                      "at":  {
+                                 "frame":  560
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-560"
+                  },
+                  {
+                      "id":  "blend-580",
+                      "at":  {
+                                 "frame":  580
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-580"
+                  },
+                  {
+                      "id":  "blend-600",
+                      "at":  {
+                                 "frame":  600
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-600"
+                  },
+                  {
+                      "id":  "blend-620",
+                      "at":  {
+                                 "frame":  620
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-620"
+                  },
+                  {
+                      "id":  "blend-640",
+                      "at":  {
+                                 "frame":  640
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-640"
+                  },
+                  {
+                      "id":  "blend-660",
+                      "at":  {
+                                 "frame":  660
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-660"
+                  },
+                  {
+                      "id":  "blend-680",
+                      "at":  {
+                                 "frame":  680
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-680"
+                  },
+                  {
+                      "id":  "blend-700",
+                      "at":  {
+                                 "frame":  700
+                             },
+                      "op":  "dump_screen",
+                      "name":  "blend-700"
+                  },
+                  {
+                      "id":  "finish",
+                      "at":  {
+                                 "frame":  720
+                             },
+                      "op":  "stop"
+                  }
+              ],
+    "assertions":  [
+                       {
+                           "frames":  700,
+                           "id":  "stable",
+                           "kind":  "survive_frames"
+                       }
+                   ]
+}

@@ -207,6 +207,10 @@ void virtuappu_mode1_composite_line(int line, uint32_t bg_layers[MODE1_GBA_BG_CO
                                     uint32_t obj_layer[MODE1_GBA_WIDTH], uint8_t obj_priority[MODE1_GBA_WIDTH],
                                     uint16_t dispcnt);
 void virtuappu_mode1_render_frame(const PPUMemory* ppu);
+void virtuappu_mode1_render_frame_sides(const PPUMemory* ppu, int origin);
+
+// Sample eight evenly spaced rows of the native image to track side fades.
+enum { VPPU_LUMA_STEP = 20, VPPU_LUMA_FIRST = 8 };
 
 /* GPU-raster prepare pass: run ONLY the sequential portion of render_frame —
  * the per-line HDMA callback + IO snapshot, per-line DISPCNT, and the affine

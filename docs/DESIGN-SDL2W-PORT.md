@@ -654,9 +654,50 @@ verified the newest save on the card.
 The harness collected complete timing windows and returned a failing
 performance verdict. Both battle intervals exceeded the frame-time targets,
 and each scenario recorded audio underruns. The map and save scenarios
-stayed below 20 ms on every timed frame. Frame-rate work remains a separate
-phase decision. The per-run `perf.json` and logs from this verification are
-under `build-eu/v11-03-final-perf/`.
+stayed below 20 ms on every timed frame. The per-run `perf.json` and logs from
+that baseline are under `build-eu/v11-03-final-perf/`.
+
+### V11-04 60 fps optimization and GXM exact-path fix
+
+Two changes brought all four paced scenarios to a passing 60 fps verdict on
+physical PS Vita hardware (2026-12-20, `build-vita-test-eu/v1104-perf-final/`):
+
+1. **Skip redundant 240×160 software PPU on GPU frames.** When oracle mode and
+   raw frame captures are off (`Port_HostNeedsSoftwareFrame() == false`),
+   `Port_WideRenderFrame` calls `virtuappu_mode1_render_frame_sides`, which
+   still replays `PreLine(0..159)` and builds widescreen extra columns and the
+   CPU overlay, but omits the 240 native columns on all scanlines except 8
+   evenly spaced luma sample rows (`VPPU_LUMA_FIRST=8`, `VPPU_LUMA_STEP=20`)
+   for `UpdateSideLevel`/`ShadeSides`. Desktop `FE8_WIDE_TRACE=1` sweeps on
+   `wide-sweep-284` and `wide-sweep-320` (44,020 frames each) report 0 abrupt
+   side jumps and 0 short dark blinks.
+2. **Zero-target-switch exact-path resolve on Vita GXM.** On the Vita's
+   deferred GXM renderer, updating a single `sMask` texture per recipe within a
+   frame corrupted earlier draws (black glitchy backgrounds and silhouettes
+   during cutscene blends), and switching render targets to `sAux[0..2]` stalled
+   40–60 ms per exact-path frame. Under `#ifdef FE8_VITA`, `DrawBandExact`
+   resolves exact bands directly from the cached BG/sprite pixels (`SpriteTex::pix`)
+   into a double-buffered `240×160` streaming texture (`sExactTex[2]`) with one
+   `SDL_UpdateTexture` + `SDL_RenderCopy` per band, using a fast linear scanline
+   path with per-pixel early exit, `rowHasSemi`, and packed R+B 5-bit blend math.
+   Non-Vita builds keep the existing D3D11/desktop `sMask` recipe path unchanged.
+
+| Scenario and interval | Frames | Avg ms | Worst ms | Frames >20 ms | Audio underruns | Game | Render | PPU | APU | Present | Input | Wait |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `vita-perf-map`, map | 3881 | 16.743 | 16.79 | 0 | 0 | 0.053 | 2.982 | 0.924 | 1.000 | 3.091 | 0.015 | 9.565 |
+| `vita-perf-battle-anim`, map | 636 | 16.743 | 18.51 | 0 | 0 | 0.059 | 2.997 | 0.923 | 0.998 | 3.711 | 0.016 | 8.932 |
+| `vita-perf-battle-anim`, battle | 545 | 16.743 | 19.12 | 0 | 0 | 0.059 | 3.019 | 0.900 | 1.000 | 4.971 | 0.018 | 7.667 |
+| `vita-perf-battle-map`, map | 828 | 16.743 | 16.79 | 0 | 0 | 0.056 | 2.983 | 0.924 | 1.004 | 3.251 | 0.016 | 9.401 |
+| `vita-perf-battle-map`, battle | 353 | 16.743 | 18.95 | 0 | 0 | 0.054 | 2.982 | 0.884 | 0.999 | 3.751 | 0.016 | 8.931 |
+| `vita-perf-save`, map with SRAM writes | 1841 | 16.743 | 16.81 | 0 | 0 | 0.053 | 3.009 | 0.940 | 1.001 | 3.100 | 0.019 | 9.522 |
+
+Every scenario reported 54,525,952 bytes free user memory, 0 CDRAM, and
+27,262,976 bytes physically contiguous memory at `run_end` (1 MiB more free
+user RAM in battles than V11-03 because `sAux[0..2]` are not allocated on
+Vita). All four scenarios passed with 0 frames >20 ms, 0 audio underruns, and
+0 dropped blocks (`vita-perf-save` committed 13 real SRAM writes). On the same
+build, `vita-cutscene-blend` and all four `vita-display-*` parity scenarios
+passed 5/5 against the desktop reference (`build-vita-test-eu/v1104-parity-final/`).
 
 ## Risks
 

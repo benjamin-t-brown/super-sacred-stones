@@ -441,6 +441,14 @@ static void virtuappu_mode1_publish_palette_luts(void) {
     }
 }
 
+// On GPU frames, omit the native columns except on luma sample rows.
+static VPPU_TLS int mode1_omit_start;
+static VPPU_TLS int mode1_omit_end;
+
+static inline int mode1_visible_x(int x) {
+    return x >= mode1_omit_start && x < mode1_omit_end ? mode1_omit_end : x;
+}
+
 void virtuappu_mode1_render_text_bg_line(int bg_index, int line, uint32_t* line_buffer, uint8_t* priority_buffer) {
     uint16_t bgcnt = virtuappu_mode1_io_read16((uint16_t)(MODE1_IO_BG0CNT + bg_index * 2));
     uint8_t priority = (uint8_t)(bgcnt & 3u);
@@ -592,17 +600,19 @@ void virtuappu_mode1_render_text_bg_line(int bg_index, int line, uint32_t* line_
          * widescreen shadow keep the per-pixel path. */
         if (mosaic_h == 1) {
             const int map_mask = map_width_tiles * 8 - 1;
-            x = x_start;
+            x = mode1_visible_x(x_start);
             while (x < x_end) {
                 if (ws_shadow_active && x >= MODE1_GBA_BG_CLIP_X) {
                     MODE1_BG_PIXEL(x - ws_origin);
-                    ++x;
+                    x = mode1_visible_x(x + 1);
                     continue;
                 }
                 const int src_x = ((x - ws_origin) + scroll_x) & map_mask;
                 const int tile_col = src_x >> 3;
                 const int first_px = src_x & 7;
                 int span_end = x + (8 - first_px);
+                if (x < mode1_omit_start && span_end > mode1_omit_start)
+                    span_end = mode1_omit_start;
                 if (span_end > x_end)
                     span_end = x_end;
                 if (ws_shadow_active && x < MODE1_GBA_BG_CLIP_X && span_end > MODE1_GBA_BG_CLIP_X)
@@ -645,11 +655,11 @@ void virtuappu_mode1_render_text_bg_line(int bg_index, int line, uint32_t* line_
                         }
                     }
                 }
-                x = span_end;
+                x = mode1_visible_x(span_end);
             }
         } else
 #endif
-        for (x = x_start; x < x_end; ++x) {
+        for (x = mode1_visible_x(x_start); x < x_end; x = mode1_visible_x(x + 1)) {
             MODE1_BG_PIXEL(x - ws_origin);
         }
         if (on_gba_only && world->map != NULL) {
@@ -694,7 +704,7 @@ void virtuappu_mode1_render_text_bg_line(int bg_index, int line, uint32_t* line_
             }
         }
     } else {
-        for (x = 0; x < render_max_x; ++x) {
+        for (x = mode1_visible_x(0); x < render_max_x; x = mode1_visible_x(x + 1)) {
             int sample_x = x;
             if (ws_msg_line && x >= ws_msg_x0 + ws_msg_shift && x < ws_msg_x1 + ws_msg_shift) {
                 /* Inside the shifted box: sample the box's native columns. */
@@ -900,7 +910,8 @@ void virtuappu_mode1_render_obj_line(int line, bool obj_1d, uint32_t* line_buffe
          * sprites enter the loop at the first on-screen column, so the hot
          * pixel path has no screen_x bounds branch. */
     obj_pixels:
-        for (sx = sx_start; sx < sx_end; ++sx) {
+        for (sx = mode1_visible_x(obj_x + sx_start) - obj_x; sx < sx_end;
+             sx = mode1_visible_x(obj_x + sx + 1) - obj_x) {
             int screen_x = obj_x + sx;
             int eff_sx = sx;
             int tex_x;
@@ -1158,7 +1169,7 @@ void virtuappu_mode1_composite_line(int line, uint32_t bg_layers[MODE1_GBA_BG_CO
         bg_order[j + 1] = key;
     }
 
-    for (x = 0; x < frame_width; ++x) {
+    for (x = mode1_visible_x(0); x < frame_width; x = mode1_visible_x(x + 1)) {
         uint8_t win_ctrl = 0x3Fu;
         bool visible_bg[MODE1_GBA_BG_COUNT];
         bool visible_obj;
@@ -1553,7 +1564,7 @@ static void mode1_render_affine_bg2_line(int frame_width, int32_t ref_x, int32_t
     const int16_t pc = (int16_t)virtuappu_mode1_io_read16(0x24u);
 
     const int origin = (virtuappu_mode1_ws_active && frame_width > MODE1_GBA_BG_CLIP_X) ? virtuappu_mode1_ws_origin : 0;
-    for (int x = 0; x < frame_width; ++x) {
+    for (int x = mode1_visible_x(0); x < frame_width; x = mode1_visible_x(x + 1)) {
         int32_t src_x = (ref_x + pa * (x - origin)) >> 8;
         int32_t src_y = (ref_y + pc * (x - origin)) >> 8;
 
@@ -1667,6 +1678,7 @@ typedef struct Mode1LineCtx {
     bool per_line_io;
     uint16_t dispcnt;
     int frame_width;
+    int omit_origin;
     const uint16_t* per_line_dispcnt;
     uint8_t (*io_snapshots)[MODE1_IO_MEM_SIZE];
     const int32_t* aff_ref_x;
@@ -1676,6 +1688,11 @@ typedef struct Mode1LineCtx {
 /* One scanline: BG, OBJ and composite. Independent of every other line (they
  * share only read-only inputs), so lines may run on different threads. */
 static void mode1_render_scanline(const Mode1LineCtx* ctx, int line) {
+    const bool omit = ctx->omit_origin >= 0 && line % VPPU_LUMA_STEP != VPPU_LUMA_FIRST;
+    if (omit && ctx->frame_width == MODE1_GBA_BG_CLIP_X)
+        return;
+    mode1_omit_start = omit ? ctx->omit_origin : 0;
+    mode1_omit_end = omit ? ctx->omit_origin + MODE1_GBA_BG_CLIP_X : 0;
     const bool affine = ctx->affine;
     const bool per_line_io = ctx->per_line_io;
     const uint16_t dispcnt = ctx->dispcnt;
@@ -1747,6 +1764,7 @@ static void mode1_render_scanline(const Mode1LineCtx* ctx, int line) {
         VPPU_PROF_LAP(2);
 
         virtuappu_mode1_io_thread_override = prev_override;
+        mode1_omit_start = mode1_omit_end = 0;
 }
 
 #ifdef __vita__
@@ -1858,7 +1876,7 @@ static void mode1_render_lines(const Mode1LineCtx* ctx) {
 }
 #endif
 
-void virtuappu_mode1_render_frame(const PPUMemory* ppu) {
+static void mode1_render_frame(const PPUMemory* ppu, int omit_origin) {
     uint16_t dispcnt;
     int line;
     /* VPPU mode 2 = GBA affine (BG2 is rotation/scaling); mode 1 = all-tiled.
@@ -1954,10 +1972,19 @@ void virtuappu_mode1_render_frame(const PPUMemory* ppu) {
         ctx.per_line_io = per_line_io;
         ctx.dispcnt = dispcnt;
         ctx.frame_width = frame_width;
+        ctx.omit_origin = omit_origin;
         ctx.per_line_dispcnt = per_line_dispcnt;
         ctx.io_snapshots = io_snapshots;
         ctx.aff_ref_x = aff_ref_x;
         ctx.aff_ref_y = aff_ref_y;
         mode1_render_lines(&ctx);
     }
+}
+
+void virtuappu_mode1_render_frame(const PPUMemory* ppu) {
+    mode1_render_frame(ppu, -1);
+}
+
+void virtuappu_mode1_render_frame_sides(const PPUMemory* ppu, int origin) {
+    mode1_render_frame(ppu, origin);
 }
