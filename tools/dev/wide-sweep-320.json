@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "mode": "sweep",
+  "save": {
+    "source": "new",
+    "slot": 0
+  },
+  "start": {
+    "chapter_id": 0,
+    "difficulty": "normal"
+  },
+  "sweep": {
+    "routes": [
+      "eirika"
+    ],
+    "expected_chapters": {
+      "eirika": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    "recruitment": "auto"
+  },
+  "assertions": [
+    {
+      "id": "chapter-three",
+      "kind": "reach_chapter",
+      "chapter_id": 3,
+      "by_frame": 60000
+    },
+    {
+      "id": "ross-carried-forward",
+      "kind": "unit",
+      "at": {
+        "chapter_id": 3,
+        "milestone": "map_ready"
+      },
+      "select": {
+        "charId": 7,
+        "faction": "blue"
+      }
+    },
+    {
+      "id": "garcia-carried-forward",
+      "kind": "unit",
+      "at": {
+        "chapter_id": 3,
+        "milestone": "map_ready"
+      },
+      "select": {
+        "charId": 10,
+        "faction": "blue"
+      }
+    }
+  ],
+  "display": {
+    "widescreen": true,
+    "width": 320,
+    "unit_panel": true,
+    "threat_indicators": true,
+    "map_battle_stats": true
+  }
+}
