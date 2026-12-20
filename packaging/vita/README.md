@@ -15,27 +15,21 @@ The GBA regions are ordinary aligned ELF sections generated into
 sections. The generated `fe8.vpk` uses Title ID `FE8GMEU01` (EU) or
 `FE8GMUS01` (US).
 
-> **Status (sdl2w port, phase 3):** the Vita build is excluded until the Vita
-> phase of `docs/DESIGN-SDL2W-PORT.md`. The SDL3 host (`port/src/host_sdl.c`)
-> and its SDL3/ImGui build were removed, so configuring `FE8_HOST=vita` stops
-> with a CMake error pointing at that design doc. The text below describes the
-> previous SDL3-based Vita port and is kept as the reference for the Vita
-> phase; nothing here builds or is verified today. The second screen and
-> Android rows of the checklist refer to features that were dropped.
+The Vita presets build the shared sdl2w frontend and Dear ImGui with VitaSDK
+SDL2, SDL2_image, SDL2_ttf, SDL2_mixer and SDL2_gfx. The game runs fullscreen
+at 960x544 and uses the shared GPU renderer, gamepad menu and touch controls.
 
-The Vita target builds the shared SDL3 frontend (`port/src/host_sdl.c`,
-`port/src/config.c` and `port/src/menu.cpp`) and Dear ImGui. SDL3 is fetched
-from the tag in `FE8_SDL3_TAG` (`release-3.4.18`, which includes the upstream
-PS Vita backend) and linked statically with the VitaSDK toolchain. The Vita
-host runs fullscreen at 960x544 with the native SceAudio/GXM SDL backends and
-the desktop options menu (save states, video/audio/controls), usable with the
-gamepad or front-touchscreen taps like the in-game touch pad. Widescreen
-frames fill the 960x544 panel (when integer scaling is off) and all desktop
-scale/filter settings are honoured; unit panel, threat indicators and map
-battle stats use the shared renderer. The only Vita-specific host behaviour is
-the data directory, the missing-ROM error screen, the controller menu/hotkey
-combos below and the opt-in test hooks. Rumble calls are a no-op because the
-PS Vita has no rumble motor.
+Build the release and scenario packages from the repository root:
+
+```sh
+cmake --preset vita && cmake --build build-vita-eu
+cmake --preset vita-test && cmake --build build-vita-test-eu
+```
+
+Both builds produce `fe8.vpk` and `fe8_vita.stamp`. The scenario build also
+picks up `test/scenario.json` from the Vita data directory. Hardware and
+Vita3K observations below refer to the previous SDL3 host unless identified
+otherwise.
 
 ### Controls and hotkeys
 
@@ -60,7 +54,7 @@ PS Vita has no rumble motor.
 ## Desktop parity checklist
 
 Every desktop menu option, binding-dialog control and hotkey, with its Vita
-status. "Works" means the same shared SDL3/ImGui code is active on Vita; N/A
+status. "Works" means the shared sdl2w/ImGui code is active on Vita; N/A
 entries explain the missing hardware or platform feature.
 
 | Desktop menu option / control / hotkey | Vita status | Notes |
@@ -90,7 +84,7 @@ entries explain the missing hardware or platform feature.
 | Video: Match the game speed to the display | Works | Shared display-sync pacing and audio-ratio code (60 Hz on Vita). |
 | Video: Blend frames | Works | Shared frame blending on high-refresh/unsupported-rate displays. |
 | Video: smoothness status line | Works | Reports the current display rate and mode. |
-| Sound and speed: Volume | Works | Shared SDL audio stream gain. |
+| Sound and speed: Volume | Works | Shared SDL_mixer audio gain. |
 | Sound and speed: Fast-forward Speed (x2-x10) | Works | Shared pacing code. |
 | Sound and speed: Fast-forward Hold / Toggle | Works | Works with the remappable gamepad button or stick-direction binding. |
 | Sound and speed: fast-forward key/gamepad binding hint | Works | Shows the current keyboard and gamepad bindings from `settings.ini`. |
@@ -103,15 +97,10 @@ entries explain the missing hardware or platform feature.
 | Touch layout editor: Done | Works | Closes the editor and applies the layout. |
 | Touch layout editor: Reset | Works | Restores the default touch layout from inside the editor. |
 | Touch controls: Reset layout | Works | Restores the default touch layout. |
-| Second screen and rumble: Gamepad rumble | N/A | No rumble motor on Vita; rumble calls are a no-op and the control is disabled. |
-| Second screen and rumble: Device vibration | N/A | Android-only device vibrator; not shown/available on Vita. |
-| Second screen and rumble: Strength | N/A | Rumble strength is a no-op on Vita; control is disabled. |
-| Second screen and rumble: Off / Battle map / Unit and battle forecast / Army list | N/A | Vita has a single display; radios are disabled and no second window is opened. |
-| Second screen tabs and buttons | N/A | No second screen exists on Vita. |
+| Rumble: Gamepad rumble / Strength | N/A | Vita has no rumble motor. The Rumble page is hidden. |
 | Quit game | Works | Exits the app back to VitaShell/livearea. |
 | Escape opens the options menu | N/A | No keyboard; use L+R+SELECT, Select+Start or the touch menu button. |
 | F1 opens the options menu | N/A | No keyboard; use L+R+SELECT, Select+Start or the touch menu button. |
-| Android Back opens the options menu | N/A | Android-only back button; not present on Vita. |
 | Guide button opens the options menu | N/A | The Vita controller has no Guide button; use L+R+SELECT. |
 | Select+Start opens the options menu | Works | Shared Select+Start combo (excluding A+B soft reset) remains active on Vita. |
 | L+R+SELECT opens the options menu | Works | Documented Vita controller combo. |
@@ -136,7 +125,6 @@ entries explain the missing hardware or platform feature.
 | `[audio] volume`, `[input] touch_controls`, `touch_opacity`, `stick_deadzone`, `fast_forward_speed`, `fast_forward_toggle` settings.ini options | Works | Same shared settings.ini keys as desktop. |
 | `[keyboard]`, `[gamepad]`, `[touch]` bindings/layout in settings.ini | Works | Read, applied and saved; keyboard bindings are usable only with an external keyboard. |
 | `[rumble]` settings.ini options | N/A | Accepted and persisted for compatibility, but no-op on Vita. |
-| `second_screen` settings.ini option | N/A | Accepted for compatibility, but no-op on Vita. |
 
 Runtime data is read from and written to `ux0:data/super-sacred-stones/`:
 
@@ -144,7 +132,7 @@ Runtime data is read from and written to `ux0:data/super-sacred-stones/`:
   friendly error screen with this path and the expected SHA-1)
 - `fe8_eu.sav` or `fe8_us.sav` (region-specific cartridge save). Save writes
   never block a frame: the game's SRAM flush copies the data and a background
-  thread (`fe8_save`) writes `<file>.tmp`, moves the committed save to
+  thread (`fe8_save`) writes and syncs `<file>.new`, promotes it to `<file>.tmp`, then moves the committed save to
   `<file>.bak`, renames the new file into place and only then removes the
   backup, so a complete copy exists at every instant and a reader never sees a
   torn file. A newer write replaces one that has not started, so the newest
@@ -391,7 +379,7 @@ VITA_BIN="${VITASDK:-C:/progs/vitasdk}/bin"
 
 # 3. Representative game globals covered by the fake-reset/save-state ranges.
 "$VITA_BIN/arm-vita-eabi-nm" -nS "$ELF" |
-  grep -E ' (ProcScr_MuHitFlash|sMoveX|gBanimDoneFlag|gBanimText|gPortWideOamTag|gMPlayMemAccArea)$'
+  grep -E ' (ProcScr_MuHitFlash|sMoveCost|gBanimDoneFlag|gBanimText|gPortWideOamTag|gMPlayMemAccArea)$'
 
 # 4. Newlib/port/host state must have addresses outside __start_fe8_data..__stop_fe8_data
 #    and __start_fe8_bss..__stop_fe8_bss (compare section indexes and addresses).

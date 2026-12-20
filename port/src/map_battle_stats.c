@@ -4,7 +4,9 @@
 #include "unit_panel.h"
 #include "../../include/port/mapbattle.h"
 
+#if defined(__clang__)
 #pragma clang section bss = "" data = ""
+#endif
 
 static bool sEnabled = true;
 

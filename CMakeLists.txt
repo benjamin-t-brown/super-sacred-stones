@@ -11,9 +11,11 @@ cmake_minimum_required(VERSION 3.22)
 project(fire_emblem_ss_recomp C ASM)
 
 set(FE8_REGION "us" CACHE STRING "Game region: us, eu")
-set(FE8_HOST "sdl2w" CACHE STRING "Frontend: sdl2w or headless (vita is excluded until the Vita phase)")
-if(VITA OR FE8_HOST STREQUAL "vita")
-    message(FATAL_ERROR "The Vita build is excluded until the Vita phase of the sdl2w port (its SDL3 host was removed): see docs/DESIGN-SDL2W-PORT.md and packaging/vita/README.md. Use FE8_HOST=sdl2w or headless.")
+set(FE8_HOST "sdl2w" CACHE STRING "Frontend: sdl2w, headless or vita")
+if(VITA)
+    set(FE8_HOST "vita")
+elseif(FE8_HOST STREQUAL "vita")
+    message(FATAL_ERROR "FE8_HOST=vita requires the VitaSDK toolchain")
 endif()
 if(VITA OR FE8_HOST STREQUAL "vita")
     option(FE8_VITA_TEST "Enable Vita test input/warp/frame-dump hooks (never enable for release)" OFF)
@@ -61,7 +63,7 @@ set(FE8_BMIN_DIR "" CACHE PATH "Local bmin checkout (at FE8_BMIN_TAG); empty = f
 set(FE8_SDL2W_REV "" CACHE STRING "Override the pinned sdl2w commit (used when FE8_SDL2W_DIR is empty)")
 set(FE8_BMIN_REV "" CACHE STRING "Override the pinned bmin commit (used when FE8_BMIN_DIR is empty)")
 set(FE8_SDL2W_TAG "9e37cc5e373db07827fa6a1176aad671014b657a")
-set(FE8_BMIN_TAG "e60f65b1d3a36def8221bd93c5702d323c714cea")
+set(FE8_BMIN_TAG "074285f099a1d14e47d81741390d4ce52d9de21c")
 if(FE8_SDL2W_REV)
     set(FE8_SDL2W_TAG "${FE8_SDL2W_REV}")
 endif()
@@ -222,7 +224,7 @@ string(REGEX MATCH "^[0-9a-fA-F]+" FE8_ROM_SHA1 "${FE8_SHA1_LINE}")
 string(TOLOWER "${FE8_ROM_SHA1}" FE8_ROM_SHA1)
 target_compile_definitions(fe8_port PRIVATE
     FE8_ROM_SHA1="${FE8_ROM_SHA1}" FE8_ROM_REGION_NAME="${FE8_REGION_UPPER}")
-if(FE8_HOST STREQUAL "sdl2w")
+if(FE8_HOST STREQUAL "sdl2w" OR VITA)
     target_compile_definitions(fe8_port PRIVATE FE8_HOST_SDL2W=1)
 endif()
 target_compile_options(fe8_port PRIVATE $<$<COMPILE_LANGUAGE:C>:-std=gnu11 -Wall -Wextra -Wno-unused-parameter>)
@@ -304,8 +306,8 @@ if(FE8_HOST STREQUAL "headless")
     if(WIN32)
         target_link_options(fe8_pacing_test PRIVATE -fuse-ld=lld)
     endif()
-elseif(FE8_HOST STREQUAL "sdl2w")
-    if(NOT WIN32)
+elseif(FE8_HOST STREQUAL "sdl2w" OR VITA)
+    if(NOT WIN32 AND NOT VITA)
         message(FATAL_ERROR "FE8_HOST=sdl2w is only available on Windows so far (Linux follows in its phase)")
     endif()
     enable_language(CXX)
@@ -429,45 +431,105 @@ elseif(FE8_HOST STREQUAL "sdl2w")
     if(FE8_TEST_HARNESS)
         list(APPEND FE8_SDL2W_SOURCES port/src/harness.c port/src/harness_config.c port/src/harness_json.c)
     endif()
-    add_executable(fe8 ${FE8_SDL2W_SOURCES} packaging/windows/fe8.rc)
-    fe8_low_image(fe8)
-    set(FE8_EXE fe8)
-    if(FE8_TEST_HARNESS)
-        target_compile_definitions(fe8 PRIVATE FE8_TEST_HARNESS=1)
+    if(VITA)
+        set(FE8_EXE fe8_vita)
+        add_executable(fe8_vita ${FE8_SDL2W_SOURCES} port/src/save_writer.c)
+        target_compile_definitions(fe8_vita PRIVATE FE8_VITA=1)
+        if(FE8_VITA_TEST)
+            target_compile_definitions(fe8_vita PRIVATE FE8_VITA_TEST=1)
+        endif()
+    else()
+        set(FE8_EXE fe8)
+        add_executable(fe8 ${FE8_SDL2W_SOURCES} packaging/windows/fe8.rc)
+        fe8_low_image(fe8)
     endif()
-    target_compile_options(fe8 PRIVATE $<$<COMPILE_LANGUAGE:C>:-std=gnu11> -Wall -Wextra)
-    target_compile_options(fe8 PRIVATE ${FE8_CODE_MODEL_FLAGS})
+    if(FE8_TEST_HARNESS)
+        target_compile_definitions(${FE8_EXE} PRIVATE FE8_TEST_HARNESS=1)
+    endif()
+    target_compile_options(${FE8_EXE} PRIVATE $<$<COMPILE_LANGUAGE:C>:-std=gnu11> -Wall -Wextra)
+    target_compile_options(${FE8_EXE} PRIVATE ${FE8_CODE_MODEL_FLAGS})
     string(TOLOWER "${FE8_REGION}" FE8_REGION_LOWER)
-    target_compile_definitions(fe8 PRIVATE FE8_ROM_REGION_LOWER="${FE8_REGION_LOWER}")
-    target_compile_features(fe8 PRIVATE cxx_std_23)
-    target_compile_definitions(fe8 PRIVATE FE8_HOST_SDL2W=1)
-    # Loading the Win32 GUI DLLs reserves low memory. Delay all SDL DLLs until
-    # the GBA mappings exist: LLD delay-loads a DLL when it is linked directly
-    # (SDL2_* pull in SDL2.dll at load time otherwise).
-    get_filename_component(FE8_SDL2_BIN_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
-    set(FE8_SDL2_DLLS SDL2_image.dll SDL2_ttf.dll SDL2_mixer.dll libSDL2_gfx-1-0-0.dll SDL2.dll)
-    set(FE8_SDL2_DLL_PATHS)
-    foreach(dll ${FE8_SDL2_DLLS})
-        list(APPEND FE8_SDL2_DLL_PATHS "${FE8_SDL2_BIN_DIR}/${dll}")
-        target_link_options(fe8 PRIVATE "-Wl,--delayload=${dll}")
-        add_custom_command(TARGET fe8 POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${FE8_SDL2_BIN_DIR}/${dll}" "$<TARGET_FILE_DIR:fe8>"
+    target_compile_definitions(${FE8_EXE} PRIVATE FE8_ROM_REGION_LOWER="${FE8_REGION_LOWER}")
+    target_compile_features(${FE8_EXE} PRIVATE cxx_std_23)
+    target_compile_definitions(${FE8_EXE} PRIVATE FE8_HOST_SDL2W=1)
+    target_link_libraries(${FE8_EXE} PRIVATE fe8_port fe8_game fe8_port fe8_sdl2w fe8_bmin fe8_imgui)
+    if(VITA)
+        include("${VITASDK}/share/vita.cmake" REQUIRED)
+        target_compile_options(fe8_sdl2w PRIVATE -Wno-psabi)
+        # GCC 15 diagnoses libstdc++'s large-range sort branch for the GPU
+        # window edge lists. Each list is populated with at most six entries.
+        set_source_files_properties(port/gpu/gpu_render.cpp PROPERTIES COMPILE_OPTIONS -Wno-array-bounds)
+        target_link_options(fe8_vita PRIVATE "-Wl,-T,${CMAKE_SOURCE_DIR}/packaging/vita/fe8_vita.ld")
+        set_property(TARGET fe8_vita APPEND PROPERTY LINK_DEPENDS "${CMAKE_SOURCE_DIR}/packaging/vita/fe8_vita.ld")
+        target_link_libraries(fe8_vita PRIVATE
+            SDL2_image SDL2_ttf SDL2_mixer SDL2_gfx SDL2
+            freetype harfbuzz freetype png jpeg webpdemux webp bz2
+            vorbisfile vorbis ogg FLAC opusfile opus modplug xmp-lite z m pthread
+            SceDisplay_stub SceCtrl_stub SceAudio_stub SceAudioIn_stub SceSysmodule_stub
+            SceGxm_stub SceCommonDialog_stub SceAppMgr_stub SceAppUtil_stub SceTouch_stub SceHid_stub
+            SceMotion_stub ScePower_stub SceIofilemgr_stub SceSysmem_stub SceLibKernel_stub)
+        if(FE8_REGION STREQUAL "eu")
+            set(VITA_TITLEID "FE8GMEU01")
+            set(VITA_APP_NAME "Super Sacred Stones")
+        else()
+            set(VITA_TITLEID "FE8GMUS01")
+            set(VITA_APP_NAME "Super Sacred Stones")
+        endif()
+        set(VITA_VERSION "01.00")
+        # No MEMSIZE (-m) or PHYCONT (-pm) flags: -m marks a "system mode" app with
+        # a fixed budget and no CDRAM, which left SDL's GXM renderer out of memory
+        # (see packaging/vita/README.md). UNSAFE keeps ux0:data access for the ROM.
+        vita_create_self(fe8_vita.self fe8_vita UNSAFE)
+        # Bubble icon, boot image and LiveArea art come from
+        # tools/vita/make_livearea.py (8-bit indexed PNGs, as the installer needs).
+        set(VITA_SCE_SYS ${CMAKE_SOURCE_DIR}/packaging/vita/sce_sys)
+        vita_create_vpk(fe8.vpk ${VITA_TITLEID} fe8_vita.self
+            VERSION ${VITA_VERSION}
+            NAME "${VITA_APP_NAME}"
+            FILE ${VITA_SCE_SYS}/icon0.png sce_sys/icon0.png
+            FILE ${VITA_SCE_SYS}/pic0.png sce_sys/pic0.png
+            FILE ${VITA_SCE_SYS}/livearea/contents/bg.png sce_sys/livearea/contents/bg.png
+            FILE ${VITA_SCE_SYS}/livearea/contents/startup.png sce_sys/livearea/contents/startup.png
+            FILE ${VITA_SCE_SYS}/livearea/contents/template.xml sce_sys/livearea/contents/template.xml)
+        # Build-generated association of the ELF with the SELF inside the VPK,
+        # used by tools/vita/deploy.py to symbolize crashes only against the ELF
+        # that belongs to the deployed eboot.bin.
+        add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/fe8_vita.stamp
+            COMMAND ${CMAKE_COMMAND} -DELF=$<TARGET_FILE:fe8_vita>
+                -DSELF=${CMAKE_CURRENT_BINARY_DIR}/fe8_vita.self
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/fe8_vita.stamp
+                -P ${CMAKE_SOURCE_DIR}/packaging/vita/stamp.cmake
+            DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/fe8.vpk fe8_vita
+                ${CMAKE_SOURCE_DIR}/packaging/vita/stamp.cmake
             VERBATIM)
-    endforeach()
-    target_link_libraries(fe8 PRIVATE fe8_port fe8_game fe8_port fe8_sdl2w fe8_bmin fe8_imgui
-        ${FE8_SDL2_DLL_PATHS} delayimp)
-    if(FE8_TEST_HARNESS)
-        # GPU renderer drawing test on SDL's software renderer (no ROM needed).
-        add_executable(fe8_gpu_render_test tools/port/gpu_render_test.cpp port/gpu/gpu.c port/gpu/gpu_render.cpp)
-        target_compile_definitions(fe8_gpu_render_test PRIVATE FE8_GPU_RENDER_TEST)
-        target_include_directories(fe8_gpu_render_test PRIVATE port/gpu ${FE8_SDL2_INCLUDE_DIR})
-        target_compile_options(fe8_gpu_render_test PRIVATE $<$<COMPILE_LANGUAGE:C>:-std=gnu11> -Wall -Wextra)
-        target_compile_features(fe8_gpu_render_test PRIVATE cxx_std_23)
-        target_link_options(fe8_gpu_render_test PRIVATE -fuse-ld=lld)
-        target_link_libraries(fe8_gpu_render_test PRIVATE "${FE8_SDL2_BIN_DIR}/SDL2.dll")
+        add_custom_target(fe8_vita_stamp ALL
+            DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/fe8_vita.stamp)
+    elseif(WIN32)
+        # Loading the Win32 GUI DLLs reserves low memory. Delay all SDL DLLs until
+        # the GBA mappings exist: LLD delay-loads a DLL when it is linked directly
+        # (SDL2_* pull in SDL2.dll at load time otherwise).
+        get_filename_component(FE8_SDL2_BIN_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
+        set(FE8_SDL2_DLLS SDL2_image.dll SDL2_ttf.dll SDL2_mixer.dll libSDL2_gfx-1-0-0.dll SDL2.dll)
+        set(FE8_SDL2_DLL_PATHS)
+        foreach(dll ${FE8_SDL2_DLLS})
+            list(APPEND FE8_SDL2_DLL_PATHS "${FE8_SDL2_BIN_DIR}/${dll}")
+            target_link_options(fe8 PRIVATE "-Wl,--delayload=${dll}")
+            add_custom_command(TARGET fe8 POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different "${FE8_SDL2_BIN_DIR}/${dll}" "$<TARGET_FILE_DIR:fe8>"
+                VERBATIM)
+        endforeach()
+        target_link_libraries(fe8 PRIVATE ${FE8_SDL2_DLL_PATHS} delayimp)
+        if(FE8_TEST_HARNESS)
+            # GPU renderer drawing test on SDL's software renderer (no ROM needed).
+            add_executable(fe8_gpu_render_test tools/port/gpu_render_test.cpp port/gpu/gpu.c port/gpu/gpu_render.cpp)
+            target_compile_definitions(fe8_gpu_render_test PRIVATE FE8_GPU_RENDER_TEST)
+            target_include_directories(fe8_gpu_render_test PRIVATE port/gpu ${FE8_SDL2_INCLUDE_DIR})
+            target_compile_options(fe8_gpu_render_test PRIVATE $<$<COMPILE_LANGUAGE:C>:-std=gnu11> -Wall -Wextra)
+            target_compile_features(fe8_gpu_render_test PRIVATE cxx_std_23)
+            target_link_options(fe8_gpu_render_test PRIVATE -fuse-ld=lld)
+            target_link_libraries(fe8_gpu_render_test PRIVATE "${FE8_SDL2_BIN_DIR}/SDL2.dll")
+        endif()
     endif()
-elseif(FE8_HOST STREQUAL "vita")
-    message(FATAL_ERROR "FE8_HOST=vita does not build until the Vita phase of the sdl2w port: the Vita host was the SDL3 frontend, which is removed. See docs/DESIGN-SDL2W-PORT.md (Vita phase) and packaging/vita/README.md.")
 else()
-    message(FATAL_ERROR "FE8_HOST must be sdl2w or headless")
+    message(FATAL_ERROR "FE8_HOST must be sdl2w, headless or vita")
 endif()

@@ -5,8 +5,8 @@
 // options menu, save-state thumbnails in a menu, touch pad and ROM picker come
 // with the next part.
 //
-// One thread: sdl2w's loop calls LoopStep once per frame (Port_GameStep, then
-// draw). The only code on another thread is the Mix_HookMusic copy below.
+// sdl2w's loop calls LoopStep once per frame (Port_GameStep, then draw).
+// SDL_mixer copies audio on its thread. Vita also uses workers for card I/O.
 #include <algorithm>
 #include <cmath>
 
@@ -21,6 +21,11 @@
 #include <vector>
 
 #include <sys/stat.h>
+#ifdef FE8_VITA
+#include <psp2/io/fcntl.h>
+#include <psp2/io/stat.h>
+#include <psp2/power.h>
+#endif
 
 #define SDL_MAIN_HANDLED
 #include <SDL2/SDL.h>
@@ -41,6 +46,12 @@ extern "C" {
 #include "port_assets.h"
 #include "port_config.h"
 #include "port_pacing.h"
+#ifdef FE8_VITA
+#include "save_writer.h"
+#ifdef FE8_VITA_TEST
+extern uint8_t virtuappu_vita_paced;
+#endif
+#endif
 #ifdef FE8_TEST_HARNESS
 #include "port_harness.h"
 #endif
@@ -50,6 +61,49 @@ extern "C" {
 #include "port_menu.h"
 
 namespace {
+
+#ifdef FE8_VITA
+#define VITA_DATA_DIR "ux0:data/super-sacred-stones"
+#ifdef FE8_VITA_TEST
+#define VITA_TEST_DIR VITA_DATA_DIR "/test"
+#endif
+constexpr int kVitaWidth = 960;
+constexpr int kVitaHeight = 544;
+
+bool VitaPathExists(const char* path)
+{
+    SceIoStat st{};
+    return sceIoGetstat(path, &st) >= 0;
+}
+
+SDL_mutex* sSaveLocks[2];
+SDL_sem* sSaveWake;
+SDL_Thread* sSaveThread;
+SDL_atomic_t sSaveStopping;
+bool sSaveWriterReady;
+#ifdef FE8_VITA_TEST
+bool sRealSaves;
+bool sPerfSaveBaselineSet;
+unsigned sPerfSaveBaseline, sPerfRealSaves;
+
+struct PerfWindow {
+    uint64_t start, end, ns, worst, stageNs[PORT_PERF_INPUT + 1], ppuNs;
+    unsigned slow, dry, dropped;
+};
+struct PerfDryFrame {
+    uint64_t frame;
+    unsigned count;
+};
+constexpr size_t kPerfWindows = 512;
+constexpr size_t kPerfDryFrames = 256;
+PerfWindow sPerfWindow;
+PerfWindow sPerfWindows[kPerfWindows];
+PerfDryFrame sPerfDryFrames[kPerfDryFrames];
+size_t sPerfWindowCount, sPerfDryCount;
+unsigned sPerfWindowsLost, sPerfDryLost, sPerfLastDropped;
+uint64_t sPerfTick, sPerfStageBegin, sPerfFrameBegin;
+#endif
+#endif
 
 constexpr uint64_t kGbaFrameNs = PORT_GBA_FRAME_NS;
 constexpr size_t kThumbBytes = GBA_SCREEN_WIDTH * GBA_SCREEN_HEIGHT * 4;
@@ -849,7 +903,9 @@ void SyncStatus(char* text, size_t size)
 // frame boundary; while it is open the loop stops stepping the game (a scenario
 // run keeps stepping, with the input held back, so its steps keep their frames).
 
+#if !defined(FE8_VITA) || defined(FE8_TEST_HARNESS)
 void SetFullscreen(bool on);
+#endif
 uint64_t NowNs();
 
 void MenuApplyConfig()
@@ -861,9 +917,11 @@ void MenuApplyConfig()
         sTouchVisible = true;
     else if (sConfig.touchControls == PORT_TOUCH_OFF)
         sTouchVisible = false;
+#ifndef FE8_VITA
     const bool full = (SDL_GetWindowFlags(sSdlWindow) & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0;
     if (full != sConfig.fullscreen)
         SetFullscreen(sConfig.fullscreen);
+#endif
 }
 
 void MenuToast(const char* text)
@@ -1034,7 +1092,9 @@ bool UpdateControllerHotkeys(uint16_t keys, bool allowMenuCombo)
 uint16_t PollRealKeys()
 {
     uint16_t keys = 0;
+#ifndef FE8_VITA
     uint16_t padKeys = 0; // the controller's share, for its combos
+#endif
     const Uint8* kb = SDL_GetKeyboardState(nullptr);
     for (int k = 0; k < PORT_INPUT_GBA_COUNT; k++) {
         const PortBinding* b = &sConfig.bindings[k];
@@ -1043,11 +1103,29 @@ uint16_t PollRealKeys()
             down = true;
         if (PadButton(b->button) || AxisPast(*b)) {
             down = true;
+#ifndef FE8_VITA
             padKeys |= (uint16_t)(1u << k);
+#endif
         }
         if (down)
             keys |= (uint16_t)(1u << k);
     }
+#ifdef FE8_VITA
+    // Keep the documented hardware chords usable after remapping game inputs.
+    uint16_t padKeys = keys & (PORT_KEY_A | PORT_KEY_B);
+    if (PadButton(SDL_CONTROLLER_BUTTON_BACK))
+        padKeys |= PORT_KEY_SELECT;
+    if (PadButton(SDL_CONTROLLER_BUTTON_START))
+        padKeys |= PORT_KEY_START;
+    if (PadButton(SDL_CONTROLLER_BUTTON_LEFTSHOULDER))
+        padKeys |= PORT_KEY_L;
+    if (PadButton(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER))
+        padKeys |= PORT_KEY_R;
+    if (PadButton(SDL_CONTROLLER_BUTTON_DPAD_UP))
+        padKeys |= PORT_KEY_UP;
+    if (PadButton(SDL_CONTROLLER_BUTTON_DPAD_DOWN))
+        padKeys |= PORT_KEY_DOWN;
+#endif
     if (UpdateControllerHotkeys(padKeys, true))
         sInputLatch = true;
     {
@@ -1075,11 +1153,17 @@ uint16_t PollRealKeys()
     return keys;
 }
 
+#if !defined(FE8_VITA) || defined(FE8_TEST_HARNESS)
 void SetFullscreen(bool on)
 {
+#ifdef FE8_VITA
+    (void)on; // The native 960x544 window always covers the panel.
+#else
     sConfig.fullscreen = on;
     SDL_SetWindowFullscreen(sSdlWindow, on ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+#endif
 }
+#endif
 
 // sdl2w forwards every raw event here (controllerAsKeys is off, so controller
 // buttons never become keyboard keys).
@@ -1112,9 +1196,11 @@ void HandleEvent(const SDL_Event& e)
         if (e.key.repeat)
             break;
         if (e.key.keysym.sym == SDLK_F11) {
+#ifndef FE8_VITA
             SetFullscreen(!sConfig.fullscreen);
             if (!sHarness)
                 PortConfig_Save(&sConfig, sConfigPath.c_str());
+#endif
         } else if (e.key.keysym.sym == SDLK_ESCAPE || e.key.keysym.sym == SDLK_F1 ||
                    e.key.keysym.sym == SDLK_AC_BACK) {
             sMenuRequested = true;
@@ -1509,6 +1595,7 @@ std::vector<uint8_t> LoadWholeFile(const std::string& path)
     return data;
 }
 
+#ifndef FE8_VITA
 // Writes `data` as `path`, so a reader never sees a torn file and no failure
 // loses the last complete copy. The data is written to <path>.new, which only a
 // write creates, so a complete <path>.tmp left by an earlier failure (perhaps the
@@ -1575,6 +1662,7 @@ bool WriteFileSafely(const std::string& path, const uint8_t* data, size_t size)
     }
     return true;
 }
+#endif
 
 #ifdef FE8_TEST_HARNESS
 // Window capture for the harness's dump_screen: the renderer's output as ABGR.
@@ -1685,6 +1773,38 @@ void PaceStep()
     WaitTick(frameNs);
 }
 
+#ifdef FE8_VITA_TEST
+void SampleVitaFrame(uint64_t frame)
+{
+    const uint64_t now = NowNs();
+    const uint64_t elapsed = sPerfTick ? now - sPerfTick : now - sPerfFrameBegin;
+    sPerfTick = now;
+
+    if (sPerfWindow.end == sPerfWindow.start)
+        sPerfWindow.start = frame;
+    sPerfWindow.end = frame + 1;
+    sPerfWindow.ns += elapsed;
+    sPerfWindow.worst = std::max(sPerfWindow.worst, elapsed);
+    sPerfWindow.slow += elapsed > 20000000ull;
+    sPerfWindow.dropped += sAudioDropped - sPerfLastDropped;
+    sPerfLastDropped = sAudioDropped;
+    if (sAudioOn) {
+        SDL_LockMutex(sAudioLock);
+        const unsigned dry = sAudioDry;
+        sAudioDry = 0;
+        SDL_UnlockMutex(sAudioLock);
+        sAudioDryTotal += dry;
+        sPerfWindow.dry += dry;
+        if (dry && sPerfDryCount < kPerfDryFrames)
+            sPerfDryFrames[sPerfDryCount++] = { frame, dry };
+        else if (dry)
+            sPerfDryLost++;
+    }
+    if (sPerfWindow.end - sPerfWindow.start >= 15)
+        Port_HostPerfFlush();
+}
+#endif
+
 bool LoopStep()
 {
     const uint64_t begin = NowNs();
@@ -1696,6 +1816,10 @@ bool LoopStep()
     // The menu closed by an event (Esc, Start) since the last step.
     if (sMenuSession && !PortMenu_IsOpen())
         FinishMenuSession();
+#ifdef FE8_VITA_TEST
+    sPerfFrameBegin = begin;
+    const uint64_t frameBefore = Port_FrameCount();
+#endif
     const bool menuPause = PortMenu_IsOpen() && !sHarness;
     if (!menuPause && !Port_GameStep())
         return false;
@@ -1721,6 +1845,10 @@ bool LoopStep()
             PresentAgain();
     }
     PaceStep();
+#ifdef FE8_VITA_TEST
+    if (sPaceScenario && Port_FrameCount() > frameBefore)
+        SampleVitaFrame(frameBefore);
+#endif
     sStepEndNs = NowNs();
     // Frame limit applied after drawing, so the last frame is presented.
     return !(sMaxFrames && sPresented >= sMaxFrames);
@@ -1783,7 +1911,7 @@ std::string PickRomFile()
     FreeLibrary(lib);
     return result;
 }
-#else
+#elif !defined(FE8_VITA)
 std::string PickRomFile()
 {
     return std::string();
@@ -1800,7 +1928,6 @@ void DrawRomScreen(const char* error)
     SDL_RenderSetLogicalSize(sRenderer, 0, 0);
     SDL_SetRenderDrawColor(sRenderer, 8, 8, 24, 255);
     SDL_RenderClear(sRenderer);
-    char line[160];
     int y = 8 * scale;
     auto text = [&](const char* t, SDL_Color c) {
         SDL_SetRenderDrawColor(sRenderer, c.r, c.g, c.b, 255);
@@ -1809,12 +1936,20 @@ void DrawRomScreen(const char* error)
     };
     text("Fire Emblem: The Sacred Stones", { 255, 255, 255, 255 });
     y += 8 * scale;
+#ifdef FE8_VITA
+    text(error ? "The ROM could not be loaded." : "The game ROM is missing.", { 255, 160, 140, 255 });
+    text("Copy your region-matched ROM dump to:", { 180, 180, 200, 255 });
+    text(sRomCachePath.c_str(), { 180, 180, 200, 255 });
+    text("Press Circle or Start to exit, then relaunch.", { 180, 180, 200, 255 });
+#else
+    char line[160];
     text("Choose your own ROM dump:", { 180, 180, 200, 255 });
     snprintf(line, sizeof(line), "Fire Emblem: The Sacred Stones (%s)", Port_RomRegionName());
     text(line, { 180, 180, 200, 255 });
     y += 8 * scale;
     text("Press A / Enter or click to browse.", { 180, 180, 200, 255 });
     text("Press B / Esc to quit.", { 180, 180, 200, 255 });
+#endif
     if (error) {
         y += 8 * scale;
         text(error, { 255, 120, 120, 255 });
@@ -1834,6 +1969,10 @@ int Port_HostSkipIntro(void)
 {
     return sConfig.skipIntro || sSkipIntroArg;
 }
+
+#ifdef FE8_VITA
+static void VitaSaveShutdown();
+#endif
 
 bool Port_HostInit(const PortHostConfig* cfg)
 {
@@ -1931,6 +2070,29 @@ bool Port_HostInit(const PortHostConfig* cfg)
     (void)scenarioOut;
 #endif
 
+#ifdef FE8_VITA
+    sceIoMkdir("ux0:data", 0777);
+    sceIoMkdir(VITA_DATA_DIR, 0777);
+    scePowerSetArmClockFrequency(444);
+    scePowerSetBusClockFrequency(222);
+    scePowerSetGpuClockFrequency(222);
+    scePowerSetGpuXbarClockFrequency(166);
+    Port_Log("clocks: arm=%d bus=%d gpu=%d xbar=%d MHz", scePowerGetArmClockFrequency(),
+             scePowerGetBusClockFrequency(), scePowerGetGpuClockFrequency(), scePowerGetGpuXbarClockFrequency());
+    SDL_SetHint(SDL_HINT_VITA_TOUCH_MOUSE_DEVICE, "0");
+    const std::string prefPath = VITA_DATA_DIR "/";
+    snprintf(sRegionSuffix, sizeof(sRegionSuffix), "_%s", FE8_ROM_REGION_LOWER);
+    sRomCachePath = prefPath + "fe8" + sRegionSuffix + ".gba";
+#ifdef FE8_VITA_TEST
+    if (!scenarioPath && VitaPathExists(VITA_TEST_DIR "/scenario.json")) {
+        scenarioPath = VITA_TEST_DIR "/scenario.json";
+        scenarioOut = VITA_TEST_DIR "/run";
+        sceIoMkdir(scenarioOut, 0777);
+        if (sRomArgPath.empty())
+            sRomArgPath = sRomCachePath;
+    }
+#endif
+#else
     char* pref = SDL_GetPrefPath("fire-emblem-ss-recomp", "fe8");
     const std::string prefPath = pref ? pref : "";
     SDL_free(pref);
@@ -1940,8 +2102,9 @@ bool Port_HostInit(const PortHostConfig* cfg)
     snprintf(sRegionSuffix, sizeof(sRegionSuffix), "%s%s", suffix[0] ? "_" : "", suffix);
     for (char* c = sRegionSuffix; *c; c++)
         *c = (char)SDL_tolower((unsigned char)*c);
-    sSavePath = saveArg && !scenarioPath ? std::string(saveArg) : prefPath + "fe8" + sRegionSuffix + ".sav";
     sRomCachePath = prefPath + "rom" + sRegionSuffix + ".gba";
+#endif
+    sSavePath = saveArg && !scenarioPath ? std::string(saveArg) : prefPath + "fe8" + sRegionSuffix + ".sav";
     sDataDir = prefPath;
 #ifdef FE8_TEST_HARNESS
     // Scenario runs keep settings.ini and save states in the run directory so
@@ -1956,21 +2119,28 @@ bool Port_HostInit(const PortHostConfig* cfg)
         PortConfig_Save(&sConfig, sConfigPath.c_str()); // first run: write the defaults
     Port_Log("settings: %s", sConfigPath.c_str());
 
+#ifdef FE8_VITA
+    const int windowW = kVitaWidth, windowH = kVitaHeight;
+    const bool resizable = false;
+#else
     const int startW =
         PortConfig_WideWidth(sConfig.widescreen == PORT_WIDE_AUTO ? PORT_WIDE_OFF : sConfig.widescreen, 1.5f);
+    const int windowW = startW * sConfig.windowScale, windowH = GBA_SCREEN_HEIGHT * sConfig.windowScale;
+    const bool resizable = true;
+#endif
     try {
         sdl2w::Window::init();
         sStore = std::make_unique<sdl2w::Store>();
         sWindow = std::make_unique<sdl2w::Window>(
             *sStore, sdl2w::Window2Params{ .mode = sdl2w::DrawMode::GPU,
                                            .title = "Fire Emblem: The Sacred Stones",
-                                           .w = startW * sConfig.windowScale,
-                                           .h = GBA_SCREEN_HEIGHT * sConfig.windowScale,
+                                           .w = windowW,
+                                           .h = windowH,
                                            .x = SDL_WINDOWPOS_CENTERED,
                                            .y = SDL_WINDOWPOS_CENTERED,
                                            .renderW = GBA_SCREEN_WIDTH,
                                            .renderH = GBA_SCREEN_HEIGHT,
-                                           .resizable = true,
+                                           .resizable = resizable,
                                            .controllerAsKeys = false,
                                            .windowSizedIntermediate = true,
                                            .useIntermediate = false });
@@ -1985,8 +2155,14 @@ bool Port_HostInit(const PortHostConfig* cfg)
         Port_Log("sdl2w: no window or renderer");
         return false;
     }
+#ifdef FE8_VITA
+    SDL_RendererInfo rendererInfo{};
+    if (SDL_GetRendererInfo(sRenderer, &rendererInfo) == 0)
+        Port_Log("renderer: %s", rendererInfo.name);
+#else
     if (sConfig.fullscreen)
         SetFullscreen(true);
+#endif
     sWindow->getEvents().setEventHandler([](SDL_Event e) { HandleEvent(e); });
     Gpu_SnapshotSetEnabled(true);
 #ifdef FE8_TEST_HARNESS
@@ -2008,7 +2184,19 @@ bool Port_HostInit(const PortHostConfig* cfg)
     sSyncLogNs = sNextFrameNs;
 #ifdef FE8_TEST_HARNESS
     if (scenarioPath) {
+#ifdef FE8_VITA_TEST
+        const char* pace = SDL_getenv("FE8_PACE_SCENARIO"); // real-time scenario (audio checks)
+        sPaceScenario = (pace && *pace && strcmp(pace, "0") != 0) ||
+                        VitaPathExists(VITA_TEST_DIR "/realtime.txt");
+        virtuappu_vita_paced = sPaceScenario;
+        sRealSaves = sPaceScenario && VitaPathExists(VITA_TEST_DIR "/realsaves.txt");
+        if (sPaceScenario)
+            sSyncLog = false; // The frame samples own the audio underrun counters.
+        if (Harness_Open(cfg->argc > 0 ? cfg->argv[0] : "fe8_vita",
+                         scenarioPath, scenarioOut, scenarioSave) != 0)
+#else
         if (Harness_Open(cfg->argv[0], scenarioPath, scenarioOut, scenarioSave) != 0)
+#endif
             return false;
         // Scenario runs skip the host's frame pacing.
         SDL_RenderSetVSync(sRenderer, 0);
@@ -2029,8 +2217,10 @@ bool Port_HostInit(const PortHostConfig* cfg)
             sPrevMenuCombo = sPrevSaveCombo = sPrevLoadCombo = false;
         }
         ParseWindowActions(SDL_getenv("FE8_TEST_WINDOW"));
+#ifndef FE8_VITA_TEST
         const char* pace = SDL_getenv("FE8_PACE_SCENARIO"); // real-time scenario (audio checks)
         sPaceScenario = pace && *pace && strcmp(pace, "0") != 0;
+#endif
     }
 #endif
     return true;
@@ -2047,6 +2237,9 @@ void Port_HostShutdown(void)
 #ifdef FE8_TEST_HARNESS
     if (Harness_Active())
         Harness_Close();
+#endif
+#ifdef FE8_VITA
+    VitaSaveShutdown();
 #endif
     if (sAudioOn) {
         // Counts since the last periodic sample.
@@ -2071,7 +2264,9 @@ void Port_HostShutdown(void)
         Port_Log("audio: ran dry %u times, dropped %u blocks, max queue %d frames", sAudioDryTotal,
                  sAudioDroppedTotal, sAudioMaxQueued);
     if (sPad) {
+#ifndef FE8_VITA
         SDL_GameControllerRumble(sPad, 0, 0, 0);
+#endif
         SDL_GameControllerClose(sPad);
         sPad = nullptr;
     }
@@ -2189,7 +2384,11 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
         if (sConfig.widescreen == PORT_WIDE_AUTO && SDL_getenv("FE8_TEST_WINDOW"))
             Port_WideSetWidth(WantedFrameWidth());
         const bool menuOpen = PortMenu_IsOpen();
-        if ((Port_FrameCount() % 4) != 0 && !capture && !sScreenCapture && !menuOpen)
+        if ((Port_FrameCount() % 4) != 0 && !capture && !sScreenCapture && !menuOpen
+#ifdef FE8_VITA_TEST
+            && !sPaceScenario
+#endif
+        )
             return !Harness_Status(); // not presented: the GPU picture stays unpublished
         gpu::Publish();
         sFrameW = width;
@@ -2328,6 +2527,12 @@ void Port_HostWaitFrame(void)
 
 void Port_HostRumble(float low, float high, float pulse, int pulseMs)
 {
+#ifdef FE8_VITA
+    (void)low;
+    (void)high;
+    (void)pulse;
+    (void)pulseMs;
+#else
     (void)pulse;
     (void)pulseMs; // no phone vibrator on the desktop
     static float sLow, sHigh;
@@ -2350,6 +2555,7 @@ void Port_HostRumble(float low, float high, float pulse, int pulseMs)
             SDL_GameControllerRumble(sPad, 0, 0, 0);
         sLow = sHigh = 0.0f;
     }
+#endif
 }
 
 void Port_HostFrameBoundary(void)
@@ -2368,6 +2574,7 @@ void Port_HostFrameBoundary(void)
 
 uint8_t* Port_HostLoadRom(size_t* size, const char* error)
 {
+#ifndef FE8_VITA
     std::string nextToExe;
     if (char* base = SDL_GetBasePath()) {
         std::string region = Port_RomRegionName();
@@ -2384,12 +2591,39 @@ uint8_t* Port_HostLoadRom(size_t* size, const char* error)
         *size = data.size();
         return copy;
     };
+#else
+    const auto loadRom = [size](const std::string& path) -> uint8_t* {
+        SceIoStat st{};
+        if (sceIoGetstat(path.c_str(), &st) < 0 || st.st_size <= 0 || st.st_size > 32 * 1024 * 1024)
+            return nullptr;
+        const size_t len = (size_t)st.st_size;
+        std::unique_ptr<uint8_t, decltype(&free)> bytes(static_cast<uint8_t*>(malloc(len)), free);
+        if (!bytes)
+            return nullptr;
+        const SceUID fd = sceIoOpen(path.c_str(), SCE_O_RDONLY, 0);
+        if (fd < 0)
+            return nullptr;
+        size_t done = 0;
+        while (done < len) {
+            const int n = sceIoRead(fd, bytes.get() + done, len - done);
+            if (n <= 0)
+                break;
+            done += (size_t)n;
+        }
+        sceIoClose(fd);
+        if (done != len)
+            return nullptr;
+        *size = len;
+        return bytes.release();
+    };
+#endif
     if (!error) {
         std::vector<std::string> candidates;
         if (!sRomArgPath.empty())
             candidates.push_back(sRomArgPath);
         if (!sHarness) // scenario runs never touch the player's files
             candidates.push_back(sRomCachePath);
+#ifndef FE8_VITA
         if (!nextToExe.empty())
             candidates.push_back(nextToExe);
         for (const std::string& path : candidates) {
@@ -2399,6 +2633,14 @@ uint8_t* Port_HostLoadRom(size_t* size, const char* error)
             Port_Log("ROM: %s", path.c_str());
             return toMalloc(data);
         }
+#else
+        for (const std::string& path : candidates) {
+            if (uint8_t* data = loadRom(path)) {
+                Port_Log("ROM: %s", path.c_str());
+                return data;
+            }
+        }
+#endif
         Port_Log("ROM missing: %s", sRomCachePath.c_str());
     }
 #ifdef FE8_TEST_HARNESS
@@ -2408,6 +2650,17 @@ uint8_t* Port_HostLoadRom(size_t* size, const char* error)
         return nullptr;
     }
 #endif
+#ifdef FE8_VITA
+    DrawRomScreen(error);
+    for (;;) {
+        SDL_Event e;
+        if (!SDL_WaitEvent(&e) || e.type == SDL_QUIT ||
+            (e.type == SDL_CONTROLLERBUTTONDOWN &&
+             (e.cbutton.button == SDL_CONTROLLER_BUTTON_B || e.cbutton.button == SDL_CONTROLLER_BUTTON_START)) ||
+            (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE))
+            return nullptr;
+    }
+#else
     // Nothing found (or it was rejected): ask the player.
     for (;;) {
         bool browse = false;
@@ -2446,6 +2699,7 @@ uint8_t* Port_HostLoadRom(size_t* size, const char* error)
         }
         SDL_Delay(16);
     }
+#endif
 }
 
 void Port_HostRomAccepted(const uint8_t* rom, size_t size)
@@ -2456,12 +2710,242 @@ void Port_HostRomAccepted(const uint8_t* rom, size_t size)
         return; // scenario runs never touch the player's files
     }
 #endif
+#ifdef FE8_VITA
+    (void)rom;
+    (void)size;
+#else
     // Keep a private copy so the player only picks the file once.
     const std::vector<uint8_t> existing = LoadWholeFile(sRomCachePath);
     const bool same = existing.size() == size && memcmp(existing.data(), rom, size) == 0;
     if (!same && !WriteFileSafely(sRomCachePath, rom, size))
         Port_Log("can't cache the ROM in %s", sRomCachePath.c_str());
+#endif
 }
+
+#ifdef FE8_VITA
+static bool VitaWriteFileNow(const char* path, const uint8_t* data, size_t size)
+{
+    char tmp[1040], staged[1040], bak[1040], dev[32];
+    if (strlen(path) + sizeof(".tmp") > sizeof(tmp))
+        return false;
+    snprintf(tmp, sizeof(tmp), "%s.new", path);
+    snprintf(bak, sizeof(bak), "%s.bak", path);
+    const char* colon = strchr(path, ':');
+    if (colon && (size_t)(colon - path) + 2 <= sizeof(dev)) {
+        memcpy(dev, path, (size_t)(colon - path) + 1);
+        dev[colon - path + 1] = '\0';
+    } else {
+        snprintf(dev, sizeof(dev), "ux0:");
+    }
+    SceUID fd = sceIoOpen(tmp, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0666);
+    if (fd < 0)
+        return false;
+    size_t done = 0;
+    bool ok = true;
+    while (ok && done < size) {
+        const int n = sceIoWrite(fd, data + done, (SceSize)(size - done));
+        if (n <= 0)
+            ok = false;
+        else
+            done += (size_t)n;
+    }
+    // The file data must be on the card before it can replace the old save.
+    if (ok && sceIoSyncByFd(fd, 0) < 0)
+        ok = false;
+    if (sceIoClose(fd) < 0)
+        ok = false;
+    if (!ok)
+        return false;
+    // Keep an earlier complete .tmp until the new file has been synced.
+    snprintf(staged, sizeof(staged), "%s.tmp", path);
+    SceIoStat primary{};
+    const bool hadOld = sceIoGetstat(path, &primary) >= 0;
+    const bool validOld = hadOld && (size_t)primary.st_size == size;
+    if (!validOld && !VitaPathExists(bak) && VitaPathExists(staged)) {
+        if (sceIoRename(staged, bak) < 0)
+            return false;
+    } else {
+        sceIoRemove(staged);
+    }
+    if (sceIoRename(tmp, staged) < 0)
+        return false;
+    if (validOld) {
+        sceIoRemove(bak);
+        if (sceIoRename(path, bak) < 0)
+            return false;
+    } else if (hadOld && sceIoRemove(path) < 0) {
+        return false;
+    }
+    if (sceIoRename(staged, path) < 0) {
+        if (validOld)
+            sceIoRename(bak, path);
+        return false;
+    }
+    // Keep the backup until the replacement (the rename) is durable.
+    if (sceIoSync(dev, 0) < 0)
+        return false;
+    sceIoRemove(bak);
+    return true;
+}
+
+static void VitaSaveLock(int which) { if (sSaveLocks[which]) SDL_LockMutex(sSaveLocks[which]); }
+static void VitaSaveUnlock(int which) { if (sSaveLocks[which]) SDL_UnlockMutex(sSaveLocks[which]); }
+static void VitaSaveWake() { SDL_SemPost(sSaveWake); }
+static void VitaSaveSleep(int ms) { SDL_Delay((Uint32)ms); }
+static void VitaSaveLog(const char* message) { Port_Log("%s", message); }
+
+static int VitaSaveThread(void*)
+{
+    while (SDL_SemWait(sSaveWake) == 0 && !SDL_AtomicGet(&sSaveStopping))
+        SaveWriter_WorkerStep();
+    return 0;
+}
+
+static void VitaSaveInit()
+{
+    sSaveLocks[SAVE_WRITER_QUEUE_LOCK] = SDL_CreateMutex();
+    sSaveLocks[SAVE_WRITER_IO_LOCK] = SDL_CreateMutex();
+    sSaveWake = SDL_CreateSemaphore(0);
+    if (sSaveLocks[0] && sSaveLocks[1] && sSaveWake)
+        sSaveThread = SDL_CreateThread(VitaSaveThread, "fe8_save", nullptr);
+    const SaveWriterOps ops = { VitaWriteFileNow, VitaSaveLock, VitaSaveUnlock,
+                                sSaveThread ? VitaSaveWake : nullptr, VitaSaveSleep, VitaSaveLog };
+    SaveWriter_Init(&ops);
+    sSaveWriterReady = true;
+}
+
+void Port_VitaWriteFileAsync(const char* path, const uint8_t* data, size_t size)
+{
+    if (!sSaveWriterReady)
+        VitaSaveInit();
+    SaveWriter_Request(path, data, size);
+}
+
+bool Port_VitaWriteFlush(void)
+{
+    return !sSaveWriterReady || SaveWriter_Flush();
+}
+
+static void VitaSaveShutdown()
+{
+    if (!sSaveWriterReady)
+        return;
+    if (!Port_VitaWriteFlush())
+        Port_Log("shutdown: a save write is still not on the card");
+    if (sSaveThread) {
+        SDL_AtomicSet(&sSaveStopping, 1);
+        SDL_SemPost(sSaveWake);
+        SDL_WaitThread(sSaveThread, nullptr);
+        sSaveThread = nullptr;
+    }
+    if (sSaveWake)
+        SDL_DestroySemaphore(sSaveWake);
+    for (SDL_mutex* lock : sSaveLocks)
+        if (lock)
+            SDL_DestroyMutex(lock);
+    sSaveWriterReady = false;
+}
+
+#ifdef FE8_VITA_TEST
+unsigned Port_VitaWriteCommitCount(void)
+{
+    return sSaveWriterReady ? SaveWriter_CommitCount() : 0;
+}
+
+bool Port_HostScenarioPaced(void) { return sPaceScenario; }
+bool Port_HostScenarioRealSaves(void) { return sRealSaves; }
+
+void Port_HostPerfSaveBaseline(void)
+{
+    if (!sPerfSaveBaselineSet) {
+        sPerfSaveBaseline = Port_VitaWriteCommitCount();
+        sPerfSaveBaselineSet = true;
+    }
+}
+
+unsigned Port_HostPerfNoteSaveCompletions(void)
+{
+    sPerfRealSaves = Port_VitaWriteCommitCount() - sPerfSaveBaseline;
+    return sPerfRealSaves;
+}
+
+uint64_t Port_HostPerfNowNs(void) { return sPaceScenario ? NowNs() : 0; }
+
+void Port_HostPerfMark(int stage)
+{
+    if (!sPaceScenario)
+        return;
+    const uint64_t now = NowNs();
+    sPerfWindow.stageNs[stage] += now - (stage == PORT_PERF_START ? sPerfFrameBegin : sPerfStageBegin);
+    sPerfStageBegin = now;
+}
+
+void Port_HostPerfAdd(int sub, uint64_t ns)
+{
+    if (sub == PORT_PERFSUB_PPU)
+        sPerfWindow.ppuNs += ns;
+}
+
+void Port_HostPerfFlush(void)
+{
+    if (sPerfWindow.end > sPerfWindow.start) {
+        if (sPerfWindowCount < kPerfWindows)
+            sPerfWindows[sPerfWindowCount++] = sPerfWindow;
+        else
+            sPerfWindowsLost++;
+    }
+    sPerfWindow = {};
+}
+
+void Port_HostPerfWrite(void)
+{
+    Port_HostPerfFlush();
+    if (!sPaceScenario)
+        return;
+
+    // Collect samples in memory. Card I/O starts after the timed frames.
+    std::string report;
+    char line[256];
+    for (size_t i = 0; i < sPerfWindowCount; ++i) {
+        const PerfWindow& w = sPerfWindows[i];
+        const uint64_t frames = w.end - w.start;
+        const double perFrame = 1e-6 / (double)frames;
+        snprintf(line, sizeof(line),
+                 "perf window: start=%llu end=%llu frames=%llu avg_frame_ms=%.2f worst_frame_ms=%.2f "
+                 "slow_frames=%u dry=%u dropped=%u total_ms=%.3f\n",
+                 (unsigned long long)w.start, (unsigned long long)w.end, (unsigned long long)frames,
+                 w.ns * perFrame, w.worst * 1e-6, w.slow, w.dry, w.dropped, w.ns * 1e-6);
+        report += line;
+        if (i % 8 == 0) {
+            snprintf(line, sizeof(line),
+                     "perf stages: frames=%llu game=%.2f render=%.2f ppu=%.2f apu=%.2f present=%.2f input=%.2f\n",
+                     (unsigned long long)frames, w.stageNs[PORT_PERF_START] * perFrame,
+                     w.stageNs[PORT_PERF_RENDERED] * perFrame, w.ppuNs * perFrame,
+                     w.stageNs[PORT_PERF_AUDIO] * perFrame, w.stageNs[PORT_PERF_PRESENTED] * perFrame,
+                     w.stageNs[PORT_PERF_INPUT] * perFrame);
+            report += line;
+        }
+    }
+    for (size_t i = 0; i < sPerfDryCount; ++i) {
+        snprintf(line, sizeof(line), "perf dry frame: index=%llu count=%u\n",
+                 (unsigned long long)sPerfDryFrames[i].frame, sPerfDryFrames[i].count);
+        report += line;
+    }
+    if (sPerfRealSaves) {
+        snprintf(line, sizeof(line), "perf real saves: %u\n", sPerfRealSaves);
+        report += line;
+    }
+    if (sPerfDryLost || sPerfWindowsLost) {
+        snprintf(line, sizeof(line), "perf dry frames lost: %u\nperf windows lost: %u\n",
+                 sPerfDryLost, sPerfWindowsLost);
+        report += line;
+    }
+    if (!report.empty())
+        Port_VitaLogBlock(report.data(), report.size());
+}
+
+#endif
+#endif
 
 void Port_HostLoadSave(uint8_t* data, size_t size)
 {
@@ -2471,6 +2955,24 @@ void Port_HostLoadSave(uint8_t* data, size_t size)
         return;
     }
 #endif
+#ifdef FE8_VITA
+    std::vector<uint8_t> buf = LoadWholeFile(sSavePath);
+    if (buf.size() != size) {
+        for (const char* suffix : { ".tmp", ".bak" }) {
+            const std::string altPath = sSavePath + suffix;
+            std::vector<uint8_t> alt = LoadWholeFile(altPath);
+            if (alt.size() != size)
+                continue;
+            buf = std::move(alt);
+            sceIoRemove(sSavePath.c_str());
+            if (sceIoRename(altPath.c_str(), sSavePath.c_str()) < 0)
+                Port_Log("can't promote %s (using it for this run)", altPath.c_str());
+            else
+                Port_Log("save restored from %s", altPath.c_str());
+            break;
+        }
+    }
+#else
     // The primary is missing or short: a write that failed part way leaves
     // complete copies beside it (see WriteFileSafely). Prefer the newest: the
     // staged <path>.new, then <path>.tmp, then the previous <path>.bak.
@@ -2498,6 +3000,7 @@ void Port_HostLoadSave(uint8_t* data, size_t size)
             }
         }
     }
+#endif
     if (buf.empty())
         return;
     memcpy(data, buf.data(), std::min(buf.size(), size));
@@ -2512,8 +3015,12 @@ void Port_HostWriteSave(const uint8_t* data, size_t size)
         return;
     }
 #endif
+#ifdef FE8_VITA
+    Port_VitaWriteFileAsync(sSavePath.c_str(), data, size);
+#else
     if (!WriteFileSafely(sSavePath, data, size))
         Port_Log("can't write %s", sSavePath.c_str());
+#endif
 }
 
 } // extern "C"
@@ -2524,6 +3031,9 @@ int main(int argc, char** argv)
 #ifdef FE8_TEST_HARNESS
     if (Harness_Status())
         status = Harness_Status();
+#endif
+#ifdef FE8_VITA
+    Port_VitaLogFlush();
 #endif
     return status;
 }

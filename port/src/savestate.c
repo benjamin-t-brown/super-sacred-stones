@@ -62,7 +62,11 @@ static void FillHeader(StateHeader* h)
     memcpy(h->magic, STATE_MAGIC, 8);
     h->version = STATE_VERSION;
     h->headerSize = sizeof(*h);
-    strncpy(h->region, Port_RomRegionName(), sizeof(h->region));
+    const char* region = Port_RomRegionName();
+    size_t regionLen = strlen(region);
+    if (regionLen > sizeof(h->region))
+        regionLen = sizeof(h->region);
+    memcpy(h->region, region, regionLen);
     h->layout[0] = (uintptr_t)__start_fe8_data;
     h->layout[1] = (uintptr_t)__stop_fe8_data;
     h->layout[2] = (uintptr_t)__start_fe8_bss;

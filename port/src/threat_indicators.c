@@ -6,7 +6,9 @@
 #include <math.h>
 #include <stdlib.h>
 
+#if defined(__clang__)
 #pragma clang section bss = "" data = ""
+#endif
 
 enum { OUTLINE = 1, CORE, PULSE, DETAIL };
 enum { PULSE_SPACING = 24, PULSE_LENGTH = 5, SUBPIXELS = 16 };
@@ -23,7 +25,7 @@ static uint8_t sStroke[PORT_MAX_SCREEN_WIDTH * GBA_SCREEN_HEIGHT];
 static struct PortThreatState sState;
 static VirtuaPPUMode1ObjHighlights sObjects;
 
-_Static_assert(PORT_THREAT_OAM_COUNT == MODE1_GBA_OAM_COUNT, "OBJ counts must match");
+_Static_assert((int)PORT_THREAT_OAM_COUNT == (int)MODE1_GBA_OAM_COUNT, "OBJ counts must match");
 _Static_assert(PORT_MAX_SCREEN_WIDTH <= MODE1_GBA_WIDTH && GBA_SCREEN_HEIGHT == MODE1_GBA_HEIGHT,
                "The OBJ visibility buffer must cover the viewport");
 

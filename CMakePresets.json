@@ -15,7 +15,7 @@
         "FE8_HOST": "sdl2w",
         "FE8_REGION": "eu",
         "FE8_SDL2W_DIR": "C:/progs/sdl2w",
-        "FE8_BMIN_DIR": "C:/progs/bmin-e60f65b"
+        "FE8_BMIN_DIR": "C:/progs/bmin-074285f"
       }
     },
     {
@@ -24,6 +24,32 @@
       "inherits": "windows",
       "binaryDir": "${sourceDir}/build-windows-harness",
       "cacheVariables": {
+        "FE8_TEST_HARNESS": "ON"
+      }
+    },
+    {
+      "name": "vita",
+      "displayName": "PS Vita (VitaSDK, EU)",
+      "generator": "Ninja",
+      "toolchainFile": "C:/progs/vitasdk/share/vita.toolchain.cmake",
+      "binaryDir": "${sourceDir}/build-vita-eu",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "FE8_HOST": "vita",
+        "FE8_REGION": "eu",
+        "FE8_VITA_TEST": "OFF",
+        "FE8_TEST_HARNESS": "OFF",
+        "FE8_SDL2W_DIR": "C:/progs/sdl2w",
+        "FE8_BMIN_DIR": "C:/progs/bmin-074285f"
+      }
+    },
+    {
+      "name": "vita-test",
+      "displayName": "PS Vita with the scenario harness",
+      "inherits": "vita",
+      "binaryDir": "${sourceDir}/build-vita-test-eu",
+      "cacheVariables": {
+        "FE8_VITA_TEST": "ON",
         "FE8_TEST_HARNESS": "ON"
       }
     }

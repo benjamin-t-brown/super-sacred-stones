@@ -220,7 +220,7 @@ void Port_RunFrame(void)
     // per-line registers in PreLine() and its video memory after the frame.
     if (Gpu_SnapshotEnabled())
         Gpu_SnapshotBegin(gPortIo);
-#if defined(__vita__) && defined(FE8_VITA_TEST)
+#if defined(__vita__) && defined(FE8_VITA_TEST) && !defined(FE8_HOST_SDL2W)
     if (Harness_Active() && !Harness_CapturePending() && !Port_HostScenarioPaced()) {
         // Hardware scenarios run unpaced: keep scanline timing/IRQs but skip
         // the expensive pixel render on frames the scenario does not capture.

@@ -100,7 +100,7 @@ int PortConfig_WideWidth(int widescreen, float screenAspect)
     switch (widescreen) {
     case PORT_WIDE_AUTO:
         width = (int)(160.0f * screenAspect + 0.5f);
-#ifdef __vita__
+#ifdef FE8_VITA
         // 960x544 (30:17) is a hair narrower than 16:9 and gives 282, just
         // short of the 284 the unit panel needs; use 16:9 (2 px letterbox).
         if (width >= 280 && width < 284)
@@ -140,7 +140,7 @@ void PortConfig_DefaultTouchLayout(PortConfig* cfg)
 void PortConfig_DefaultBindings(PortConfig* cfg)
 {
     static const PortBinding defaults[PORT_INPUT_COUNT] = {
-#ifdef __vita__
+#ifdef FE8_VITA
         // PlayStation convention on the Vita: Cross (south) confirms as A,
         // Circle (east) cancels as B.
         [PORT_INPUT_A] = { SDL_SCANCODE_X, SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_AXIS_INVALID, 0, "" },
@@ -181,7 +181,7 @@ void PortConfig_Defaults(PortConfig* cfg)
     cfg->fastForwardToggle = false;
     cfg->filter = PORT_FILTER_NONE;
     cfg->widescreen = PORT_WIDE_AUTO;
-#ifdef __vita__
+#ifdef FE8_VITA
     // The Vita's 960x544 screen always has room beside the 3:2 picture.
     cfg->widescreenUnitPanel = true;
 #else
@@ -415,6 +415,9 @@ bool PortConfig_Load(PortConfig* cfg, const char* path)
     }
 
     fclose(f);
+#ifdef FE8_VITA
+    cfg->fullscreen = true;
+#endif
     return true;
 }
 

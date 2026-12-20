@@ -21,7 +21,9 @@ enum Page {
     PAGE_VIDEO,
     PAGE_SOUND_SPEED,
     PAGE_TOUCH,
+#ifndef FE8_VITA
     PAGE_EXTRAS,
+#endif
     PAGE_COUNT
 };
 
@@ -31,7 +33,9 @@ const char* const kPageNames[PAGE_COUNT] = {
     "Video",
     "Sound and speed",
     "Touch controls",
+#ifndef FE8_VITA
     "Rumble",
+#endif
 };
 
 const char* const kInputLabels[PORT_INPUT_COUNT] = {
@@ -350,7 +354,7 @@ void PageVideo()
     bool changed = false;
     static const char* const kFilters[PORT_FILTER_COUNT] = { "None", "LCD (pixel grid)", "CRT (scanlines)" };
 
-#if !defined(__vita__)
+#ifndef FE8_VITA
     changed |= ImGui::Checkbox("Fullscreen", &cfg.fullscreen);
 #endif
 #if defined(_WIN32) || defined(__vita__) || defined(FE8_VITA)
@@ -390,6 +394,7 @@ void PageVideo()
         sHost.applyConfig();
 }
 
+#ifndef FE8_VITA
 // Gamepad rumble. The second-screen and device-vibration options of the removed SDL3
 // frontend are dropped by design (docs/DESKTOP.md).
 void PageExtras()
@@ -397,22 +402,15 @@ void PageExtras()
     PortConfig& cfg = Config();
     bool changed = false;
 
-#if defined(__vita__) || defined(FE8_VITA)
-    ImGui::BeginDisabled();
-#endif
     changed |= ImGui::Checkbox("Gamepad rumble", &cfg.rumbleGamepad);
     changed |= ImGui::SliderInt("Strength", &cfg.rumbleStrength, 0, 100, "%d %%");
-#if defined(__vita__) || defined(FE8_VITA)
-    ImGui::EndDisabled();
-#endif
     Hint("On every hit in battle, stronger for big hits and critical hits, and strongest for the blow "
          "that defeats a unit.");
-#if defined(__vita__) || defined(FE8_VITA)
-    Hint("The PS Vita has no rumble motor, so rumble is a no-op on this device.");
-#endif
     if (changed)
         sHost.applyConfig();
 }
+
+#endif
 
 void PageSoundSpeed()
 {
@@ -650,7 +648,9 @@ void MainWindow()
     case PAGE_VIDEO: PageVideo(); break;
     case PAGE_SOUND_SPEED: PageSoundSpeed(); break;
     case PAGE_TOUCH: PageTouch(); break;
+#ifndef FE8_VITA
     case PAGE_EXTRAS: PageExtras(); break;
+#endif
     default: break;
     }
     if (sStatus[0]) {
