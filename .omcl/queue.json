@@ -14636,6 +14636,48 @@
       ],
       "blocked_reason": null,
       "summary": "Facilitator-verified after Sol 6.2 attempt 1 passed all 11 physical Vita scenarios (44,837/44,837 GPU frames, 19 desktop parity comparisons), 1,200 log-stress lines, and all 5 paced --vita-realtime perf measurements recorded in docs/DESIGN-SDL2W-PORT.md and packaging/vita/README.md (reviewer attempt 1 hit headless Bash permission denial without --yolo; all 5 builds and offline evidence tests verified)."
+    },
+    {
+      "id": "V11-04",
+      "phase": "Phase 11: PS Vita port on sdl2w + GPU renderer (design phase 7)",
+      "status": "pending",
+      "attempts": 0,
+      "max_attempts": 2,
+      "depends_on": [
+        "V11-03"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "competent",
+        "rationale": "Sol 6.2 implements (codex runner); Neon Medium reviews (agy runner)."
+      },
+      "title": "Vita 60 fps optimization (skip redundant software PPU on normal GPU frames) and fix Vita GXM cutscene blend glitches",
+      "description": "Read docs/DESIGN-SDL2W-PORT.md (Vita hardware measurements section) and packaging/vita/README.md first. V11-03 measured the physical Vita GPU renderer and revealed two actionable issues:\n1) REDUNDANT SOFTWARE PPU ON GPU FRAMES (~11.4-12.6 ms/frame wasted): On the physical Vita, GPU Present took only 3.13 ms on maps and 6.6-8.9 ms in battles, while Render (virtuappu_mode1_render_frame) still ran every frame and burned 11.4-12.6 ms of CPU time, pushing battles to 20-21.7 ms and causing audio underruns. On FE8_HOST_SDL2W when oracle mode is OFF and no software-reference frame is needed, stop running the 240x160 software PPU render: replay the scanline PreLine(0..159) loop (for HBlank IRQs/DMA and Gpu_SnapshotLine), keep UpdateSideLevel/ShadeSides side-bar brightness/fade tracking accurate (must keep 0 abrupt side jumps and 0 short dark blinks in FE8_WIDE_TRACE=1 sweeps on wide-sweep-284 and wide-sweep-320), and build the widescreen extra columns + CPU overlay (Port_WideOverlay: pillars, unit panel, threat arrows, danger badges, map battle stats, battle portraits) without rasterizing the 240x160 GBA picture on CPU. Keep --oracle mode and headless builds completely intact (they still run the software PPU reference). Also optimize any remaining Vita GPU Present stalls if battles still exceed 16.7 ms or drop audio.\n2) VITA GXM CUTSCENE BLEND GLITCHES: Watching the physical Vita screen during V11-03, the owner observed black glitchy backgrounds and silhouettes during cutscene blending effects (which vita-display-* did not catch because they only capture map/battle/menu frames). Reproduce this on the physical Vita by capturing cutscene blend frames (e.g. Prologue intro/cutscene blends and chapter-start/dialogue fades) and comparing the Vita GPU readback (NAME.frame.ppm) against the desktop reference, then fix the GXM blend/render-target/exact-path bug in port/gpu/gpu_render.cpp without breaking D3D11/desktop --oracle parity. Keep the cutscene blend parity scenario/capture so it stays regression-tested.\n3) VERIFICATION: All 5 builds (build-vita-eu, build-vita-test-eu, build-windows, build-windows-harness, build-headless-eu) warning-free; desktop fe8_gpu_test, fe8_gpu_render_test, --starter --jobs 10 (both --target sdl --oracle and --target headless), and FE8_WIDE_TRACE=1 (wide-sweep-284 & wide-sweep-320 + side_bar_flicker.py: 0 jumps, 0 blinks) pass; physical Vita (--target vita-hw) passes cutscene blend parity, display parity, and ALL FOUR paced --vita-realtime perf scenarios (vita-perf-map, vita-perf-battle-anim, vita-perf-battle-map, vita-perf-save) with a passing 60 fps verdict (16.0-17.5 ms avg, <=1% frames >20 ms, 0 audio underruns after first second). Update docs/DESIGN-SDL2W-PORT.md and packaging/vita/README.md with the before/after hardware numbers.",
+      "acceptance_criteria": [
+        "Normal GPU frames on FE8_HOST_SDL2W (non-oracle) no longer run the 240x160 CPU software PPU render, dropping Vita Render stage time from ~12 ms to <2 ms",
+        "All 4 paced --vita-realtime perf scenarios (vita-perf-map, vita-perf-battle-anim, vita-perf-battle-map, vita-perf-save) PASS the harness 60 fps grading criteria on physical PS Vita hardware (16.0-17.5 ms avg, <=1% slow frames >20 ms, 0 audio underruns after first second)",
+        "Cutscene blend glitches (black glitchy backgrounds / silhouettes) on physical Vita GXM are reproduced, fixed in port/gpu/gpu_render.cpp, and verified pixel-clean against the desktop reference on physical Vita hardware",
+        "Desktop FE8_WIDE_TRACE=1 sweeps (wide-sweep-284 and wide-sweep-320) report 0 abrupt side jumps and 0 short dark blinks via tools/dev/side_bar_flicker.py",
+        "All 5 builds are warning-free; fe8_gpu_test, fe8_gpu_render_test, and desktop --starter --jobs 10 (--target sdl --oracle and --target headless) pass with 0 oracle mismatches",
+        "docs/DESIGN-SDL2W-PORT.md and packaging/vita/README.md are updated with the new physical Vita before/after GPU frame-time measurements"
+      ],
+      "verification_commands": [
+        "cmake --build build-vita-eu && cmake --build build-vita-test-eu && cmake --build build-windows && cmake --build build-windows-harness && cmake --build build-headless-eu",
+        "build-headless-eu/fe8_gpu_test.exe",
+        "python tools/port/test_harness.py --target sdl --oracle --starter --jobs 10 --exe build-windows-harness/fe8.exe",
+        "python tools/port/test_harness.py --target headless --starter --jobs 10 --exe build-headless-eu/fe8_headless.exe",
+        "python tools/vita/deploy.py --check",
+        "python tools/port/test_harness.py --target vita-hw --vita-realtime --vpk build-vita-test-eu/fe8.vpk --scenario tools/port/scenarios/vita-suspend-prologue.json --scenario tools/port/scenarios/vita-perf-map.json --scenario tools/port/scenarios/vita-perf-battle-anim.json --scenario tools/port/scenarios/vita-perf-battle-map.json --scenario tools/port/scenarios/vita-perf-save.json"
+      ],
+      "files_expected": [
+        "port/src/frame.c",
+        "port/src/widescreen.c",
+        "port/src/host_sdl2w.cpp",
+        "port/gpu/gpu_render.cpp",
+        "docs/DESIGN-SDL2W-PORT.md",
+        "packaging/vita/README.md"
+      ],
+      "history": []
     }
   ]
 }
