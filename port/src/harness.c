@@ -103,7 +103,7 @@ static void Trace(const char *type)
         !strcmp(type, "battle_end")) {
         if (!strcmp(type, "map_ready"))
             Port_HostPerfSaveBaseline();
-        Port_HostPerfFlush();
+        Port_HostPerfBoundary(Frame());
     }
     else if (!strcmp(type, "run_end")) {
         if (sRealSavesUsed) {

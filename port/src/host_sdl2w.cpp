@@ -25,6 +25,7 @@
 #ifdef FE8_VITA_TEST
 #include <psp2/display.h>
 #include <psp2/gxm.h>
+#include <psp2/kernel/sysmem.h>
 #endif
 #include <psp2/io/fcntl.h>
 #include <psp2/io/stat.h>
@@ -90,29 +91,25 @@ bool sRealSaves;
 bool sPerfSaveBaselineSet;
 unsigned sPerfSaveBaseline, sPerfRealSaves;
 
+constexpr size_t kPerfWindowFrames = 15;
 struct PerfWindow {
-    uint64_t start, end, ns, worst, stageNs[PORT_PERF_INPUT + 1], ppuNs;
-    unsigned slow, dry, dropped;
-};
-struct PerfDryFrame {
-    uint64_t frame;
-    unsigned count;
+    uint64_t start, end, ns, worst, stageNs[PORT_PERF_INPUT + 1], ppuNs, waitNs;
+    unsigned slow, dry, dropped, dryCounts[kPerfWindowFrames];
 };
 struct PerfSlowFrame {
-    uint64_t frame, ns, stageNs[PORT_PERF_INPUT + 1];
+    uint64_t frame, ns, stageNs[PORT_PERF_INPUT + 1], waitNs;
 };
 constexpr size_t kPerfWindows = 512;
-constexpr size_t kPerfDryFrames = 256;
 constexpr size_t kPerfSlowFrames = 256;
 constexpr uint64_t kSlowFrameNs = 20000000;
 PerfWindow sPerfWindow;
 PerfWindow sPerfWindows[kPerfWindows];
-PerfDryFrame sPerfDryFrames[kPerfDryFrames];
 PerfSlowFrame sPerfSlowFrames[kPerfSlowFrames];
-size_t sPerfWindowCount, sPerfDryCount, sPerfSlowCount;
-unsigned sPerfWindowsLost, sPerfDryLost, sPerfSlowLost, sPerfLastDropped;
+size_t sPerfWindowCount, sPerfSlowCount;
+unsigned sPerfWindowsLost, sPerfSlowLost, sPerfLastDropped;
 uint64_t sPerfTick, sPerfStageBegin, sPerfFrameBegin;
 uint64_t sPerfFrameStages[PORT_PERF_INPUT + 1], sPerfFramePpu;
+uint64_t sPerfBoundary = UINT64_MAX;
 #endif
 #endif
 
@@ -1923,12 +1920,31 @@ void VitaLogStress()
     Port_VitaLogFlush();
 }
 
-void SampleVitaFrame(uint64_t frame)
+void FlushPerfWindow()
+{
+    if (sPerfWindow.end > sPerfWindow.start) {
+        if (sPerfWindowCount < kPerfWindows)
+            sPerfWindows[sPerfWindowCount++] = sPerfWindow;
+        else
+            sPerfWindowsLost++;
+    }
+    sPerfWindow = {};
+}
+
+void SampleVitaFrame(uint64_t frame, uint64_t waitNs)
 {
     const uint64_t now = NowNs();
     const uint64_t elapsed = sPerfTick ? now - sPerfTick : now - sPerfFrameBegin;
     sPerfTick = now;
 
+    // A trace event can arrive after the game increments its frame count,
+    // before the loop records that frame's time. Split at the trace index.
+    if (frame >= sPerfBoundary) {
+        FlushPerfWindow();
+        sPerfBoundary = UINT64_MAX;
+    }
+    if (sPerfWindow.end != sPerfWindow.start && frame != sPerfWindow.end)
+        FlushPerfWindow();
     if (sPerfWindow.end == sPerfWindow.start)
         sPerfWindow.start = frame;
     sPerfWindow.end = frame + 1;
@@ -1937,12 +1953,14 @@ void SampleVitaFrame(uint64_t frame)
     for (int stage = PORT_PERF_START; stage <= PORT_PERF_INPUT; ++stage)
         sPerfWindow.stageNs[stage] += sPerfFrameStages[stage];
     sPerfWindow.ppuNs += sPerfFramePpu;
+    sPerfWindow.waitNs += waitNs;
     if (elapsed > kSlowFrameNs) {
         sPerfWindow.slow++;
         if (sPerfSlowCount < kPerfSlowFrames) {
             PerfSlowFrame& slow = sPerfSlowFrames[sPerfSlowCount++];
             slow.frame = frame;
             slow.ns = elapsed;
+            slow.waitNs = waitNs;
             std::copy_n(sPerfFrameStages, PORT_PERF_INPUT + 1, slow.stageNs);
         } else {
             sPerfSlowLost++;
@@ -1957,13 +1975,10 @@ void SampleVitaFrame(uint64_t frame)
         SDL_UnlockMutex(sAudioLock);
         sAudioDryTotal += dry;
         sPerfWindow.dry += dry;
-        if (dry && sPerfDryCount < kPerfDryFrames)
-            sPerfDryFrames[sPerfDryCount++] = { frame, dry };
-        else if (dry)
-            sPerfDryLost++;
+        sPerfWindow.dryCounts[frame - sPerfWindow.start] = dry;
     }
-    if (sPerfWindow.end - sPerfWindow.start >= 15)
-        Port_HostPerfFlush();
+    if (sPerfWindow.end - sPerfWindow.start >= kPerfWindowFrames)
+        FlushPerfWindow();
 }
 #endif
 
@@ -1985,14 +2000,20 @@ bool LoopStep()
     const uint64_t frameBefore = Port_FrameCount();
 #endif
     const bool menuPause = PortMenu_IsOpen() && !sHarness;
-    if (!menuPause && !Port_GameStep())
-        return false;
-    if (Port_QuitRequested())
+    const bool running = (menuPause || Port_GameStep()) && !Port_QuitRequested();
+    if (!running
+#ifdef FE8_VITA_TEST
+        && !(sPaceScenario && Port_FrameCount() > frameBefore)
+#endif
+    )
         return false;
     if (sPresented == 0)
-        return true; // nothing to show yet
+        return running; // nothing to show yet
     const bool menu = PortMenu_IsOpen();
     const bool locked = sSyncDivisor && !FastForwarding() && !menu;
+#ifdef FE8_VITA_TEST
+    const uint64_t drawBegin = sPaceScenario ? NowNs() : 0;
+#endif
     if (!sSceneDrawn) {
         DrawScene(sBlendActive ? PortPacing_BlendAlpha(sFrameShownNs + sRefreshNs, sFrameShownNs, kGbaFrameNs) : 1.0f,
                   !menu);
@@ -2008,15 +2029,22 @@ bool LoopStep()
         for (int i = 1; i < sSyncDivisor; i++)
             PresentAgain();
     }
+#ifdef FE8_VITA_TEST
+    const uint64_t waitBegin = sPaceScenario ? NowNs() : 0;
+#endif
     PaceStep();
 #ifdef FE8_VITA_TEST
-    if (sPaceScenario && Port_FrameCount() > frameBefore)
-        SampleVitaFrame(frameBefore);
+    if (sPaceScenario && Port_FrameCount() > frameBefore) {
+        // sdl2w flips and pumps SDL events between LoopStep callbacks.
+        const uint64_t hostOverhead = sPerfTick ? begin - sPerfTick : 0;
+        sPerfFrameStages[PORT_PERF_PRESENTED] += waitBegin - drawBegin + hostOverhead;
+        SampleVitaFrame(frameBefore, NowNs() - waitBegin);
+    }
 #endif
     sStepEndNs = NowNs();
 #if !defined(FE8_VITA) || defined(FE8_VITA_TEST)
     // Frame limit applied after drawing, so the last frame is presented.
-    return !(sMaxFrames && sPresented >= sMaxFrames);
+    return running && !(sMaxFrames && sPresented >= sMaxFrames);
 #else
     return true;
 #endif
@@ -3086,26 +3114,29 @@ void Port_HostPerfAdd(int sub, uint64_t ns)
         sPerfFramePpu += ns;
 }
 
-void Port_HostPerfFlush(void)
+void Port_HostPerfBoundary(uint64_t frame)
 {
-    if (sPerfWindow.end > sPerfWindow.start) {
-        if (sPerfWindowCount < kPerfWindows)
-            sPerfWindows[sPerfWindowCount++] = sPerfWindow;
-        else
-            sPerfWindowsLost++;
-    }
-    sPerfWindow = {};
+    sPerfBoundary = frame;
 }
 
 void Port_HostPerfWrite(void)
 {
-    Port_HostPerfFlush();
+    FlushPerfWindow();
     if (!sPaceScenario)
         return;
 
     // Collect samples in memory. Card I/O starts after the timed frames.
     std::string report;
     char line[256];
+    SceKernelFreeMemorySizeInfo memory{};
+    memory.size = sizeof(memory);
+    const int memoryStatus = sceKernelGetFreeMemorySize(&memory);
+    if (memoryStatus >= 0)
+        snprintf(line, sizeof(line), "perf free memory: user=%d cdram=%d phycont=%d\n",
+                 memory.size_user, memory.size_cdram, memory.size_phycont);
+    else
+        snprintf(line, sizeof(line), "perf free memory: query failed 0x%x\n", (unsigned)memoryStatus);
+    report += line;
     for (size_t i = 0; i < sPerfWindowCount; ++i) {
         const PerfWindow& w = sPerfWindows[i];
         const uint64_t frames = w.end - w.start;
@@ -3116,42 +3147,40 @@ void Port_HostPerfWrite(void)
                  (unsigned long long)w.start, (unsigned long long)w.end, (unsigned long long)frames,
                  w.ns * perFrame, w.worst * 1e-6, w.slow, w.dry, w.dropped, w.ns * 1e-6);
         report += line;
-        if (i % 8 == 0) {
-            snprintf(line, sizeof(line),
-                     "perf stages: frames=%llu game=%.2f render=%.2f ppu=%.2f apu=%.2f present=%.2f input=%.2f\n",
-                     (unsigned long long)frames, w.stageNs[PORT_PERF_START] * perFrame,
-                     w.stageNs[PORT_PERF_RENDERED] * perFrame, w.ppuNs * perFrame,
-                     w.stageNs[PORT_PERF_AUDIO] * perFrame, w.stageNs[PORT_PERF_PRESENTED] * perFrame,
-                     w.stageNs[PORT_PERF_INPUT] * perFrame);
+        snprintf(line, sizeof(line),
+                 "perf stage totals: start=%llu game=%.3f render=%.3f ppu=%.3f apu=%.3f present=%.3f input=%.3f wait=%.3f\n",
+                 (unsigned long long)w.start, w.stageNs[PORT_PERF_START] * 1e-6,
+                 w.stageNs[PORT_PERF_RENDERED] * 1e-6, w.ppuNs * 1e-6,
+                 w.stageNs[PORT_PERF_AUDIO] * 1e-6, w.stageNs[PORT_PERF_PRESENTED] * 1e-6,
+                 w.stageNs[PORT_PERF_INPUT] * 1e-6, w.waitNs * 1e-6);
+        report += line;
+        if (w.dry) {
+            snprintf(line, sizeof(line), "perf dry counts: start=%llu counts=", (unsigned long long)w.start);
             report += line;
+            for (size_t j = 0; j < frames; ++j) {
+                if (j)
+                    report += ',';
+                report += std::to_string(w.dryCounts[j]);
+            }
+            report += '\n';
         }
     }
     for (size_t i = 0; i < sPerfSlowCount; ++i) {
         const PerfSlowFrame& slow = sPerfSlowFrames[i];
-        uint64_t stageNs = 0;
-        for (uint64_t ns : slow.stageNs)
-            stageNs += ns;
-        const uint64_t waitNs = slow.ns > stageNs ? slow.ns - stageNs : 0;
         snprintf(line, sizeof(line),
                  "perf slow frame: index=%llu delta_ms=%.2f game=%.2f render=%.2f apu=%.2f present=%.2f input=%.2f wait=%.2f\n",
                  (unsigned long long)slow.frame, slow.ns * 1e-6,
                  slow.stageNs[PORT_PERF_START] * 1e-6, slow.stageNs[PORT_PERF_RENDERED] * 1e-6,
                  slow.stageNs[PORT_PERF_AUDIO] * 1e-6, slow.stageNs[PORT_PERF_PRESENTED] * 1e-6,
-                 slow.stageNs[PORT_PERF_INPUT] * 1e-6, waitNs * 1e-6);
-        report += line;
-    }
-    for (size_t i = 0; i < sPerfDryCount; ++i) {
-        snprintf(line, sizeof(line), "perf dry frame: index=%llu count=%u\n",
-                 (unsigned long long)sPerfDryFrames[i].frame, sPerfDryFrames[i].count);
+                 slow.stageNs[PORT_PERF_INPUT] * 1e-6, slow.waitNs * 1e-6);
         report += line;
     }
     if (sPerfRealSaves) {
         snprintf(line, sizeof(line), "perf real saves: %u\n", sPerfRealSaves);
         report += line;
     }
-    if (sPerfDryLost || sPerfWindowsLost) {
-        snprintf(line, sizeof(line), "perf dry frames lost: %u\nperf windows lost: %u\n",
-                 sPerfDryLost, sPerfWindowsLost);
+    if (sPerfWindowsLost) {
+        snprintf(line, sizeof(line), "perf windows lost: %u\n", sPerfWindowsLost);
         report += line;
     }
     if (sPerfSlowLost) {

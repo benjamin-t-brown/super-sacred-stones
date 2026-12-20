@@ -85,4 +85,29 @@ with tempfile.TemporaryDirectory() as tmp:
     seg, _ = th.perf_segment([window(0, 100, dry=1, dry_frames=[(10, 1)])], 0, 100)
     check("underrun at frame 10 is exempt", seg and seg["audio_dry_after_first_second"] == 0)
 
+with tempfile.TemporaryDirectory() as tmp:
+    d = Path(tmp)
+    lines = ["perf free memory: user=100 cdram=200 phycont=300"]
+    for start in range(0, 300, 15):
+        lines.extend([
+            f"perf window: start={start} end={start + 15} frames=15 avg_frame_ms=30.00 "
+            "worst_frame_ms=35.00 slow_frames=15 dry=30 dropped=0 total_ms=450.000",
+            f"perf stage totals: start={start} game=30 render=60 ppu=15 apu=15 present=300 input=15 wait=30",
+            f"perf dry counts: start={start} counts=" + ",".join(["2"] * 15),
+        ])
+    (d / L).write_text("\n".join(lines), encoding="utf-8")
+    meta = {}
+    windows, error = th.vita_perf_windows(d, strict=True, meta=meta)
+    segment, why = th.perf_segment(windows, 0, 300)
+    check("compact underrun counts cover more than 256 affected frames",
+          not error and not why and segment["audio_dry"] == 600
+          and segment["audio_dry_after_first_second"] == 480)
+    check("stage totals and free memory are reported",
+          segment and segment["stage_avg_ms"]["present"] == 20
+          and segment["stage_avg_ms"]["wait"] == 2
+          and meta["free_memory_bytes"] == {"user": 100, "cdram": 200, "phycont": 300})
+    (d / L).write_text("\n".join(lines[:-1] + [lines[-1][:-2]]), encoding="utf-8")
+    _, error = th.vita_perf_windows(d, strict=True)
+    check("an incomplete compact underrun record fails", bool(error))
+
 raise SystemExit(0 if all(results) else 1)

@@ -173,7 +173,7 @@ unsigned Port_HostPerfNoteSaveCompletions(void);
 // Start counting save completions here (the start of the graded frame range).
 void Port_HostPerfSaveBaseline(void);
 // Close the current frame-time window (called at trace boundaries).
-void Port_HostPerfFlush(void);
+void Port_HostPerfBoundary(uint64_t frame);
 // Write all closed windows (and per-stage timings) to the log in one block.
 void Port_HostPerfWrite(void);
 // Append a block of text to the Vita log with a single write.

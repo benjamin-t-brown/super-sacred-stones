@@ -459,7 +459,10 @@ elseif(FE8_HOST STREQUAL "sdl2w" OR VITA)
         # GCC 15 diagnoses libstdc++'s large-range sort branch for the GPU
         # window edge lists. Each list is populated with at most six entries.
         set_source_files_properties(port/gpu/gpu_render.cpp PROPERTIES COMPILE_OPTIONS -Wno-array-bounds)
-        target_link_options(fe8_vita PRIVATE "-Wl,-T,${CMAKE_SOURCE_DIR}/packaging/vita/fe8_vita.ld")
+        # vita-elf-create appends module metadata to the executable segment.
+        target_link_options(fe8_vita PRIVATE
+            "-Wl,-T,${CMAKE_SOURCE_DIR}/packaging/vita/fe8_vita.ld"
+            "-Wl,--defsym=__sce_headroom=0x4000")
         set_property(TARGET fe8_vita APPEND PROPERTY LINK_DEPENDS "${CMAKE_SOURCE_DIR}/packaging/vita/fe8_vita.ld")
         target_link_libraries(fe8_vita PRIVATE
             SDL2_image SDL2_ttf SDL2_mixer SDL2_gfx SDL2

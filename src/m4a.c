@@ -244,10 +244,6 @@ void m4aMPlayImmInit(struct MusicPlayerInfo *mplayInfo)
 {
     s32 trackCount = mplayInfo->trackCount;
     struct MusicPlayerTrack *track = TRACKS(mplayInfo);
-#if defined(FE8_VITA)
-    Port_Log("diag m4aImmInit info=%p count=%d raw=%08x native=%p",
-        (void *)mplayInfo, (int)trackCount, (unsigned)mplayInfo->tracks, (void *)track);
-#endif
 
     while (trackCount > 0)
     {

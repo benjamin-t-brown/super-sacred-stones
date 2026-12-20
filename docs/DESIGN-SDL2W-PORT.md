@@ -615,6 +615,49 @@ Phases 1 to 5 are Windows x86-64 only. Each has a scenario gate.
    `docs/PORT.md`, `docs/DESKTOP.md`, `packaging/vita/README.md`, add
    `docs/WEB.md`.
 
+## Vita hardware measurements (phase 7)
+
+The physical Vita passed 11 gameplay and display scenarios with 44,837 GPU
+frames, 19 desktop frame comparisons and all 1,200 log stress lines verified.
+
+On 2026-12-20 the freshly promoted EU test VPK used the SDL2 `VITA gxm`
+backend with the shared sdl2w GPU renderer on a physical Vita. The paced
+hardware runs targeted 59.73 Hz and drew every game frame on the GPU. The
+prologue suspend scenario supplied the SRAM fixture. Its run was unpaced.
+
+Stage columns are mean milliseconds per frame. Render includes the software
+PPU work. Present includes GPU drawing, the sdl2w flip and the SDL event pump
+between loop callbacks. Wait measures the frame pacer. The battle scenarios'
+map rows combine the intervals before and after combat.
+
+| Scenario and interval | Frames | Avg ms | Worst ms | Frames >20 ms | Audio underruns | Game | Render | APU | Present | Input | Wait |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `vita-perf-map`, map | 3881 | 16.859 | 17.60 | 0 | 18 | 0.055 | 12.623 | 0.995 | 3.128 | 0.016 | 0.006 |
+| `vita-perf-battle-anim`, map | 636 | 18.864 | 54.61 | 32 | 16 | 0.062 | 12.589 | 0.997 | 5.162 | 0.016 | 0.008 |
+| `vita-perf-battle-anim`, battle | 545 | 21.720 | 75.06 | 66 | 22 | 0.060 | 11.459 | 0.997 | 8.926 | 0.018 | 0.251 |
+| `vita-perf-battle-map`, map | 828 | 17.031 | 18.88 | 0 | 10 | 0.058 | 12.629 | 0.996 | 3.291 | 0.016 | 0.009 |
+| `vita-perf-battle-map`, battle | 353 | 20.303 | 71.80 | 32 | 9 | 0.058 | 11.426 | 0.999 | 6.649 | 0.016 | 1.146 |
+| `vita-perf-save`, map with SRAM writes | 1841 | 16.874 | 19.93 | 0 | 9 | 0.054 | 12.632 | 0.999 | 3.128 | 0.019 | 0.006 |
+
+Free memory is reported in bytes at the end of each run.
+
+| Scenarios | User | CDRAM | Physically contiguous |
+| --- | ---: | ---: | ---: |
+| Map and SRAM writes | 54,525,952 | 0 | 27,262,976 |
+| Animated and map-animation battle | 53,477,376 | 0 | 27,262,976 |
+
+All listed underruns occurred after the first second. The mixer reported zero
+dropped blocks in these intervals. Map play covered 65.43 seconds. The save
+scenario recorded 13 successful SRAM commits during the timed frames and
+verified the newest save on the card.
+
+The harness collected complete timing windows and returned a failing
+performance verdict. Both battle intervals exceeded the frame-time targets,
+and each scenario recorded audio underruns. The map and save scenarios
+stayed below 20 ms on every timed frame. Frame-rate work remains a separate
+phase decision. The per-run `perf.json` and logs from this verification are
+under `build-eu/v11-03-final-perf/`.
+
 ## Risks
 
 - **Effects the fixed-function renderer cannot express exactly** (blends

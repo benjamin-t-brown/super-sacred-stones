@@ -14,6 +14,8 @@ The GBA regions are ordinary aligned ELF sections generated into
 `gen/abs_symbols.S`; game symbols are linker-relative aliases into those
 sections. The generated `fe8.vpk` uses Title ID `FE8GMEU01` (EU) or
 `FE8GMUS01` (US).
+The Vita link reserves space between load segments for the metadata that
+`vita-elf-create` appends to the executable segment.
 
 The Vita presets build the shared sdl2w frontend and Dear ImGui with VitaSDK
 SDL2, SDL2_image, SDL2_ttf, SDL2_mixer and SDL2_gfx. The game runs fullscreen
@@ -26,10 +28,11 @@ cmake --preset vita && cmake --build build-vita-eu
 cmake --preset vita-test && cmake --build build-vita-test-eu
 ```
 
-Both builds produce `fe8.vpk` and `fe8_vita.stamp`. The scenario build also
-picks up `test/scenario.json` from the Vita data directory. Hardware and
-Vita3K observations below refer to the previous SDL3 host unless identified
-otherwise.
+Both builds produce `fe8.vpk` and `fe8_vita.stamp`. The active Vita build uses
+the shared sdl2w frontend and GPU renderer through SDL2's GXM backend. The
+scenario build also picks up `test/scenario.json` from the Vita data directory.
+The sections on earlier pacing and SELF memory experiments describe the SDL3
+port.
 
 ### Controls and hotkeys
 
@@ -404,7 +407,7 @@ Otherwise it sends `nosleep on`.
 
 ```sh
 python tools/vita/deploy.py --ip 192.168.0.148 --check
-python tools/vita/deploy.py --ip 192.168.0.148 --vpk build-vita-test-eu/fe8.vpk
+python tools/vita/deploy.py --ip 192.168.0.148 --force-install --vpk build-vita-test-eu/fe8.vpk
 python tools/vita/deploy.py --install-only --vpk build-vita-test-eu/fe8.vpk
 ```
 
@@ -461,19 +464,20 @@ Safety and timing rules of the runner:
   promoted, so after changing SELF flags (or whenever the startup log looks
   wrong) run `tools/vita/deploy.py --force-install`.
 
-By default hardware scenarios run unpaced and skip the software PPU pixel
-render on non-capture frames (scanline IRQs and DMA still run), which keeps the
-whole V5-10 suite well inside its `wall_seconds`. `--vita-realtime` paces the
-`vita-perf-*` scenarios in real time (it stages `test/realtime.txt`): every
-frame is rendered and presented through the GXM renderer at 59.73 Hz. The
+By default hardware scenarios run unpaced and draw every game frame with the GPU
+renderer. The hardware runner allows three times the scenario's wall budget for
+unpaced runs. `--vita-realtime` paces the `vita-perf-*` scenarios toward
+59.73 Hz (it stages `test/realtime.txt`), presents every game frame through
+GXM, and uses the scenario's original wall budget. The
 `FE8_VITA_TEST` build logs `perf window:` lines (`start`/`end` frame, average
 and worst frame time, slow frames, audio queue dry/drop counts) to
 `fe8_eu.log`; a window holds the frame samples `start <= index < end` (one per
 presented game frame, indexed by the frame count) and closes after 15 frames
 and also exactly on every `map_ready`, `battle_start`, `battle_end` and
 `run_end` trace event, so none straddles a boundary. The windows are kept in
-memory and written in one block at `run_end`, with a `perf stages:` line every
-8 windows. The sdl2w test build logs details for the first 256 frames over
+memory and written in one block at `run_end`. Each window logs stage totals,
+and each run reports free user, CDRAM and physically contiguous memory in bytes
+at `run_end`. The test build logs details for the first 256 frames over
 20 ms as `perf slow frame:` and reports any excess. The windows count every
 slow frame. The runner takes only the lines appended by the current run. The
 pulled log must extend the pre-run baseline. After one rotation, the rotated
@@ -487,26 +491,26 @@ by windows that are contiguous and unique with `frames == end - start` exactly
 (no gap, no duplicate, no missing sample), and the scenario fails unless every
 paced segment averages 16.0-17.5 ms per frame, has at most 1% of frames over
 20 ms and no audio underruns after the first second. Underruns are counted by
-the frame they happened in (`perf dry frame: index=N count=K` lines); only the
+the frame they happened in (`perf dry counts:` gives a count per frame for
+each affected window); only the
 first 60 frames of the run are exempt, whatever window they fall in. Segments
 are attributed to trace events and together cover everything from `map_ready`
 to `run_end`: map play is every interval before, between and after the battles
 (each one checked for coverage, held to the same average/slow/underrun
-thresholds on its own, and merged into the `map` figures; each window's
-underrun total must equal its `perf dry frame:` records); each battle
+thresholds on its own, and merged into the `map` figures). Each window's
+underrun total must match its per-frame counts. Each battle
 runs from a `battle_start` (which carries the number of combat rounds the
 engine generated) to its `battle_end`. It prints
 `PERF <scenario> map|battle N: frames=... seconds=... avg_frame_ms=...
 worst_frame_ms=... slow_frames=... audio_dry=... audio_dropped=...` and writes
 `perf.json`. `vita-perf-save` suspends the game (a real SRAM write) 12 times while paced
 and stages `test/realsaves.txt`, so the harness does not hold the writes back:
-they go through the same background writer as normal play, the run fails if any
-frame is over 20 ms or underruns, at least 5 write completions (successful
-commits to the card, not requests) must land between the `map_ready` event and
-`run_end` (the count is snapshotted when `run_end` is traced, before the
-shutdown flush, so a write that only finishes because teardown waits cannot
-count) before
-`run_end`, and at `run_end` the newest write must be what is on the card. `vita-perf-map` must cover 60 s of paced map frames; the
+they go through the same background writer as normal play. The run fails if any
+timed frame exceeds 20 ms or the mixer underruns after the first second. At
+least five commits to the card must complete between `map_ready` and `run_end`.
+The harness records that count
+before the shutdown flush and verifies the newest write against the card.
+`vita-perf-map` must cover 60 s of paced map frames. The
 `vita-perf-battle-*` scenarios fail unless a battle with combat rounds was
 timed. Run them with their producer:
 
@@ -515,7 +519,8 @@ python tools/port/test_harness.py --target vita-hw --vita-realtime --rom ... \
   --vpk build-vita-test-eu/fe8.vpk --scenario tools/port/scenarios/vita-suspend-prologue.json \
   --scenario tools/port/scenarios/vita-perf-map.json \
   --scenario tools/port/scenarios/vita-perf-battle-anim.json \
-  --scenario tools/port/scenarios/vita-perf-battle-map.json --out build-vita-test-eu/hw-perf
+  --scenario tools/port/scenarios/vita-perf-battle-map.json \
+  --scenario tools/port/scenarios/vita-perf-save.json --out build-eu/vita-hw-perf
 ```
 
 FTP robustness: every read in `tools/vita/deploy.py` (greeting and multi-line
@@ -529,7 +534,7 @@ stages `test/logstress.txt`, the test build then logs 4 threads x 300 numbered
 lines with concurrent flushes at startup, and the script verifies the pulled log
 holds every line once, in order and unbroken.
 
-### Real-time pacing on hardware: what cost 30-45 ms per frame
+### Earlier SDL3 pacing measurements
 
 V5-16's paced runs averaged 25-33 fps with thousands of audio underruns, while
 the same scenes ran unpaced at 4-8 ms. The `FE8_VITA_TEST` build now times each
@@ -553,9 +558,9 @@ the headless scenario dumps, and the threaded Vita render against a serial one
 every 16th render in unpaced test runs: `mismatches=0`). None of the
 timing/logging deferral exists in the release build.
 
-### Rendering on hardware: GXM, and what had broken it
+### Earlier SDL3 GXM memory measurements
 
-The hardware build uses SDL3's GXM renderer on the real display (the startup
+The earlier hardware build used SDL3's GXM renderer on the real display (the startup
 log prints `renderer: VITA gxm` and the free-memory lines). Earlier hardware
 runs failed with `SCE_GXM_ERROR_OUT_OF_MEMORY` and logged
 `free memory: user=16777216 cdram=0 phycont=0`. The cause was not the GBA
@@ -571,7 +576,7 @@ promoted):
 | --- | --- | --- | --- | --- |
 | `-m 65536` (old) | 10 485 760 | 0 | 0 | `SDL_Init` fails (no heap) |
 | `-pm 16384` | 75 497 472 | 117 440 512 | 27 262 976 | GXM, ok |
-| none (now) | 75 497 472 | 117 440 512 | 27 262 976 | GXM, ok (94 371 840 cdram left after the renderer) |
+| none | 75 497 472 | 117 440 512 | 27 262 976 | GXM, ok (94 371 840 cdram left after the renderer) |
 
 No newlib heap override, ROM-loading change or PPU/screen2 buffer reduction is
 needed. A second trap found on the way: `-s` (a safe eboot, i.e. dropping
@@ -579,8 +584,48 @@ needed. A second trap found on the way: `-s` (a safe eboot, i.e. dropping
 missing; keep `UNSAFE`. Release builds (`FE8_VITA_TEST=OFF`) compile out all
 harness, perf and dump hooks.
 
-Measured on the physical Vita with the GPU renderer (paced, 59.73 Hz target):
-map play (3855 frames, 153 s) averages 39.7 ms/frame with a 136 ms worst
-frame, the animated battle 41.9 ms (worst 128 ms) and the map-animation battle
-39.5 ms (worst 94 ms); every frame is slow (about 25 fps) and the audio queue
-runs dry on every frame. Sub-60 fps is a finding, not yet optimized.
+### sdl2w GPU renderer on physical hardware
+
+The V11-03 hardware suite passed all 11 gameplay and display scenarios,
+including both menu scenarios and the save-state combo. The Vita rendered all
+44,837 frames on the GPU and passed 19 desktop frame comparisons. The
+four-thread log stress check verified all 1,200 lines. Gameplay evidence is
+under `build-eu/v11-03-final-gameplay/`.
+
+On 2026-12-20 the freshly promoted EU test VPK used the SDL2 `VITA gxm`
+backend with the shared sdl2w GPU renderer on a physical Vita. The paced
+hardware runs targeted 59.73 Hz and drew every game frame on the GPU. The
+prologue suspend scenario supplied the SRAM fixture. Its run was unpaced.
+
+Stage columns are mean milliseconds per frame. Render includes the software
+PPU work. Present includes GPU drawing, the sdl2w flip and the SDL event pump
+between loop callbacks. Wait measures the frame pacer. The battle scenarios'
+map rows combine the intervals before and after combat.
+
+| Scenario and interval | Frames | Avg ms | Worst ms | Frames >20 ms | Audio underruns | Game | Render | APU | Present | Input | Wait |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `vita-perf-map`, map | 3881 | 16.859 | 17.60 | 0 | 18 | 0.055 | 12.623 | 0.995 | 3.128 | 0.016 | 0.006 |
+| `vita-perf-battle-anim`, map | 636 | 18.864 | 54.61 | 32 | 16 | 0.062 | 12.589 | 0.997 | 5.162 | 0.016 | 0.008 |
+| `vita-perf-battle-anim`, battle | 545 | 21.720 | 75.06 | 66 | 22 | 0.060 | 11.459 | 0.997 | 8.926 | 0.018 | 0.251 |
+| `vita-perf-battle-map`, map | 828 | 17.031 | 18.88 | 0 | 10 | 0.058 | 12.629 | 0.996 | 3.291 | 0.016 | 0.009 |
+| `vita-perf-battle-map`, battle | 353 | 20.303 | 71.80 | 32 | 9 | 0.058 | 11.426 | 0.999 | 6.649 | 0.016 | 1.146 |
+| `vita-perf-save`, map with SRAM writes | 1841 | 16.874 | 19.93 | 0 | 9 | 0.054 | 12.632 | 0.999 | 3.128 | 0.019 | 0.006 |
+
+Free memory is reported in bytes at the end of each run.
+
+| Scenarios | User | CDRAM | Physically contiguous |
+| --- | ---: | ---: | ---: |
+| Map and SRAM writes | 54,525,952 | 0 | 27,262,976 |
+| Animated and map-animation battle | 53,477,376 | 0 | 27,262,976 |
+
+All listed underruns occurred after the first second. The mixer reported zero
+dropped blocks in these intervals. Map play covered 65.43 seconds. The save
+scenario recorded 13 successful SRAM commits during the timed frames and
+verified the newest save on the card.
+
+The harness collected complete timing windows and returned a failing
+performance verdict. Both battle intervals exceeded the frame-time targets,
+and each scenario recorded audio underruns. The map and save scenarios
+stayed below 20 ms on every timed frame. Frame-rate work remains a separate
+phase decision. The per-run `perf.json` and logs from this verification are
+under `build-eu/v11-03-final-perf/`.

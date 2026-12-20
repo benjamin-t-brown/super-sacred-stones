@@ -932,6 +932,11 @@ def trace_has_run_end(data):
 
 
 VITA_PERF_DRY = re.compile(r"perf dry frame: index=(\d+) count=(\d+)")
+VITA_PERF_DRY_COUNTS = re.compile(r"perf dry counts: start=(\d+) counts=(\d+(?:,\d+)*)$")
+VITA_PERF_MEMORY = re.compile(r"perf free memory: user=(\d+) cdram=(\d+) phycont=(\d+)")
+VITA_PERF_STAGES = ("game", "render", "ppu", "apu", "present", "input", "wait")
+VITA_PERF_STAGE_TOTALS = re.compile(
+    r"perf stage totals: start=(\d+)" + "".join(rf" {stage}=([0-9.]+)" for stage in VITA_PERF_STAGES))
 VITA_PERF_SAVES = re.compile(r"perf real saves: (\d+)")
 VITA_PERF_DRY_LOST = re.compile(r"perf dry frames lost: (\d+)")
 VITA_PERF = re.compile(
@@ -993,6 +998,8 @@ def vita_perf_windows(directory, baselines=None, strict=False, meta=None):
     """
     windows = []
     dry_frames = []
+    dry_counts = {}
+    stage_totals = {}
     dry_lost = 0
     baselines = baselines or {}
     names = sorted(path.name for path in directory.glob("fe8_*.log"))
@@ -1004,6 +1011,24 @@ def vita_perf_windows(directory, baselines=None, strict=False, meta=None):
         except ValueError as error:
             return [], str(error)
         for line in data.decode("utf-8", errors="replace").splitlines():
+            stage = VITA_PERF_STAGE_TOTALS.search(line)
+            if stage:
+                start = int(stage.group(1))
+                if start in stage_totals:
+                    return [], f"duplicate stage totals at frame {start}"
+                stage_totals[start] = dict(zip(VITA_PERF_STAGES, map(float, stage.groups()[1:])))
+                continue
+            counts = VITA_PERF_DRY_COUNTS.search(line)
+            if counts:
+                start = int(counts.group(1))
+                if start in dry_counts:
+                    return [], f"duplicate audio underrun counts at frame {start}"
+                dry_counts[start] = [int(count) for count in counts.group(2).split(",")]
+                continue
+            memory = VITA_PERF_MEMORY.search(line)
+            if memory and meta is not None:
+                meta["free_memory_bytes"] = dict(zip(("user", "cdram", "phycont"), map(int, memory.groups())))
+                continue
             dry = VITA_PERF_DRY.search(line)
             if dry:
                 dry_frames.append((int(dry.group(1)), int(dry.group(2))))
@@ -1030,8 +1055,18 @@ def vita_perf_windows(directory, baselines=None, strict=False, meta=None):
                 windows.append(window)
     windows.sort(key=lambda w: (w["start"], w["end"]))
     for window in windows:
+        start = window["start"]
+        if start in stage_totals:
+            window["stage_total_ms"] = stage_totals.pop(start)
         window["dry_frames"] = [(index, count) for index, count in dry_frames
                                 if window["start"] <= index < window["end"]]
+        if start in dry_counts:
+            counts = dry_counts.pop(start)
+            if len(counts) != window["frames"] or window["dry_frames"]:
+                return windows, f"invalid compact audio underrun counts at frame {start}"
+            window["dry_frames"] = [(start + i, count) for i, count in enumerate(counts) if count]
+    if dry_counts or stage_totals:
+        return windows, "audio underrun counts or stage totals have no matching frame-time window"
     for before, after in zip(windows, windows[1:]):
         if after["start"] < before["end"]:
             return windows, (f"frame-time windows overlap or repeat: {before['start']}-{before['end']} "
@@ -1073,7 +1108,7 @@ def perf_segment(windows, start, end):
         return None, f"frame-time windows stop at frame {position}, range ends at {end}"
     frames = sum(w["frames"] for w in chosen)
     total_ms = sum(w["total_ms"] for w in chosen)
-    return {
+    segment = {
         "start_frame": start, "end_frame": end, "frames": frames,
         "seconds": round(total_ms / 1000.0, 2),
         "avg_frame_ms": round(total_ms / frames, 3),
@@ -1085,7 +1120,13 @@ def perf_segment(windows, start, end):
         "audio_dry_after_first_second": sum(count for w in chosen for index, count in w.get("dry_frames", [])
                                             if index >= VITA_PERF_WARMUP_FRAMES),
         "audio_dropped": sum(w["dropped"] for w in chosen),
-    }, None
+    }
+    if all("stage_total_ms" in w for w in chosen):
+        segment["stage_total_ms"] = {
+            stage: sum(w["stage_total_ms"][stage] for w in chosen) for stage in VITA_PERF_STAGES}
+        segment["stage_avg_ms"] = {
+            stage: round(total / frames, 3) for stage, total in segment["stage_total_ms"].items()}
+    return segment, None
 
 
 VITA_PERF_MAP_SECONDS = 60.0
@@ -1100,7 +1141,7 @@ def merge_segments(parts):
     """One aggregate over several measured intervals."""
     frames = sum(p["frames"] for p in parts)
     total_ms = sum(p["avg_frame_ms"] * p["frames"] for p in parts)
-    return {
+    merged = {
         "start_frame": parts[0]["start_frame"], "end_frame": parts[-1]["end_frame"], "frames": frames,
         "seconds": round(total_ms / 1000.0, 2),
         "avg_frame_ms": round(total_ms / frames, 3),
@@ -1110,6 +1151,11 @@ def merge_segments(parts):
         "audio_dry_after_first_second": sum(p["audio_dry_after_first_second"] for p in parts),
         "audio_dropped": sum(p["audio_dropped"] for p in parts),
     }
+    if all("stage_total_ms" in p for p in parts):
+        merged["stage_avg_ms"] = {
+            stage: round(sum(p["stage_total_ms"][stage] for p in parts) / frames, 3)
+            for stage in VITA_PERF_STAGES}
+    return merged
 
 
 def perf_segment_failures(label, seg):
@@ -1137,6 +1183,8 @@ def vita_perf_report(directory, name, trace, windows, error=None, meta=None):
     """
     failures = []
     report = {"name": name, "windows": len(windows), "map": None, "battles": []}
+    if meta and "free_memory_bytes" in meta:
+        report["free_memory_bytes"] = meta["free_memory_bytes"]
     ready = next((r["frame"] for r in trace if r["type"] == "map_ready"), None)
     end = next((r["frame"] for r in trace if r["type"] == "run_end"), None)
     starts = [r for r in trace if r["type"] == "battle_start"]
@@ -1242,7 +1290,9 @@ def run_vita_hw(args, entry, directory, config=None):
     deploy = args.vita_deploy
     name = entry["name"]
     config = entry["config"] if config is None else config
-    timeout = entry["timeout"]
+    # The GPU port draws every scenario frame on the handheld. Keep the
+    # original deadlines for paced measurements and all desktop targets.
+    timeout = entry["timeout"] * (1 if vita_paced(args, name) else 3)
     stage = Path(tempfile.mkdtemp(prefix=f".{name}-upload-", dir=args.out))
     log_start = len(vita.log)
     # Symbolize crashes only against the ELF the deployed VPK was built from.
