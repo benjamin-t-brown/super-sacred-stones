@@ -351,7 +351,7 @@
             "exit_code": 0,
             "duration_sec": 177.34,
             "status": "DONE",
-            "summary": "The Windows EU headless executable completed 600 frames and exited with code 0. All ten 240Ã—160 P6 dumps had full RGB payloads and non-uniform pixels. Live checks confirmed all eight GBA regions at their fixed hardware addresses and the executable at 0x10000000. A separate scripted run confirmed that the game clock reset and execution continued. No runtime fixes were needed. The save, frames, and logs are in gitignored build-headless-eu/.",
+            "summary": "The Windows EU headless executable completed 600 frames and exited with code 0. All ten 240\u00c3\u2014160 P6 dumps had full RGB payloads and non-uniform pixels. Live checks confirmed all eight GBA regions at their fixed hardware addresses and the executable at 0x10000000. A separate scripted run confirmed that the game clock reset and execution continued. No runtime fixes were needed. The save, frames, and logs are in gitignored build-headless-eu/.",
             "files_changed": [],
             "checks_run": [
               {
@@ -842,7 +842,7 @@
               {
                 "command": "build-eu/fe8.exe with the EU ROM and FE8_SYNC_LOG=1",
                 "passed": true,
-                "notes": "All seven launch cases booted and closed cleanly. Silent cases ran at 58.90â€“58.94 fps with zero queued audio. The unset, empty, and 0 cases ran at 58.99â€“59.00 fps with active audio queues."
+                "notes": "All seven launch cases booted and closed cleanly. Silent cases ran at 58.90\u00e2\u20ac\u201c58.94 fps with zero queued audio. The unset, empty, and 0 cases ran at 58.99\u00e2\u20ac\u201c59.00 fps with active audio queues."
               },
               {
                 "command": "build-headless-eu/fe8_headless.exe --rom <EU ROM> --frames 600",
@@ -913,7 +913,7 @@
               {
                 "command": "python3 - (seven-case Windows SDL launch smoke test)",
                 "passed": true,
-                "notes": "All seven launches accepted the EU ROM, sustained 58.9â€“59.0 fps, and exited cleanly. Silent cases reported a 0.0 ms audio queue. Normal, empty-value, and zero-value cases each queued 29.1 ms on the default playback device. Playback was verified through SDL queue telemetry. The harness removed its temporary directories and left no game processes running."
+                "notes": "All seven launches accepted the EU ROM, sustained 58.9\u00e2\u20ac\u201c59.0 fps, and exited cleanly. Silent cases reported a 0.0 ms audio queue. Normal, empty-value, and zero-value cases each queued 29.1 ms on the default playback device. Playback was verified through SDL queue telemetry. The harness removed its temporary directories and left no game processes running."
               },
               {
                 "command": "ConvertFrom-Json .omcl/queue.json via Get-Content; git diff --check",
@@ -1001,7 +1001,7 @@
             "exit_code": 0,
             "duration_sec": 375.34,
             "status": "DONE",
-            "summary": "Completed the design-first specification for the right-side Unit panel. It defines exact layouts for 284â€“320 px frames, preserves the native 240 px map area, and specifies forecast handling, automatic collapse, snapshot data flow, save-state compatibility, settings, and headless PPM verification. No gameplay source was modified. Runtime verification is planned for implementation.",
+            "summary": "Completed the design-first specification for the right-side Unit panel. It defines exact layouts for 284\u00e2\u20ac\u201c320 px frames, preserves the native 240 px map area, and specifies forecast handling, automatic collapse, snapshot data flow, save-state compatibility, settings, and headless PPM verification. No gameplay source was modified. Runtime verification is planned for implementation.",
             "files_changed": [
               "docs/DESIGN-WIDESCREEN-UNIT-PANEL.md"
             ],
@@ -1164,7 +1164,7 @@
               {
                 "command": "python -u build-eu/panel-sdl-smoke.py on; python -u build-eu/panel-sdl-smoke.py",
                 "passed": true,
-                "notes": "Verified both saved preference values in SDL, the Video checkbox display, and the 240Ã—160 native-map save thumbnail. The smoke test set the preference through an isolated settings file."
+                "notes": "Verified both saved preference values in SDL, the Video checkbox display, and the 240\u00c3\u2014160 native-map save thumbnail. The smoke test set the preference through an isolated settings file."
               },
               {
                 "command": "git diff --check; build-headless-eu/fe8_pacing_test.exe",
@@ -1323,7 +1323,7 @@
       "id": "E4-01",
       "phase": "Phase 4: Engage-Style Combat Indicators",
       "title": "Add Engage-style threat highlight and animated thin attack indicator arrows when hovering movement destination",
-      "description": "Implement Fire Emblem Engage-style enemy threat indicators during player unit movement selection (src/playerphase.c / PlayerPhase_RangeDisplayIdle and port overlay rendering).\n\nBehavior & Approved Visual Spec:\n- While a player unit is selected for movement (`PlayerPhase_RangeDisplayIdle`, `gActiveUnit` valid) and the player hovers a valid destination tile in movement range (`gBmMapMovement[y][x] < 120`):\n  1. Identify all visible enemy units (respecting fog of war, passability, enemy movement + usable weapon min/max attack ranges â€” without mutating GBA's active `gBmMapMovement`/`gBmMapRange` buffers!) that can attack the hovered destination tile on the next enemy phase.\n  2. Highlight each threatening enemy's tile with a subtle crimson tint + border, and draw a crisp crimson corner reticle on the hovered destination tile.\n  3. Draw a sleek, **thin** Engage-style quadratic Bezier attack indicator arc from each threatening enemy's tile to the hovered destination tile:\n     - **1 px bright crimson core** `(255, 58, 52)` + **1 px 4-neighbor dark outline** `(85, 10, 16)` + compact crisp pixel arrowhead.\n     - **Animated flowing pulse ticks**: warm-gold highlight segments `(255, 200, 135)` march smoothly along the arc from the enemy toward the hovered tile driven by `Port_FrameCount()`.\n- Work cleanly in both standard 4:3 and widescreen views (and alongside the diegetic Unit sidebar â€” clip overlay strictly to the map viewport `[0, mapWidth)` so arrows never draw over the sidebar!).\n- Do not mutate GBA game state or break save states (all threat-calculation scratch state stays outside save-state sections via `#pragma clang section bss = \"\" data = \"\"`).\n- Expose a persistent toggle (`engage_indicators` / **Threat indicators**, default `true`) in settings.ini (`port/src/config.c`) and the ImGui Video/Gameplay menu (`port/src/menu.cpp`).",
+      "description": "Implement Fire Emblem Engage-style enemy threat indicators during player unit movement selection (src/playerphase.c / PlayerPhase_RangeDisplayIdle and port overlay rendering).\n\nBehavior & Approved Visual Spec:\n- While a player unit is selected for movement (`PlayerPhase_RangeDisplayIdle`, `gActiveUnit` valid) and the player hovers a valid destination tile in movement range (`gBmMapMovement[y][x] < 120`):\n  1. Identify all visible enemy units (respecting fog of war, passability, enemy movement + usable weapon min/max attack ranges \u00e2\u20ac\u201d without mutating GBA's active `gBmMapMovement`/`gBmMapRange` buffers!) that can attack the hovered destination tile on the next enemy phase.\n  2. Highlight each threatening enemy's tile with a subtle crimson tint + border, and draw a crisp crimson corner reticle on the hovered destination tile.\n  3. Draw a sleek, **thin** Engage-style quadratic Bezier attack indicator arc from each threatening enemy's tile to the hovered destination tile:\n     - **1 px bright crimson core** `(255, 58, 52)` + **1 px 4-neighbor dark outline** `(85, 10, 16)` + compact crisp pixel arrowhead.\n     - **Animated flowing pulse ticks**: warm-gold highlight segments `(255, 200, 135)` march smoothly along the arc from the enemy toward the hovered tile driven by `Port_FrameCount()`.\n- Work cleanly in both standard 4:3 and widescreen views (and alongside the diegetic Unit sidebar \u00e2\u20ac\u201d clip overlay strictly to the map viewport `[0, mapWidth)` so arrows never draw over the sidebar!).\n- Do not mutate GBA game state or break save states (all threat-calculation scratch state stays outside save-state sections via `#pragma clang section bss = \"\" data = \"\"`).\n- Expose a persistent toggle (`engage_indicators` / **Threat indicators**, default `true`) in settings.ini (`port/src/config.c`) and the ImGui Video/Gameplay menu (`port/src/menu.cpp`).",
       "depends_on": [],
       "target_files": [
         "src/playerphase.c",
@@ -1452,7 +1452,7 @@
       "id": "E4-02",
       "phase": "Phase 4: Engage-Style Combat Indicators",
       "title": "Add danger ! badge and red tinge on enemies holding weapons effective against the moving unit",
-      "description": "When the player selects a unit to move (PlayerPhase_RangeDisplayIdle), visually warn about weapon effectiveness threats:\n- Inspect every visible enemy unit's equipped weapon AND all held inventory items (slots 0..UNIT_ITEM_COUNT-1) that the enemy can wield, checking effectiveness against the currently selected moving unit (`gActiveUnit`) using `IsItemEffectiveAgainst(item, gActiveUnit)` (src/bmitem.c) and weapon usability (`CanUnitUseWeapon`).\n- For every matching visible enemy on screen:\n  1. Draw a crisp GBA-style **5Ã—9 gold/red danger `!` badge** with dark outline floating right above the enemy's head, with a gentle 1 px vertical bob driven by `Port_FrameCount()` (clipped cleanly to the map viewport `[0, mapWidth)`).\n  2. Apply a subtle **red tinge** to that enemy's map sprite while the player unit is selected to move.\n- Clear both the `!` badge and red tinge immediately when movement is cancelled or completed.\n- Keep all tracking state outside save-state sections, work in both 4:3 and widescreen, and honor the Threat indicators option in settings.ini / ImGui options.",
+      "description": "When the player selects a unit to move (PlayerPhase_RangeDisplayIdle), visually warn about weapon effectiveness threats:\n- Inspect every visible enemy unit's equipped weapon AND all held inventory items (slots 0..UNIT_ITEM_COUNT-1) that the enemy can wield, checking effectiveness against the currently selected moving unit (`gActiveUnit`) using `IsItemEffectiveAgainst(item, gActiveUnit)` (src/bmitem.c) and weapon usability (`CanUnitUseWeapon`).\n- For every matching visible enemy on screen:\n  1. Draw a crisp GBA-style **5\u00c3\u20149 gold/red danger `!` badge** with dark outline floating right above the enemy's head, with a gentle 1 px vertical bob driven by `Port_FrameCount()` (clipped cleanly to the map viewport `[0, mapWidth)`).\n  2. Apply a subtle **red tinge** to that enemy's map sprite while the player unit is selected to move.\n- Clear both the `!` badge and red tinge immediately when movement is cancelled or completed.\n- Keep all tracking state outside save-state sections, work in both 4:3 and widescreen, and honor the Threat indicators option in settings.ini / ImGui options.",
       "depends_on": [
         "E4-01"
       ],
@@ -1496,7 +1496,7 @@
             "exit_code": 0,
             "duration_sec": 700.21,
             "status": "DONE",
-            "summary": "Added a bobbing 5Ã—9 danger badge and a subtle red sprite tint for visible enemies carrying a usable weapon effective against the selected unit. Both warnings honor the existing Threat indicators option and clear as soon as movement is cancelled or confirmed. The existing reach arrows remain available, and the tint leaves GBA palette RAM and save states intact.",
+            "summary": "Added a bobbing 5\u00c3\u20149 danger badge and a subtle red sprite tint for visible enemies carrying a usable weapon effective against the selected unit. Both warnings honor the existing Threat indicators option and clear as soon as movement is cancelled or confirmed. The existing reach arrows remain available, and the tint leaves GBA palette RAM and save states intact.",
             "files_changed": [
               "include/port/threat.h",
               "include/port/widescreen.h",
@@ -1582,7 +1582,7 @@
       "id": "T7-01",
       "phase": "Phase 7: Automated Campaign & Scenario Test Harness",
       "title": "Design scriptable headless scenario, party-editor, and campaign cutscene-sweep test harness",
-      "description": "Write docs/DESIGN-TEST-HARNESS.md specifying a fully customizable headless test harness built on `fe8_headless` (`port/src/host_headless.c`) + a Python orchestration runner (`tools/port/test_harness.py`) so we can rapidly test any map, party/item interaction, and full-campaign cutscene progression without manual playtesting.\n\nCapabilities to design:\n1. **Scenario & Save Setup (`--scenario <file.json>`)**:\n   - Generate or load a clean `.sav` and warp directly into any chapter (`chapter_id`, difficulty, route, gold, turn, animations on/off, widescreen/panel/threat-indicator flags).\n   - Declarative **unit/party editor** applied at chapter start (or frame N): add/recruit any character (`charId`, `classId`, `level`, `exp`, `hp/pow/skl/spd/def/res/lck/con/mov`, weapon ranks, up to 5 items with custom uses, `(x, y)` coordinates, faction) and edit existing map units/enemies (e.g., equip an enemy with a Horseslayer or Longbow to test effective-weapon indicators, or set boss HP=1).\n2. **Turn-1 Auto-Win & Campaign Cutscene Sweep**:\n   - Programmatically trigger chapter victory cleanly (via FE8's chapter-end / victory event hook) and fast-forward through opening cutscenes, world map transitions, chapter intros, popups, and ending cutscenes to catch NULL-deref segfaults, broken EU `MSG_ID` popups, and proc hangs across all chapters.\n   - **Map-trigger recruitment accounting**: explicitly handle characters normally recruited via map events (Talk, Visit, Turn, Area triggers â€” e.g., Ross, Garcia, Neimi, Colm, Lute, Artur, Joshua, etc.) by supporting both (a) invoking/exercising map recruit/village events when desired and (b) auto-recruiting chapter-eligible characters into the blue army before victory so downstream cutscenes/supports/chapters have a realistic roster.\n3. **Diagnostics & Regression Assertions**:\n   - On crash or timeout, report exact chapter, frame, active proc stack, and `gdb`/symbolized backtrace.\n   - Support scripted assertions (reach chapter X, no crash over N frames, unit exists/stats/items match, popup text capture, PPM frame dump).\n4. Keep all harness code cleanly isolated from normal SDL gameplay and outside save-state sections.",
+      "description": "Write docs/DESIGN-TEST-HARNESS.md specifying a fully customizable headless test harness built on `fe8_headless` (`port/src/host_headless.c`) + a Python orchestration runner (`tools/port/test_harness.py`) so we can rapidly test any map, party/item interaction, and full-campaign cutscene progression without manual playtesting.\n\nCapabilities to design:\n1. **Scenario & Save Setup (`--scenario <file.json>`)**:\n   - Generate or load a clean `.sav` and warp directly into any chapter (`chapter_id`, difficulty, route, gold, turn, animations on/off, widescreen/panel/threat-indicator flags).\n   - Declarative **unit/party editor** applied at chapter start (or frame N): add/recruit any character (`charId`, `classId`, `level`, `exp`, `hp/pow/skl/spd/def/res/lck/con/mov`, weapon ranks, up to 5 items with custom uses, `(x, y)` coordinates, faction) and edit existing map units/enemies (e.g., equip an enemy with a Horseslayer or Longbow to test effective-weapon indicators, or set boss HP=1).\n2. **Turn-1 Auto-Win & Campaign Cutscene Sweep**:\n   - Programmatically trigger chapter victory cleanly (via FE8's chapter-end / victory event hook) and fast-forward through opening cutscenes, world map transitions, chapter intros, popups, and ending cutscenes to catch NULL-deref segfaults, broken EU `MSG_ID` popups, and proc hangs across all chapters.\n   - **Map-trigger recruitment accounting**: explicitly handle characters normally recruited via map events (Talk, Visit, Turn, Area triggers \u00e2\u20ac\u201d e.g., Ross, Garcia, Neimi, Colm, Lute, Artur, Joshua, etc.) by supporting both (a) invoking/exercising map recruit/village events when desired and (b) auto-recruiting chapter-eligible characters into the blue army before victory so downstream cutscenes/supports/chapters have a realistic roster.\n3. **Diagnostics & Regression Assertions**:\n   - On crash or timeout, report exact chapter, frame, active proc stack, and `gdb`/symbolized backtrace.\n   - Support scripted assertions (reach chapter X, no crash over N frames, unit exists/stats/items match, popup text capture, PPM frame dump).\n4. Keep all harness code cleanly isolated from normal SDL gameplay and outside save-state sections.",
       "depends_on": [],
       "target_files": [
         "docs/DESIGN-TEST-HARNESS.md"
@@ -1672,7 +1672,7 @@
       "id": "T7-02",
       "phase": "Phase 7: Automated Campaign & Scenario Test Harness",
       "title": "Implement headless scenario/party editor, turn-1 auto-win hooks, and Python test runner",
-      "description": "Implement the harness designed in docs/DESIGN-TEST-HARNESS.md:\n- Add headless-only scenario/party/unit-editing and turn-1 auto-win / chapter-recruitment hooks in `port/src/host_headless.c` and a headless-only `port/game/harness_game.c` (compiled only into `fe8_headless`, zero impact on SDL `fe8.exe` or save states).\n- Add `tools/port/test_harness.py` (stdlib Python) supporting:\n  - Running individual JSON scenarios (custom chapter, custom party/stats/items/positions, scripted inputs, PPM dumps, assertions).\n  - Running a full multi-chapter campaign sweep (auto-winning on turn 1, fast-forwarding cutscenes & world map, recruiting chapter characters, capturing `gdb` backtrace automatically on any crash).\n- Include starter scenario configs (e.g. effective-weapon indicator test, map-anim combat test, Prologueâ†’Ch3 cutscene sweep) in `tools/port/scenarios/`.",
+      "description": "Implement the harness designed in docs/DESIGN-TEST-HARNESS.md:\n- Add headless-only scenario/party/unit-editing and turn-1 auto-win / chapter-recruitment hooks in `port/src/host_headless.c` and a headless-only `port/game/harness_game.c` (compiled only into `fe8_headless`, zero impact on SDL `fe8.exe` or save states).\n- Add `tools/port/test_harness.py` (stdlib Python) supporting:\n  - Running individual JSON scenarios (custom chapter, custom party/stats/items/positions, scripted inputs, PPM dumps, assertions).\n  - Running a full multi-chapter campaign sweep (auto-winning on turn 1, fast-forwarding cutscenes & world map, recruiting chapter characters, capturing `gdb` backtrace automatically on any crash).\n- Include starter scenario configs (e.g. effective-weapon indicator test, map-anim combat test, Prologue\u00e2\u2020\u2019Ch3 cutscene sweep) in `tools/port/scenarios/`.",
       "depends_on": [
         "T7-01"
       ],
@@ -2147,7 +2147,7 @@
               {
                 "criterion": "Player, enemy-phase, and scripted map battles show forecast stats and live HP.",
                 "passed": false,
-                "evidence": "Player and enemy-phase captures showed both combatants and live HP. In the player fixture, the overlay showed 16/40 HP at frame 3958 and 0/0 at frames 3959â€“3960 before either unit took damage. Later captures matched the vanilla HP window at 10/25. The snapshot reuses the forecast formulas for ordinary weapon combat. The scripted map-battle path was inspected in source, but the runtime probes did not verify it."
+                "evidence": "Player and enemy-phase captures showed both combatants and live HP. In the player fixture, the overlay showed 16/40 HP at frame 3958 and 0/0 at frames 3959\u00e2\u20ac\u201c3960 before either unit took damage. Later captures matched the vanilla HP window at 10/25. The snapshot reuses the forecast formulas for ordinary weapon combat. The scripted map-battle path was inspected in source, but the runtime probes did not verify it."
               },
               {
                 "criterion": "Unavailable attacks show dashes, and the readout clears when the map animation ends.",
@@ -2157,7 +2157,7 @@
               {
                 "criterion": "The 4:3 and undocked layouts keep the map readable, and the docked layout shows the matchup with weapon names and icons.",
                 "passed": false,
-                "evidence": "The sampled 4:3 and undocked widescreen overlays left the combatants and vanilla HP window readable. The 284Ã—160 docked capture omitted both icons and clipped Iron Sword to Iron Swo. A confirmed full ekrBattle capture kept the sidebar blank."
+                "evidence": "The sampled 4:3 and undocked widescreen overlays left the combatants and vanilla HP window readable. The 284\u00c3\u2014160 docked capture omitted both icons and clipped Iron Sword to Iron Swo. A confirmed full ekrBattle capture kept the sidebar blank."
               },
               {
                 "criterion": "The option defaults on, persists in settings.ini, and disables the readout when turned off.",
@@ -2172,7 +2172,7 @@
               {
                 "criterion": "The explicit scenario and the full starter set pass their image assertions.",
                 "passed": true,
-                "evidence": "The explicit run passed both pinned PPM hashes at 240Ã—160 and 284Ã—160. The starter run passed all six runs, including the no-counter capture and the existing effective-weapon SHA-256 assertion."
+                "evidence": "The explicit run passed both pinned PPM hashes at 240\u00c3\u2014160 and 284\u00c3\u2014160. The starter run passed all six runs, including the no-counter capture and the existing effective-weapon SHA-256 assertion."
               },
               {
                 "criterion": "Both Windows EU builds pass, the fixed memory model is preserved, and the diff leaves POSIX paths and tracked artifacts alone.",
@@ -2292,7 +2292,7 @@
               {
                 "criterion": "Both pinned map-battle captures and the whole starter set pass",
                 "passed": true,
-                "evidence": "The independent starter run passed 6/6, including the effective-weapon hash, both new display modes, and the no-counter variant. The explicit map-anim-stats run passed 2/2 with the pinned 240Ã—160 and 284Ã—160 SHA-256 assertions."
+                "evidence": "The independent starter run passed 6/6, including the effective-weapon hash, both new display modes, and the no-counter variant. The explicit map-anim-stats run passed 2/2 with the pinned 240\u00c3\u2014160 and 284\u00c3\u2014160 SHA-256 assertions."
               },
               {
                 "criterion": "Both Windows builds succeed and preserve the fixed memory model",
@@ -2399,7 +2399,7 @@
               {
                 "criterion": "The native and undocked overlay avoids the combatants and vanilla HP window, and docked mode shows the live card while preserving the blank full-battle sidebar",
                 "passed": false,
-                "evidence": "The inspected 240Ã—160 and undocked 284Ã—160 captures kept the units and vanilla HP window readable. The pinned docked capture showed both fighters, and the confirmed full battle had a blank sidebar. The docked renderer rejects every one-fighter snapshot, so a single-actor item effect receives no card."
+                "evidence": "The inspected 240\u00c3\u2014160 and undocked 284\u00c3\u2014160 captures kept the units and vanilla HP window readable. The pinned docked capture showed both fighters, and the confirmed full battle had a blank sidebar. The docked renderer rejects every one-fighter snapshot, so a single-actor item effect receives no card."
               },
               {
                 "criterion": "Map battle stats defaults on, persists in settings.ini, toggles from ImGui, and disables the feature when off",
@@ -2414,7 +2414,7 @@
               {
                 "criterion": "Both pinned map-battle captures and all starter runs pass",
                 "passed": true,
-                "evidence": "The explicit scenario passed both SHA-256 assertions at 240Ã—160 and 284Ã—160. The independent starter run passed 6/6, including the unchanged effective-weapon image hash and the no-counter variant."
+                "evidence": "The explicit scenario passed both SHA-256 assertions at 240\u00c3\u2014160 and 284\u00c3\u2014160. The independent starter run passed 6/6, including the unchanged effective-weapon image hash and the no-counter variant."
               },
               {
                 "criterion": "Both Windows builds succeed and preserve the fixed memory model",
@@ -2556,7 +2556,7 @@
               {
                 "criterion": "The new scenario passes both pinned PPM hashes, and every starter scenario passes.",
                 "passed": true,
-                "evidence": "The explicit run passed 2 of 2 and --starter passed 6 of 6, including the effective-weapon hash and the no-counter variant. Independent hashing of the PPM pixel payloads matched the pinned 240Ã—160 and 284Ã—160 SHA-256 values."
+                "evidence": "The explicit run passed 2 of 2 and --starter passed 6 of 6, including the effective-weapon hash and the no-counter variant. Independent hashing of the PPM pixel payloads matched the pinned 240\u00c3\u2014160 and 284\u00c3\u2014160 SHA-256 values."
               },
               {
                 "criterion": "Both EU builds pass, fixed Windows addresses and POSIX build paths are preserved, and no ROMs or output files are tracked.",
@@ -2675,7 +2675,7 @@
               {
                 "criterion": "The new scenario passes both pinned PPM hashes, and all starter scenarios including the effective-weapon hash still pass.",
                 "passed": true,
-                "evidence": "All six starter runs passed, including effective-weapon and the no-counter variant. The separate scenario invocation passed both pinned captures at 240Ã—160 and 284Ã—160."
+                "evidence": "All six starter runs passed, including effective-weapon and the no-counter variant. The separate scenario invocation passed both pinned captures at 240\u00c3\u2014160 and 284\u00c3\u2014160."
               },
               {
                 "criterion": "Both Windows EU builds succeed.",
@@ -2771,7 +2771,7 @@
               {
                 "criterion": "The overlay avoids combatants and the vanilla HP window, docked widescreen shows the matchup card, and full animations retain a blank sidebar.",
                 "passed": false,
-                "evidence": "The standard captures showed a clear native overlay and a docked matchup card. The placement calculation has zero legal positions for its fixed 112Ã—37 box with combatants at viewport positions (112,32) and (112,112) and the vanilla HP window occupying rows 64â€“103. FE8 selects row 64 for that vertical separation, so the overlay is omitted. GDB confirmed the full-animation path at frame 2011, and all 111 sampled docked frames matched with the feature on and off."
+                "evidence": "The standard captures showed a clear native overlay and a docked matchup card. The placement calculation has zero legal positions for its fixed 112\u00c3\u201437 box with combatants at viewport positions (112,32) and (112,112) and the vanilla HP window occupying rows 64\u00e2\u20ac\u201c103. FE8 selects row 64 for that vertical separation, so the overlay is omitted. GDB confirmed the full-animation path at frame 2011, and all 111 sampled docked frames matched with the feature on and off."
               },
               {
                 "criterion": "Map battle stats defaults on, persists in settings.ini, toggles in ImGui, and disables the feature completely when off.",
@@ -2791,7 +2791,7 @@
               {
                 "criterion": "The explicit stats scenario and all starter scenarios pass their pinned image assertions.",
                 "passed": true,
-                "evidence": "The explicit run passed both pinned SHA-256 captures at 240Ã—160 and 284Ã—160. All six starter runs passed, including the no-counter capture and the unchanged effective-weapon image hash."
+                "evidence": "The explicit run passed both pinned SHA-256 captures at 240\u00c3\u2014160 and 284\u00c3\u2014160. All six starter runs passed, including the no-counter capture and the unchanged effective-weapon image hash."
               },
               {
                 "criterion": "Both EU builds succeed, fixed-address constraints are preserved, POSIX plumbing is unchanged, and no ROMs or build artifacts are tracked.",
@@ -2841,7 +2841,7 @@
             "exit_code": 0,
             "duration_sec": 599.93,
             "status": "DONE",
-            "summary": "Fixed the Monster Stone map-effect crash, added a compact overlay that clears the combatants and vanilla HP window in long-range fights, and made HP tracking use the restored window procâ€™s initialization phase. Added pinned regressions for all three fixes, including restores during startup and mid-hit. Both EU builds and all harness runs passed. Existing image hashes stayed unchanged. The new regressions run explicitly outside the starter set. SDL frame blending was outside this headless verification.",
+            "summary": "Fixed the Monster Stone map-effect crash, added a compact overlay that clears the combatants and vanilla HP window in long-range fights, and made HP tracking use the restored window proc\u00e2\u20ac\u2122s initialization phase. Added pinned regressions for all three fixes, including restores during startup and mid-hit. Both EU builds and all harness runs passed. Existing image hashes stayed unchanged. The new regressions run explicitly outside the starter set. SDL frame blending was outside this headless verification.",
             "files_changed": [
               "include/mapanim.h",
               "include/port/mapbattle.h",
@@ -3089,12 +3089,12 @@
               {
                 "criterion": "Each combatant gets a centered item and stat column in 4:3 and undocked widescreen.",
                 "passed": true,
-                "evidence": "The four layout PPMs show Iron Sword under Cutthroat and Rapier under Eirika, aligned with their vanilla halves. Each 66Ã—46 column has a text-only item row, a cream rule, and separate HIT, MT, and CRT rows with right-aligned values. The code matches fighters to infobox halves through gManimSt."
+                "evidence": "The four layout PPMs show Iron Sword under Cutthroat and Rapier under Eirika, aligned with their vanilla halves. Each 66\u00c3\u201446 column has a text-only item row, a cream rule, and separate HIT, MT, and CRT rows with right-aligned values. The code matches fighters to infobox halves through gManimSt."
               },
               {
                 "criterion": "Columns use the specified vertical spacing, preserve the HP numbers, and avoid the fighters.",
                 "passed": false,
-                "evidence": "In both layout modes, the upper columns start at y=108 below the HP-number tab at y=106. The lower columns occupy y=10â€“55 with two clear rows before the visible window. At frame 4110 of the long-range fixture, the left column covers part of Cutthroat's rendered sprite. In a Chapter 2 melee probe with Eirika at (6,4) and Cutthroat at (6,5), both columns are absent at frame 4200 while the HP window is fully visible."
+                "evidence": "In both layout modes, the upper columns start at y=108 below the HP-number tab at y=106. The lower columns occupy y=10\u00e2\u20ac\u201c55 with two clear rows before the visible window. At frame 4110 of the long-range fixture, the left column covers part of Cutthroat's rendered sprite. In a Chapter 2 melee probe with Eirika at (6,4) and Cutthroat at (6,5), both columns are absent at frame 4200 while the HP window is fully visible."
               },
               {
                 "criterion": "The overlay omits unit names, HP, and weapon icons, and the four layout captures show clean text.",
@@ -3121,7 +3121,7 @@
               {
                 "severity": "major",
                 "file": "port/src/map_battle_stats.c:30",
-                "description": "The collision check uses a 16Ã—16 map tile, which misses pixels drawn by the animated fighter. The long-range fixture at frame 4110 visibly cuts into Cutthroat's sprite when the overlay is enabled. Placement also discards both columns when either column fails the bounds or collision check, even when the other half has room.",
+                "description": "The collision check uses a 16\u00c3\u201416 map tile, which misses pixels drawn by the animated fighter. The long-range fixture at frame 4110 visibly cuts into Cutthroat's sprite when the overlay is enabled. Placement also discards both columns when either column fails the bounds or collision check, even when the other half has room.",
                 "required_fix": "Check the rendered fighter extents, including animation offsets and weapon pixels. Try the opposite side only when the preferred placement is off-screen, and preserve any unobstructed column when the other cannot fit safely. Add regression coverage for the long-range sprite and the constrained melee placement before repinning the captures."
               },
               {
@@ -3223,7 +3223,7 @@
               {
                 "criterion": "Column layout, vanilla side assignment, and text",
                 "passed": true,
-                "evidence": "The frame 4087 and 4730 captures in 4:3 and undocked widescreen show two 66 Ã— 46 columns centered on the vanilla halves, with Iron Sword under or above Cutthroat and Rapier under or above Eirika. Each column has an item name, cream rule, and separate HIT, MT, and CRT rows with right-aligned values. Cutthroat is fully visible in the vanilla window. The columns contain no unit name, HP, or weapon icon."
+                "evidence": "The frame 4087 and 4730 captures in 4:3 and undocked widescreen show two 66 \u00c3\u2014 46 columns centered on the vanilla halves, with Iron Sword under or above Cutthroat and Rapier under or above Eirika. Each column has an item name, cream rule, and separate HIT, MT, and CRT rows with right-aligned values. Cutthroat is fully visible in the vanilla window. The columns contain no unit name, HP, or weapon icon."
               },
               {
                 "criterion": "Placement, fallback, and no overlap with fighters or the vanilla window",
@@ -3362,9 +3362,9 @@
             "summary": "Both EU builds and all 17 requested scenario runs passed. The captures confirm the redesigned layout and the docked marquee. A frame-by-frame check found that the columns appear one frame after the vanilla HP window finishes opening.",
             "acceptance_checks": [
               {
-                "criterion": "Both display modes show a column centered on each combatantâ€™s vanilla HP-window half, with item text, a rule, and separate HIT, MT, and CRT rows.",
+                "criterion": "Both display modes show a column centered on each combatant\u00e2\u20ac\u2122s vanilla HP-window half, with item text, a rule, and separate HIT, MT, and CRT rows.",
                 "passed": true,
-                "evidence": "The 240Ã—160 and 284Ã—160 layout captures show 66Ã—46 columns aligned with Cutthroat on the left and Eirika on the right. Each column has the faction stripe, cream rule, and right-aligned values. The undocked captures shift both columns 22 pixels with the map viewport."
+                "evidence": "The 240\u00c3\u2014160 and 284\u00c3\u2014160 layout captures show 66\u00c3\u201446 columns aligned with Cutthroat on the left and Eirika on the right. Each column has the faction stripe, cream rule, and right-aligned values. The undocked captures shift both columns 22 pixels with the map viewport."
               },
               {
                 "criterion": "Upper and lower placement maintains the specified spacing and avoids the HP window and fighters.",
@@ -3379,7 +3379,7 @@
               {
                 "criterion": "Values, no-counter handling, single-actor effects, restore, option toggle, frame blending, and the docked card preserve E4-03 behavior.",
                 "passed": true,
-                "evidence": "The no-counter capture shows an item dash and three stat dashes. Monster Stone shows HIT 90 with MT and CRT dashes. Independent Vulnerary runs show one centered column in native and undocked modes. Startup and mid-hit save/load pairs match byte for byte within the current build. The option-off comparison removes exactly the column rectangles. Docked captures across frames 4080â€“4132 show both text fields scrolling, and the original docked hash still passes. The save-state format, serialized region list, and SDL blend invalidation path are unchanged in the diff. Desktop frame blending was checked in source."
+                "evidence": "The no-counter capture shows an item dash and three stat dashes. Monster Stone shows HIT 90 with MT and CRT dashes. Independent Vulnerary runs show one centered column in native and undocked modes. Startup and mid-hit save/load pairs match byte for byte within the current build. The option-off comparison removes exactly the column rectangles. Docked captures across frames 4080\u00e2\u20ac\u201c4132 show both text fields scrolling, and the original docked hash still passes. The save-state format, serialized region list, and SDL blend invalidation path are unchanged in the diff. Desktop frame blending was checked in source."
               },
               {
                 "criterion": "Columns appear when the vanilla HP window opens and disappear with it.",
@@ -3401,8 +3401,8 @@
               {
                 "severity": "major",
                 "file": "port/game/screen2_game.c:795",
-                "description": "The opening gate waits for the HP-update repeat to start. MapInfoBoxShake disables the opening clip and calls Proc_Break one frame earlier, so the fully open vanilla window renders for one frame without its columns. The independent captures reproduce the gap at frames 4669â€“4670.",
-                "required_fix": "Make the attached columns eligible on the frame when the vanilla opening clip is disabled. Preserve the docked cardâ€™s existing displayed-HP timing. Pin the last clipped frame and the first fully open frame so the scenario verifies that the columns appear on the latter."
+                "description": "The opening gate waits for the HP-update repeat to start. MapInfoBoxShake disables the opening clip and calls Proc_Break one frame earlier, so the fully open vanilla window renders for one frame without its columns. The independent captures reproduce the gap at frames 4669\u00e2\u20ac\u201c4670.",
+                "required_fix": "Make the attached columns eligible on the frame when the vanilla opening clip is disabled. Preserve the docked card\u00e2\u20ac\u2122s existing displayed-HP timing. Pin the last clipped frame and the first fully open frame so the scenario verifies that the columns appear on the latter."
               }
             ],
             "blocked_reason": null,
@@ -3914,7 +3914,7 @@
               {
                 "criterion": "Build and archive checks identify the current Vita EU VPK, and both existing Windows builds are checked.",
                 "passed": true,
-                "evidence": "`ninja -C build-headless-eu -j4` and `ninja -C build-eu -j4` both ended with 'ninja: no work to do'. `cmake --build build-vita-eu` rebuilt build-vita-eu/fe8.vpk (1,136,250 bytes, mtime 17:58:45), and the zip check passed with entries ['sce_sys/param.sfo','eboot.bin'] and testzip None. My sha1sum was 836ee17e6bd9â€¦, which does not match the implementor's cited 64b12495â€¦; likely a zip-timestamp difference from the rebuild (my check did not establish the cause), but the audit should cite the hash it actually verified."
+                "evidence": "`ninja -C build-headless-eu -j4` and `ninja -C build-eu -j4` both ended with 'ninja: no work to do'. `cmake --build build-vita-eu` rebuilt build-vita-eu/fe8.vpk (1,136,250 bytes, mtime 17:58:45), and the zip check passed with entries ['sce_sys/param.sfo','eboot.bin'] and testzip None. My sha1sum was 836ee17e6bd9\u00e2\u20ac\u00a6, which does not match the implementor's cited 64b12495\u00e2\u20ac\u00a6; likely a zip-timestamp difference from the rebuild (my check did not establish the cause), but the audit should cite the hash it actually verified."
               },
               {
                 "criterion": "The report cites concrete boot/map/save evidence and accurately distinguishes test script, firmware and hardware coverage, including whether the run returned to player control after Resume Chapter.",
@@ -5113,7 +5113,7 @@
               {
                 "criterion": "Vita3K runs map combat, animated battle, and the suspend/resume pair with dumps, each well under two minutes.",
                 "passed": true,
-                "evidence": "Rebuilt and installed the current test VPK. Independent wall times were 23.15 s for map combat, 33.33 s for animated battle, 19.69 s for suspend save, and 4.30 s for resume. All bundled assertions passed, including Eirika's restored 7 HP. The three screen dumps were 960×544, and the animated-battle dump showed the battle scene."
+                "evidence": "Rebuilt and installed the current test VPK. Independent wall times were 23.15 s for map combat, 33.33 s for animated battle, 19.69 s for suspend save, and 4.30 s for resume. All bundled assertions passed, including Eirika's restored 7 HP. The three screen dumps were 960\u00d7544, and the animated-battle dump showed the battle scene."
               },
               {
                 "criterion": "Suspend resume restores the requested slot and preserves the saved state.",
@@ -5312,7 +5312,7 @@
               {
                 "criterion": "Vita3K passes combat, animated battle, and suspend/resume with dumps in under two minutes each",
                 "passed": true,
-                "evidence": "Map combat passed in 19.46 s, animated battle in 30.59 s, suspend save in 16.75 s, and resume in 1.68 s. The wrong-slot case passed in 1.35 s with expected exit status 2. The animated-battle, suspend, and resume screen dumps contained nonblack 960×544 output. The resume assertions confirmed turn 5 and the edited unit HP."
+                "evidence": "Map combat passed in 19.46 s, animated battle in 30.59 s, suspend save in 16.75 s, and resume in 1.68 s. The wrong-slot case passed in 1.35 s with expected exit status 2. The animated-battle, suspend, and resume screen dumps contained nonblack 960\u00d7544 output. The resume assertions confirmed turn 5 and the edited unit HP."
               },
               {
                 "criterion": "Vita3K runs use no synthetic keystrokes or focus changes",
@@ -5345,7 +5345,7 @@
                 "severity": "major",
                 "file": "port/src/harness.c:544",
                 "description": "Capture uses the raw game framebuffer width to size its stack row, then indexes and writes the row using the renderer width. Every 960-pixel Vita screen capture writes 1,920 bytes beyond that array per row. Resizable desktop output can also exceed the limit. The passing dumps still exercised undefined behavior.",
-                "required_fix": "Validate the capture dimensions and serialize using an overflow-checked row sized to the actual output width or bounded chunks. Verify a full 960×544 Vita capture and a desktop capture wider than 320 pixels."
+                "required_fix": "Validate the capture dimensions and serialize using an overflow-checked row sized to the actual output width or bounded chunks. Verify a full 960\u00d7544 Vita capture and a desktop capture wider than 320 pixels."
               },
               {
                 "severity": "major",
@@ -5476,7 +5476,7 @@
               {
                 "criterion": "Vita3K and desktop SDL produce the same display layout for the widescreen, unit panel, and threat indicator scenario.",
                 "passed": true,
-                "evidence": "Ran vita-display-parity.json on both current-tree builds and inspected the 960×544 Vita3K and 960×640 desktop captures. Both showed the same map framing, threat and movement overlays, right-side unit panel, and map battle stats."
+                "evidence": "Ran vita-display-parity.json on both current-tree builds and inspected the 960\u00d7544 Vita3K and 960\u00d7640 desktop captures. Both showed the same map framing, threat and movement overlays, right-side unit panel, and map battle stats."
               },
               {
                 "criterion": "The documented controller combo opens ImGui on Vita3K, and D-pad navigation changes settings.ini.",
@@ -5613,7 +5613,7 @@
               {
                 "criterion": "Vita3K and desktop SDL display the same widescreen layout with the unit panel and threat indicators enabled.",
                 "passed": true,
-                "evidence": "Ran vita-display-parity.json on both targets and visually compared display-selection.ppm and display-battle.ppm. The 960×544 Vita and 1136×640 desktop captures show the same map layout, threat tiles, unit panel, battle stats box, and battle sidebar."
+                "evidence": "Ran vita-display-parity.json on both targets and visually compared display-selection.ppm and display-battle.ppm. The 960\u00d7544 Vita and 1136\u00d7640 desktop captures show the same map layout, threat tiles, unit panel, battle stats box, and battle sidebar."
               },
               {
                 "criterion": "The documented menu combo opens ImGui on Vita3K and D-pad navigation changes settings.ini.",
@@ -6524,7 +6524,7 @@
             "exit_code": 0,
             "duration_sec": 1599.21,
             "status": "DONE",
-            "summary": "Fixed Sol's three remaining defects. The GXM and root-cause work from attempt 1 is unchanged.\n\n**Root cause (from attempt 1).** `vita_create_self(... MEMSIZE 65536)` passed `-m 65536`, which makes the app a fixed-budget system-mode app. At startup the Vita logged user=10485760, cdram=0, phycont=0, and `SDL_Init` failed. Without the flag it logs user=75497472, cdram=117440512, phycont=27262976. After the renderer is created, 94371840 bytes of cdram are left, and the hardware log names `renderer: VITA gxm`.\n\n**1. FTP deadline.**\n- `Vita.capped` in tools/vita/deploy.py now takes an absolute `time.monotonic()` deadline.\n- Connect, login, every command and every data transfer use the time that remains, with no 100 ms floor.\n- A watchdog thread shuts the control and data sockets at the deadline, using a new `_CappedFTP` that tracks its sockets.\n- A timed-out session is dropped with no QUIT, so the next call reconnects.\n- A local stalled-server test with a 1.5 s budget raised after 1.51 s. With a 0.02 s budget it raised after 0.03 s.\n- Artifact retrieval and the final quit afterwards keep their normal timeouts.\n\n**2. ELF association.**\n- The build now writes `fe8_vita.stamp` after packing the VPK (new `packaging/vita/stamp.cmake`, a CMake custom target), holding the SHA-256 of the ELF and the SELF.\n- `vpk_elf` accepts the ELF only if the stamp, the ELF, the build's SELF and the VPK's eboot.bin all agree. Otherwise it reports the raw crash PC and says why.\n- I did not test the old failure case (an older release ELF beside the test VPK); it would fail the stamp's ELF hash.\n\n**3. Perf coverage.**\n- The Vita test build now closes a `perf window` at `map_ready`, `battle_start`, `battle_end` and `run_end`, so no window straddles a boundary. This uses a new `Port_HostPerfFlush()` and is test-only under `__vita__` and `FE8_VITA_TEST`.\n- Windows now log `start=` and `end=`.\n- `perf_segment` in tools/port/test_harness.py now requires unique, contiguous windows that start and end exactly on the range. Each window must also time one frame per game frame, allowing ±1 at the flush edge; otherwise the scenario fails.\n\n**Emulator flake.** The Vita3K run of vita-animated-battle failed twice. The failure was `native crash (exit 3221226505)`, which is a Vita3K teardown crash after the game had already written `run_end` with status 0. It happens intermittently. `run_vita3k` now takes the status from the terminal `run_end` record when the emulator exits non-zero after writing one. It is an unrelated harness change, so review it separately if you prefer.\n\n**Hardware results** (paced, GXM renderer, test VPK). The final paced run passed every scenario through `--target vita-hw`:\n\n| Segment | Frames | Seconds | Avg frame | Worst frame | Audio queue empty | Audio dropped |\n|---|---|---|---|---|---|---|\n| Map play (153 s window) | 3881 | 154.63 | 39.84 ms | 138.74 ms | 3881 | 0 |\n| Animated battle (hits=1, frames 118-663) | 545 | 22.48 | 41.24 ms | 113.22 ms | 545 | 0 |\n| Map-animation battle (hits=1, frames 118-471) | 353 | 13.85 | 39.23 ms | 94.61 ms | 353 | 0 |\n\n- That is about 25 fps, so it is below 60 fps. This is a finding, not a failure.\n- Every frame ran slow and the audio queue ran empty on every frame.\n- The suspend, animated-battle, map-animation-battle and display-parity scenarios also passed on hardware, and pulled logs are in the hw-v516, hw-perf16b and hw-perf16c folders under `build-vita-test-eu`.\n\n**Other checks.**\n- All eight vita-*.json scenarios pass on headless.\n- The five functional scenarios pass on Vita3K. Animated-battle failed once on teardown, as above, then passed after the fix.\n- The release VPK contains only eboot.bin and param.sfo. Its ELF has none of the perf, harness, `scenario.json` or `realtime.txt` strings.\n- The Vita is on the home screen with the app quit. I did not commit and did not touch `.omcl`.\n- `deploy.py --force-install` is needed after changing SELF flags (documented in packaging/vita/README.md).",
+            "summary": "Fixed Sol's three remaining defects. The GXM and root-cause work from attempt 1 is unchanged.\n\n**Root cause (from attempt 1).** `vita_create_self(... MEMSIZE 65536)` passed `-m 65536`, which makes the app a fixed-budget system-mode app. At startup the Vita logged user=10485760, cdram=0, phycont=0, and `SDL_Init` failed. Without the flag it logs user=75497472, cdram=117440512, phycont=27262976. After the renderer is created, 94371840 bytes of cdram are left, and the hardware log names `renderer: VITA gxm`.\n\n**1. FTP deadline.**\n- `Vita.capped` in tools/vita/deploy.py now takes an absolute `time.monotonic()` deadline.\n- Connect, login, every command and every data transfer use the time that remains, with no 100 ms floor.\n- A watchdog thread shuts the control and data sockets at the deadline, using a new `_CappedFTP` that tracks its sockets.\n- A timed-out session is dropped with no QUIT, so the next call reconnects.\n- A local stalled-server test with a 1.5 s budget raised after 1.51 s. With a 0.02 s budget it raised after 0.03 s.\n- Artifact retrieval and the final quit afterwards keep their normal timeouts.\n\n**2. ELF association.**\n- The build now writes `fe8_vita.stamp` after packing the VPK (new `packaging/vita/stamp.cmake`, a CMake custom target), holding the SHA-256 of the ELF and the SELF.\n- `vpk_elf` accepts the ELF only if the stamp, the ELF, the build's SELF and the VPK's eboot.bin all agree. Otherwise it reports the raw crash PC and says why.\n- I did not test the old failure case (an older release ELF beside the test VPK); it would fail the stamp's ELF hash.\n\n**3. Perf coverage.**\n- The Vita test build now closes a `perf window` at `map_ready`, `battle_start`, `battle_end` and `run_end`, so no window straddles a boundary. This uses a new `Port_HostPerfFlush()` and is test-only under `__vita__` and `FE8_VITA_TEST`.\n- Windows now log `start=` and `end=`.\n- `perf_segment` in tools/port/test_harness.py now requires unique, contiguous windows that start and end exactly on the range. Each window must also time one frame per game frame, allowing \u00b11 at the flush edge; otherwise the scenario fails.\n\n**Emulator flake.** The Vita3K run of vita-animated-battle failed twice. The failure was `native crash (exit 3221226505)`, which is a Vita3K teardown crash after the game had already written `run_end` with status 0. It happens intermittently. `run_vita3k` now takes the status from the terminal `run_end` record when the emulator exits non-zero after writing one. It is an unrelated harness change, so review it separately if you prefer.\n\n**Hardware results** (paced, GXM renderer, test VPK). The final paced run passed every scenario through `--target vita-hw`:\n\n| Segment | Frames | Seconds | Avg frame | Worst frame | Audio queue empty | Audio dropped |\n|---|---|---|---|---|---|---|\n| Map play (153 s window) | 3881 | 154.63 | 39.84 ms | 138.74 ms | 3881 | 0 |\n| Animated battle (hits=1, frames 118-663) | 545 | 22.48 | 41.24 ms | 113.22 ms | 545 | 0 |\n| Map-animation battle (hits=1, frames 118-471) | 353 | 13.85 | 39.23 ms | 94.61 ms | 353 | 0 |\n\n- That is about 25 fps, so it is below 60 fps. This is a finding, not a failure.\n- Every frame ran slow and the audio queue ran empty on every frame.\n- The suspend, animated-battle, map-animation-battle and display-parity scenarios also passed on hardware, and pulled logs are in the hw-v516, hw-perf16b and hw-perf16c folders under `build-vita-test-eu`.\n\n**Other checks.**\n- All eight vita-*.json scenarios pass on headless.\n- The five functional scenarios pass on Vita3K. Animated-battle failed once on teardown, as above, then passed after the fix.\n- The release VPK contains only eboot.bin and param.sfo. Its ELF has none of the perf, harness, `scenario.json` or `realtime.txt` strings.\n- The Vita is on the home screen with the app quit. I did not commit and did not touch `.omcl`.\n- `deploy.py --force-install` is needed after changing SELF flags (documented in packaging/vita/README.md).",
             "files_changed": [
               "CMakeLists.txt",
               "packaging/vita/stamp.cmake",
@@ -7507,7 +7507,7 @@
               {
                 "criterion": "Absolute deadlines for all FTP operations",
                 "passed": false,
-                "evidence": "All six deadline tests passed with an explicit cap. The slow greeting, reply, and listing timed out after 1.00–1.01 s against a 1 s cap. In a separate controlled test, the uncapped greeting used by the setup path completed in 1.239 s with a 0.150 s connect timeout. Baseline capture and final evidence retrieval also run outside the polling cap."
+                "evidence": "All six deadline tests passed with an explicit cap. The slow greeting, reply, and listing timed out after 1.00\u20131.01 s against a 1 s cap. In a separate controlled test, the uncapped greeting used by the setup path completed in 1.239 s with a 0.150 s connect timeout. Baseline capture and final evidence retrieval also run outside the polling cap."
               },
               {
                 "criterion": "Continuous performance coverage, per-frame underrun accounting, and strict log matching",
@@ -7517,7 +7517,7 @@
               {
                 "criterion": "All Vita scenarios pass across targets and the three original paced scenarios meet hardware targets",
                 "passed": true,
-                "evidence": "All nine scenarios passed on each target from the current builds. Vita3K ran through the hidden harness using an isolated copy because the existing installation denied title replacement. The three paced scenarios averaged 16.742–16.743 ms with zero frames over 20 ms and zero underruns. Their worst frames were 16.94 ms for map, 17.96 ms for animated battle, and 16.86 ms for map battle."
+                "evidence": "All nine scenarios passed on each target from the current builds. Vita3K ran through the hidden harness using an isolated copy because the existing installation denied title replacement. The three paced scenarios averaged 16.742\u201316.743 ms with zero frames over 20 ms and zero underruns. Their worst frames were 16.94 ms for map, 17.96 ms for animated battle, and 16.86 ms for map battle."
               },
               {
                 "criterion": "Clean release VPK, successful builds, and preserved non-Vita behavior",
@@ -8327,7 +8327,7 @@
               {
                 "criterion": "All five builds succeed, paced hardware performance meets the limits, and desktop and platform invariants are preserved.",
                 "passed": true,
-                "evidence": "All five build commands exited successfully. Existing hardware `perf.json` reports showed 16.742–16.743 ms averages, zero frames over 20 ms, and zero audio underruns or drops. The three Windows executable headers showed image base `0x10000000`, stripped relocations, and both ASLR flags disabled. Memory mapping, POSIX linker settings, and save-state serialization were unchanged. A same-build headless test completed two save/load round trips. The Git index contained no ROMs, VPKs, or frame dumps."
+                "evidence": "All five build commands exited successfully. Existing hardware `perf.json` reports showed 16.742\u201316.743 ms averages, zero frames over 20 ms, and zero audio underruns or drops. The three Windows executable headers showed image base `0x10000000`, stripped relocations, and both ASLR flags disabled. Memory mapping, POSIX linker settings, and save-state serialization were unchanged. A same-build headless test completed two save/load round trips. The Git index contained no ROMs, VPKs, or frame dumps."
               }
             ],
             "issues": [
@@ -8504,7 +8504,7 @@
             "exit_code": 0,
             "duration_sec": 216.69,
             "verdict": "REQUEST_CHANGES",
-            "summary": "The Windows AMD64 build and headless controller, focus, quit, and ordinary resize checks passed. Resize handling still recreates the intermediate for other windows’ events and uses window coordinates in place of output pixels. The focus-loop change also reaches Vita despite the requirement to preserve its default behavior.",
+            "summary": "The Windows AMD64 build and headless controller, focus, quit, and ordinary resize checks passed. Resize handling still recreates the intermediate for other windows\u2019 events and uses window coordinates in place of output pixels. The focus-loop change also reaches Vita despite the requirement to preserve its default behavior.",
             "acceptance_checks": [
               {
                 "criterion": "G1, G3, and G4 are committed on fe8-port from main d75745d, with changes confined to the sdl2w checkout.",
@@ -8514,7 +8514,7 @@
               {
                 "criterion": "Default parameters preserve controller emulation, the fixed-size window, the fixed intermediate, and Vita behavior. vortexxe builds for Windows without source edits.",
                 "passed": false,
-                "evidence": "A scratch copy of vortexxe’s tracked sources built against sdl2w feef481 with MSYS2 UCRT64 Clang and Ninja. llvm-readobj confirmed IMAGE_FILE_MACHINE_AMD64. The SDL 2.32.10 dummy-driver test verified default button and both left-stick axis mappings, a non-resizable window, and a 320×240 intermediate. The source diff shows that focus events now fall through on Vita too. No Vita target was built or run."
+                "evidence": "A scratch copy of vortexxe\u2019s tracked sources built against sdl2w feef481 with MSYS2 UCRT64 Clang and Ninja. llvm-readobj confirmed IMAGE_FILE_MACHINE_AMD64. The SDL 2.32.10 dummy-driver test verified default button and both left-stick axis mappings, a non-resizable window, and a 320\u00d7240 intermediate. The source diff shows that focus events now fall through on Vita too. No Vita target was built or run."
               },
               {
                 "criterion": "controllerAsKeys=false suppresses synthesized keys while forwarding raw SDL events, and getSdlWindow() returns the underlying window.",
@@ -8524,7 +8524,7 @@
               {
                 "criterion": "A resizable window keeps rendering correctly and its intermediate follows the output size.",
                 "passed": false,
-                "evidence": "The dummy-driver test resized from 640×480 to 800×600 and verified dimensions and lower-right pixel readback with and without an intermediate. A separate test showed that a size-change event for a second window destroyed and replaced the primary window’s intermediate. Both sizing paths also call SDL_GetWindowSize, which returns DPI-scaled coordinates when SDL_WINDOWS_DPI_SCALING is enabled on Windows."
+                "evidence": "The dummy-driver test resized from 640\u00d7480 to 800\u00d7600 and verified dimensions and lower-right pixel readback with and without an intermediate. A separate test showed that a size-change event for a second window destroyed and replaced the primary window\u2019s intermediate. Both sizing paths also call SDL_GetWindowSize, which returns DPI-scaled coordinates when SDL_WINDOWS_DPI_SCALING is enabled on Windows."
               },
               {
                 "criterion": "The Windows render loop delivers queued events in the same frame across focus changes and preserves quit behavior.",
@@ -8541,13 +8541,13 @@
               {
                 "severity": "major",
                 "file": "C:/progs/sdl2w/src/lib/Window.cpp:383",
-                "description": "Window-sized mode handles size-change events for every SDL window. A headless two-window test confirmed that an event for the secondary window replaced the primary window’s intermediate even though its size stayed unchanged.",
-                "required_fix": "Filter size-change events by the owned window’s SDL ID and skip texture recreation when the output dimensions are unchanged. Keep forwarding the raw event."
+                "description": "Window-sized mode handles size-change events for every SDL window. A headless two-window test confirmed that an event for the secondary window replaced the primary window\u2019s intermediate even though its size stayed unchanged.",
+                "required_fix": "Filter size-change events by the owned window\u2019s SDL ID and skip texture recreation when the output dimensions are unchanged. Keep forwarding the raw event."
               },
               {
                 "severity": "major",
                 "file": "C:/progs/sdl2w/src/lib/Window.cpp:215",
-                "description": "Initial and resize sizing use SDL_GetWindowSize. With SDL2’s Windows DPI scaling enabled, that can produce a 640×480 intermediate for an 800×600 renderer output, defeating output-resolution rendering.",
+                "description": "Initial and resize sizing use SDL_GetWindowSize. With SDL2\u2019s Windows DPI scaling enabled, that can produce a 640\u00d7480 intermediate for an 800\u00d7600 renderer output, defeating output-resolution rendering.",
                 "required_fix": "Use renderer output pixels for intermediate creation and resize. Query the back-buffer size with the intermediate unbound so the query cannot return the old target size. Update both reported render sizes from the resulting pixel dimensions."
               },
               {
@@ -8623,12 +8623,12 @@
               {
                 "criterion": "Default window and controller behavior is preserved, and vortexxe builds on Windows without source edits.",
                 "passed": true,
-                "evidence": "I built an archive of vortexxe HEAD with the committed fe8-port sources using MSYS2 UCRT64 Clang and Ninja. llvm-readobj confirmed VORTEXXE.exe is AMD64 PE/COFF. The default-mode probe confirmed a fixed-size window, a 320×240 intermediate in a 640×480 window, and controller button and stick key emulation. The Vita default paths were checked by inspection only."
+                "evidence": "I built an archive of vortexxe HEAD with the committed fe8-port sources using MSYS2 UCRT64 Clang and Ninja. llvm-readobj confirmed VORTEXXE.exe is AMD64 PE/COFF. The default-mode probe confirmed a fixed-size window, a 320\u00d7240 intermediate in a 640\u00d7480 window, and controller button and stick key emulation. The Vita default paths were checked by inspection only."
               },
               {
                 "criterion": "Disabling controller key emulation preserves raw events, the getter returns the SDL window, and rendering survives resizing.",
                 "passed": false,
-                "evidence": "The SDL 2.32.10 dummy-driver probe verified the window handle, raw button and stick events without synthesized keys, and pixel readback after resizing from 640×480 to 800×600 in both intermediate and direct modes. A second window's resize left the main target unchanged. When the probe rejected the replacement texture allocation, the intermediate became null while both size getters advertised 800×600."
+                "evidence": "The SDL 2.32.10 dummy-driver probe verified the window handle, raw button and stick events without synthesized keys, and pixel readback after resizing from 640\u00d7480 to 800\u00d7600 in both intermediate and direct modes. A second window's resize left the main target unchanged. When the probe rejected the replacement texture allocation, the intermediate became null while both size getters advertised 800\u00d7600."
               },
               {
                 "criterion": "The Windows loop dispatches queued events in the same frame across focus changes and retains quit behavior.",
@@ -8899,7 +8899,7 @@
               {
                 "criterion": "The executable opens an sdl2w window and boots the game core in a bounded hidden-desktop run.",
                 "passed": true,
-                "evidence": "The test harness's hidden-desktop launcher ran both Windows preset binaries with --frames 180 and a 25-second timeout per run. Both logged creation of a 720×480 sdl2w window, renderer initialization, successful EU ROM loading, and clean SDL shutdown with exit code 0."
+                "evidence": "The test harness's hidden-desktop launcher ran both Windows preset binaries with --frames 180 and a 25-second timeout per run. Both logged creation of a 720\u00d7480 sdl2w window, renderer initialization, successful EU ROM loading, and clean SDL shutdown with exit code 0."
               },
               {
                 "criterion": "The existing SDL3, headless, and SDL harness builds still configure and build, and headless scenarios pass.",
@@ -9201,7 +9201,7 @@
             "exit_code": 0,
             "duration_sec": 803.25,
             "status": "DONE",
-            "summary": "I rewrote port/src/host_sdl2w.cpp as the sdl2w host (video, input, audio, saves, harness hooks). Of 36 sdl-target scenarios, 34 pass on build-windows-harness/fe8.exe. The two options-menu scenarios, sdl-display-menu and sdl-menu-parity, fail and are deferred to P8-05 (ImGui menu); they pass on the SDL3 exe. The SDL3 baseline was 36/36 (build-sdl-harness/fe8.exe, same scenario list; campaign.json and vita-perf-* excluded from both runs). All four required build commands succeed with no warnings.\n\n**Video**\n- A streaming texture shows the software PPU frame, with window scale, fullscreen (F11), integer scaling, smooth filter, letterboxing and the LCD/CRT effect.\n- Frame blending is ported too.\n- Auto widescreen follows the window shape.\n\n**Input**\n- controllerAsKeys is false.\n- The keyboard uses raw scancodes and the controller uses raw SDL_GameController events, with the existing settings.ini bindings.\n- Stick dead zone, fast-forward (hold or toggle, button or axis), hot-plug and rumble work.\n- Controller combos and the F5/F8 save states work.\n- SDL3 button names in settings.ini (\"south\", \"north\", ...) still parse. To get that, port_config.h and config.c now map the SDL3 gamepad names to SDL2's GameController API when FE8_HOST_SDL2W is defined. config.c is also now in the sdl2w sources.\n\n**Audio**\n- Port_HostQueueAudio resamples to the mixer rate into a ring buffer with the drift correction.\n- A Mix_HookMusic callback only copies out of the ring. It is the only code on another thread.\n- I used an SDL_mutex instead of SDL_LockAudio, because SDL_mixer's device isn't the legacy device that call locks.\n\n**Pacing, saves, ROM**\n- Pacing is VSync plus the display-sync code.\n- SRAM saves are synchronous with .tmp/.bak replacement.\n- The ROM search covers --rom or a positional argument, the cached copy, then fe8_<region>.gba next to the exe. There is no ROM picker yet.\n\n**Harness**\n- Every FE8_TEST_HARNESS hook is ported: scenario mode, staged settings in the run dir, dump_ppm, dump_screen via SDL_RenderReadPixels, virtual key presses and the controller combos.\n- I added `--audio` to tools/port/test_harness.py so a scenario run can leave sound on.\n\n**Checks**\n- **Display:** dump_screen captures from the new exe are byte-identical to the SDL3 exe in four configs. They cover wide 16:9 with integer scaling, LCD at scale 4, 2:1 with smooth scaling and CRT, and auto widescreen.\n- **Resize and fullscreen:** a test hook, FE8_TEST_WINDOW (e.g. `3000:1280x720,3200:fs`), resizes or toggles fullscreen at a given frame. The captures match the SDL3 layout rules:\n  - 1280x720 gives a 1136x640 picture at (72,40), 284 px wide at 4x.\n  - 600x600 gives 480x320 at (60,140), 240 px wide at 2x.\n  - Fullscreen at 2560x1440 gives 2556x1440 at x=2, 284 px wide at 9x.\n  - I couldn't run the SDL3 exe at those sizes, so these are checked against the expected layout, not an SDL3 capture.\n- **Input:** an input self-test (FE8_INPUT_SELFTEST=1 in a scenario run) passes. The staged settings.ini bindings (keyboard a=Q, b=W; gamepad north/west/dpup/leftx) all reach the right game keys. It also covers the dead-zone edges, hold and toggle fast-forward, hot-plug in and out, and rumble not crashing. No controller button ever shows up as a keyboard key. Keyboard presses were injected by writing SDL's raw key-state array, since real keys can't be sent on the hidden desktop.\n- **Audio:** a 1500-frame real-time run (FE8_PACE_SCENARIO=1, FE8_SYNC_LOG=1, SDL_AUDIODRIVER=dummy) logged \"ran dry 0\". The queue sat at about 85–113 ms, and 13 blocks were dropped once it passed the 100 ms limit, as in the SDL3 host. My shell has FE8_NO_AUDIO=1 set, so I ran the audio test silently on SDL's dummy driver (overriding it with FE8_NO_AUDIO=0 for that command). I did not run a real audio-device run. The host adds no thread of its own.\n\n**Not done:** the ImGui menu, toasts, touch pad and layout editor, and ROM picker are left for P8-05. Esc, F1 and the Select+Start combos only log that the menu isn't available yet.\n\nNo fe8.exe processes were left running.",
+            "summary": "I rewrote port/src/host_sdl2w.cpp as the sdl2w host (video, input, audio, saves, harness hooks). Of 36 sdl-target scenarios, 34 pass on build-windows-harness/fe8.exe. The two options-menu scenarios, sdl-display-menu and sdl-menu-parity, fail and are deferred to P8-05 (ImGui menu); they pass on the SDL3 exe. The SDL3 baseline was 36/36 (build-sdl-harness/fe8.exe, same scenario list; campaign.json and vita-perf-* excluded from both runs). All four required build commands succeed with no warnings.\n\n**Video**\n- A streaming texture shows the software PPU frame, with window scale, fullscreen (F11), integer scaling, smooth filter, letterboxing and the LCD/CRT effect.\n- Frame blending is ported too.\n- Auto widescreen follows the window shape.\n\n**Input**\n- controllerAsKeys is false.\n- The keyboard uses raw scancodes and the controller uses raw SDL_GameController events, with the existing settings.ini bindings.\n- Stick dead zone, fast-forward (hold or toggle, button or axis), hot-plug and rumble work.\n- Controller combos and the F5/F8 save states work.\n- SDL3 button names in settings.ini (\"south\", \"north\", ...) still parse. To get that, port_config.h and config.c now map the SDL3 gamepad names to SDL2's GameController API when FE8_HOST_SDL2W is defined. config.c is also now in the sdl2w sources.\n\n**Audio**\n- Port_HostQueueAudio resamples to the mixer rate into a ring buffer with the drift correction.\n- A Mix_HookMusic callback only copies out of the ring. It is the only code on another thread.\n- I used an SDL_mutex instead of SDL_LockAudio, because SDL_mixer's device isn't the legacy device that call locks.\n\n**Pacing, saves, ROM**\n- Pacing is VSync plus the display-sync code.\n- SRAM saves are synchronous with .tmp/.bak replacement.\n- The ROM search covers --rom or a positional argument, the cached copy, then fe8_<region>.gba next to the exe. There is no ROM picker yet.\n\n**Harness**\n- Every FE8_TEST_HARNESS hook is ported: scenario mode, staged settings in the run dir, dump_ppm, dump_screen via SDL_RenderReadPixels, virtual key presses and the controller combos.\n- I added `--audio` to tools/port/test_harness.py so a scenario run can leave sound on.\n\n**Checks**\n- **Display:** dump_screen captures from the new exe are byte-identical to the SDL3 exe in four configs. They cover wide 16:9 with integer scaling, LCD at scale 4, 2:1 with smooth scaling and CRT, and auto widescreen.\n- **Resize and fullscreen:** a test hook, FE8_TEST_WINDOW (e.g. `3000:1280x720,3200:fs`), resizes or toggles fullscreen at a given frame. The captures match the SDL3 layout rules:\n  - 1280x720 gives a 1136x640 picture at (72,40), 284 px wide at 4x.\n  - 600x600 gives 480x320 at (60,140), 240 px wide at 2x.\n  - Fullscreen at 2560x1440 gives 2556x1440 at x=2, 284 px wide at 9x.\n  - I couldn't run the SDL3 exe at those sizes, so these are checked against the expected layout, not an SDL3 capture.\n- **Input:** an input self-test (FE8_INPUT_SELFTEST=1 in a scenario run) passes. The staged settings.ini bindings (keyboard a=Q, b=W; gamepad north/west/dpup/leftx) all reach the right game keys. It also covers the dead-zone edges, hold and toggle fast-forward, hot-plug in and out, and rumble not crashing. No controller button ever shows up as a keyboard key. Keyboard presses were injected by writing SDL's raw key-state array, since real keys can't be sent on the hidden desktop.\n- **Audio:** a 1500-frame real-time run (FE8_PACE_SCENARIO=1, FE8_SYNC_LOG=1, SDL_AUDIODRIVER=dummy) logged \"ran dry 0\". The queue sat at about 85\u2013113 ms, and 13 blocks were dropped once it passed the 100 ms limit, as in the SDL3 host. My shell has FE8_NO_AUDIO=1 set, so I ran the audio test silently on SDL's dummy driver (overriding it with FE8_NO_AUDIO=0 for that command). I did not run a real audio-device run. The host adds no thread of its own.\n\n**Not done:** the ImGui menu, toasts, touch pad and layout editor, and ROM picker are left for P8-05. Esc, F1 and the Select+Start combos only log that the menu isn't available yet.\n\nNo fe8.exe processes were left running.",
             "files_changed": [
               "port/src/host_sdl2w.cpp",
               "port/include/port_config.h",
@@ -9248,7 +9248,7 @@
               {
                 "command": "SDL_AUDIODRIVER=dummy FE8_NO_AUDIO=0 FE8_SYNC_LOG=1 FE8_PACE_SCENARIO=1 test_harness.py --target sdl --audio --scenario build-windows-harness/tmp/audio-run.json",
                 "passed": true,
-                "notes": "1500 frames in real time, ran dry 0, queue about 85–113 ms, 13 blocks dropped over 100 ms."
+                "notes": "1500 frames in real time, ran dry 0, queue about 85\u2013113 ms, 13 blocks dropped over 100 ms."
               },
               {
                 "command": "dump_screen comparison, new exe vs build-sdl-harness exe, 4 display configs",
@@ -9286,12 +9286,12 @@
               {
                 "criterion": "Bounded audio playback without underruns and no new application threads",
                 "passed": false,
-                "evidence": "In two 1,500-frame runs at 44.1 kHz, the dummy driver reported zero underruns and sampled queue levels of 79.4–92.7 ms. The default Windows driver reported three underruns in the first five seconds, with sampled queue levels of 26.1–44.2 ms. Source and build inspection found no new application-created threads or Asyncify. Mix_HookMusic is the only host callback on the audio thread."
+                "evidence": "In two 1,500-frame runs at 44.1 kHz, the dummy driver reported zero underruns and sampled queue levels of 79.4\u201392.7 ms. The default Windows driver reported three underruns in the first five seconds, with sampled queue levels of 26.1\u201344.2 ms. Source and build inspection found no new application-created threads or Asyncify. Mix_HookMusic is the only host callback on the audio thread."
               },
               {
                 "criterion": "Resize, fullscreen, integer scaling, letterboxing, and auto widescreen",
                 "passed": true,
-                "evidence": "Fresh dump_screen captures matched the SDL3 layout formula. At 1280×720 the picture was 1136×640 at (72, 40). At 600×600 it was 480×320 at (60, 140). At 2560×1440 fullscreen it was 2556×1440 at (2, 0). A second fullscreen toggle restored the tested 960×800 window."
+                "evidence": "Fresh dump_screen captures matched the SDL3 layout formula. At 1280\u00d7720 the picture was 1136\u00d7640 at (72, 40). At 600\u00d7600 it was 480\u00d7320 at (60, 140). At 2560\u00d71440 fullscreen it was 2556\u00d71440 at (2, 0). A second fullscreen toggle restored the tested 960\u00d7800 window."
               },
               {
                 "criterion": "Harness readback, display pacing, and synchronous save replacement",
@@ -9364,7 +9364,7 @@
             "exit_code": 0,
             "duration_sec": 1397.15,
             "status": "DONE",
-            "summary": "I fixed every reviewer finding in port/src/host_sdl2w.cpp. Of 36 scenario cases, 34 pass on build-windows-harness/fe8.exe, the same 34 that pass on SDL3. The two failures are sdl-display-menu and sdl-menu-parity, both options-menu scenarios, deferred to P8-05. The 5 dependent scenarios (suspend-save, resume-suspend, resume-suspend-wrong-slot, vita-suspend-prologue, vita-resume-prologue) only ran when selected together, and all 5 pass. All four required build commands succeeded. Two things are not verified. The frame-blending pacing is code-only, because the hidden-desktop run has no high-refresh display. The strict --scenario argument check was not run, because I can't start fe8.exe directly.\n\nChanges:\n- **Audio:** the hook now stays silent until the ring holds 50 ms. It re-primes after any underrun. The playing flag is only touched under the mutex, which removes the data race. Underruns and dropped blocks since the last periodic sample are now added to the shutdown total. A real-time default-driver run (FE8_NO_AUDIO=0, FE8_TEST_AUDIO=1, FE8_PACE_SCENARIO=1, FE8_SYNC_LOG=1, 4300 frames) logged \"ran dry 0\" in every sample. The queue sat at 33–56 ms and the game ran at about 59.7 fps. That run ended on the 45 s wall timeout, so the shutdown total line was not logged.\n- **Screen readback:** it now happens inside Port_HostPresent, before the harness boundary advances. I checked this with dump_screen requests at frames 3900 and 3901. Both produced their own .ppm and .frame.ppm files.\n- **Controller shortcuts:** L+R+Up and L+R+Down now work from a real controller, and Select+Start is detected the same way. They are edge-triggered, and the game never sees the combo. The FE8_INPUT_SELFTEST self-test now drives this through virtual-joystick events and passes.\n- **Pacing and frame blending:** pacing moved out of the game step into a new PaceStep in the loop callback, and Port_HostWaitFrame is now empty. In blending mode PaceStep presents the intermediate refreshes before the clock wait.\n- **Save writes:** WriteFileSafely no longer deletes the primary when the move to .bak fails. It restores the primary from .bak if the final rename fails, and it keeps the .tmp and .bak copies if that restore also fails. Loading a recovered .tmp now renames it over the primary. Loading from .bak rewrites it through the safe path. I tested none of these failure paths on Windows. I only reviewed the code.\n- **Scenario arguments:** scenario mode now parses arguments strictly, as the SDL3 host does: a value is required, duplicates and unknown options are rejected, and --out is required. This runs before any player settings, save or ROM-cache path is touched. A bare --scenario in a non-harness build now fails instead of falling through to normal play.\n- **Runner:** I reverted the --audio change to tools/port/test_harness.py, so that file is back to its committed state. Sound for a scenario run is now an opt-in environment variable, FE8_TEST_AUDIO, honoured only in harness builds.\n\nThe background wait loop I left running was stopped at its time limit. It only polled my scenario log, which had already finished. No fe8.exe processes were left running.",
+            "summary": "I fixed every reviewer finding in port/src/host_sdl2w.cpp. Of 36 scenario cases, 34 pass on build-windows-harness/fe8.exe, the same 34 that pass on SDL3. The two failures are sdl-display-menu and sdl-menu-parity, both options-menu scenarios, deferred to P8-05. The 5 dependent scenarios (suspend-save, resume-suspend, resume-suspend-wrong-slot, vita-suspend-prologue, vita-resume-prologue) only ran when selected together, and all 5 pass. All four required build commands succeeded. Two things are not verified. The frame-blending pacing is code-only, because the hidden-desktop run has no high-refresh display. The strict --scenario argument check was not run, because I can't start fe8.exe directly.\n\nChanges:\n- **Audio:** the hook now stays silent until the ring holds 50 ms. It re-primes after any underrun. The playing flag is only touched under the mutex, which removes the data race. Underruns and dropped blocks since the last periodic sample are now added to the shutdown total. A real-time default-driver run (FE8_NO_AUDIO=0, FE8_TEST_AUDIO=1, FE8_PACE_SCENARIO=1, FE8_SYNC_LOG=1, 4300 frames) logged \"ran dry 0\" in every sample. The queue sat at 33\u201356 ms and the game ran at about 59.7 fps. That run ended on the 45 s wall timeout, so the shutdown total line was not logged.\n- **Screen readback:** it now happens inside Port_HostPresent, before the harness boundary advances. I checked this with dump_screen requests at frames 3900 and 3901. Both produced their own .ppm and .frame.ppm files.\n- **Controller shortcuts:** L+R+Up and L+R+Down now work from a real controller, and Select+Start is detected the same way. They are edge-triggered, and the game never sees the combo. The FE8_INPUT_SELFTEST self-test now drives this through virtual-joystick events and passes.\n- **Pacing and frame blending:** pacing moved out of the game step into a new PaceStep in the loop callback, and Port_HostWaitFrame is now empty. In blending mode PaceStep presents the intermediate refreshes before the clock wait.\n- **Save writes:** WriteFileSafely no longer deletes the primary when the move to .bak fails. It restores the primary from .bak if the final rename fails, and it keeps the .tmp and .bak copies if that restore also fails. Loading a recovered .tmp now renames it over the primary. Loading from .bak rewrites it through the safe path. I tested none of these failure paths on Windows. I only reviewed the code.\n- **Scenario arguments:** scenario mode now parses arguments strictly, as the SDL3 host does: a value is required, duplicates and unknown options are rejected, and --out is required. This runs before any player settings, save or ROM-cache path is touched. A bare --scenario in a non-harness build now fails instead of falling through to normal play.\n- **Runner:** I reverted the --audio change to tools/port/test_harness.py, so that file is back to its committed state. Sound for a scenario run is now an opt-in environment variable, FE8_TEST_AUDIO, honoured only in harness builds.\n\nThe background wait loop I left running was stopped at its time limit. It only polled my scenario log, which had already finished. No fe8.exe processes were left running.",
             "files_changed": [
               "port/src/host_sdl2w.cpp",
               "CMakeLists.txt",
@@ -9448,7 +9448,7 @@
               {
                 "criterion": "Window scale, resize, fullscreen, integer scaling, letterboxing, and auto widescreen",
                 "passed": true,
-                "evidence": "The 720×480 window showed a 240×160 source at 3×. Resizing to 1100×620 selected a 284×160 source and placed the 852×480 image at (124, 70). Fullscreen at 2560×1440 placed the 2556×1440 image at (2, 0), and exiting restored the resized layout. Each capture matched the expected integer-scaled source and black margins byte for byte. Consecutive dump_screen requests produced separate screen and source files."
+                "evidence": "The 720\u00d7480 window showed a 240\u00d7160 source at 3\u00d7. Resizing to 1100\u00d7620 selected a 284\u00d7160 source and placed the 852\u00d7480 image at (124, 70). Fullscreen at 2560\u00d71440 placed the 2556\u00d71440 image at (2, 0), and exiting restored the resized layout. Each capture matched the expected integer-scaled source and black margins byte for byte. Consecutive dump_screen requests produced separate screen and source files."
               },
               {
                 "criterion": "VSync and display-rate pacing parity",
@@ -9533,7 +9533,7 @@
             "exit_code": 0,
             "duration_sec": 475.62,
             "status": "DONE",
-            "summary": "The EU class reel now runs without crashing and shows correct letters and palette, in both the headless and sdl2w builds. The US starter scenarios still pass. I could not confirm the original crash because I never ran the unfixed build. Cause: the glyph table gUnknown_08A2F2C0 was a native table of raw US addresses, and ten class-reel symbols in rom_symbols_eu.txt had wrong EU addresses (including gUnknown_08A37300 and Img_ClassReel_ClassNameLetters). I found the correct EU addresses by comparing data bytes against the US ROM and confirmed them in the EU literal pools (ClassIntro_Init at 0x080b362c–0x080b373c, class-name display at 0x080b48d8/0x080b48e8). Fix: under REGION_EU, opinfo.c uses the EU ROM's own glyph table (EU 0x080b0c0f0) as an extern u32[] and indexes with (u8)*str; the US code is unchanged. The ten corrected addresses are recorded in port/data/eu_fixes/classreel.txt, the glyph table in port/data/eu_only/classreel.txt, and both are applied in rom_symbols_eu.txt. Harness: scenarios can set start.title:true to boot normally instead of warping into a chapter. The new tools/port/scenarios/eu-class-reel.json answers the EU startup prompts, idles into the class reel, dumps 7 screens, soft-resets with A+B+Start+Select at frame 7000, and dumps 3 more. It passes on headless EU and on the sdl2w build (build-windows-harness/fe8.exe, --target sdl). I viewed the captures: Lord, Paladin and Knight show correct letters and palette after both the fresh boot and the soft reset. The scenario's dump frames avoid ones the sdl2w renderer reads back as black, which fail that run. The --starter scenarios pass on EU headless and on a temporary US headless build (deleted afterwards). Nothing run on Vita; no threads added.",
+            "summary": "The EU class reel now runs without crashing and shows correct letters and palette, in both the headless and sdl2w builds. The US starter scenarios still pass. I could not confirm the original crash because I never ran the unfixed build. Cause: the glyph table gUnknown_08A2F2C0 was a native table of raw US addresses, and ten class-reel symbols in rom_symbols_eu.txt had wrong EU addresses (including gUnknown_08A37300 and Img_ClassReel_ClassNameLetters). I found the correct EU addresses by comparing data bytes against the US ROM and confirmed them in the EU literal pools (ClassIntro_Init at 0x080b362c\u20130x080b373c, class-name display at 0x080b48d8/0x080b48e8). Fix: under REGION_EU, opinfo.c uses the EU ROM's own glyph table (EU 0x080b0c0f0) as an extern u32[] and indexes with (u8)*str; the US code is unchanged. The ten corrected addresses are recorded in port/data/eu_fixes/classreel.txt, the glyph table in port/data/eu_only/classreel.txt, and both are applied in rom_symbols_eu.txt. Harness: scenarios can set start.title:true to boot normally instead of warping into a chapter. The new tools/port/scenarios/eu-class-reel.json answers the EU startup prompts, idles into the class reel, dumps 7 screens, soft-resets with A+B+Start+Select at frame 7000, and dumps 3 more. It passes on headless EU and on the sdl2w build (build-windows-harness/fe8.exe, --target sdl). I viewed the captures: Lord, Paladin and Knight show correct letters and palette after both the fresh boot and the soft reset. The scenario's dump frames avoid ones the sdl2w renderer reads back as black, which fail that run. The --starter scenarios pass on EU headless and on a temporary US headless build (deleted afterwards). Nothing run on Vita; no threads added.",
             "files_changed": [
               "src/opinfo.c",
               "port/data/rom_symbols_eu.txt",
@@ -9582,12 +9582,12 @@
             "exit_code": 0,
             "duration_sec": 327.38,
             "verdict": "REQUEST_CHANGES",
-            "summary": "The EU class reel survives a fresh boot and soft reset on both Windows hosts. English class names and palettes rendered correctly, but the Spanish stats panel dropped the accented í from “Paladín” on both hosts.",
+            "summary": "The EU class reel survives a fresh boot and soft reset on both Windows hosts. English class names and palettes rendered correctly, but the Spanish stats panel dropped the accented \u00ed from \u201cPalad\u00edn\u201d on both hosts.",
             "acceptance_checks": [
               {
                 "criterion": "The EU title idles into the class reel, displays correct class names and palettes, and runs past the reel after both a fresh boot and a soft reset on headless and sdl2w.",
                 "passed": false,
-                "evidence": "Both hosts captured Lord and Paladin before and after reset and reached the next intro after each reel in extended runs that stopped cleanly at frame 43000. The sdl2w log confirmed the soft reset reran AgbInit. In Spanish, both hosts rendered “Paladín” in the frame-5100 intro capture but omitted the í in the frame-5300 stats panel."
+                "evidence": "Both hosts captured Lord and Paladin before and after reset and reached the next intro after each reel in extended runs that stopped cleanly at frame 43000. The sdl2w log confirmed the soft reset reran AgbInit. In Spanish, both hosts rendered \u201cPalad\u00edn\u201d in the frame-5100 intro capture but omitted the \u00ed in the frame-5300 stats panel."
               },
               {
                 "criterion": "The US build and all applicable headless scenarios pass.",
@@ -9614,8 +9614,8 @@
               {
                 "severity": "major",
                 "file": "src/opinfo.c:1521",
-                "description": "The stats panel still calls GetClassDisplayFontInfo, whose lookup in src/classdisplayfont.c only handles ASCII letters and a period. The Spanish Paladin entry therefore loses í in the panel even though its intro title renders it correctly.",
-                "required_fix": "Check the EU class-name display routine for its localized glyph lookup and use the corresponding glyph data for the EU stats panel. Record any new EU addresses with their source locations and add a Spanish capture that verifies “Paladín” in both displays before and after reset."
+                "description": "The stats panel still calls GetClassDisplayFontInfo, whose lookup in src/classdisplayfont.c only handles ASCII letters and a period. The Spanish Paladin entry therefore loses \u00ed in the panel even though its intro title renders it correctly.",
+                "required_fix": "Check the EU class-name display routine for its localized glyph lookup and use the corresponding glyph data for the EU stats panel. Record any new EU addresses with their source locations and add a Spanish capture that verifies \u201cPalad\u00edn\u201d in both displays before and after reset."
               },
               {
                 "severity": "minor",
@@ -9646,7 +9646,7 @@
             "exit_code": 0,
             "duration_sec": 261.59,
             "status": "DONE",
-            "summary": "The EU class reel now runs past the reel with correct class names and palette after a fresh boot and an A+B+Start+Select soft reset, in the headless and sdl2w builds. Both builds were rebuilt and the starter scenarios pass.\n\nI fixed the three reviewer points:\n\n1. **Spanish stats panel.** The panel was missing the í in \"Paladín\". The EU ROM has its own class-name font table (EU 0x08b0cfe4, 56 entries) that includes O and accented glyphs the US table lacks. Under REGION_EU, `GetClassDisplayFontInfo` in `src/classdisplayfont.c` now follows the EU routine's lookup (EU 0x080b4a64) and reads that ROM table. It uses the same indexing and fallback entries, and the US code is unchanged. I recorded the two new EU symbols with their literal-pool source addresses in `port/data/eu_only/classreel.txt`.\n2. **Pre-fix crash.** Reproduced: I built the HEAD sources in a separate build directory and ran the normal-boot `eu-class-reel` scenario. It crashed with SIGSEGV between frames 4200 and 4300, when the title idles into the reel. I did not capture a stack or the glyph pointer. The temporary build and backups are removed and the fix is restored.\n3. **Provenance header.** `port/data/eu_fixes/classreel.txt` now cites `ClassIntro_Init` (pool 0x080b362c–0x080b373c) and `ClassStatsDisplay_Init` (pool 0x080b48d8–0x080b48e8), and describes the letters graphic as LZ77-compressed with a 0x3000-byte decompressed size.\n\nI added `tools/port/scenarios/eu-class-reel-es.json`, which presses Down three times on the language prompt to pick Español. Captures on both hosts show the accent on the í in \"Paladín\", in the intro title and in the stats panel. I viewed the headless frame-5100 and frame-5300 captures and the sdl2w frames 5100 and 5300; I did not view the post-reset Spanish captures.\n\nI did not build or run a US build this attempt. The US path in `src/opinfo.c` and `src/classdisplayfont.c` is unchanged, and the only EU-wide risk is the `classchg-sel.c` callers of `GetClassDisplayFontInfo`, which I did not run. No threads added, nothing run on Vita, and no processes left running.",
+            "summary": "The EU class reel now runs past the reel with correct class names and palette after a fresh boot and an A+B+Start+Select soft reset, in the headless and sdl2w builds. Both builds were rebuilt and the starter scenarios pass.\n\nI fixed the three reviewer points:\n\n1. **Spanish stats panel.** The panel was missing the \u00ed in \"Palad\u00edn\". The EU ROM has its own class-name font table (EU 0x08b0cfe4, 56 entries) that includes O and accented glyphs the US table lacks. Under REGION_EU, `GetClassDisplayFontInfo` in `src/classdisplayfont.c` now follows the EU routine's lookup (EU 0x080b4a64) and reads that ROM table. It uses the same indexing and fallback entries, and the US code is unchanged. I recorded the two new EU symbols with their literal-pool source addresses in `port/data/eu_only/classreel.txt`.\n2. **Pre-fix crash.** Reproduced: I built the HEAD sources in a separate build directory and ran the normal-boot `eu-class-reel` scenario. It crashed with SIGSEGV between frames 4200 and 4300, when the title idles into the reel. I did not capture a stack or the glyph pointer. The temporary build and backups are removed and the fix is restored.\n3. **Provenance header.** `port/data/eu_fixes/classreel.txt` now cites `ClassIntro_Init` (pool 0x080b362c\u20130x080b373c) and `ClassStatsDisplay_Init` (pool 0x080b48d8\u20130x080b48e8), and describes the letters graphic as LZ77-compressed with a 0x3000-byte decompressed size.\n\nI added `tools/port/scenarios/eu-class-reel-es.json`, which presses Down three times on the language prompt to pick Espa\u00f1ol. Captures on both hosts show the accent on the \u00ed in \"Palad\u00edn\", in the intro title and in the stats panel. I viewed the headless frame-5100 and frame-5300 captures and the sdl2w frames 5100 and 5300; I did not view the post-reset Spanish captures.\n\nI did not build or run a US build this attempt. The US path in `src/opinfo.c` and `src/classdisplayfont.c` is unchanged, and the only EU-wide risk is the `classchg-sel.c` callers of `GetClassDisplayFontInfo`, which I did not run. No threads added, nothing run on Vita, and no processes left running.",
             "files_changed": [
               "src/classdisplayfont.c",
               "src/opinfo.c",
@@ -9679,7 +9679,7 @@
               {
                 "command": "test_harness.py --scenario tools/port/scenarios/eu-class-reel-es.json (headless EU and sdl2w)",
                 "passed": true,
-                "notes": "PASS on both hosts; Paladín with accent in intro and stats panel, viewed on both hosts"
+                "notes": "PASS on both hosts; Palad\u00edn with accent in intro and stats panel, viewed on both hosts"
               },
               {
                 "command": "pre-fix build (HEAD sources) with eu-class-reel.json",
@@ -9702,7 +9702,7 @@
               {
                 "criterion": "EU headless displays the class reel after fresh boot and A+B+Start+Select reset, then continues without crashing.",
                 "passed": true,
-                "evidence": "Visually verified Lord and Paladin with intact lettering and palette at frames 4700 and 5300, and again at frames 11700 and 12100 after reset. The reset probe showed the reel at frame 6800 and the health-and-safety screen at frame 7050 after the combo at frame 7000. Extended runs reached the title screen at frame 15000 on fresh boot and the opening animation at frame 22000 after reset. Spanish captures also showed Paladín."
+                "evidence": "Visually verified Lord and Paladin with intact lettering and palette at frames 4700 and 5300, and again at frames 11700 and 12100 after reset. The reset probe showed the reel at frame 6800 and the health-and-safety screen at frame 7050 after the combo at frame 7000. Extended runs reached the title screen at frame 15000 on fresh boot and the opening animation at frame 22000 after reset. Spanish captures also showed Palad\u00edn."
               },
               {
                 "criterion": "EU Windows sdl2w displays the class reel after fresh boot and A+B+Start+Select reset, then continues without crashing.",
@@ -10187,7 +10187,7 @@
               {
                 "criterion": "Both APIs preserve the merged features and Vita behavior",
                 "passed": false,
-                "evidence": "Both APIs contain GameController support, lazy fonts, the LRU text cache, the bezel and Vita R mapping, the window options and SDL window getter, transactional resize, and event queue draining with the Vita focus exception. README.md and INCLUDE.md document the new options. Source comparison against 7c42e29 shows that both APIs enable logical scaling on Vita before presenting into a physical 960×544 destination. No Vita target was built or run."
+                "evidence": "Both APIs contain GameController support, lazy fonts, the LRU text cache, the bezel and Vita R mapping, the window options and SDL window getter, transactional resize, and event queue draining with the Vita focus exception. README.md and INCLUDE.md document the new options. Source comparison against 7c42e29 shows that both APIs enable logical scaling on Vita before presenting into a physical 960\u00d7544 destination. No Vita target was built or run."
               },
               {
                 "criterion": "The pinned Carcer classic-header consumer configures and builds in scratch",
@@ -10204,7 +10204,7 @@
               {
                 "severity": "major",
                 "file": "C:/progs/sdl2w/src/lib/Window.cpp:324",
-                "description": "The Vita constructor enables SDL_RenderSetLogicalSize in both the classic and module implementations. Main skips that call on Vita because Draw::renderIntermediate() computes its destination directly in physical 960×544 coordinates. With logical scaling active, SDL interprets that destination in logical coordinates, so differing render and display sizes can scale or clip the image and misalign it with the bezel. The module counterpart is src/modules/sdl2w.window.cpp:335.",
+                "description": "The Vita constructor enables SDL_RenderSetLogicalSize in both the classic and module implementations. Main skips that call on Vita because Draw::renderIntermediate() computes its destination directly in physical 960\u00d7544 coordinates. With logical scaling active, SDL interprets that destination in logical coordinates, so differing render and display sizes can scale or clip the image and misalign it with the bezel. The module counterpart is src/modules/sdl2w.window.cpp:335.",
                 "required_fix": "Restore main's Vita renderer setup in both constructors by keeping SDL_RenderSetLogicalSize out of the Vita branch. Preserve the physical-coordinate presentation and bezel overlay, then rerun the Windows native verification."
               }
             ],
@@ -10705,7 +10705,7 @@
               {
                 "criterion": "Single-threaded frontend using approved dependencies",
                 "passed": true,
-                "evidence": "The diff adds no thread creation, worker pool or Asyncify. The existing Mix_HookMusic copy remains the only application callback on the audio thread. The frontend uses SDL 2.32.10, the permitted SDL2 libraries, sdl2w classic headers and ImGui’s SDL2 backends. The local sdl2w checkout was clean on fe8-bmin."
+                "evidence": "The diff adds no thread creation, worker pool or Asyncify. The existing Mix_HookMusic copy remains the only application callback on the audio thread. The frontend uses SDL 2.32.10, the permitted SDL2 libraries, sdl2w classic headers and ImGui\u2019s SDL2 backends. The local sdl2w checkout was clean on fe8-bmin."
               },
               {
                 "criterion": "Required builds, fixed-address PE/COFF layout and repository hygiene",
@@ -10723,13 +10723,13 @@
               {
                 "severity": "major",
                 "file": "port/src/host_sdl2w.cpp",
-                "description": "The SDL3 desktop host lets the player select a ROM at startup. The sdl2w host exits with a log message when its ROM search fails. The P8-04 handoff deferred the picker to this task, and the design’s dropped-feature list does not include it.",
+                "description": "The SDL3 desktop host lets the player select a ROM at startup. The sdl2w host exits with a log message when its ROM search fails. The P8-04 handoff deferred the picker to this task, and the design\u2019s dropped-feature list does not include it.",
                 "required_fix": "Restore interactive ROM selection on Windows using the permitted frontend dependencies. Route the selected file through existing validation and caching, and verify clean cancellation."
               },
               {
                 "severity": "major",
                 "file": "docs/DESKTOP.md",
-                "description": "The checklist omits the touch editor’s Function, Opacity, Done and Reset controls, the fast-forward binding hint, and keyboard, controller and pointer menu navigation. It also groups Android Back with the working Windows Esc and F1 hotkeys.",
+                "description": "The checklist omits the touch editor\u2019s Function, Opacity, Done and Reset controls, the fast-forward binding hint, and keyboard, controller and pointer menu navigation. It also groups Android Back with the working Windows Esc and F1 hotkeys.",
                 "required_fix": "Add explicit status coverage for the omitted controls and interaction modes. List Android Back separately under the Android drop and retain the Windows hotkeys as Works."
               }
             ],
@@ -10806,7 +10806,7 @@
               {
                 "criterion": "ROM selection, harness isolation, and desktop behavior",
                 "passed": false,
-                "evidence": "The normal save-state scenario restored HP from 7 to 40 within the same build, and the serialized format and regions are unchanged. Source inspection confirmed that the pacing loop skips intermediate game-only presents while the menu is open. High-refresh menu rendering and native dialog interaction were unverified at runtime. A rejected ROM reproduced a hidden-harness wall timeout, and a UCRT probe confirmed the picker’s UTF-8 path cannot always be opened by narrow fopen."
+                "evidence": "The normal save-state scenario restored HP from 7 to 40 within the same build, and the serialized format and regions are unchanged. Source inspection confirmed that the pacing loop skips intermediate game-only presents while the menu is open. High-refresh menu rendering and native dialog interaction were unverified at runtime. A rejected ROM reproduced a hidden-harness wall timeout, and a UCRT probe confirmed the picker\u2019s UTF-8 path cannot always be opened by narrow fopen."
               },
               {
                 "criterion": "Single-threaded frontend and approved dependencies",
@@ -10846,7 +10846,7 @@
               {
                 "severity": "minor",
                 "file": "port/src/menu.cpp:350",
-                "description": "The SDL2 menu migration removes Vita-specific fullscreen and rumble branches from the shared source, outside the task’s Windows-only scope.",
+                "description": "The SDL2 menu migration removes Vita-specific fullscreen and rumble branches from the shared source, outside the task\u2019s Windows-only scope.",
                 "required_fix": "Preserve the existing Vita-specific menu branches while integrating the Windows SDL2 frontend."
               }
             ],
@@ -10935,7 +10935,7 @@
               "port/src/android_launcher.c",
               "port/include/port_screen2.h",
               "android/",
-              "​.github/workflows/android-launch.yml",
+              "\u200b.github/workflows/android-launch.yml",
               ".github/scripts/android-launch.sh"
             ],
             "checks_run": [
@@ -11216,7 +11216,7 @@
             "exit_code": 0,
             "duration_sec": 499.49,
             "status": "DONE",
-            "summary": "Added the GPU renderer scaffolding under port/gpu/. The windows, windows-harness and build-headless-eu builds are warning-free, and all 38 in-scope sdl runs pass in oracle mode. Only EU was run; there is no US build, so the US ROM was not exercised.\n\n**What was built**\n- **Snapshot (port/gpu/gpu.c, called from port/src/frame.c):** `Port_RunFrame` still runs the software PPU and `PreLine()` for every line. When the snapshot is enabled it also records the per-line display registers (plus the backdrop colour) in `PreLine()`, and VRAM, palette and OAM after the frame. It is a static buffer, not part of save states, and nothing new runs on another thread.\n- **Bands and classifier:** consecutive lines with identical registers form a band (up to 160). A band is GPU-drawn only if no BG or OBJ layer is on, there is no forced blank, and BLDCNT does not fade the backdrop. Every other frame falls back to uploading the software frame. Frames with CPU overlays (unit panel, map battle stats) or without per-line records also fall back.\n- **Render target (port/gpu/gpu_render.cpp):** the GPU frame is drawn into a native-resolution target texture (frame width × 160, widescreen included) with one `SDL_RenderSetClipRect` per band, marked \"Vita phase\". `DrawScene` in host_sdl2w.cpp presents that texture through the existing scaling, LCD/CRT, menu and touch pipeline. Frame blending is skipped on GPU frames.\n- **Options:** `[video] gpu_renderer` in settings.ini (default off) and `FE8_GPU=0/1` as the override.\n- **Stats:** each run logs the GPU-frame share, and scenario runs also write it to a `gpu` trace record and to `result.json`. The runner prints it per scenario.\n- **Oracle:** scenario runs only, via `FE8_GPU_ORACLE=1`, or `test_harness.py --target sdl --oracle`, which also enables the GPU renderer. A `--gpu` switch turns the renderer on without the oracle. Every GPU-drawn frame is read back with `SDL_RenderReadPixels` and compared with the software frame (±1 per channel). A mismatch fails the scenario with exit 3 and writes `oracle-N-{software,gpu,diff}.ppm` to the run directory.\n- **Test hooks:** `FE8_GPU_BREAK=1` forces the GPU path with deliberately wrong output. `fe8_gpu_test` in the headless build, with no ROM needed, checks snapshot, bands and classifier on synthetic frames.\n- **Docs:** the module layout, switches and oracle are in docs/DESIGN-SDL2W-PORT.md section 4.\n\n**Results**\n- **Oracle run:** every in-scope scenario passed in oracle mode, with 0 mismatches. Six of them had GPU-drawn frames: 265 of about 228,780 frames, almost all backdrop-only. The other 32 scenarios had no GPU-supported frames, so the oracle compared nothing there.\n- **Broken-output hook:** with `FE8_GPU_BREAK=1` the oracle failed (45,440 pixels off at frame 0) and the three images were written.\n- **Bands on real runs:** frames recorded up to 3 bands in most scenarios and up to 8 in the item-popup scenario. The unit test shows one band for a normal frame, 4 for a 4-run scroll and 160 for per-line scroll.\n- **Other runs:** the headless starter set passes. The sdl starter set also passes with the GPU renderer off, so default behaviour is unchanged.\n\nI did not edit .omcl state and did not commit.",
+            "summary": "Added the GPU renderer scaffolding under port/gpu/. The windows, windows-harness and build-headless-eu builds are warning-free, and all 38 in-scope sdl runs pass in oracle mode. Only EU was run; there is no US build, so the US ROM was not exercised.\n\n**What was built**\n- **Snapshot (port/gpu/gpu.c, called from port/src/frame.c):** `Port_RunFrame` still runs the software PPU and `PreLine()` for every line. When the snapshot is enabled it also records the per-line display registers (plus the backdrop colour) in `PreLine()`, and VRAM, palette and OAM after the frame. It is a static buffer, not part of save states, and nothing new runs on another thread.\n- **Bands and classifier:** consecutive lines with identical registers form a band (up to 160). A band is GPU-drawn only if no BG or OBJ layer is on, there is no forced blank, and BLDCNT does not fade the backdrop. Every other frame falls back to uploading the software frame. Frames with CPU overlays (unit panel, map battle stats) or without per-line records also fall back.\n- **Render target (port/gpu/gpu_render.cpp):** the GPU frame is drawn into a native-resolution target texture (frame width \u00d7 160, widescreen included) with one `SDL_RenderSetClipRect` per band, marked \"Vita phase\". `DrawScene` in host_sdl2w.cpp presents that texture through the existing scaling, LCD/CRT, menu and touch pipeline. Frame blending is skipped on GPU frames.\n- **Options:** `[video] gpu_renderer` in settings.ini (default off) and `FE8_GPU=0/1` as the override.\n- **Stats:** each run logs the GPU-frame share, and scenario runs also write it to a `gpu` trace record and to `result.json`. The runner prints it per scenario.\n- **Oracle:** scenario runs only, via `FE8_GPU_ORACLE=1`, or `test_harness.py --target sdl --oracle`, which also enables the GPU renderer. A `--gpu` switch turns the renderer on without the oracle. Every GPU-drawn frame is read back with `SDL_RenderReadPixels` and compared with the software frame (\u00b11 per channel). A mismatch fails the scenario with exit 3 and writes `oracle-N-{software,gpu,diff}.ppm` to the run directory.\n- **Test hooks:** `FE8_GPU_BREAK=1` forces the GPU path with deliberately wrong output. `fe8_gpu_test` in the headless build, with no ROM needed, checks snapshot, bands and classifier on synthetic frames.\n- **Docs:** the module layout, switches and oracle are in docs/DESIGN-SDL2W-PORT.md section 4.\n\n**Results**\n- **Oracle run:** every in-scope scenario passed in oracle mode, with 0 mismatches. Six of them had GPU-drawn frames: 265 of about 228,780 frames, almost all backdrop-only. The other 32 scenarios had no GPU-supported frames, so the oracle compared nothing there.\n- **Broken-output hook:** with `FE8_GPU_BREAK=1` the oracle failed (45,440 pixels off at frame 0) and the three images were written.\n- **Bands on real runs:** frames recorded up to 3 bands in most scenarios and up to 8 in the item-popup scenario. The unit test shows one band for a normal frame, 4 for a 4-run scroll and 160 for per-line scroll.\n- **Other runs:** the headless starter set passes. The sdl starter set also passes with the GPU renderer off, so default behaviour is unchanged.\n\nI did not edit .omcl state and did not commit.",
             "files_changed": [
               "port/gpu/gpu.h",
               "port/gpu/gpu.c",
@@ -11744,12 +11744,12 @@
               {
                 "criterion": "Oracle compares pixels, rejects a corrupt frame, and reports non-zero GPU coverage on eligible scenes",
                 "passed": true,
-                "evidence": "The EU sweep reported zero mismatches. It compared pixels in 38 of 39 runs, including 7 with GPU-drawn frames. The expected wrong-slot exit never presented a frame. FE8_GPU_BREAK=1 failed at frame 0 with 38,400 mismatching pixels. The 284×160 widescreen class reel drew 1,537 of 14,000 frames on the GPU and logged 1,095 unchanged layer checks out of 1,478."
+                "evidence": "The EU sweep reported zero mismatches. It compared pixels in 38 of 39 runs, including 7 with GPU-drawn frames. The expected wrong-slot exit never presented a frame. FE8_GPU_BREAK=1 failed at frame 0 with 38,400 mismatching pixels. The 284\u00d7160 widescreen class reel drew 1,537 of 14,000 frames on the GPU and logged 1,095 unchanged layer checks out of 1,478."
               },
               {
                 "criterion": "Scrolling reuses warm layer textures without reconversion or uploads",
                 "passed": false,
-                "evidence": "The supplied renderer test passed all nine single-configuration scroll positions with zero additional conversions or uploads. In a separate probe, a frame with two text BG bands using fixed 64×32 and 32×32 maps reconverted 3,072 cells and issued 64 uploads on the next frame when only scroll offsets changed."
+                "evidence": "The supplied renderer test passed all nine single-configuration scroll positions with zero additional conversions or uploads. In a separate probe, a frame with two text BG bands using fixed 64\u00d732 and 32\u00d732 maps reconverted 3,072 cells and issued 64 uploads on the next frame when only scroll offsets changed."
               },
               {
                 "criterion": "The classifier accepts bands containing only supported text BGs without sprites, windows, or colour effects",
@@ -11824,7 +11824,7 @@
             "exit_code": 0,
             "duration_sec": 793.34,
             "status": "DONE",
-            "summary": "The GPU path now draws regular sprites and WIN0/WIN1 rectangles. All 39 in-scope sdl scenarios pass in oracle mode on the EU ROM with 0 mismatches. The three builds are warning-free, and the headless starter set passes, as does fe8_gpu_test. I did not run the US ROM. The EU-built binaries reject it (\"game did not boot with an accepted ROM\"). A US run would need a US build, which I did not make.\n\n**Classifier** (`gpu.c`, `gpu.h`):\n- Bands with OBJ, WIN0 or WIN1 on are accepted.\n- Bands with OBJ-window on still fall back.\n- `Gpu_PlanFrame` also rejects a band when an affine, double-size, semi-transparent, OBJ-window or mosaic sprite touches its lines.\n- With sprites on, a colour effect counts as a no-op only if no sprite or backdrop is a first target.\n\n**Sprites** (`gpu_render.cpp`):\n- Each OAM entry becomes a texture cached by content (size, depth, tile bytes in the 1D/2D mapping, palette entries), drawn with `SDL_RenderCopyEx` flips.\n- Per priority 3 to 0 the BGs are drawn first (BG3 first), then the sprites with the highest OAM index first.\n- The software PPU lets the lowest OAM index win a pixel whatever its priority. So `Draw` returns false and the software frame is used when a lower index with a larger priority number overlaps an opaque pixel of a higher index with a smaller one. The oracle run never triggered it.\n\n**Windows** (`gpu_render.cpp`):\n- A band is split into line segments and column spans from the WIN0/WIN1 edges (WIN0 over WIN1 over outside, wrapped spans as in the PPU).\n- Each layer is drawn once per run of spans that WININ/WINOUT enable it in, inside that run's clip rectangle.\n\n**Tests and docs:** `gpu_test.c` checks the new rules, including affine, semi-transparent, hidden and mosaic sprites and the OBJ window. `docs/DESIGN-SDL2W-PORT.md` documents the new path.\n\n**GPU share per scenario** (frames drawn by the GPU out of all frames):\n\n| Scenario | GPU share |\n| --- | --- |\n| EU class-reel (en/es/wide) | 40.1 % |\n| `map-anim-combat` | 23.2 % |\n| `map-anim-stats` 4x3 | 21.5 % |\n| `prologue-to-ch3` | 12.7 % |\n| `map-anim-stats` wide-panel / undocked | about 1.5 % |\n\n- **Map frames:** the 4x3 map scenarios put the map on the GPU path, but only 21–25 % of their frames go through it. In `map-anim-stats-4x3`, the map frames that fall back are mostly alpha-blend frames (BLDCNT effect 1, BG1 and backdrop first targets) and overlay frames. The one effect-free exception was 139 frames of OBJ+WIN0 with no BGs. I didn't find out why they fell back, and my guess is an affine or semi-transparent sprite.\n- **Widescreen map scenarios:** the share is about 1.5 % because those frames still carry the CPU-composed unit panel and overlays. The design doc says they fall back until the GPU path draws those columns itself.\n\n**Verification:** the oracle compared pixels in 38 of 39 runs. The other run, `resume-suspend-wrong-slot`, never presents a frame. Temporary debug hooks and scratch files were removed, and no game processes are left running. `.omcl` is untouched and nothing was committed.",
+            "summary": "The GPU path now draws regular sprites and WIN0/WIN1 rectangles. All 39 in-scope sdl scenarios pass in oracle mode on the EU ROM with 0 mismatches. The three builds are warning-free, and the headless starter set passes, as does fe8_gpu_test. I did not run the US ROM. The EU-built binaries reject it (\"game did not boot with an accepted ROM\"). A US run would need a US build, which I did not make.\n\n**Classifier** (`gpu.c`, `gpu.h`):\n- Bands with OBJ, WIN0 or WIN1 on are accepted.\n- Bands with OBJ-window on still fall back.\n- `Gpu_PlanFrame` also rejects a band when an affine, double-size, semi-transparent, OBJ-window or mosaic sprite touches its lines.\n- With sprites on, a colour effect counts as a no-op only if no sprite or backdrop is a first target.\n\n**Sprites** (`gpu_render.cpp`):\n- Each OAM entry becomes a texture cached by content (size, depth, tile bytes in the 1D/2D mapping, palette entries), drawn with `SDL_RenderCopyEx` flips.\n- Per priority 3 to 0 the BGs are drawn first (BG3 first), then the sprites with the highest OAM index first.\n- The software PPU lets the lowest OAM index win a pixel whatever its priority. So `Draw` returns false and the software frame is used when a lower index with a larger priority number overlaps an opaque pixel of a higher index with a smaller one. The oracle run never triggered it.\n\n**Windows** (`gpu_render.cpp`):\n- A band is split into line segments and column spans from the WIN0/WIN1 edges (WIN0 over WIN1 over outside, wrapped spans as in the PPU).\n- Each layer is drawn once per run of spans that WININ/WINOUT enable it in, inside that run's clip rectangle.\n\n**Tests and docs:** `gpu_test.c` checks the new rules, including affine, semi-transparent, hidden and mosaic sprites and the OBJ window. `docs/DESIGN-SDL2W-PORT.md` documents the new path.\n\n**GPU share per scenario** (frames drawn by the GPU out of all frames):\n\n| Scenario | GPU share |\n| --- | --- |\n| EU class-reel (en/es/wide) | 40.1 % |\n| `map-anim-combat` | 23.2 % |\n| `map-anim-stats` 4x3 | 21.5 % |\n| `prologue-to-ch3` | 12.7 % |\n| `map-anim-stats` wide-panel / undocked | about 1.5 % |\n\n- **Map frames:** the 4x3 map scenarios put the map on the GPU path, but only 21\u201325 % of their frames go through it. In `map-anim-stats-4x3`, the map frames that fall back are mostly alpha-blend frames (BLDCNT effect 1, BG1 and backdrop first targets) and overlay frames. The one effect-free exception was 139 frames of OBJ+WIN0 with no BGs. I didn't find out why they fell back, and my guess is an affine or semi-transparent sprite.\n- **Widescreen map scenarios:** the share is about 1.5 % because those frames still carry the CPU-composed unit panel and overlays. The design doc says they fall back until the GPU path draws those columns itself.\n\n**Verification:** the oracle compared pixels in 38 of 39 runs. The other run, `resume-suspend-wrong-slot`, never presents a frame. Temporary debug hooks and scratch files were removed, and no game processes are left running. `.omcl` is untouched and nothing was committed.",
             "files_changed": [
               "port/gpu/gpu.c",
               "port/gpu/gpu.h",
@@ -11933,7 +11933,7 @@
             "exit_code": 0,
             "duration_sec": 220.76,
             "status": "DONE",
-            "summary": "Fixed the three review findings. In gpu_render.cpp, the opaque-overlap fallback no longer rejects frames needlessly. Sprites that sit above and below the same enabled BGs now share one layering group (OAM order only). The pixel check applies only to sprites of different groups. It also skips pixels the WIN0/WIN1/WINOUT layout hides the sprite layer on (new ObjShown). In gpu.c, ObjSupported now checks horizontal visibility using the signed OAM X coordinate and the regular or double-size width, so an off-screen affine sprite no longer rejects a band. SDL_SetTextureBlendMode is now checked; on failure the texture is destroyed and the frame falls back to software. gpu_test.c gained cases for an off-screen affine sprite (accepted) and a visible affine sprite (rejected). All three builds (build-windows, build-windows-harness, build-headless-eu) are warning-free. All 39 in-scope EU sdl runs pass in --gpu --oracle mode, with 0 mismatches. Oracle compared pixels in 38 of 39 runs, and the other run never presents a frame. The headless starter set (6) passes, and fe8_gpu_test and fe8_gpu_render_test pass. GPU share per scenario is unchanged from attempt 1: map-anim-combat 23.2%, map-anim-stats-4x3 21.5%, map-anim-stats-long-range-native 22.0%, map-anim-stats-restore 20.0%, sdl-menu-parity 17.8%, eu-class-reel 40.1%, prologue-to-ch3 12.7%. The widescreen and undocked variants are about 1–1.7%. Fallback frames on the map scenarios are alpha-blend/overlay (colour-effect) frames and the CPU-composed panel columns on widescreen, not sprite overlap. I did not run the US ROM, because the EU-built binaries reject it and I made no US build. I also did not add a pixel-level overlap regression to the oracle scenarios or a per-checkpoint renderer report.",
+            "summary": "Fixed the three review findings. In gpu_render.cpp, the opaque-overlap fallback no longer rejects frames needlessly. Sprites that sit above and below the same enabled BGs now share one layering group (OAM order only). The pixel check applies only to sprites of different groups. It also skips pixels the WIN0/WIN1/WINOUT layout hides the sprite layer on (new ObjShown). In gpu.c, ObjSupported now checks horizontal visibility using the signed OAM X coordinate and the regular or double-size width, so an off-screen affine sprite no longer rejects a band. SDL_SetTextureBlendMode is now checked; on failure the texture is destroyed and the frame falls back to software. gpu_test.c gained cases for an off-screen affine sprite (accepted) and a visible affine sprite (rejected). All three builds (build-windows, build-windows-harness, build-headless-eu) are warning-free. All 39 in-scope EU sdl runs pass in --gpu --oracle mode, with 0 mismatches. Oracle compared pixels in 38 of 39 runs, and the other run never presents a frame. The headless starter set (6) passes, and fe8_gpu_test and fe8_gpu_render_test pass. GPU share per scenario is unchanged from attempt 1: map-anim-combat 23.2%, map-anim-stats-4x3 21.5%, map-anim-stats-long-range-native 22.0%, map-anim-stats-restore 20.0%, sdl-menu-parity 17.8%, eu-class-reel 40.1%, prologue-to-ch3 12.7%. The widescreen and undocked variants are about 1\u20131.7%. Fallback frames on the map scenarios are alpha-blend/overlay (colour-effect) frames and the CPU-composed panel columns on widescreen, not sprite overlap. I did not run the US ROM, because the EU-built binaries reject it and I made no US build. I also did not add a pixel-level overlap regression to the oracle scenarios or a per-checkpoint renderer report.",
             "files_changed": [
               "port/gpu/gpu.c",
               "port/gpu/gpu_render.cpp",
@@ -12070,7 +12070,7 @@
             "exit_code": 0,
             "duration_sec": 1585.4,
             "status": "DONE",
-            "summary": "GPU renderer now on by default with alpha blending, BLDY fades, semi-transparent sprites, threat-indicator sprite tint and a CPU overlay buffer. Widescreen frames upload the software frame (side bars, unit panel and portraits unchanged) and the GPU draws the 240 picture columns over it, with the overlay drawn last. All 41 in-scope sdl scenarios (EU ROM) pass the oracle with 0 mismatches; the default-config sweep without --oracle also passes; headless starter set passes; all three builds are warning-free. The oracle tolerance for frames with a colour effect is now 10 (the software PPU truncates blends to 5 bits, so one step is 8; the old ±1 could not hold); other frames stay ±1 and software uploads stay exact. GPU share is 83-94% in map, menu, dialogue and map-battle scenarios (class reels 62.5%, title menu 74.8%). Remaining fallbacks: affine BGs and sprites, OBJ window, mid-frame palette changes, sprite priority quirk, and mixed-target blends. The US ROM was not run because the windows presets build EU only. Docs updated (design section 4, DESKTOP.md checklist, options-menu checkbox, config default).",
+            "summary": "GPU renderer now on by default with alpha blending, BLDY fades, semi-transparent sprites, threat-indicator sprite tint and a CPU overlay buffer. Widescreen frames upload the software frame (side bars, unit panel and portraits unchanged) and the GPU draws the 240 picture columns over it, with the overlay drawn last. All 41 in-scope sdl scenarios (EU ROM) pass the oracle with 0 mismatches; the default-config sweep without --oracle also passes; headless starter set passes; all three builds are warning-free. The oracle tolerance for frames with a colour effect is now 10 (the software PPU truncates blends to 5 bits, so one step is 8; the old \u00b11 could not hold); other frames stay \u00b11 and software uploads stay exact. GPU share is 83-94% in map, menu, dialogue and map-battle scenarios (class reels 62.5%, title menu 74.8%). Remaining fallbacks: affine BGs and sprites, OBJ window, mid-frame palette changes, sprite priority quirk, and mixed-target blends. The US ROM was not run because the windows presets build EU only. Docs updated (design section 4, DESKTOP.md checklist, options-menu checkbox, config default).",
             "files_changed": [
               "port/gpu/gpu.c",
               "port/gpu/gpu.h",
@@ -12166,7 +12166,7 @@
               {
                 "severity": "major",
                 "file": "port/gpu/gpu.c",
-                "description": "Gpu_PlanFrame raises the pixel threshold from 1 to 10 for the entire frame as soon as one band has BLDCNT effect bits set or a semi-transparent OBJ entry is found. A disabled window effect or an unrelated band can therefore hide an eight-level palette, tint or overlay regression. Section 4 still describes a ±1 baseline and explicitly assigns approximation handling to the classifier.",
+                "description": "Gpu_PlanFrame raises the pixel threshold from 1 to 10 for the entire frame as soon as one band has BLDCNT effect bits set or a semi-transparent OBJ entry is found. A disabled window effect or an unrelated band can therefore hide an eight-level palette, tint or overlay regression. Section 4 still describes a \u00b11 baseline and explicitly assigns approximation handling to the classifier.",
                 "required_fix": "Preserve the baseline tolerance for unaffected pixels. Match the PPU's quantization for supported effects or confine a documented allowance to pixels known to receive that effect. Add a negative control that introduces a small error in an unaffected region of a blended frame."
               },
               {
@@ -12204,7 +12204,7 @@
             "exit_code": 0,
             "duration_sec": 1019.74,
             "status": "DONE",
-            "summary": "All three reviewer findings are fixed, and the gate passes. All 41 in-scope sdl runs (37 scenario files, EU ROM) pass `--oracle --jobs 4` with 0 mismatches. The same 41 also pass in the default config without `--oracle`. The US ROM was not run: the windows presets build EU only.\n\n1. **Oracle tolerance.** The frame-wide ±10 is gone. The baseline stays ±1 everywhere. `Gpu_BlendMask` marks only the pixels a colour effect can change: lines of bands with a blend or fade mode, narrowed by windows that carry the effect flag, plus semi-transparent sprite boxes. Only those pixels get ±10 (`Gpu_CompareFramesMasked`). `gpu_test` has a negative control: a delta of 3 outside the mask is reported even when the same frame has a blend elsewhere.\n2. **Widescreen overlay.** The host no longer uploads the whole software frame under the GPU picture. The GPU target is cleared to black, the 240 picture columns are drawn, and a frame-wide transparent overlay is drawn last. The overlay holds the extra columns, side bars, unit panel and portraits (outside the picture), plus the threat arrows, badges and map battle stats (over it). Coverage over the picture is explicit: `CapturePicture` marks picture pixels with alpha 0xFE, the drawers write opaque colours, and `BuildOverlay` treats alpha 0xFF as drawn, then restores the alpha. A pixel drawn over that ends up the same colour as before is no longer dropped. The side-bar code (`UpdateSideLevel`/`ShadeSides`), the textured panel and `Port_UnitPanelDrawBattleFaces` are untouched. The WIDE traces for wide-title-menu, wide-chapter-intro and eu-class-reel-wide are byte-identical with the GPU on and off (1,490, 1,390 and 14,000 lines). `FE8_GPU_BREAK=1` still fails at frame 0.\n3. **Brightness fades.** `PlanRegion` now accepts a fade when every layer that can show below the topmost target is a target, down to the highest layer covering the whole band. The backdrop only has to be a target if no layer covers the band. `gpu_render_test` has a new pixel check for an opaque target BG over a non-target backdrop.\n4. **Gate report.** The design doc now has the per-scenario table with GPU/total frames, share, fallback frames by cause and oracle mismatches. GPU share is 87–94% for map, menu, dialogue and map-battle runs, 74.8% for the title menu, 64.2% for class reels and 83.8% for prologue-to-ch3. Fallback causes seen: `mode`, `sprite_mode`, `color_effect`, `sprite_order`, `obj_window`. `midframe`, `bg_mosaic` and `forced_blank` were not seen in the sweep, and the doc lists them separately as still unsupported.\n\nBuilds: windows, windows-harness and build-headless-eu are warning-free. `fe8_gpu_test` and `fe8_gpu_render_test` pass, and the headless starter set passes (6 runs). The first sweep attempts hit wall timeouts. The same scenario then passed alone, and the full sweep passed on the next run, so those were load-related. No game processes are left running.\n\nThe design doc (section 4, gate result, phase 5 list) and `docs/DESKTOP.md` are updated.",
+            "summary": "All three reviewer findings are fixed, and the gate passes. All 41 in-scope sdl runs (37 scenario files, EU ROM) pass `--oracle --jobs 4` with 0 mismatches. The same 41 also pass in the default config without `--oracle`. The US ROM was not run: the windows presets build EU only.\n\n1. **Oracle tolerance.** The frame-wide \u00b110 is gone. The baseline stays \u00b11 everywhere. `Gpu_BlendMask` marks only the pixels a colour effect can change: lines of bands with a blend or fade mode, narrowed by windows that carry the effect flag, plus semi-transparent sprite boxes. Only those pixels get \u00b110 (`Gpu_CompareFramesMasked`). `gpu_test` has a negative control: a delta of 3 outside the mask is reported even when the same frame has a blend elsewhere.\n2. **Widescreen overlay.** The host no longer uploads the whole software frame under the GPU picture. The GPU target is cleared to black, the 240 picture columns are drawn, and a frame-wide transparent overlay is drawn last. The overlay holds the extra columns, side bars, unit panel and portraits (outside the picture), plus the threat arrows, badges and map battle stats (over it). Coverage over the picture is explicit: `CapturePicture` marks picture pixels with alpha 0xFE, the drawers write opaque colours, and `BuildOverlay` treats alpha 0xFF as drawn, then restores the alpha. A pixel drawn over that ends up the same colour as before is no longer dropped. The side-bar code (`UpdateSideLevel`/`ShadeSides`), the textured panel and `Port_UnitPanelDrawBattleFaces` are untouched. The WIDE traces for wide-title-menu, wide-chapter-intro and eu-class-reel-wide are byte-identical with the GPU on and off (1,490, 1,390 and 14,000 lines). `FE8_GPU_BREAK=1` still fails at frame 0.\n3. **Brightness fades.** `PlanRegion` now accepts a fade when every layer that can show below the topmost target is a target, down to the highest layer covering the whole band. The backdrop only has to be a target if no layer covers the band. `gpu_render_test` has a new pixel check for an opaque target BG over a non-target backdrop.\n4. **Gate report.** The design doc now has the per-scenario table with GPU/total frames, share, fallback frames by cause and oracle mismatches. GPU share is 87\u201394% for map, menu, dialogue and map-battle runs, 74.8% for the title menu, 64.2% for class reels and 83.8% for prologue-to-ch3. Fallback causes seen: `mode`, `sprite_mode`, `color_effect`, `sprite_order`, `obj_window`. `midframe`, `bg_mosaic` and `forced_blank` were not seen in the sweep, and the doc lists them separately as still unsupported.\n\nBuilds: windows, windows-harness and build-headless-eu are warning-free. `fe8_gpu_test` and `fe8_gpu_render_test` pass, and the headless starter set passes (6 runs). The first sweep attempts hit wall timeouts. The same scenario then passed alone, and the full sweep passed on the next run, so those were load-related. No game processes are left running.\n\nThe design doc (section 4, gate result, phase 5 list) and `docs/DESKTOP.md` are updated.",
             "files_changed": [
               "port/gpu/gpu.c",
               "port/gpu/gpu.h",
@@ -12435,7 +12435,7 @@
               {
                 "severity": "major",
                 "file": "port/gpu/gpu.c:281",
-                "description": "Gpu_BlendMask gives every effect-enabled pixel in a band the relaxed tolerance when BLDCNT names a first target, even if that target is disabled or hidden behind an opaque non-target layer. The semi-transparent OBJ branch also checks OBJ visibility without checking the window's effect flag. These cases can conceal errors on pixels that should be compared at ±1.",
+                "description": "Gpu_BlendMask gives every effect-enabled pixel in a band the relaxed tolerance when BLDCNT names a first target, even if that target is disabled or hidden behind an opaque non-target layer. The semi-transparent OBJ branch also checks OBJ visibility without checking the window's effect flag. These cases can conceal errors on pixels that should be compared at \u00b11.",
                 "required_fix": "Build the mask from pixels where the visible layer and its underlying target actually qualify for a supported colour effect, and keep opaque CPU overlay pixels at the base tolerance. Add negative controls for a disabled first target, an opaque non-target covering a fade target, and a semi-transparent OBJ in a window with effects disabled. Rerun the phase 4 oracle sweep."
               },
               {
@@ -12461,7 +12461,7 @@
             "exit_code": 0,
             "duration_sec": 387.01,
             "status": "DONE",
-            "summary": "I replaced the coarse `Gpu_BlendMask` with a per-pixel model, so the relaxed ±10 tolerance now applies only where a colour effect can change a pixel. All checks passed on the EU ROM. The US ROM was not run, because the windows presets build EU only.\n\n**What the mask now does.** For each pixel it orders the enabled, window-visible, opaque layers by priority: text BGs decoded from the VRAM tilemap, plus sprites with their priority and window visibility. Only these pixels get ±10:\n- The top layer is a first target, or a semi-transparent sprite.\n- For alpha, the layer below is a second target.\n- For a fade, EVY is not 0.\n\nEverything else stays at ±1: disabled or hidden first targets, an opaque non-target covering a fade target, windows without the effect flag (OBJ now checks bit 4 for visibility and bit 5 for the effect), and EVA=16/EVB=0. The host also resets the mask on pixels the CPU overlay covers, so overlay pixels stay exact.\n\n**Tests.** I rewrote the blend-mask checks in `gpu_test` to use real opaque BG tiles, and added the negative controls the review asked for. These all give an empty mask: a disabled first target, a first target hidden under an opaque BG, a no-op fade or alpha, and a semi-transparent sprite inside a window without the effect flag. Positive controls cover a visible brighten and darken, alpha between two BGs, and a sprite's opaque pixels.\n\n**Docs.** In `docs/DESIGN-SDL2W-PORT.md`, the old classifier note is marked historical and the oracle-tolerance paragraph describes the per-pixel model. The file decodes as UTF-8.\n\n**Results.**\n- `build-windows`, `build-windows-harness` and `build-headless-eu` build warning-free.\n- `fe8_gpu_test` passes, and `fe8_gpu_render_test` passed before the sweeps (I did not rebuild or re-run it afterwards, since only `gpu.c`, `host_sdl2w.cpp` and `gpu_test.c` changed).\n- `--target sdl --jobs 4 --oracle` over all in-scope scenarios passes 41 of 41 with 0 mismatches. The GPU share is unchanged, for example 83.8% for prologue-to-ch3.\n- The same 41 pass without `--oracle`.\n- The headless starter set passes 6 of 6.\n- `FE8_GPU_BREAK=1` still fails the oracle at frame 0 with 38,400 differing pixels.\n- No game processes were left running.\n\nI did not re-run the widescreen side-bar trace comparison. I did not touch `widescreen.c`, and `wide-title-menu` and `wide-chapter-intro` pass in both sweeps.",
+            "summary": "I replaced the coarse `Gpu_BlendMask` with a per-pixel model, so the relaxed \u00b110 tolerance now applies only where a colour effect can change a pixel. All checks passed on the EU ROM. The US ROM was not run, because the windows presets build EU only.\n\n**What the mask now does.** For each pixel it orders the enabled, window-visible, opaque layers by priority: text BGs decoded from the VRAM tilemap, plus sprites with their priority and window visibility. Only these pixels get \u00b110:\n- The top layer is a first target, or a semi-transparent sprite.\n- For alpha, the layer below is a second target.\n- For a fade, EVY is not 0.\n\nEverything else stays at \u00b11: disabled or hidden first targets, an opaque non-target covering a fade target, windows without the effect flag (OBJ now checks bit 4 for visibility and bit 5 for the effect), and EVA=16/EVB=0. The host also resets the mask on pixels the CPU overlay covers, so overlay pixels stay exact.\n\n**Tests.** I rewrote the blend-mask checks in `gpu_test` to use real opaque BG tiles, and added the negative controls the review asked for. These all give an empty mask: a disabled first target, a first target hidden under an opaque BG, a no-op fade or alpha, and a semi-transparent sprite inside a window without the effect flag. Positive controls cover a visible brighten and darken, alpha between two BGs, and a sprite's opaque pixels.\n\n**Docs.** In `docs/DESIGN-SDL2W-PORT.md`, the old classifier note is marked historical and the oracle-tolerance paragraph describes the per-pixel model. The file decodes as UTF-8.\n\n**Results.**\n- `build-windows`, `build-windows-harness` and `build-headless-eu` build warning-free.\n- `fe8_gpu_test` passes, and `fe8_gpu_render_test` passed before the sweeps (I did not rebuild or re-run it afterwards, since only `gpu.c`, `host_sdl2w.cpp` and `gpu_test.c` changed).\n- `--target sdl --jobs 4 --oracle` over all in-scope scenarios passes 41 of 41 with 0 mismatches. The GPU share is unchanged, for example 83.8% for prologue-to-ch3.\n- The same 41 pass without `--oracle`.\n- The headless starter set passes 6 of 6.\n- `FE8_GPU_BREAK=1` still fails the oracle at frame 0 with 38,400 differing pixels.\n- No game processes were left running.\n\nI did not re-run the widescreen side-bar trace comparison. I did not touch `widescreen.c`, and `wide-title-menu` and `wide-chapter-intro` pass in both sweeps.",
             "files_changed": [
               "port/gpu/gpu.c",
               "port/src/host_sdl2w.cpp",
@@ -12584,7 +12584,7 @@
             "exit_code": 0,
             "duration_sec": 1174.15,
             "status": "DONE",
-            "summary": "Tinted sprites now use the software renderer when a blend or fade requires the PPU’s five-bit color quantization. SDL texture-state failures discard the affected texture and reject the pending GPU frame. The Phase 4 EU gate passed with 212,546 comparisons and zero mismatches. All 30 US-compatible runs passed in oracle, default, and software modes. Four additional US runs reproduced the same screenshot hash failures in all three modes.",
+            "summary": "Tinted sprites now use the software renderer when a blend or fade requires the PPU\u2019s five-bit color quantization. SDL texture-state failures discard the affected texture and reject the pending GPU frame. The Phase 4 EU gate passed with 212,546 comparisons and zero mismatches. All 30 US-compatible runs passed in oracle, default, and software modes. Four additional US runs reproduced the same screenshot hash failures in all three modes.",
             "files_changed": [
               "CMakeLists.txt",
               "docs/DESIGN-SDL2W-PORT.md",
@@ -13232,12 +13232,12 @@
               {
                 "criterion": "Affine BG2 and affine sprites match the software reference within tolerance",
                 "passed": false,
-                "evidence": "Four added Direct3D 11 fixtures using the unit test's independent integer reference failed. The clipped BG2 differed by one pixel, the wrapped BG2 by 27, the normal affine sprite by one, and the double-size sprite by two. All four exceeded the ±1 channel tolerance."
+                "evidence": "Four added Direct3D 11 fixtures using the unit test's independent integer reference failed. The clipped BG2 differed by one pixel, the wrapped BG2 by 27, the normal affine sprite by one, and the double-size sprite by two. All four exceeded the \u00b11 channel tolerance."
               },
               {
                 "criterion": "Widescreen scenarios pass without side-bar brightness pops",
                 "passed": false,
-                "evidence": "wide-title-menu and wide-chapter-intro passed both sweeps. In eu-class-reel-wide, FE8_WIDE_TRACE recorded side-bar luma dropping from 255 to 85 in one frame at 1126→1127 and 8186→8187 while the native picture stayed at 248. The same transitions reproduced with FE8_GPU=0."
+                "evidence": "wide-title-menu and wide-chapter-intro passed both sweeps. In eu-class-reel-wide, FE8_WIDE_TRACE recorded side-bar luma dropping from 255 to 85 in one frame at 1126\u21921127 and 8186\u21928187 while the native picture stayed at 248. The same transitions reproduced with FE8_GPU=0."
               },
               {
                 "criterion": "Fixed addresses, platform parity, save states, and repository scope are preserved",
@@ -13249,7 +13249,7 @@
               {
                 "severity": "major",
                 "file": "port/gpu/gpu_render.cpp:430",
-                "description": "The affine quad path produces out-of-tolerance pixels for valid near-singular matrices that pass its current geometry checks. With the existing test fixture, clipped 128px BG2 using [[2405,819],[2380,816]] and reference (-158314,-181803) differs at (66,37). Wrapped 512px BG2 using [[2208,1762],[-52,-19]] and reference (189608,136657) differs at 27 pixels. For a 16×16 sprite at (100,60), [[1982,-598],[3450,-1042]] fails in normal mode and [[3057,-1753],[3860,-2214]] fails in double-size mode. Matrix and reference values are raw fixed-point values.",
+                "description": "The affine quad path produces out-of-tolerance pixels for valid near-singular matrices that pass its current geometry checks. With the existing test fixture, clipped 128px BG2 using [[2405,819],[2380,816]] and reference (-158314,-181803) differs at (66,37). Wrapped 512px BG2 using [[2208,1762],[-52,-19]] and reference (189608,136657) differs at 27 pixels. For a 16\u00d716 sprite at (100,60), [[1982,-598],[3450,-1042]] fails in normal mode and [[3057,-1753],[3860,-2214]] fails in double-size mode. Matrix and reference values are raw fixed-point values.",
                 "required_fix": "Make quad sampling reliable for these transforms or route numerically unsafe quads through the existing exact integer texel draw path. Add all four cases to gpu_render_test and require them to pass at the existing tolerance without changing the software PPU."
               },
               {
@@ -13352,7 +13352,7 @@
               {
                 "criterion": "Widescreen title and chapter intro pass, and side-bar brightness stays continuous in FE8_WIDE_TRACE sweeps.",
                 "passed": false,
-                "evidence": "wide-title-menu and wide-chapter-intro passed in both sweeps. In both eu-class-reel-wide traces, side-bar luma dropped from 255 to 85 at frames 1126–1127 and 8186–8187 while native picture luma stayed at 248."
+                "evidence": "wide-title-menu and wide-chapter-intro passed in both sweeps. In both eu-class-reel-wide traces, side-bar luma dropped from 255 to 85 at frames 1126\u20131127 and 8186\u20138187 while native picture luma stayed at 248."
               },
               {
                 "criterion": "Fixed addresses, platform plumbing, save states, and renderer restrictions are preserved.",
@@ -13679,8 +13679,8 @@
               {
                 "severity": "major",
                 "file": "port/gpu/gpu.c:463",
-                "description": "Gpu_BlendMask clears belowId when the backdrop supplies the top pixel. When the backdrop is both an alpha first and second target, the software PPU blends it with itself. The new render-target path approximates that blend while the mask applies the ±1 tolerance. On Direct3D 11 the first failing pixel was FF2D7A2D versus reference FF287828. The new fixture helper applies ±10 to the entire scene when effects or OBJ are enabled, which hides this failure.",
-                "required_fix": "Model backdrop self-blending in the oracle mask and add a regression with transparent BG pixels that forces the render-target path. Use the production per-pixel tolerance in the fixture and keep ±1 on unaffected pixels."
+                "description": "Gpu_BlendMask clears belowId when the backdrop supplies the top pixel. When the backdrop is both an alpha first and second target, the software PPU blends it with itself. The new render-target path approximates that blend while the mask applies the \u00b11 tolerance. On Direct3D 11 the first failing pixel was FF2D7A2D versus reference FF287828. The new fixture helper applies \u00b110 to the entire scene when effects or OBJ are enabled, which hides this failure.",
+                "required_fix": "Model backdrop self-blending in the oracle mask and add a regression with transparent BG pixels that forces the render-target path. Use the production per-pixel tolerance in the fixture and keep \u00b11 on unaffected pixels."
               },
               {
                 "severity": "major",
@@ -13711,7 +13711,7 @@
             "exit_code": 0,
             "duration_sec": 215.3,
             "status": "DONE",
-            "summary": "Fixed the reviewer's findings.\n1. Gpu_BlendMask now treats a backdrop top pixel as blending with itself, so the mask relaxes the tolerance there. The exact-scene fixture now takes its per-pixel tolerance from the production Gpu_BlendMask (GPU_TOLERANCE_BLEND inside the mask, GPU_TOLERANCE elsewhere) instead of ±10 on the whole scene. I added a backdrop self-blend scene (BLDCNT 0x2061, BLDALPHA 0x0405, BG1 transparent cells). It passes on both SDL's software renderer and Direct3D 11.\n2. The mask texture's colour modulation is reset to neutral on every exit of the backdrop/flat-colour contribution, and again before each recipe. A failed draw can no longer tint the cached mask. I did not add a fault-injection test, because there is no hook to make an SDL call fail on demand.\n3. The design doc's feature table is updated for the new render-target path, and the 300,538 comparison total is labelled historical.\n\nAll three builds are warning-free and both GPU unit tests pass. The oracle smoke set (build-windows-harness, --starter) passes with 0 mismatches, and the headless starter set passes. FE8_GPU_BREAK=1 fails as required. The full sweeps and the FE8_WIDE_TRACE side-bar check are left to the reviewer. Fallback counts: the smoke scenarios were 100% GPU. Per attempt 1, the only remaining fallbacks are obj_window in gpu-promotion and eu-class-reel.",
+            "summary": "Fixed the reviewer's findings.\n1. Gpu_BlendMask now treats a backdrop top pixel as blending with itself, so the mask relaxes the tolerance there. The exact-scene fixture now takes its per-pixel tolerance from the production Gpu_BlendMask (GPU_TOLERANCE_BLEND inside the mask, GPU_TOLERANCE elsewhere) instead of \u00b110 on the whole scene. I added a backdrop self-blend scene (BLDCNT 0x2061, BLDALPHA 0x0405, BG1 transparent cells). It passes on both SDL's software renderer and Direct3D 11.\n2. The mask texture's colour modulation is reset to neutral on every exit of the backdrop/flat-colour contribution, and again before each recipe. A failed draw can no longer tint the cached mask. I did not add a fault-injection test, because there is no hook to make an SDL call fail on demand.\n3. The design doc's feature table is updated for the new render-target path, and the 300,538 comparison total is labelled historical.\n\nAll three builds are warning-free and both GPU unit tests pass. The oracle smoke set (build-windows-harness, --starter) passes with 0 mismatches, and the headless starter set passes. FE8_GPU_BREAK=1 fails as required. The full sweeps and the FE8_WIDE_TRACE side-bar check are left to the reviewer. Fallback counts: the smoke scenarios were 100% GPU. Per attempt 1, the only remaining fallbacks are obj_window in gpu-promotion and eu-class-reel.",
             "files_changed": [
               "port/gpu/gpu.c",
               "port/gpu/gpu.h",
@@ -14059,7 +14059,7 @@
               {
                 "description": "Three literal '?' characters appear in docs/DESIGN-SDL2W-PORT.md where an apostrophe and plus-minus signs were intended ('block?s' on line 212, '?1' on line 532, '?10' on line 533).",
                 "file": "docs/DESIGN-SDL2W-PORT.md",
-                "required_fix": "Replace 'block?s' with \"block's\" and '?1'/'?10' with '+/-1'/'+/-10' (or UTF-8 '±1'/'±10') in a future doc cleanup.",
+                "required_fix": "Replace 'block?s' with \"block's\" and '?1'/'?10' with '+/-1'/'+/-10' (or UTF-8 '\u00b11'/'\u00b110') in a future doc cleanup.",
                 "severity": "minor"
               }
             ],
@@ -14090,6 +14090,116 @@
       ],
       "blocked_reason": null,
       "total_duration_sec": 1696.03
+    },
+    {
+      "id": "V11-01",
+      "phase": "Phase 11: PS Vita port on sdl2w + GPU renderer (design phase 7)",
+      "status": "pending",
+      "attempts": 0,
+      "max_attempts": 2,
+      "depends_on": [
+        "R10-04"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "competent",
+        "rationale": "Sol 6.2 implements (codex runner); Neon Medium reviews (agy runner)."
+      },
+      "title": "Vita build foundation on sdl2w: CMake presets, bmin/sdl2w/ImGui VitaSDK build, platform glue and VPK packaging",
+      "description": "Read docs/DESIGN-SDL2W-PORT.md (section 5, section 7, phase 7) and packaging/vita/README.md first. Model the Vita CMake presets and VitaSDK SDL2 linking on C:/progs/vortexxe/CMakePresets.json and C:/progs/vortexxe/CMakeLists.txt (read-only). 1) Add 'vita' (FE8_VITA_TEST=OFF, binaryDir build-vita-eu) and 'vita-test' (FE8_VITA_TEST=ON, binaryDir build-vita-test-eu) configure presets in CMakePresets.json using C:/progs/vitasdk/share/vita.toolchain.cmake, Ninja, FE8_HOST=vita, FE8_REGION=eu, FE8_SDL2W_DIR=C:/progs/sdl2w, FE8_BMIN_DIR=C:/progs/bmin-e60f65b. 2) Re-enable FE8_HOST=vita (and VITA toolchain) in CMakeLists.txt on the shared sdl2w frontend (host_sdl2w.cpp, menu.cpp, config.c, gpu_render.cpp) plus port/src/save_writer.c, fe8_bmin, fe8_sdl2w, and fe8_imgui. Keep the Vita section-relative memory model (gen_abs_symbols.py --vita, -fdata-sections, -fno-toplevel-reorder, -T packaging/vita/fe8_vita.ld), link VitaSDK SDL2/SDL2_image/SDL2_ttf/SDL2_mixer/SDL2_gfx and Sce* stubs, and build fe8_vita.self (UNSAFE, NO MEMSIZE flag!) + fe8.vpk (TITLE_ID FE8GMEU01 / FE8GMUS01, LiveArea art from packaging/vita/sce_sys/) + fe8_vita.stamp via packaging/vita/stamp.cmake. 3) Never edit C:/progs/sdl2w or C:/progs/bmin-e60f65b. If either fails to compile under VitaSDK GCC 15.2.0, stop and return BLOCKED with exact compiler errors. 4) Add Vita platform glue (#ifdef FE8_VITA) in port/src/host_sdl2w.cpp, port/src/menu.cpp, and port/src/config.c: ux0:data/super-sacred-stones/ data directory, 960x544 fullscreen output, 444 MHz clock boost (scePowerSetArmClockFrequency/Bus/Gpu/GpuXbar), async save_writer.c with .tmp/.bak recovery, bounded background log writer (fe8_eu.log/.old), friendly missing-ROM screen, L+R+SELECT menu combo, L+R+Up/Down save-state combos, rumble no-op, and hiding desktop-only Fullscreen/rumble UI items. Keep the desktop sdl2w host, GPU renderer, and side-bar behaviour completely unchanged. 5) Do not run Vita3K or physical hardware yet (that is V11-02 and V11-03). Toolchains: VitaSDK at C:/progs/vitasdk; desktop UCRT64 at C:/progs/msys2/ucrt64/bin. Use --jobs 10 for desktop harness checks and run game processes only in scenario mode on the hidden desktop.",
+      "acceptance_criteria": [
+        "cmake --preset vita && cmake --build build-vita-eu and cmake --preset vita-test && cmake --build build-vita-test-eu both succeed cleanly and produce fe8.vpk and fe8_vita.stamp",
+        "All four link-layout checks in packaging/vita/README.md (section bounds, ordered banim sheet buffers, representative game globals, newlib/port state outside game bounds) pass on build-vita-eu/fe8_vita",
+        "vita_create_self uses UNSAFE and does NOT pass MEMSIZE",
+        "Desktop builds (build-windows, build-windows-harness, build-headless-eu) remain warning-free",
+        "build-headless-eu/fe8_gpu_test.exe, build-windows-harness/fe8_gpu_render_test.exe, and --starter --jobs 10 on both --target sdl --oracle and --target headless pass with 0 regressions",
+        "No edits were made outside this repository (bmin and sdl2w untouched)"
+      ],
+      "files_expected": [
+        "CMakeLists.txt",
+        "CMakePresets.json",
+        "port/src/host_sdl2w.cpp",
+        "port/src/menu.cpp",
+        "port/src/config.c"
+      ],
+      "history": [],
+      "verification_commands": [
+        "cmake --preset vita && cmake --build build-vita-eu",
+        "cmake --preset vita-test && cmake --build build-vita-test-eu",
+        "cmake --build build-windows && cmake --build build-windows-harness && cmake --build build-headless-eu",
+        "build-headless-eu/fe8_gpu_test.exe",
+        "python tools/port/test_harness.py --target sdl --oracle --starter --jobs 10 --exe build-windows-harness/fe8.exe",
+        "python tools/port/test_harness.py --target headless --starter --jobs 10 --exe build-headless-eu/fe8_headless.exe"
+      ]
+    },
+    {
+      "id": "V11-02",
+      "phase": "Phase 11: PS Vita port on sdl2w + GPU renderer (design phase 7)",
+      "status": "pending",
+      "attempts": 0,
+      "max_attempts": 2,
+      "depends_on": [
+        "V11-01"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "competent",
+        "rationale": "Sol 6.2 implements (codex runner); Neon Medium reviews (agy runner)."
+      },
+      "title": "Vita harness hooks (FE8_VITA_TEST) and Vita3K parity verification (--target vita3k)",
+      "description": "Read packaging/vita/README.md and tools/port/test_harness.py. 1) Wire up the FE8_VITA_TEST harness hooks in port/src/host_sdl2w.cpp so the sdl2w Vita test VPK supports the full Vita harness contract: ux0:data/super-sacred-stones/test/run/ scenario loading, dump_screen writing NAME.frame.ppm (284x160/game frame) and NAME.ppm (960x544 readback), realtime.txt paced mode, realsaves.txt real-SRAM mode, logstress.txt 4-thread log stress test, and the perf window / perf stages / perf slow frame / perf dry frame log lines. Release builds (FE8_VITA_TEST=OFF) must compile all test/perf/dump hooks out. 2) Update tools/port/test_harness.py where needed (e.g. default --reference-exe pointing to build-windows-harness/fe8.exe instead of the removed build-sdl-harness/fe8.exe) so --target vita3k and --target vita-hw work cleanly with the sdl2w GPU renderer VPK. 3) Run all Vita scenarios on --target vita3k --install-vpk --vpk build-vita-test-eu/fe8.vpk --jobs 1 on the hidden desktop: vita-suspend-prologue, vita-resume-prologue, vita-animated-battle, vita-map-animation-battle, vita-display-panel, vita-display-threat, vita-display-danger, vita-display-parity, sdl-display-menu, sdl-menu-parity, and savestate-combo. 4) Fix any Vita3K/Vita rendering, input, audio, save, or memory issues uncovered so every scenario passes with 100% GPU frames and desktop reference parity. Do not touch physical Vita hardware yet (that is V11-03). Keep desktop/headless builds and --starter --jobs 10 green.",
+      "acceptance_criteria": [
+        "Both build-vita-eu (release) and build-vita-test-eu (test) build cleanly and pass the packaging/vita/README.md link-layout checks",
+        "All 11 Vita/SDL parity scenarios pass on --target vita3k --install-vpk --vpk build-vita-test-eu/fe8.vpk --jobs 1 with 100% GPU frames and desktop reference pixel parity",
+        "Release VPK (FE8_VITA_TEST=OFF) compiles out all test/harness/perf hooks",
+        "Desktop builds (build-windows, build-windows-harness, build-headless-eu) remain warning-free and --starter --jobs 10 passes on both --target sdl --oracle and --target headless"
+      ],
+      "files_expected": [
+        "port/src/host_sdl2w.cpp",
+        "tools/port/test_harness.py"
+      ],
+      "history": [],
+      "verification_commands": [
+        "cmake --build build-vita-eu && cmake --build build-vita-test-eu",
+        "python tools/port/test_harness.py --target vita3k --install-vpk --vpk build-vita-test-eu/fe8.vpk --jobs 1 --scenario tools/port/scenarios/vita-suspend-prologue.json --scenario tools/port/scenarios/vita-resume-prologue.json --scenario tools/port/scenarios/vita-animated-battle.json --scenario tools/port/scenarios/vita-map-animation-battle.json --scenario tools/port/scenarios/vita-display-panel.json --scenario tools/port/scenarios/vita-display-threat.json --scenario tools/port/scenarios/vita-display-danger.json --scenario tools/port/scenarios/vita-display-parity.json --scenario tools/port/scenarios/sdl-display-menu.json --scenario tools/port/scenarios/sdl-menu-parity.json --scenario tools/port/scenarios/savestate-combo.json",
+        "cmake --build build-windows && cmake --build build-windows-harness && cmake --build build-headless-eu",
+        "python tools/port/test_harness.py --target sdl --oracle --starter --jobs 10 --exe build-windows-harness/fe8.exe"
+      ]
+    },
+    {
+      "id": "V11-03",
+      "phase": "Phase 11: PS Vita port on sdl2w + GPU renderer (design phase 7)",
+      "status": "pending",
+      "attempts": 0,
+      "max_attempts": 2,
+      "depends_on": [
+        "V11-02"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "competent",
+        "rationale": "Sol 6.2 implements (codex runner); Neon Medium reviews (agy runner)."
+      },
+      "title": "Physical PS Vita hardware verification and first GPU performance measurement (--target vita-hw)",
+      "description": "Read packaging/vita/README.md (Physical Vita hardware target section). 1) Probe the physical Vita with python tools/vita/deploy.py --check. If unreachable, stop and return BLOCKED asking the owner to wake the Vita on the home screen. 2) Freshly promote build-vita-test-eu/fe8.vpk with python tools/vita/deploy.py --force-install --vpk build-vita-test-eu/fe8.vpk. 3) Run the gameplay and display-parity suite on --target vita-hw (vita-suspend-prologue, vita-resume-prologue, vita-animated-battle, vita-map-animation-battle, vita-display-panel, vita-display-threat, vita-display-danger, vita-display-parity, sdl-display-menu, sdl-menu-parity, savestate-combo) and python tools/vita/check_log_stress.py --vpk build-vita-test-eu/fe8.vpk. Fix any hardware-only GXM/SceAudio/memory/input bugs found. 4) Measure real-time GPU renderer performance on hardware using --target vita-hw --vita-realtime with vita-suspend-prologue, vita-perf-map, vita-perf-battle-anim, vita-perf-battle-map, and vita-perf-save. Note: per docs/DESIGN-SDL2W-PORT.md phase 7, frame-rate optimization work (if needed) is a separate decision after this measurement \u2014 record the exact measured avg/worst frame times, per-stage breakdown (game, render, apu, present, input, wait), free memory (user/cdram/phycont), and audio underrun counts in docs/DESIGN-SDL2W-PORT.md and packaging/vita/README.md. 5) Update packaging/vita/README.md to reflect the new sdl2w + GPU renderer Vita port.",
+      "acceptance_criteria": [
+        "All 11 Vita gameplay and display-parity scenarios pass on --target vita-hw with 100% GPU frames and desktop reference pixel parity",
+        "tools/vita/check_log_stress.py passes on physical hardware",
+        "Paced --vita-realtime perf measurements (map, battle-anim, battle-map, save) are collected on physical hardware and documented with per-stage timing breakdown in docs/DESIGN-SDL2W-PORT.md and packaging/vita/README.md",
+        "packaging/vita/README.md status note is updated to reflect the active sdl2w + GPU renderer Vita build"
+      ],
+      "files_expected": [
+        "docs/DESIGN-SDL2W-PORT.md",
+        "packaging/vita/README.md"
+      ],
+      "history": [],
+      "verification_commands": [
+        "python tools/vita/deploy.py --check",
+        "python tools/vita/deploy.py --force-install --vpk build-vita-test-eu/fe8.vpk",
+        "python tools/port/test_harness.py --target vita-hw --vpk build-vita-test-eu/fe8.vpk --scenario tools/port/scenarios/vita-suspend-prologue.json --scenario tools/port/scenarios/vita-resume-prologue.json --scenario tools/port/scenarios/vita-animated-battle.json --scenario tools/port/scenarios/vita-map-animation-battle.json --scenario tools/port/scenarios/vita-display-panel.json --scenario tools/port/scenarios/vita-display-threat.json --scenario tools/port/scenarios/vita-display-danger.json --scenario tools/port/scenarios/vita-display-parity.json --scenario tools/port/scenarios/sdl-display-menu.json --scenario tools/port/scenarios/sdl-menu-parity.json --scenario tools/port/scenarios/savestate-combo.json",
+        "python tools/vita/check_log_stress.py --vpk build-vita-test-eu/fe8.vpk",
+        "python tools/port/test_harness.py --target vita-hw --vita-realtime --vpk build-vita-test-eu/fe8.vpk --scenario tools/port/scenarios/vita-suspend-prologue.json --scenario tools/port/scenarios/vita-perf-map.json --scenario tools/port/scenarios/vita-perf-battle-anim.json --scenario tools/port/scenarios/vita-perf-battle-map.json --scenario tools/port/scenarios/vita-perf-save.json"
+      ]
     }
   ]
 }
