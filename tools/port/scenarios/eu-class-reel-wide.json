@@ -51,6 +51,30 @@
       "frames": 3
     },
     {
+      "id": "white-fade-peak",
+      "at": {
+        "frame": 1126
+      },
+      "op": "dump_ppm",
+      "name": "white-fade-peak"
+    },
+    {
+      "id": "white-fade-handoff",
+      "at": {
+        "frame": 1127
+      },
+      "op": "dump_ppm",
+      "name": "white-fade-handoff"
+    },
+    {
+      "id": "white-fade-settled",
+      "at": {
+        "frame": 1134
+      },
+      "op": "dump_ppm",
+      "name": "white-fade-settled"
+    },
+    {
       "id": "dump-4300",
       "at": {
         "frame": 4300
@@ -158,6 +182,14 @@
       },
       "op": "stop"
     }
+  ],
+  "assertions": [
+    {"id": "white-fade-peak-pixels", "kind": "ppm", "name": "white-fade-peak", "width": 284, "height": 160,
+     "sha256": "5b4f3fc7e3fa0fb7d9e36be5d63e97ef8cc5ed86a2025b2796fac0d8b734e1b7"},
+    {"id": "white-fade-handoff-pixels", "kind": "ppm", "name": "white-fade-handoff", "width": 284, "height": 160,
+     "sha256": "720e1da18ad513d481575935a849eca16ac9790db935ceaa109f85655c4ba517"},
+    {"id": "white-fade-settled-pixels", "kind": "ppm", "name": "white-fade-settled", "width": 284, "height": 160,
+     "sha256": "fa74f54f9cbafdac9d6e17aff716e9829ea3a347e764f4e1729aa2a8122f520a"}
   ],
   "settings": {
     "game": {
