@@ -282,10 +282,11 @@ static const uint32_t* RenderNative(bool overlay)
 //   - during the chapter-start animation (chapter number and name) there are
 //     no bars: they fade out and come back with the scene that follows.
 // Every change is rate-limited, so the bars never pop. Brighten fades (to
-// white) are applied exactly on top.
+// white) are applied on top, easing across abrupt changes to the effect.
 enum {
     LEVEL_FULL = 256,
     LEVEL_STEP = 32,    // max change per frame (a full fade over 8+ frames)
+    WHITE_STEP = 2,     // max change per frame in the white overlay (0..16)
     CUT_DELTA = 24,     // a one-frame change of the palette brightness this large is a cut
     DARK_MEAN = 2,      // a picture (or palette) this dark counts as black
     DIM_MEAN = 16,      // the bars do not brighten over a picture this dim
@@ -293,6 +294,7 @@ enum {
     CUT_BLDY = 4,       // a one-frame change of BLDY this large is a cut
 };
 static int sLevel;             // 0 .. LEVEL_FULL; boot starts black like the picture
+static int sWhite;             // applied brighten coefficient, 0 .. 16
 static int sRefMean = 64;      // the settled palette brightness
 static int sPrevMean = -1;     // -1: no previous frame (start, reset)
 static int sStableRun;
@@ -323,6 +325,7 @@ static int PictureMean(const uint32_t* px, int pitch, int x0, int x1)
 // A reset (save state load) takes the next picture as it is.
 static void ResetSideLevel(void)
 {
+    sWhite = 0;
     sPrevMean = -1;
     sPrevBldy = -1;
     sHeld = false;
@@ -368,8 +371,16 @@ static void UpdateSideLevel(int pictureMean)
     const int mean = PaletteMean();
     const bool dark = mean <= DARK_MEAN;
     const int titleFade = Port_WideTitleExitFadeLevel();
+    const bool chapterIntro = Port_WideChapterIntroActive();
+    // The game can switch straight from full white to alpha blending.
+    // Carry the applied coefficient across that handoff and ease it to zero.
+    int white = fade == 2 && !chapterIntro && titleFade < 0 ? y : 0;
+    if (sPictureDim && white > sWhite)
+        white = sWhite;
+    sWhite = Clamp(white, sWhite - WHITE_STEP, sWhite + WHITE_STEP);
+
     int target = sLevel;
-    if (Port_WideChapterIntroActive()) {
+    if (chapterIntro) {
         target = 0;
         sHeld = false;
         sPrevBldy = -1;
@@ -449,9 +460,7 @@ static void UpdateSideLevel(int pictureMean)
 // [x0, x1) of the frame.
 static void ShadeSides(uint32_t* px, int pitch, int x0, int x1)
 {
-    int y;
-    const bool white = HardwareFade(&y) == 2;
-    if (x1 <= x0 || (sLevel >= LEVEL_FULL && !white))
+    if (x1 <= x0 || (sLevel >= LEVEL_FULL && !sWhite))
         return;
     for (int row = 0; row < GBA_SCREEN_HEIGHT; row++) {
         uint32_t* p = px + (size_t)row * pitch;
@@ -460,8 +469,7 @@ static void ShadeSides(uint32_t* px, int pitch, int x0, int x1)
             uint32_t out = 0xFF000000u;
             for (int sh = 0; sh < 24; sh += 8) {
                 int v = (int)((c >> sh) & 0xFF) * sLevel / LEVEL_FULL;
-                if (white)
-                    v += (255 - v) * y / 16;
+                v += (255 - v) * sWhite / 16;
                 out |= (uint32_t)v << sh;
             }
             p[x] = out;
@@ -552,13 +560,13 @@ const uint32_t* Port_WideRenderFrame(int* width)
         else
             side = -1;
         const int o = sLayout.nativeOrigin >= 0 ? sLayout.nativeOrigin : 0;
-        Port_Log("WIDE f=%llu b=%c lvl=%d eff=%d y=%d side=%d gba=%d origin=%d panel=%d left=%d pal=%d",
+        Port_Log("WIDE f=%llu b=%c lvl=%d eff=%d y=%d side=%d gba=%d origin=%d panel=%d left=%d pal=%d white=%d",
                  (unsigned long long)Port_FrameCount(), sBranch,
                  sLevel,
                  (Port_IoRead16(0x50) >> 6) & 3, Port_IoRead16(0x54) & 31, side,
                  MeanLuma(frame, w, o, o + GBA_SCREEN_WIDTH < w ? o + GBA_SCREEN_WIDTH : w),
                  sLayout.nativeOrigin, sLayout.panelWidth,
-                 sBranch == 'P' ? MeanLuma(frame, w, 0, o) : -1, sPrevMean);
+                 sBranch == 'P' ? MeanLuma(frame, w, 0, o) : -1, sPrevMean, sWhite);
     }
     return frame;
 }
