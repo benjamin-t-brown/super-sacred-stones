@@ -719,6 +719,83 @@ void CheckMidFrame(SDL_Renderer* r)
 
 #include "../../port/gpu/test_exact.inc"
 
+void CheckMosaicAndObjWindow(SDL_Renderer* r)
+{
+    for (int variant = 0; variant < 4; variant++) {
+        const bool window = (variant & 1) != 0, affine = (variant & 2) != 0;
+        uint8_t io[0x400] = {};
+        memset(sVram, 0, sizeof(sVram));
+        memset(sPalette, 0, sizeof(sPalette));
+        memset(sOam, 0, sizeof(sOam));
+        for (int i = 0; i < 128; i++)
+            Put16(sOam, i * 8, 0x0200);
+
+        const uint16_t colors[] = { 0, 0x001F, 0x03E0, 0x7C00 };
+        for (int i = 1; i < 4; i++)
+            Put16(sPalette, 2 * i, colors[i]);
+        Put16(sPalette, 0x202, colors[3]);
+        const auto bgIndex = [](int x, int y) { return (x + y) % 3 + 1; };
+        for (int y = 0; y < 8; y++)
+            for (int x = 0; x < 8; x += 2)
+                sVram[4 * y + x / 2] = (uint8_t)(bgIndex(x, y) | (bgIndex(x + 1, y) << 4));
+
+        // An OBJ with alternating solid and transparent texels. Vertical and
+        // horizontal snap both cross its leading edge. The affine variant
+        // uses a horizontal reflection, as does the regular variant's flip.
+        for (int y = 0; y < 8; y++)
+            for (int col = 0; col < 4; col++)
+                sVram[0x10000 + 4 * y + col] = (y & 1) ? 0x01 : 0x10;
+        Put16(sOam, 0, (uint16_t)(2 | 0x1000 | (window ? 0x0800 : 0) | (affine ? 0x0100 : 0)));
+        Put16(sOam, 2, (uint16_t)(2 | (affine ? 0 : 0x1000)));
+        Put16(sOam, 6, 0xFF00); // PA = -256
+        Put16(sOam, 30, 0x0100); // PD = 256
+
+        Put16(io, 0, (uint16_t)(0x1100 | (window ? 0xE000 : 0)));
+        Put16(io, 8, 0x0840);
+        Put16(io, 0x10, 254);
+        Put16(io, 0x12, 7);
+        // WIN0 hides BG0 even inside WIN1 and the OBJ window. WIN1 shows BG0
+        // even through the holes in the OBJ window. Outside hides everything.
+        Put16(io, 0x40, 0x0507);
+        Put16(io, 0x42, 0x060C);
+        Put16(io, 0x44, 0x0009);
+        Put16(io, 0x46, 0x0008);
+        Put16(io, 0x48, 0x0100);
+        Put16(io, 0x4A, 0x0100);
+        for (int y = 0; y < GPU_LINES; y++) {
+            // Change the BG mosaic width in the middle of its vertical block.
+            Put16(io, 0x4C, (uint16_t)(y < 5 ? 0x2224 : 0x2223));
+            SnapLine(y, io, sPalette);
+        }
+        Gpu_SnapshotEnd(sVram, sPalette, sOam);
+        static GpuPlan plan;
+        CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan) && plan.bandCount == 2);
+        std::vector<uint32_t> px;
+        int width = 0;
+        if (!gpu::Draw(r, 240, 0, *Gpu_Snapshot(), plan, false, nullptr) ||
+            !gpu::ReadBack(r, &px, &width) || width != 240) {
+            printf("FAIL mosaic/window variant %d: %s\n", variant, SDL_GetError());
+            sFailures++;
+            continue;
+        }
+        int bad = 0;
+        for (int y = 0; y < GPU_LINES; y++) {
+            for (int x = 0; x < width; x++) {
+                const int bx = x - x % 3 - 2, by = y - y % 3 - 2;
+                const int tx = (affine ? 8 : 7) - bx;
+                const bool obj = x < 10 && y < 10 && bx >= 0 && by >= 0 && tx < 8 && ((tx ^ by) & 1);
+                const bool win0 = y < 9 && x >= 5 && x < 7, win1 = y < 8 && x >= 6 && x < 12;
+                const int mh = y < 5 ? 5 : 4;
+                const int color = obj && !window ? 3 : (!window || (!win0 && (win1 || obj)))
+                                      ? bgIndex((x - x % mh + 254) & 7, (y - y % 3 + 7) & 7) : 0;
+                if (px[(size_t)y * width + x] != Gpu_Rgb555ToAbgr(colors[color]) && bad++ == 0)
+                    printf("  mosaic/window variant %d: first difference at %d,%d\n", variant, x, y);
+            }
+        }
+        CHECK(bad == 0);
+    }
+}
+
 int main()
 {
     SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
@@ -940,6 +1017,7 @@ int main()
         printf("colour-effect tests on the %s renderer\n", info.name);
         CheckExactEffects(hw);
     }
+    CheckMosaicAndObjWindow(hw);
     CheckAffineBg(hw);
     CheckAffineSprites(hw);
     gpu::Shutdown();

@@ -59,17 +59,18 @@ typedef struct {
     // Sprites the host tints (the threat indicators' effective-weapon highlight):
     // the PPU swaps their palette for a tinted one, so the GPU must too.
     bool objTint[128];
+    int objMosaicOrigin; // offset of the native viewport in a wide map render
 } GpuSnapshot;
 
-// Why a frame stays on the software picture (the first reason found).
+// Frame diagnostics. Historical fallback names remain in harness reports.
 enum {
     GPU_FB_NONE,
-    GPU_FB_NO_SNAPSHOT,     // no scanned frame (forced blank before the scan)
-    GPU_FB_CPU_COMPOSED,    // host overlays (unit panel, pillars, battle readout)
+    GPU_FB_NO_SNAPSHOT,     // no scanned frame
+    GPU_FB_CPU_COMPOSED,    // invalid overlay layout
     GPU_FB_FORCED_BLANK,
     GPU_FB_OBJ_WINDOW,
     GPU_FB_BG_MOSAIC,
-    GPU_FB_SPRITE_MODE,     // OBJ-window or mosaic sprite
+    GPU_FB_SPRITE_MODE,
     GPU_FB_RENDERER,        // an SDL call failed
     GPU_FB_COUNT,
 };
@@ -80,7 +81,6 @@ typedef struct {
     int bandCount;
     GpuBand band[GPU_MAX_BANDS];
     uint32_t backdrop[GPU_MAX_BANDS]; // ABGR8888 backdrop colour of each band
-    bool supported[GPU_MAX_BANDS];
     bool allSupported; // every band is drawn by the GPU path
     int reason;        // GPU_FB_*: why not (the first band that is not supported)
     int tolerance;     // the oracle's per-channel tolerance outside colour-effect pixels (GPU_TOLERANCE)
@@ -100,7 +100,7 @@ typedef struct {
     uint64_t bands, multiBandFrames;
     int maxBands;
     uint64_t oracleFrames, oracleMismatches;
-    uint64_t oracleFallbackFrames; // of oracleFrames: software frames sent through the target (exact check)
+    uint64_t oracleFallbackFrames; // of oracleFrames: historical report field, always zero
     uint64_t fallbackReason[GPU_FB_COUNT]; // fallback frames by reason
     // Text BG layer caches (R9-02): a layer check happens once per layer and
     // frame; it is a hit when no tile had to be converted again.
@@ -114,6 +114,7 @@ void Gpu_SnapshotSetEnabled(bool enabled);
 bool Gpu_SnapshotEnabled(void);
 void Gpu_SnapshotBegin(const uint8_t *io);
 void Gpu_SnapshotLine(int line, const uint8_t *io, const uint8_t *palette);
+void Gpu_SnapshotObjMosaicOrigin(int origin);
 void Gpu_SnapshotObjTint(const bool *tinted); // 128 entries, this frame
 void Gpu_SnapshotEnd(const uint8_t *vram, const uint8_t *palette, const uint8_t *oam);
 const GpuSnapshot *Gpu_Snapshot(void);
@@ -121,18 +122,8 @@ const GpuSnapshot *Gpu_Snapshot(void);
 // ---- bands and classifier ---------------------------------------------------
 // Groups consecutive lines with identical registers; returns the band count.
 int Gpu_BuildBands(const GpuLineRegs *lines, int lineCount, GpuBand *out, int maxBands);
-// True when the GPU path may draw this band: the backdrop colour alone, or
-// text BGs and (mode 1/2) the affine BG2, plus (Gpu_PlanFrame) regular, affine and
-// semi-transparent sprites, WIN0/WIN1 and colour effects (no OBJ-window
-// sprites, no OBJ window, no mosaic). The effect itself is checked by the renderer,
-// per window region (the exact path draws what the layered passes cannot). Fills
-// `*backdropAbgr`.
-bool Gpu_ClassifyBand(const GpuBand *band, uint32_t *backdropAbgr);
-// Builds and classifies the bands of the snapshot. `overlay` is true when CPU
-// overlays (unit panel, arrows, badges, battle stats) are in the software
-// frame: those frames stay on the software path until the overlay texture
-// exists. Returns plan->allSupported.
-bool Gpu_PlanFrame(const GpuSnapshot *snapshot, bool overlay, GpuPlan *plan);
+// Builds the bands. Missing snapshots and invalid output layouts fail planning.
+bool Gpu_PlanFrame(const GpuSnapshot *snapshot, bool invalidLayout, GpuPlan *plan);
 uint32_t Gpu_Rgb555ToAbgr(uint16_t color);
 
 // ---- oracle ---------------------------------------------------------------
@@ -161,7 +152,7 @@ void Gpu_CompareFramesMasked(const uint32_t *software, const uint32_t *gpu, int 
 // ---- statistics ------------------------------------------------------------
 // `reason`: why a frame the plan supports was still not drawn (GPU_FB_*).
 void Gpu_StatsFrame(const GpuPlan *plan, bool gpuRendered, int drawReason);
-void Gpu_StatsOracle(bool mismatch, bool fallbackCheck);
+void Gpu_StatsOracle(bool mismatch);
 void Gpu_StatsBgLayer(int cells, int converted, int uploads);
 const GpuStats *Gpu_Stats(void);
 

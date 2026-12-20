@@ -131,7 +131,6 @@ typedef struct PortConfig {
     int filter; // PORT_FILTER_*
     bool syncToDisplay; // game speed locked to the refresh rate (port_pacing.h)
     bool frameBlend;    // mix the last two frames on 90/144 Hz... screens
-    bool gpuRenderer;   // draw the GBA picture on the GPU (port/gpu); on by default; false uses the software picture
     int widescreen; // PORT_WIDE_*
     bool widescreenUnitPanel;
     bool engageIndicators;

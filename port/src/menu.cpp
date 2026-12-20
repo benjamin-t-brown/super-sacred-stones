@@ -370,9 +370,6 @@ void PageVideo()
     changed |= ImGui::Checkbox("Threat indicators", &cfg.engageIndicators);
     changed |= ImGui::Checkbox("Map battle stats", &cfg.mapBattleStats);
     Hint("Shows HP, Hit, Mt and Crt during map-only fights, whatever the battle animation setting.");
-    changed |= ImGui::Checkbox("GPU renderer", &cfg.gpuRenderer);
-    Hint("Draws the game picture with the graphics card. Turn it off to use the software picture "
-         "(the reference); a frame the GPU path can't draw yet is drawn in software anyway.");
     changed |= ImGui::Checkbox("Vertical sync (VSync)", &cfg.vsync);
     Hint("VSync stops tearing, but can add a little latency.");
 

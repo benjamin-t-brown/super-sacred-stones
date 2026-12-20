@@ -28,7 +28,13 @@ void Gpu_SnapshotBegin(const uint8_t *io)
     sSnapshot.frameRefY = (uint32_t)io[0x2C] | ((uint32_t)io[0x2D] << 8) | ((uint32_t)io[0x2E] << 16) | ((uint32_t)io[0x2F] << 24);
     sSnapshot.valid = false;
     sSnapshot.linesSeen = 0;
+    sSnapshot.objMosaicOrigin = 0;
     memset(sSnapshot.objTint, 0, sizeof(sSnapshot.objTint));
+}
+
+void Gpu_SnapshotObjMosaicOrigin(int origin)
+{
+    sSnapshot.objMosaicOrigin = origin;
 }
 
 void Gpu_SnapshotObjTint(const bool *tinted)
@@ -53,7 +59,7 @@ void Gpu_SnapshotEnd(const uint8_t *vram, const uint8_t *palette, const uint8_t 
     memcpy(sSnapshot.vram, vram, GPU_VRAM_BYTES);
     memcpy(sSnapshot.palette, palette, GPU_PALETTE_BYTES);
     memcpy(sSnapshot.oam, oam, GPU_OAM_BYTES);
-    // A frame the PPU did not scan (forced blank) has no per-line records.
+    // A complete snapshot also has line records for forced blank.
     sSnapshot.valid = sSnapshot.linesSeen == GPU_LINES;
 }
 
@@ -101,79 +107,6 @@ const char *Gpu_FallbackName(int reason)
     return reason >= 0 && reason < GPU_FB_COUNT ? names[reason] : "unknown";
 }
 
-// The sprites of a band must be regular or semi-transparent ones: no affine or
-// double-size, no OBJ-window mode, no mosaic. Only sprites that touch one
-// of the band's lines count.
-static bool ObjSupported(const GpuSnapshot *snapshot, const GpuBand *band)
-{
-    static const uint8_t heights[3][4] = { { 8, 16, 32, 64 }, { 8, 8, 16, 32 }, { 16, 32, 32, 64 } };
-    static const uint8_t widths[3][4] = { { 8, 16, 32, 64 }, { 16, 32, 32, 64 }, { 8, 8, 16, 32 } };
-    const uint16_t mosaic = Reg16(band, 0x4C);
-    const bool mosaicOn = ((mosaic >> 8) & 0xF) != 0 || ((mosaic >> 12) & 0xF) != 0;
-
-    for (int i = 0; i < 128; i++) {
-        const uint8_t *e = snapshot->oam + i * 8;
-        const uint16_t attr0 = (uint16_t)(e[0] | (e[1] << 8)), attr1 = (uint16_t)(e[2] | (e[3] << 8));
-        const bool affine = (attr0 & 0x100) != 0;
-        const int shape = (attr0 >> 14) & 3;
-
-        if (!affine && (attr0 & 0x200))
-            continue; // hidden
-        if (shape == 3)
-            continue; // prohibited: the software PPU skips it too
-        int h = heights[shape][(attr1 >> 14) & 3];
-        if (affine && (attr0 & 0x200))
-            h *= 2;
-        int w = widths[shape][(attr1 >> 14) & 3];
-        if (affine && (attr0 & 0x200))
-            w *= 2;
-        int y = attr0 & 0xFF;
-        if (y >= GPU_LINES)
-            y -= 256;
-        if (y >= band->first + band->count || y + h <= band->first)
-            continue;
-        int x = attr1 & 0x1FF;
-        if (x >= 240)
-            x -= 512;
-        if (x + w <= 0)
-            continue; // entirely off the left edge (x >= 240 wrapped negative above)
-        if (((attr0 >> 10) & 3) >= 2)
-            return false; // OBJ window (affine and semi-transparent sprites are drawn)
-        if (mosaicOn && (attr0 & 0x1000))
-            return false;
-    }
-    return true;
-}
-
-// GPU_FB_NONE when the GPU path draws this band, else why not.
-static int ClassifyBand(const GpuBand *band, uint32_t *backdropAbgr)
-{
-    enum { FORCED_BLANK = 1 << 7, BGS = 0xF << 8, OBJWIN = 1 << 15, LAYERS = 0x1F << 8 };
-    const uint16_t dispcnt = Reg16(band, 0);
-
-    if (dispcnt & FORCED_BLANK)
-        return GPU_FB_FORCED_BLANK;
-    if (dispcnt & LAYERS) {
-        // Text BGs, and in mode 1/2 the affine BG2 (the renderer draws it); no
-        // OBJ window and no BG mosaic. Sprites (checked against the OAM by
-        // Gpu_PlanFrame), the WIN0/WIN1 rectangles and the colour effects are
-        // drawn (gpu_render.cpp decides per window region whether the effect is
-        // one it can draw exactly).
-        if (dispcnt & OBJWIN)
-            return GPU_FB_OBJ_WINDOW;
-        for (int bg = 0; bg < 4; bg++)
-            if ((dispcnt & BGS & (0x100 << bg)) && (Reg16(band, 8 + bg * 2) & (1 << 6)))
-                return GPU_FB_BG_MOSAIC;
-    }
-    *backdropAbgr = Gpu_Rgb555ToAbgr(band->regs.backdrop);
-    return GPU_FB_NONE;
-}
-
-bool Gpu_ClassifyBand(const GpuBand *band, uint32_t *backdropAbgr)
-{
-    return ClassifyBand(band, backdropAbgr) == GPU_FB_NONE;
-}
-
 static int32_t SignExtend28(uint32_t v)
 {
     int32_t r = (int32_t)(v & 0x0FFFFFFFu);
@@ -186,7 +119,7 @@ static uint32_t LineReg32(const GpuLineRegs *l, int offset)
            ((uint32_t)l->io[offset + 3] << 24);
 }
 
-bool Gpu_PlanFrame(const GpuSnapshot *snapshot, bool overlay, GpuPlan *plan)
+bool Gpu_PlanFrame(const GpuSnapshot *snapshot, bool invalidLayout, GpuPlan *plan)
 {
     static GpuLineRegs lines[GPU_LINES];
 
@@ -218,8 +151,8 @@ bool Gpu_PlanFrame(const GpuSnapshot *snapshot, bool overlay, GpuPlan *plan)
         lines[y].backdrop = frameBackdrop;
     }
     plan->bandCount = Gpu_BuildBands(lines, GPU_LINES, plan->band, GPU_MAX_BANDS);
-    plan->allSupported = !overlay;
-    plan->reason = overlay ? GPU_FB_CPU_COMPOSED : GPU_FB_NONE;
+    plan->allSupported = !invalidLayout;
+    plan->reason = invalidLayout ? GPU_FB_CPU_COMPOSED : GPU_FB_NONE;
     if (plan->affine && (frameDispcnt & 0x400)) {
         int32_t refX = SignExtend28(snapshot->frameRefX);
         int32_t refY = SignExtend28(snapshot->frameRefY);
@@ -240,20 +173,14 @@ bool Gpu_PlanFrame(const GpuSnapshot *snapshot, bool overlay, GpuPlan *plan)
         }
     }
     for (int i = 0; i < plan->bandCount; i++) {
-        GpuBand *band = &plan->band[i];
-        int reason = ClassifyBand(band, &plan->backdrop[i]);
-        if (reason == GPU_FB_NONE && (Reg16(band, 0) & 0x1000) && !ObjSupported(snapshot, band))
-            reason = GPU_FB_SPRITE_MODE;
-        plan->supported[i] = reason == GPU_FB_NONE;
-        if (reason != GPU_FB_NONE && plan->reason == GPU_FB_NONE)
-            plan->reason = reason;
-        plan->allSupported = plan->allSupported && plan->supported[i];
+        const GpuBand *band = &plan->band[i];
+        plan->backdrop[i] = (Reg16(band, 0) & 0x80) ? 0xFFFFFFFFu : Gpu_Rgb555ToAbgr(band->regs.backdrop);
     }
     return plan->allSupported;
 }
 
 // Window flags (WININ/WINOUT bits) of pixel (x, y) in a band; 0x3F without windows.
-static uint16_t WindowFlags(const GpuBand *band, int x, int y)
+static uint16_t WindowFlags(const GpuBand *band, int x, int y, bool objWindow)
 {
     const uint16_t dispcnt = Reg16(band, 0);
     const bool win0 = (dispcnt & 0x2000) != 0, win1 = (dispcnt & 0x4000) != 0;
@@ -261,12 +188,17 @@ static uint16_t WindowFlags(const GpuBand *band, int x, int y)
     if (!(win0 || win1 || (dispcnt & 0x8000)))
         return 0x3F;
     const uint16_t winin = Reg16(band, 0x48);
-    uint16_t flags = Reg16(band, 0x4A);
+    uint16_t flags = Reg16(band, 0x4A) >> (objWindow ? 8 : 0);
     for (int w = 1; w >= 0; w--) { // WIN0 has priority over WIN1
         if (!(w ? win1 : win0))
             continue;
         const uint16_t h = Reg16(band, 0x40 + w * 2), v = Reg16(band, 0x44 + w * 2);
-        const int x1 = h >> 8, x2 = h & 0xFF, y1 = v >> 8, y2 = v & 0xFF;
+        const int x1 = h >> 8, y1 = v >> 8;
+        int x2 = h & 0xFF, y2 = v & 0xFF;
+        if (x2 > GPU_PICTURE_WIDTH)
+            x2 = GPU_PICTURE_WIDTH;
+        if (y2 > GPU_LINES)
+            y2 = GPU_LINES;
         const bool xin = x1 <= x2 ? (x >= x1 && x < x2) : (x >= x1 || x < x2);
         const bool yin = y1 <= y2 ? (y >= y1 && y < y2) : (y >= y1 || y < y2);
         if (xin && yin)
@@ -290,7 +222,7 @@ static bool SpriteOpaque(const GpuSnapshot *snapshot, uint16_t attr0, uint16_t a
     const int row = sy / 8, col = sx / 8;
     const int stride = (dispcnt & 0x40) ? tw * (eight ? 2 : 1) : 32;
     const int index = tile + row * stride + col * (eight ? 2 : 1);
-    const uint32_t base = 0x10000u + (uint32_t)(index & 0x3FF) * 32u;
+    const uint32_t base = 0x10000u + (uint32_t)index * 32u;
     const int px = sx & 7, py = sy & 7;
     uint32_t addr = eight ? base + (uint32_t)(py * 8 + px) : base + (uint32_t)(py * 4 + px / 2);
 
@@ -305,6 +237,9 @@ static bool SpriteOpaque(const GpuSnapshot *snapshot, uint16_t attr0, uint16_t a
 static bool BgOpaque(const GpuSnapshot *snapshot, const GpuBand *band, int bg, int x, int y)
 {
     const uint16_t cnt = Reg16(band, 0x08 + bg * 2);
+    const uint16_t mosaic = (cnt & 0x40) ? Reg16(band, 0x4C) : 0;
+    x -= x % ((mosaic & 15) + 1);
+    y -= y % (((mosaic >> 4) & 15) + 1);
     const int px = (x + (Reg16(band, 0x10 + bg * 4) & 0x1FF)) & ((cnt & 0x4000) ? 511 : 255);
     const int py = (y + (Reg16(band, 0x12 + bg * 4) & 0x1FF)) & ((cnt & 0x8000) ? 511 : 255);
     const int size = cnt >> 14;
@@ -378,11 +313,14 @@ int Gpu_BlendMask(const GpuSnapshot *snapshot, const GpuPlan *plan, uint8_t *mas
             evy = 16;
         const bool alphaOn = !(eva == 16 && evb == 0);
         const bool objOn = (dispcnt & 0x1000) != 0;
-        if (mode == 0 && !objOn)
+        const uint16_t mosaic = Reg16(band, 0x4C);
+        const int mh = ((mosaic >> 8) & 15) + 1, mv = ((mosaic >> 12) & 15) + 1;
+        if ((dispcnt & 0x80) || (mode == 0 && !objOn))
             continue;
 
         for (int y = band->first; y < band->first + band->count; y++) {
             uint8_t objPrio[GPU_PICTURE_WIDTH], objSemi[GPU_PICTURE_WIDTH];
+            bool objWindow[GPU_PICTURE_WIDTH] = { false };
             memset(objPrio, 255, sizeof(objPrio));
             memset(objSemi, 0, sizeof(objSemi));
             for (int s = 0; objOn && s < 128; s++) {
@@ -391,7 +329,7 @@ int Gpu_BlendMask(const GpuSnapshot *snapshot, const GpuPlan *plan, uint8_t *mas
                 const uint16_t attr2 = (uint16_t)(e[4] | (e[5] << 8));
                 const int shape = (attr0 >> 14) & 3, gfx = (attr0 >> 10) & 3;
                 const bool affine = (attr0 & 0x100) != 0;
-                if ((!affine && (attr0 & 0x200)) || shape == 3 || gfx == 2)
+                if ((!affine && (attr0 & 0x200)) || shape == 3 || (gfx == 2 && !(dispcnt & 0x8000)))
                     continue;
                 const int h = heights[shape][(attr1 >> 14) & 3], w = widths[shape][(attr1 >> 14) & 3];
                 const int bw = affine && (attr0 & 0x200) ? w * 2 : w, bh = affine && (attr0 & 0x200) ? h * 2 : h;
@@ -412,9 +350,15 @@ int Gpu_BlendMask(const GpuSnapshot *snapshot, const GpuPlan *plan, uint8_t *mas
                     continue;
                 const int prio = (attr2 >> 10) & 3;
                 for (int x = x0 < 0 ? 0 : x0; x < x0 + bw && x < GPU_PICTURE_WIDTH; x++) {
-                    if (objPrio[x] != 255) // the lowest OAM index with an opaque pixel wins, whatever the priorities
+                    if (gfx != 2 && objPrio[x] != 255) // the lowest OAM index with an opaque pixel wins, whatever the priorities
                         continue;
                     int sx = x - x0, sy = y - y0;
+                    if (attr0 & 0x1000) {
+                        sx -= (x + snapshot->objMosaicOrigin) % mh;
+                        sy -= y % mv;
+                        if (sx < 0 || sy < 0)
+                            continue;
+                    }
                     if (affine) {
                         const int rx = sx - bw / 2, ry = sy - bh / 2;
                         sx = ((pa * rx + pb * ry) >> 8) + w / 2;
@@ -423,13 +367,17 @@ int Gpu_BlendMask(const GpuSnapshot *snapshot, const GpuPlan *plan, uint8_t *mas
                             continue;
                     }
                     if (SpriteOpaque(snapshot, attr0, attr1, attr2, w, h, dispcnt, sx, sy)) {
-                        objPrio[x] = (uint8_t)prio;
-                        objSemi[x] = gfx == 1;
+                        if (gfx == 2) {
+                            objWindow[x] = true;
+                        } else {
+                            objPrio[x] = (uint8_t)prio;
+                            objSemi[x] = gfx == 1;
+                        }
                     }
                 }
             }
             for (int x = 0; x < GPU_PICTURE_WIDTH; x++) {
-                const uint16_t flags = WindowFlags(band, x, y);
+                const uint16_t flags = WindowFlags(band, x, y, objWindow[x]);
                 if (!(flags & 0x20))
                     continue;
                 // Visible layers as (key, id); id 0-3 BG, 4 OBJ, 5 backdrop.
@@ -545,11 +493,9 @@ void Gpu_StatsFrame(const GpuPlan *plan, bool gpuRendered, int drawReason)
         sStats.maxBands = plan->bandCount;
 }
 
-void Gpu_StatsOracle(bool mismatch, bool fallbackCheck)
+void Gpu_StatsOracle(bool mismatch)
 {
     sStats.oracleFrames++;
-    if (fallbackCheck)
-        sStats.oracleFallbackFrames++;
     if (mismatch)
         sStats.oracleMismatches++;
 }

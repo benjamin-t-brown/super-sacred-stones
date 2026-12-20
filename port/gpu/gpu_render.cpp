@@ -357,9 +357,33 @@ bool DrawWrapped(SDL_Renderer* renderer, const Layer& l, int sx0, int sy0, const
     return true;
 }
 
+// Match the text PPU's screen-aligned mosaic blocks, including blocks split
+// by a band or window edge. The renderer stretches a single cached map texel.
+bool DrawTextMosaic(SDL_Renderer* renderer, const Layer& l, const GpuBand& band, int origin,
+                    int scrollX, int scrollY, int mh, int mv)
+{
+    const int mapW = l.cfg.wTiles * 8, mapH = l.cfg.hTiles * 8;
+    for (int y = band.first; y < band.first + band.count;) {
+        const int sy = y - y % mv;
+        const int endY = std::min(sy + mv, band.first + band.count);
+        for (int x = 0; x < kScreenWidth; x += mh) {
+            const SDL_Rect src = { (x + scrollX) & (mapW - 1), (sy + scrollY) & (mapH - 1), 1, 1 };
+            const SDL_Rect dst = { origin + x, y, std::min(mh, kScreenWidth - x), endY - y };
+            if (SDL_RenderCopy(renderer, l.tex, &src, &dst) != 0)
+                return false;
+        }
+        y = endY;
+    }
+    return true;
+}
+
 bool DrawLayer(SDL_Renderer* renderer, const Layer& l, int bg, const GpuBand& band, int origin)
 {
     const int mapW = l.cfg.wTiles * 8, mapH = l.cfg.hTiles * 8;
+    const uint16_t mosaic = Io16(band, 0x4C);
+    if ((Io16(band, 8 + bg * 2) & 0x40) && (mosaic & 0xFF))
+        return DrawTextMosaic(renderer, l, band, origin, Io16(band, 0x10 + bg * 4),
+                              Io16(band, 0x12 + bg * 4), (mosaic & 15) + 1, ((mosaic >> 4) & 15) + 1);
     return DrawWrapped(renderer, l, Io16(band, 0x10 + bg * 4) & (mapW - 1),
                        (band.first + (Io16(band, 0x12 + bg * 4) & 0x1FF)) & (mapH - 1), band, origin);
 }
@@ -629,7 +653,9 @@ uint32_t sObjLutTintQ[256]; // the tinted colours cut to five bits per channel, 
 
 struct Obj {
     bool present = false;    // not hidden, not the prohibited shape
-    bool supported = false;  // a regular or semi-transparent sprite
+    bool window = false;     // mode 2 contributes only coverage
+    int mosaicW = 1, mosaicH = 1, mosaicOrigin = 0;
+    bool mosaic = false;
     bool semi = false;       // semi-transparent (attr0 mode 1): a forced first target
     int x = 0, y = 0, w = 0, h = 0, prio = 0;  // w, h: the bounds (doubled for a double-size sprite)
     int tw = 0, th = 0;                        // the texture (the sprite's own size)
@@ -658,7 +684,8 @@ void ParseOam(const GpuSnapshot& snap)
         if ((!affine && (a0 & 0x200)) || shape == 3)
             continue;
         o.present = true;
-        o.supported = ((a0 >> 10) & 3) < 2;
+        o.window = ((a0 >> 10) & 3) == 2;
+        o.mosaic = (a0 & 0x1000) != 0;
         o.semi = ((a0 >> 10) & 3) == 1;
         o.affine = affine;
         o.tw = o.w = kObjWidth[shape][(a1 >> 14) & 3];
@@ -784,11 +811,13 @@ void TrimSprites()
     }
 }
 
-bool ObjOpaque(const Obj& o, const SpriteTex& t, int sx, int sy)
+bool ObjTexel(const Obj& o, int sx, int sy, int* tx, int* ty)
 {
-    int x = sx - o.x, y = sy - o.y;
+    int x = sx - (sx + o.mosaicOrigin) % o.mosaicW - o.x;
+    int y = sy - sy % o.mosaicH - o.y;
+    if (x < 0 || y < 0)
+        return false;
     if (o.affine) {
-        // The PPU's sampling: the matrix applied to the pixel's offset from the bounds' centre.
         const int rx = x - o.w / 2, ry = y - o.h / 2;
         x = ((o.pa * rx + o.pb * ry) >> 8) + o.tw / 2;
         y = ((o.pc * rx + o.pd * ry) >> 8) + o.th / 2;
@@ -798,7 +827,15 @@ bool ObjOpaque(const Obj& o, const SpriteTex& t, int sx, int sy)
         x = o.hflip ? o.w - 1 - x : x;
         y = o.vflip ? o.h - 1 - y : y;
     }
-    return t.opaque[(size_t)y * o.tw + x] != 0;
+    *tx = x;
+    *ty = y;
+    return true;
+}
+
+bool ObjOpaque(const Obj& o, const SpriteTex& t, int sx, int sy)
+{
+    int x, y;
+    return ObjTexel(o, sx, sy, &x, &y) && t.opaque[(size_t)y * o.tw + x] != 0;
 }
 
 // ---- windows -----------------------------------------------------------------
@@ -810,6 +847,7 @@ bool ObjOpaque(const Obj& o, const SpriteTex& t, int sx, int sy)
 struct Span {
     int x0, x1;
     uint8_t ctrl;
+    bool outside;
 };
 struct Seg {
     int y0, y1, n;
@@ -818,6 +856,8 @@ struct Seg {
 struct BandWin {
     int n;
     Seg seg[6];
+    const uint8_t* objMask = nullptr;
+    uint8_t objCtrl = 0;
 };
 
 void BuildWindows(const GpuBand& band, BandWin* bw)
@@ -832,7 +872,7 @@ void BuildWindows(const GpuBand& band, BandWin* bw)
         s.y0 = band.first;
         s.y1 = end;
         s.n = 1;
-        s.span[0] = Span{ 0, kScreenWidth, 0x3F };
+        s.span[0] = Span{ 0, kScreenWidth, (uint8_t)((dispcnt & 0x8000) ? winout & 0x3F : 0x3F), true };
         return;
     }
     int left[2], right[2], top[2], bottom[2];
@@ -883,14 +923,17 @@ void BuildWindows(const GpuBand& band, BandWin* bw)
         for (int j = 0; j + 1 < nx; j++) {
             const int x = xs[j];
             uint8_t c = (uint8_t)(winout & 0x3F);
+            bool outside = true;
             for (int w = 1; w >= 0; w--) {  // WIN0 wins over WIN1
                 if (!active[w])
                     continue;
                 const bool in = hwrap[w] ? (x >= left[w] || x < right[w]) : (x >= left[w] && x < right[w]);
-                if (in)
+                if (in) {
                     c = ctrl[w];
+                    outside = false;
+                }
             }
-            s.span[s.n++] = Span{ xs[j], xs[j + 1], c };
+            s.span[s.n++] = Span{ xs[j], xs[j + 1], c, outside };
         }
     }
 }
@@ -904,7 +947,8 @@ int CtrlAt(const BandWin& bw, int x, int y)
             continue;
         for (int j = 0; j < s.n; j++)
             if (x >= s.span[j].x0 && x < s.span[j].x1)
-                return s.span[j].ctrl;
+                return s.span[j].outside && bw.objMask && bw.objMask[y * kScreenWidth + x]
+                           ? bw.objCtrl : s.span[j].ctrl;
     }
     return -1;
 }
@@ -1163,6 +1207,21 @@ bool DrawOverlay(SDL_Renderer* renderer, int width, const uint32_t* pixels)
 // inside the current clip rectangle.
 bool DrawObjCopy(SDL_Renderer* renderer, const Obj& o, SDL_Texture* tex, int origin)
 {
+    if (o.mosaicW > 1 || o.mosaicH > 1) {
+        SDL_Rect clip;
+        SDL_RenderGetClipRect(renderer, &clip);  // Vita phase: mosaic sprite clip
+        const int pad = o.affine ? 1 : 0;
+        return DrawTexels(renderer, tex, std::max({0, o.x, clip.x - origin}),
+                          std::min({kScreenWidth, o.x + o.w, clip.x + clip.w - origin}),
+                          std::max(o.y, clip.y), std::min(o.y + o.h, clip.y + clip.h), origin, 0,
+                          [&](int x, int y, int* tx, int* ty) {
+                              if (!ObjTexel(o, x, y, tx, ty))
+                                  return false;
+                              *tx += pad;
+                              *ty += pad;
+                              return true;
+                          });
+    }
     const bool identity = o.affine && o.pa == 256 && o.pb == 0 && o.pc == 0 && o.pd == 256;
     // A double-size sprite's texture sits in the middle of its bounds.
     const SDL_Rect dst = o.affine ? SDL_Rect{ origin + o.x + (o.w - o.tw) / 2, o.y + (o.h - o.th) / 2, o.tw, o.th }
@@ -1224,8 +1283,6 @@ int sPending, sCurrent = 1, sPrevious = 2;
 int sPublished;  // 0, 1 or 2+: how many of current/previous hold a picture
 bool sPendingDrawn;
 int sTargetW;
-SDL_Texture* sStaging;  // software frame upload for UploadSoftware
-int sStagingW;
 
 void DestroyTargets()
 {
@@ -1431,8 +1488,9 @@ bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnaps
                              (l->pix[(size_t)(sy + l->border) * (a.size + 2 * l->border) + (size_t)(sx + l->border)] >> 24);
                 } else {
                     const int mapW = l->cfg.wTiles * 8, mapH = l->cfg.hTiles * 8;
-                    const int sx = (x + Io16(band, 0x10 + bg * 4)) & (mapW - 1),
-                              sy = (y + (Io16(band, 0x12 + bg * 4) & 0x1FF)) & (mapH - 1);
+                    const uint16_t mosaic = (Io16(band, 8 + bg * 2) & 0x40) ? Io16(band, 0x4C) : 0;
+                    const int sx = (x - x % ((mosaic & 15) + 1) + Io16(band, 0x10 + bg * 4)) & (mapW - 1),
+                              sy = (y - y % (((mosaic >> 4) & 15) + 1) + Io16(band, 0x12 + bg * 4)) & (mapH - 1);
                     opaque = (l->pix[(size_t)sy * mapW + (size_t)sx] >> 24) != 0;
                 }
                 if (opaque)
@@ -1614,26 +1672,54 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
         // first (the lower BG number is on top), then the sprites (higher OAM
         // index first, so the lowest index ends on top). The oracle's test hook
         // draws no layers.
-        if (corrupt)
-            continue;
         const uint16_t dispcnt = Io16(band, 0);
+        if (corrupt || (dispcnt & 0x80))
+            continue;
         const bool objOn = (dispcnt & 0x1000) != 0, obj1d = (dispcnt & 0x40) != 0;
         const int variant = obj1d ? 1 : 0;
         BandWin bw;
         BuildWindows(band, &bw);
 
         // The sprites of this band, lowest OAM index first.
+        static uint8_t objMask[kScreenWidth * GPU_LINES];
+        const uint16_t mosaic = Io16(band, 0x4C);
         int vis[128], nvis = 0;
+        bool complex = false;
+        for (int bg = 0; bg < 4; bg++)
+            complex |= (mosaic & 0xFF) && (dispcnt & (0x100 << bg)) &&
+                       (Io16(band, 8 + bg * 2) & 0x40) && !(plan.affine && bg >= 2);
         for (int k = 0; objOn && k < 128 && ok; k++) {
             Obj& o = sObj[k];
             if (!o.present || o.y >= band.first + band.count || o.y + o.h <= band.first || o.x + o.w <= 0 ||
                 o.x >= kScreenWidth)
                 continue;
-            if (!o.supported || !PrepareSprite(renderer, snapshot, o, obj1d)) {
+            if (o.window && !(dispcnt & 0x8000))
+                continue;
+            o.mosaicW = o.mosaic ? ((mosaic >> 8) & 15) + 1 : 1;
+            o.mosaicH = o.mosaic ? ((mosaic >> 12) & 15) + 1 : 1;
+            o.mosaicOrigin = snapshot.objMosaicOrigin;
+            const SpriteTex* st = PrepareSprite(renderer, snapshot, o, obj1d);
+            if (!st) {
                 ok = false;
                 break;
             }
-            vis[nvis++] = k;
+            if (o.window) {
+                // Rasterize coverage from the same cached opacity used for
+                // sprite priority. Recipe textures below apply WINOBJ only
+                // where neither rectangular window takes precedence.
+                if (!bw.objMask) {
+                    std::fill_n(objMask + band.first * kScreenWidth, band.count * kScreenWidth, 0);
+                    bw.objMask = objMask;
+                    bw.objCtrl = (Io16(band, 0x4A) >> 8) & 0x3F;
+                }
+                for (int y = std::max(o.y, band.first); y < std::min(o.y + o.h, band.first + band.count); y++)
+                    for (int x = std::max(o.x, 0); x < std::min(o.x + o.w, kScreenWidth); x++)
+                        if (ObjOpaque(o, *st, x, y))
+                            objMask[y * kScreenWidth + x] = 1;
+                complex = true;
+            } else {
+                vis[nvis++] = k;
+            }
         }
         // Each window region (a distinct WININ/WINOUT control byte) is composed
         // on its own, inside its spans, from the layers it shows.
@@ -1648,7 +1734,6 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
                 if (!seen && nctrl < 8)
                     ctrls[nctrl++] = c;
             }
-        bool complex = false;  // a region the layered passes cannot draw exactly: the whole band is resolved per pixel
         for (int m = 0; m < nctrl && ok && !complex; m++) {
             const uint8_t ctrl = ctrls[m];
             // BGs this region shows (the PPU draws nothing for BG3 in the affine modes).
@@ -1800,28 +1885,6 @@ int DrawFallbackReason()
     return sDrawFallback;
 }
 
-bool UploadSoftware(SDL_Renderer* renderer, int width, const uint32_t* abgr)
-{
-    if (!sStaging || sStagingW != width) {
-        if (sStaging)
-            SDL_DestroyTexture(sStaging);
-        sStaging = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, width, GPU_LINES);
-        sStagingW = sStaging ? width : 0;
-        if (!sStaging)
-            return false;
-        if (!SetTextureBlend(sStaging, SDL_BLENDMODE_NONE)) {
-            DiscardTexture(sStaging);
-            sStagingW = 0;
-            return false;
-        }
-    }
-    if (SDL_UpdateTexture(sStaging, nullptr, abgr, width * 4) != 0 || !Begin(renderer, width))
-        return false;
-    bool ok = SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE) == 0;
-    ok = ok && SDL_RenderCopy(renderer, sStaging, nullptr, nullptr) == 0;
-    return End(renderer, ok);
-}
-
 void Publish()
 {
     if (!sPendingDrawn)
@@ -1845,9 +1908,11 @@ SDL_Texture* Previous()
     return sPublished >= 2 ? sTarget[sPrevious] : nullptr;
 }
 
-bool ReadBack(SDL_Renderer* renderer, std::vector<uint32_t>* pixels, int* width)
+bool ReadBack(SDL_Renderer* renderer, std::vector<uint32_t>* pixels, int* width, bool published)
 {
-    if (!sPendingDrawn || !sTarget[sPending] || SDL_SetRenderTarget(renderer, sTarget[sPending]) != 0)
+    SDL_Texture* target = published ? Target() : (sPendingDrawn ? sTarget[sPending] : nullptr);
+    // Vita phase: target readback for harness captures and state thumbnails.
+    if (!target || SDL_SetRenderTarget(renderer, target) != 0)
         return false;
     pixels->assign((size_t)sTargetW * GPU_LINES, 0);
     const int rc = SDL_RenderReadPixels(renderer, nullptr, SDL_PIXELFORMAT_ABGR8888, pixels->data(), sTargetW * 4);
@@ -1871,10 +1936,6 @@ void Shutdown()
     if (sOverlayTex)
         SDL_DestroyTexture(sOverlayTex);
     sOverlayTex = nullptr;
-    if (sStaging)
-        SDL_DestroyTexture(sStaging);
-    sStaging = nullptr;
-    sStagingW = 0;
 }
 
 }  // namespace gpu

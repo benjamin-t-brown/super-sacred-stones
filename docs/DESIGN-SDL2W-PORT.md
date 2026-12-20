@@ -20,9 +20,10 @@ Decided with the owner (2026-12-17):
   in the frontend.
 - Android is dropped with SDL3 (and with it the AYN Thor second screen and
   device vibration). The desktop second window is dropped too.
-- Every frame is drawn by the GPU renderer by the end of phase 5. The software
-  PPU stays only as the test oracle and for the headless build; the
-  per-frame fallback exists during development and is removed at phase 5.
+- Every desktop frame is drawn by the GPU renderer by the end of phase 5.
+  The software PPU supplies the headless picture, the harness reference and
+  the inputs used by the desktop's CPU overlay pass. Phase 5 removes the
+  per-frame fallback from the frontend.
 - Executed through the OMCL queue, one or more tasks per phase.
 
 ## Where the port is today
@@ -59,7 +60,7 @@ Decided with the owner (2026-12-17):
  [one thread]
  sdl2w loop ─ GameStep() ─ one AgbMain iteration ─ ExecMainUpdate ─ VBlankIntrWait ─ Port_RunFrame
                                                                        (PreLine per line, APU, snapshot)
-            ─ frontend: GpuPpu draw list (software PPU fallback) ─ overlays ─ ImGui ─ present
+            ─ frontend: GPU picture ─ overlays ─ ImGui ─ present
 ```
 
 ### 1. Build and dependencies
@@ -161,10 +162,12 @@ tiles are converted to textures, and everything else (scrolling, priority,
 flips, affine, blending, fades, windows) is done with textured quads, clip
 rectangles, render targets and blend modes.
 
-**Frame snapshot.** `Port_RunFrame` still runs `PreLine()` for every line
-(the game depends on its side effects) but skips pixel work; it records the
-I/O registers per line (as the software PPU already does), and VRAM,
-palette and OAM at the end of the frame.
+**Frame snapshot.** `Port_RunFrame` records the I/O registers in `PreLine()`
+and captures VRAM, palette and OAM at the end of the frame. Forced blank
+preserves the software PPU's early return and uses the frame-start registers
+to paint a white GPU band. The CPU layout pass supplies the extended map
+columns, threat-marker visibility and picture brightness for the side bars.
+The harness also uses the software picture from that pass as its reference.
 
 **Bands.** Consecutive lines with identical display registers form a band.
 A normal frame is one band; HBlank effects (wavy backgrounds, spotlights,
@@ -200,23 +203,23 @@ index first). Backdrop colour first.
 | BG scroll, flips, priority | source rects, flip flags, draw order | yes |
 | 4bpp/8bpp tiles, palettes | CPU conversion into cached textures | yes |
 | WIN0/WIN1 rectangles | per-layer clip rectangles | yes |
-| Alpha blend (BLDCNT/BLDALPHA), EVA+EVB=16 | 1st-target layers drawn with alpha EVA/16 over what is below | yes when every layer below is a 2nd target (or none is), else approximated |
+| Alpha blend (BLDCNT/BLDALPHA), EVA+EVB=16 | layered alpha when every visible lower layer is a second target, per-pixel contributions for mixed targets | within oracle tolerance |
 | Alpha blend, EVA+EVB≠16 | Layered blend and additive passes where applicable. Per-pixel render-target contributions handle EVA+EVB<16 and cases that need an unmodified lower layer. | within oracle tolerance |
-| Brightness fade (BLDY) | black/white rectangle at EVY/16 after the target layers | yes when targets are contiguous in draw order |
-| Semi-transparent sprites | sprite drawn with alpha EVA/16 | as alpha blend |
+| Brightness fade (BLDY) | black/white rectangle for contiguous targets, per-pixel contributions otherwise | within oracle tolerance |
+| Semi-transparent sprites | sprite drawn with alpha EVA/16 or resolved as the first target in a per-pixel recipe | as alpha blend |
 | Affine sprites and BG2 | `SDL_RenderGeometry` quads (R10-02) | yes (sampling matched, see below) |
 | HBlank per-line changes (scroll, palette, DISPCNT) | bands from the inputs the PPU uses (R10-02) | yes |
-| Mosaic | render to a downscaled target, nearest upscale | approximated |
-| OBJ window | mask texture with modulate blending | approximated |
+| Mosaic | snap to each block?s top-left sample and stretch cached texels with nearest copies, including partial blocks at band and sprite edges | yes for text BGs and OBJ. Affine BG2 follows the reference, which ignores its mosaic bit |
+| OBJ window | obtain coverage from opaque OBJ-window texels, then apply WINOBJ through the composition mask textures wherever WIN0 and WIN1 leave the pixel uncovered | yes |
+| Forced blank | fill the native viewport with white | yes |
 | 5-bit colour precision | 8-bit blending | ±10 per channel only on affected pixels (`GPU_TOLERANCE_BLEND`: the PPU truncates to 5 bits, one step is 8), ±1 elsewhere |
 
-**Fallback, during development only.** Until phase 5 a classifier inspects
-each band; anything the GPU path does not implement yet renders that frame
-with the software PPU and uploads it, and the renderer reports the share of
-GPU frames per scenario. Phase 4 puts the map, menus, dialogue and map
-battles on the GPU; phase 5 covers everything else, including the effects the
-table marks as approximated (made exact or within the oracle's documented
-tolerance), and removes the fallback from the frontend.
+**Phase 5 complete (R10-04).** The frontend always draws the GBA picture
+through the GPU renderer. It logs a failed draw and terminates the run.
+The software PPU still supplies the headless picture and the harness oracle,
+and the desktop CPU layout pass supplies overlay inputs. The remaining colour
+approximation is fixed-function 8-bit blending against the PPU's 5-bit
+arithmetic, within the documented per-pixel tolerance.
 
 **Oracle.** The software PPU stays in the tree as the reference: headless
 builds use it, and a harness mode renders every captured frame both ways and
@@ -233,7 +236,7 @@ listed approximation). Scenarios fail on unexplained differences.
   per-run `GpuStats`. `fe8_gpu_test` (`tools/port/gpu_test.c`, headless build,
   no ROM) checks bands and classifier on synthetic frames: a normal frame is
   one band, per-line scroll gives one band per distinct run, up to 160.
-- `gpu_render.h`, `gpu_render.cpp` (`gpu::Draw`, `UploadSoftware`, `Target`, `Previous`, `ReadBack`, in the
+- `gpu_render.h`, `gpu_render.cpp` (`gpu::Draw`, `Target`, `Previous`, `ReadBack`, in the
   sdl2w host only): draws the planned bands into a ring of two native-resolution
   `SDL_TEXTUREACCESS_TARGET` textures (current and previous frame) (frame width x 160, widescreen columns
   included), one `SDL_RenderSetClipRect` per band. Only SDL_RenderCopy/Ex, render
@@ -244,17 +247,12 @@ listed approximation). Scenarios fail on unexplained differences.
   `PreLine()` for every line, and when the snapshot is enabled records the
   registers in `PreLine()` and the memory after the frame. The snapshot is a
   static buffer in `gpu.c`, not part of save states.
-- `port/src/host_sdl2w.cpp`: `Port_HostPresent` plans and classifies every
-  frame; when all bands are supported the picture is the GPU target (no
-  streaming-texture upload) and `DrawScene` presents that texture through the
-  usual scaling, LCD/CRT effect, menu and touch overlay path; otherwise the
-  software frame is uploaded as before. Frame blending mixes the current and
-  previous target of the ring: with a GPU-enabled run and blending on, a frame
-  the GPU path does not draw is uploaded into the ring (`UploadSoftware`) so
-  GPU and fallback frames blend alike. (A widescreen frame is the GPU picture plus
-  the frame-wide overlay, see "Overlays and widescreen" below.)
-  Every renderer call that decides the target's content is checked; an error
-  restores the renderer state and the frame falls back.
+- `port/src/host_sdl2w.cpp` draws every planned frame into the GPU target.
+  `DrawScene` presents that texture through the scaling, LCD/CRT effect,
+  menu and touch overlay. Frame blending uses the current and previous
+  published GPU targets. Save-state thumbnails are read back from the
+  current published target. The renderer checks the calls that determine
+  the target's contents and restores renderer state after a failed draw.
 - Classifier (historical, R9-01/R9-02; the current rules are the R9-04 notes below: windows,
   OBJ, colour effects and semi-transparent sprites are drawn now): a band is GPU-drawn when it is the backdrop colour alone
   (no BG/OBJ layer, no forced blank, BLDCNT does not fade the backdrop), or
@@ -334,8 +332,8 @@ listed approximation). Scenarios fail on unexplained differences.
   badges, map battle stats) with explicit coverage: `CapturePicture` marks every
   picture pixel alpha 0xFE, the drawers write opaque colours, and a pixel that is
   opaque again was drawn over (also when it ended up the PPU's colour); the alpha
-  is restored afterwards, so the software frame is unchanged. A frame whose
-  picture was not captured stays on the software path (`cpu_composed`).
+  is restored afterwards, so the software frame is unchanged. An invalid
+  overlay layout is reported as a frame error (`cpu_composed`).
 - Oracle tolerance: +/-1 per channel everywhere except the pixels a colour effect
   can actually change (`Gpu_BlendMask`, a per-pixel model of the PPU's layer order:
   enabled, window-visible, opaque text BG and sprite pixels are ordered by priority;
@@ -524,33 +522,20 @@ presentation.
     (the software renderer only gets a gross-error check when no accelerated
     renderer exists), against per-pixel references written from the PPU's
     formulas, and a mid-frame palette and DISPCNT case.
-- Phase 5 still needs: mosaic, OBJ window, forced blank frames, and then removing the fallback.
+**Diagnostics.** `Port_Log`, the harness trace and `result.json`
+report the GPU frame share, band counts, oracle comparisons and mismatches.
+The legacy fallback counters are retained for the coverage gate. Every
+successful run has zero counts for every reason.
 
-**Switches.** `[video] gpu_renderer = true|false` (default `true` since R9-04; `false` is the software picture)
-and `FE8_GPU=0|1` (overrides the setting). `Port_Log` and, in scenario runs,
-the trace record `{"type":"gpu",...}` (and `result.json` `gpu`) report frames,
-GPU frames and share, bands (total, max, multi-band frames) and the oracle's
-frames, fallback checks and mismatches; the host logs the same at shutdown. The
-record is written for every enabled run, also one that ends before the first
-frame is presented (zero frames, 0 %).
-
-**Oracle mode.** Scenario runs only: `FE8_GPU_ORACLE=1` (the runner's
-`test_harness.py --target sdl --oracle`, which also sets `FE8_GPU=1`; `--gpu`
-turns the renderer on without the oracle). Every GPU-drawn frame is read back
-from the target with `SDL_RenderReadPixels` and compared with the software
-frame, RGB per channel, tolerance +/-1 (`GPU_TOLERANCE`), raised to +/-10 only on the
-pixels a colour effect can change, per pixel (the 5-bit versus 8-bit blending difference). On every *captured* frame that the GPU path does not draw, the software
-frame is sent through the same target (`UploadSoftware`), read back and
-compared exactly (counted as `oracle_fallback_frames`), so the target and
-readback path is exercised for every capture. The runner prints the number of
-runs the oracle compared frames in and fails an oracle sweep of five or more
-runs when fewer than five reached it. A frame outside the tolerance
-fails the scenario (exit 3, `gpu oracle: frame N differs in ...`) and writes
-`oracle-N-software.ppm`, `oracle-N-gpu.ppm` and `oracle-N-diff.ppm` to the run
-directory. A listed approximation (table above) would be whitelisted in the
-classifier, not by loosening the comparison. Test hook `FE8_GPU_BREAK=1`
-forces the GPU path on every frame with deliberately wrong output (R and B
-inverted) so that the oracle must fail.
+**Oracle mode.** `test_harness.py --target sdl --oracle` sets
+`FE8_GPU_ORACLE=1`. The harness reads every GPU frame back and compares it to
+the software reference with a tolerance of ?1 per RGB channel. The tolerance
+is ?10 only where the reference layer and window rules allow a colour effect
+to change the pixel. Raw PPM assertions continue to pin the software
+reference. Screen captures read the presented SDL picture. A mismatch fails
+the scenario with exit 3 and writes the software, GPU and difference images.
+`FE8_GPU_BREAK=1` enables the oracle and deliberately corrupts the picture
+to verify the failure path.
 
 ### 5. Memory model per target
 
@@ -613,7 +598,7 @@ Phases 1 to 5 are Windows x86-64 only. Each has a scenario gate.
    widescreen; classifier and software fallback; oracle mode in the harness.
    Gate: oracle-clean on all scenarios; map, menus and map battles on the GPU
    path.
-5. **GPU renderer, full coverage.** Affine BGs and sprites, HBlank-heavy
+5. **GPU renderer, full coverage (implemented in R10-04).** Affine BGs and sprites, HBlank-heavy
    effects, mosaic, OBJ window, remaining blending cases; magic and battle
    animation scenarios. Gate: oracle-clean, 100% GPU frames in every
    scenario, fallback removed from the frontend.
@@ -633,9 +618,8 @@ Phases 1 to 5 are Windows x86-64 only. Each has a scenario gate.
 ## Risks
 
 - **Effects the fixed-function renderer cannot express exactly** (blends
-  where the layer below is not a 2nd target, OBJ window, mosaic). Mitigated
-  by the oracle and the per-frame fallback; the cost of exactness is
-  measured per effect.
+  involving the GBA's 5-bit truncation). The oracle measures the difference
+  on the affected pixels and enforces their documented tolerance.
 - **Frame boundary assumptions.** The step model relies on frame waits being
   the last statement of a main-update routine. A check (build-time grep or a
   runtime assert that `Port_RunFrame` is never re-entered mid-step) keeps

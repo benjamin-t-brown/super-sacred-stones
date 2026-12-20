@@ -13962,9 +13962,112 @@
         "reviewer": "competent",
         "rationale": "Claude Sonnet implements (claude runner); Sol reviews (codex runner)."
       },
-      "status": "pending",
-      "attempts": 0,
-      "history": [],
+      "status": "done",
+      "attempts": 1,
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-20T05:56:48Z",
+          "finished_at": "2026-12-20T06:25:04Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\R10-04\\attempt_1",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 765.28,
+            "status": "DONE",
+            "summary": "Implemented GPU rendering for text BG mosaic, regular and affine OBJ mosaic, OBJ windows, and forced blank. Removed the sdl2w software presentation fallback and renderer toggle. The software PPU still supplies headless output, harness reference pixels, and CPU overlay inputs. Save-state thumbnails now come from the GPU, and loading a state updates the picture on the next game frame. All 15 assigned SDL runs rendered 128,896 GPU frames with zero oracle mismatches. The full sweeps and FE8_WIDE_TRACE check remain assigned to the reviewer.",
+            "files_changed": [
+              "docs/DESIGN-SDL2W-PORT.md",
+              "docs/DESKTOP.md",
+              "port/gpu/gpu.c",
+              "port/gpu/gpu.h",
+              "port/gpu/gpu_render.cpp",
+              "port/gpu/gpu_render.h",
+              "port/include/port_config.h",
+              "port/src/config.c",
+              "port/src/frame.c",
+              "port/src/host_sdl2w.cpp",
+              "port/src/menu.cpp",
+              "port/src/widescreen.c",
+              "tools/port/gpu_render_test.cpp",
+              "tools/port/gpu_test.c",
+              "tools/port/test_harness.py"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-windows; cmake --build build-windows-harness; cmake --build build-headless-eu",
+                "passed": true,
+                "notes": "All three final UCRT64 builds passed without warnings."
+              },
+              {
+                "command": "build-headless-eu/fe8_gpu_test.exe; build-windows-harness/fe8_gpu_render_test.exe",
+                "passed": true,
+                "notes": "Both GPU unit tests passed, including mosaic sampling and OBJ-window precedence on Direct3D 11."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --oracle --jobs 2 --exe build-windows-harness/fe8.exe --scenario <affected scenario> ...",
+                "passed": true,
+                "notes": "Nine scenarios passed, including promotion, all three class reels, wide-title-menu, wide-chapter-intro, save states, and both SDL menu scenarios. All 62,590 frames passed the oracle. Each run recorded no_snapshot=0, cpu_composed=0, forced_blank=0, obj_window=0, bg_mosaic=0, sprite_mode=0, and renderer=0."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --oracle --jobs 2 --starter --exe build-windows-harness/fe8.exe",
+                "passed": true,
+                "notes": "Six runs passed. All 66,306 frames were GPU-drawn and oracle-clean, with zero counts for every fallback reason."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target headless --jobs 2 --starter --exe build-headless-eu/fe8_headless.exe",
+                "passed": true,
+                "notes": "All six headless runs passed."
+              },
+              {
+                "command": "FE8_GPU_BREAK=1 python tools/port/test_harness.py --target sdl --jobs 2 --scenario tools/port/scenarios/wide-title-menu.json",
+                "passed": true,
+                "notes": "The negative control failed as expected. The oracle rejected frame 0 with game exit code 3."
+              },
+              {
+                "command": "git diff --check; Get-Process fe8,fe8_headless,fe8_gpu_test,fe8_gpu_render_test",
+                "passed": true,
+                "notes": "No whitespace errors or remaining FE8 test processes."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 930.48,
+            "verdict": "APPROVE",
+            "summary": "Independent review and full verification of R10-04 passed all acceptance criteria and the Phase 5 gate. All three Windows/headless builds are warning-free, both GPU unit tests pass on Direct3D 11, all 52 in-scope SDL scenario runs pass with 100% GPU frames (324,661/324,661), zero fallback reasons, and zero oracle mismatches both with and without --oracle, the headless starter set passes (6/6), FE8_GPU_BREAK=1 fails with exit 3 as expected, and FE8_WIDE_TRACE=1 sweeps show 0 abrupt side jumps and 0 short dark blinks. The sdl2w frontend no longer has a software presentation fallback or renderer toggle, while the software PPU remains untouched for headless builds and the harness oracle.",
+            "acceptance_checks": [
+              {
+                "criterion": "All three builds (windows, windows-harness presets and build-headless-eu) build warning-free; both GPU unit tests pass; every in-scope sdl-target scenario (all tools/port/scenarios except campaign and vita-perf-*) passes with --oracle (0 mismatches) and without it (full sweeps run by the reviewer), the headless starter set passes, and FE8_GPU_BREAK=1 still fails.",
+                "evidence": "cmake --build build-windows, build-windows-harness, and build-headless-eu all succeeded with exit code 0 and no warnings. build-headless-eu/fe8_gpu_test.exe printed 'gpu test: PASS' and build-windows-harness/fe8_gpu_render_test.exe printed 'OK' on Direct3D 11 (including CheckMosaicAndObjWindow). Full SDL --oracle sweep (48 scenario files, 52 runs): 52/52 PASS, 324,661/324,661 GPU frames (100.0%), 324,661 oracle comparisons, 0 mismatches, 0 fallbacks. Full SDL non-oracle sweep (52 runs): 52/52 PASS, 324,661/324,661 GPU frames (100.0%), 0 fallbacks. Headless --starter on build-headless-eu/fe8_headless.exe: 6/6 PASS. FE8_GPU_BREAK=1 on wide-title-menu.json failed as expected with exit 3 ('gpu oracle: frame 0 differs in 45440 pixels (max delta 255, first at 0,0)'). FE8_WIDE_TRACE=1 side-bar sweeps (wide-sweep-284.json and wide-sweep-320.json, 44,020 frames each) passed and side_bar_flicker.py reported 0 abrupt side jumps and 0 short dark blinks.",
+                "passed": true
+              },
+              {
+                "criterion": "Gate (design phase 5): 100 % GPU frames in every in-scope scenario (every fallback reason 0), oracle-clean, and the sdl2w frontend has no software-picture path left except the harness oracle; the headless build still uses the software PPU.",
+                "evidence": "Verified via full 52-run SDL sweeps (both with and without --oracle): 324,661/324,661 GPU frames, fallback_reasons={} across all 52 result.json files, 0 oracle mismatches. Verified via git diff that sTexture, sPrevTexture, sLastFrame, SetFrameWidth, UpdateGpuMode, GpuFrame, and gpu::UploadSoftware were removed from port/src/host_sdl2w.cpp and port/gpu/gpu_render.*; Port_HostPresent always draws via gpu::Draw and logs an error and returns false on failure. Removed gpuRenderer/gpu_renderer from port/include/port_config.h, port/src/config.c, and port/src/menu.cpp. Confirmed port/ppu/ is untouched, no new threads or Asyncify were added, Vita-sensitive calls (SDL_RenderGetClipRect, ReadBack) are annotated, and docs/DESIGN-SDL2W-PORT.md and docs/DESKTOP.md are updated.",
+                "passed": true
+              }
+            ],
+            "issues": [
+              {
+                "description": "Three literal '?' characters appear in docs/DESIGN-SDL2W-PORT.md where an apostrophe and plus-minus signs were intended ('block?s' on line 212, '?1' on line 532, '?10' on line 533).",
+                "file": "docs/DESIGN-SDL2W-PORT.md",
+                "required_fix": "Replace 'block?s' with \"block's\" and '?1'/'?10' with '+/-1'/'+/-10' (or UTF-8 '±1'/'±10') in a future doc cleanup.",
+                "severity": "minor"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
       "id": "R10-04",
       "depends_on": [
         "R10-03"
@@ -13984,7 +14087,9 @@
       ],
       "verification_commands": [
         "python tools/port/test_harness.py --target sdl --oracle --jobs 2 ..."
-      ]
+      ],
+      "blocked_reason": null,
+      "total_duration_sec": 1696.03
     }
   ]
 }

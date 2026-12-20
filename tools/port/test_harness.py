@@ -1635,12 +1635,15 @@ def execute(args, entry, dependency_dir=None):
         if not expected_status:
             failures.extend(record["message"] for record in trace if record["type"] == "error")
         gpu = next((record for record in trace if record["type"] == "gpu"), None)
-        if (args.gpu or args.oracle) and gpu is None and not failures:
-            failures.append("gpu: the run recorded no GPU renderer statistics")
+        if args.target == "sdl" and not expected_status and not failures:
+            if gpu is None:
+                failures.append("gpu: the run recorded no GPU renderer statistics")
+            elif gpu["gpu_frames"] != gpu["frames"] or any(gpu.get("fallback_reasons", {}).values()):
+                failures.append("gpu: the run did not render every frame on the GPU")
         if args.oracle and gpu is not None and gpu["oracle_mismatches"]:
             failures.append(f"gpu oracle: {gpu['oracle_mismatches']} mismatching frames")
         elif args.oracle and gpu is not None and not expected_status and not failures and not gpu["oracle_frames"]:
-            failures.append("gpu oracle: the run reached no pixel comparison (no GPU readback, no captured fallback frame)")
+            failures.append("gpu oracle: the run reached no GPU pixel comparison")
         if (args.target in ("vita3k", "vita-hw") and not expected_status and not failures
                 and name.startswith(COMPARE_PREFIX) and not args.no_reference):
             failures.extend(compare_with_reference(args, name, reference_config, directory))
@@ -1704,9 +1707,8 @@ def resolve_dependencies(entries):
         visit(entry, [])
 
 
-# Oracle coverage of the current invocation: runs whose oracle compared GPU-drawn
-# frames, and runs that only compared software uploads (the exact fallback check).
-ORACLE_RUNS = {"gpu_drawn": 0, "upload_only": 0, "no_frames": 0}
+# Oracle coverage of the current invocation.
+ORACLE_RUNS = {"gpu_drawn": 0, "no_frames": 0}
 ORACLE_MIN_RUNS = 5  # docs/DESIGN-SDL2W-PORT.md section 4
 
 
@@ -1717,11 +1719,8 @@ def report(entry, directory, failures, elapsed):
     if result_file is not None and result_file.is_file():
         gpu = json.loads(result_file.read_text(encoding="utf-8")).get("gpu")
         if gpu:
-            uploads = gpu.get("oracle_fallback_frames", 0)
-            if gpu["oracle_frames"] > uploads:
+            if gpu["oracle_frames"]:
                 ORACLE_RUNS["gpu_drawn"] += 1
-            elif gpu["oracle_frames"]:
-                ORACLE_RUNS["upload_only"] += 1
             elif not gpu["frames"]:
                 ORACLE_RUNS["no_frames"] += 1  # an expected-exit run that never presents a frame
             reasons = gpu.get("fallback_reasons") or {}
@@ -1792,10 +1791,9 @@ def run_entries(args, entries):
                 failed |= bool(failures)
                 report(entry, directory, failures, elapsed)
     if getattr(args, "oracle", False):
-        compared = ORACLE_RUNS["gpu_drawn"] + ORACLE_RUNS["upload_only"]
+        compared = ORACLE_RUNS["gpu_drawn"]
         print(f"oracle: pixels compared in {compared} of {len(entries)} runs "
-              f"({ORACLE_RUNS['gpu_drawn']} with GPU-drawn frames, {ORACLE_RUNS['upload_only']} with software "
-              f"uploads only; {ORACLE_RUNS['no_frames']} never presented a frame)", flush=True)
+              f"({ORACLE_RUNS['no_frames']} never presented a frame)", flush=True)
         if len(entries) >= ORACLE_MIN_RUNS and compared < ORACLE_MIN_RUNS:
             print(f"FAIL oracle: fewer than {ORACLE_MIN_RUNS} runs compared any pixels", flush=True)
             failed = True
@@ -1838,8 +1836,7 @@ def main():
     parser.add_argument("--gdb", default=None, help="gdb executable (defaults to PATH)")
     parser.add_argument("--jobs", type=int, default=1, help="maximum concurrent scenario processes")
     parser.add_argument("--gpu", action="store_true",
-                        help="sdl target: run the scenarios with the GPU renderer on (FE8_GPU=1); every frame is "
-                             "classified and the GPU-frame share is reported per run")
+                        help="legacy flag accepted for sdl runs (GPU frame statistics are always checked)")
     parser.add_argument("--oracle", action="store_true",
                         help="sdl target: GPU renderer in oracle mode (FE8_GPU_ORACLE=1): every GPU-drawn frame is "
                              "also compared with the software PPU frame (+/-1 per channel); unexplained differences "
@@ -1856,8 +1853,6 @@ def main():
         parser.error("--jobs must be positive")
     if (args.gpu or args.oracle) and args.target != "sdl":
         parser.error("--gpu and --oracle need --target sdl")
-    if args.gpu or args.oracle:
-        os.environ["FE8_GPU"] = "1"
     if args.oracle:
         os.environ["FE8_GPU_ORACLE"] = "1"
     if args.target == "vita-hw":

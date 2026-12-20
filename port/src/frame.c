@@ -215,9 +215,9 @@ void Port_RunFrame(void)
     }
 
     // 2. Draw the frame. PreLine() replays scanline 0..159 events. The
-    // software PPU always renders (fallback and oracle); the GPU renderer's
-    // snapshot is recorded alongside: per-line registers in PreLine(), the
-    // memory at the end of the frame.
+    // software render supplies headless output and the desktop's layout and
+    // overlay inputs, as well as the harness reference. Capture the GPU's
+    // per-line registers in PreLine() and its video memory after the frame.
     if (Gpu_SnapshotEnabled())
         Gpu_SnapshotBegin(gPortIo);
 #if defined(__vita__) && defined(FE8_VITA_TEST)

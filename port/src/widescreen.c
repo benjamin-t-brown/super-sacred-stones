@@ -139,6 +139,8 @@ static void CapturePicture(uint32_t* frame, int pitch, int origin)
             row[x] = (row[x] & 0x00FFFFFFu) | PICTURE_UNTOUCHED;
     }
     sPictureValid = true;
+    if (virtuappu_mode1_ws_active)
+        Gpu_SnapshotObjMosaicOrigin(origin);
     if (virtuappu_mode1_obj_highlights)
         Gpu_SnapshotObjTint(virtuappu_mode1_obj_highlights->tinted);
 }

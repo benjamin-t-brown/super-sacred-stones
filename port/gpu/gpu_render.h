@@ -16,7 +16,7 @@ namespace gpu {
 
 // Three native-resolution targets (width x 160): the frame being drawn, the
 // current picture and the one before it (frame blending mixes those two).
-// Draw and UploadSoftware only ever write the pending target; Publish makes it
+// Draw only writes the pending target; Publish makes it
 // the current picture once the host accepts the frame, so a failed draw or a
 // skipped presentation never replaces a good picture.
 
@@ -26,7 +26,7 @@ namespace gpu {
 // BG layers and sprites by priority from cached textures, with alpha blends,
 // brightness fades and semi-transparent sprites where they can be exact. `corrupt` is the oracle's
 // test hook: the output is deliberately wrong. Returns false on any renderer
-// error (the frame then falls back to the software picture). Leaves the
+// error. Leaves the
 // renderer's target unset.
 //
 // `overlay` (width x 160 ABGR, alpha 0 where the picture shows through, or null):
@@ -43,22 +43,16 @@ int DrawFallbackReason();
 void FailTextureStateAfter(int successfulCalls);
 #endif
 
-// Puts the software frame into the pending target instead (a frame the GPU
-// path does not draw but that must live in the targets: frame blending and the
-// oracle's exact fallback check). Replaces a failed Draw of the same frame.
-bool UploadSoftware(SDL_Renderer* renderer, int width, const uint32_t* abgr);
-
 // The pending target becomes the current picture and the current one the
-// previous. Only after a successful Draw or UploadSoftware.
+// previous. Only after a successful Draw.
 void Publish();
 
 // The current picture and the one before it (null until published).
 SDL_Texture* Target();
 SDL_Texture* Previous();
 
-// Reads the pending target (the last Draw/UploadSoftware) back as ABGR8888
-// (width x 160) for the oracle.
-bool ReadBack(SDL_Renderer* renderer, std::vector<uint32_t>* pixels, int* width);
+// Reads the pending or published picture as ABGR8888 (width x 160).
+bool ReadBack(SDL_Renderer* renderer, std::vector<uint32_t>* pixels, int* width, bool published = false);
 
 void Shutdown();
 

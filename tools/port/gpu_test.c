@@ -105,7 +105,6 @@ int main(void)
 {
     static GpuPlan plan;
     uint16_t scroll[GPU_LINES];
-    uint32_t color = 0;
 
     Gpu_SnapshotSetEnabled(true);
 
@@ -159,14 +158,13 @@ int main(void)
     // Backdrop only: supported, with the colour from the palette.
     RecordFrame(0x0000, NULL, 0x7C1F); // magenta: r=31, b=31
     CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
-    CHECK(plan.bandCount == 1 && plan.supported[0]);
+    CHECK(plan.bandCount == 1);
     CHECK(plan.backdrop[0] == 0xFFF800F8u);
-    CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), true, &plan)); // CPU overlay: fallback
-    CHECK(Gpu_ClassifyBand(&plan.band[0], &color) && color == 0xFFF800F8u);
+    CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), true, &plan)); // invalid output layout
 
     // Text BGs only (mode 0, no OBJ window, no mosaic; colour effects are drawn).
     RecordFrame(0x0100, NULL, 0x1234); // BG0
-    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan) && plan.supported[0]);
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
     RecordFrame(0x0F00, NULL, 0x1234); // BG0-BG3
     CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
     RecordFrame(0x0501, NULL, 0x1234); // mode 1 with its affine BG2
@@ -176,18 +174,16 @@ int main(void)
     RecordFrame(0x6100, NULL, 0x1234); // windows 0 and 1
     CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
     RecordFrame(0x9100, NULL, 0x1234); // OBJ window
-    CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
     RecordFrame(0x1100, NULL, 0x1234); // OBJ (OAM all zero: regular 8x8 sprites)
     CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
     {
-        // OBJ-window and mosaic sprites on screen fall back; affine (any matrix,
-        // rank-1 included), double-size, semi-transparent and hidden ones do not.
+        // All OBJ modes are accepted, including mosaic and window sprites.
         static uint8_t vram[GPU_VRAM_BYTES], oam[GPU_OAM_BYTES];
         uint8_t io[0x400] = { 0 }, palette[GPU_PALETTE_BYTES] = { 0 };
         const uint16_t attr0[] = { 0x0100, 0x0400, 0x0200, 0x1000, 0x0108, 0x0108, 0x0800, 0x0308, 0x0108, 0x0108 };
         const uint16_t attr1[] = { 0, 0, 0, 0, 0x0100, 0x0010, 0, 0x0010, 0x0010, 0x0010 }; // x=256 is off screen
         const uint16_t mosaic[] = { 0, 0, 0, 0x0100, 0, 0, 0, 0, 0, 0 };
-        const bool expect[] = { true, true, true, false, true, true, false, true, true, true };
         for (int i = 0; i < 10; i++) {
             memset(oam, 0, sizeof(oam));
             if (i == 7 || i == 8) { // matrix 0: identity (the zeroed ones above show one texel)
@@ -207,7 +203,7 @@ int main(void)
                 SnapLine(line, io, palette);
             }
             Gpu_SnapshotEnd(vram, palette, oam);
-            CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan) == expect[i]);
+            CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
         }
     }
     // Mid-frame changes are drawn from what the PPU uses: its end-of-frame
@@ -253,7 +249,7 @@ int main(void)
         CHECK(plan.bg2RefY[0] == 0x200 && plan.bg2RefY[10] == 0x200 - 320);
     }
     RecordFrameRegs(0x0100, 0x08, 0x0040, 0); // BG0 mosaic
-    CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
     static uint8_t blendMask[GPU_PICTURE_WIDTH * GPU_LINES];
     RecordOpaque(0x0300, 0x0241, 0x0808, 0, 0, 0); // alpha: BG0 over BG1 blends
     CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan) && plan.tolerance == GPU_TOLERANCE);
@@ -316,11 +312,11 @@ int main(void)
     CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan) && plan.bandCount == 2);
 
     // Forced blank: the PPU skips the scanline loop, frame.c records the
-    // constant registers for all 160 lines. One band, classified as fallback.
+    // constant registers for all 160 lines. The GPU paints the band white.
     RecordFrame(0x0080, NULL, 0x7C1F);
     CHECK(Gpu_Snapshot()->valid);
-    CHECK(!Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
-    CHECK(plan.bandCount == 1 && !plan.supported[0]);
+    CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+    CHECK(plan.bandCount == 1 && plan.backdrop[0] == 0xFFFFFFFFu);
 
     // A frame with no per-line records at all (never captured) is invalid.
     {

@@ -61,7 +61,10 @@ the windowed app without a ROM argument, place `fe8_eu.gba` next to `fe8.exe`
   quick saves F5/F8, fast-forward). Every key and button is remappable.
 - `windows-harness` is the same preset with `FE8_TEST_HARNESS=ON`
   (`build-windows-harness/`); `tools/port/test_harness.py --target sdl` uses its
-  `fe8.exe` by default.
+  `fe8.exe` by default. The frontend draws every GBA picture with the GPU
+  renderer, including mosaic, OBJ windows and forced blank. Use `--oracle`
+  to compare it with the software PPU. Raw PPM assertions use reference
+  pixels, while screen captures use the SDL presentation.
 - sdl2w is the bmin version (branch `fe8-bmin`) and comes with bmin through
   their classic headers and static libraries (`libsdl2w.a`, `libbmin.a`, built
   by CMake from the sources, headers staged under `<build>/sdl2w-bundle/include`;
@@ -100,7 +103,7 @@ Menu options (page: option):
 | Video: Effect (None / LCD / CRT, render targets) | Works |
 | Video: Widescreen (Off / Auto / 16:10 / 16:9 / 2:1) | Works |
 | Video: Widescreen unit panel, Threat indicators, Map battle stats | Works |
-| Video: GPU renderer (checkbox; off = software picture) | Works |
+| Video: GPU rendering | Always on. Frame blending uses the GPU frame history |
 | Video: Vertical sync (`SDL_RenderSetVSync`) | Works |
 | Video: Match the game speed to the display, Blend frames, pacing status text | Works |
 | Sound and speed: Volume, Fast forward Speed, Hold/Toggle | Works |
@@ -137,7 +140,7 @@ Hotkeys and controller combos:
 | Key | Status |
 | --- | --- |
 | `[video]` `window_scale`, `fullscreen`, `vsync`, `integer_scaling`, `smooth_scaling`, `filter`, `sync_to_display`, `frame_blend`, `widescreen`, `widescreen_unit_panel`, `engage_indicators`, `map_battle_stats` | Works |
-| `[video]` `gpu_renderer` (default `true`; `false` draws the software picture; `FE8_GPU=0/1` overrides) | Works |
+| Renderer selection | GPU rendering is built in. Older `gpu_renderer` entries are ignored |
 | `[video]` `second_screen` | Dropped by design (ignored on load, left out when settings.ini is rewritten) |
 | `[game]` `skip_intro` | Works |
 | `[rumble]` `gamepad`, `strength` | Works |
