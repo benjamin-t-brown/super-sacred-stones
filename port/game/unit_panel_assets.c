@@ -92,7 +92,7 @@ unsigned char Port_WidePanelDocked(void)
 unsigned char Port_WidePanelMapDockable(void)
 {
     return Proc_Find(gProc_BMapMain) != NULL &&
-        !Proc_Find(gProcScr_StatScreen) && !Proc_Find(ProcScr_PrepMenu) &&
+        !Proc_Find(gProcScr_StatScreen) &&
         !Proc_Find(ProcScr_WorldMapMain) && !Proc_Find(ProcScr_GameOverScreen);
 }
 
@@ -120,7 +120,9 @@ unsigned char Port_WidePanelEligible(void)
     const bool8 mapBattle = Proc_Find(ProcScr_MapAnimBattle) || Proc_Find(ProcScr_MapAnimEventBattle);
     if (mapBattle && !Port_MapBattleEnabled())
         return FALSE;
-    return Port_WidePanelDocked() &&
+    const bool8 prepMap = Proc_Find(gProcScr_SALLYCURSOR) != NULL &&
+        !Proc_Find(ProcScr_PrepMenu) && Port_WidePanelMapDockable();
+    return (Port_WidePanelDocked() || prepMap) &&
         (!EventEngineExists() || Proc_Find(ProcScr_MapAnimEventBattle)) && !BattleEventEngineExists() &&
         !Proc_Find(gProcScr_ChapterIntro) && !Proc_Find(gProcScr_ChapterIntroTitleOnly) &&
         !Proc_Find(gProc_ekrBattle) && !Proc_Find(gProc_ekrBattleDeamon) &&
