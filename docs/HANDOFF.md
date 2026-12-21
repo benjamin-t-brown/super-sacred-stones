@@ -1,6 +1,6 @@
-# Handoff: sdl2w port and GPU renderer (state at 2026-12-19)
+# Handoff: sdl2w port, GPU renderer, and PS Vita (state at 2026-12-21)
 
-Written by the previous facilitator agent so the next one can pick up the work. The authoritative design is
+Written by the facilitator agent so the next session can pick up cleanly. The authoritative design is
 `docs/DESIGN-SDL2W-PORT.md`; the task queue is `.omcl/queue.json` (run with OMCL, `C:/progs/omcl`).
 
 ## Where things stand
@@ -8,40 +8,29 @@ Written by the previous facilitator agent so the next one can pick up the work. 
 - **Desktop frontend:** fully on sdl2w (SDL3, Android and the second screen are gone). Windows build:
   `cmake --preset windows && cmake --build build-windows` (play build `build-windows/fe8.exe [--skip-intro]`),
   harness build preset `windows-harness`, headless build `build-headless-eu` (clang, `FE8_HOST=headless`).
-- **sdl2w:** the bmin version (classic headers only), pinned to sdl2w `main` `9e37cc5` and bmin `e60f65b`
-  in `CMakeLists.txt`. vortexxe, zag2000 and scoundrel are pinned to the std-type sdl2w `d75745d` (pushed).
-  carcer-wayward-world pins `experiment/cpp-modules` by commit.
-- **GPU renderer (port/gpu/):** on by default, software PPU kept as the headless renderer and the oracle.
-  Phase 4 done (R9-01..R9-04). Phase 5: R10-01 (coverage scenarios + per-reason baseline table in the design doc)
-  and R10-02 (affine BGs/sprites, mid-frame register changes, commit `6477000`) done. About 87 % of frames are
-  GPU-drawn before R10-03.
-- **Side bars (widescreen pillars / right panel):** reworked and owner-approved: they follow fades, hold across
-  cuts, never brighten over a (nearly) black picture, no bars during the chapter-start animation, the title exit fade
-  follows its own timer, white fades ease out, textured panel, battle-animation portraits. Code:
-  `port/src/widescreen.c` (`UpdateSideLevel`/`ShadeSides`), `port/src/unit_panel.c`, `port/game/unit_panel_assets.c`.
-  Merged to main (`03020d8`, `c9c06e1`). Do not regress them.
-
-## In flight: R10-03 (BLOCKED, uncommitted work in the tree)
-
-R10-03 = remaining colour effects, the sprite priority quirk and tinted sprites on the GPU. Its work is
-**uncommitted in the main working tree**: `port/gpu/gpu.c`, `gpu.h`, `gpu_render.cpp`, `tools/port/gpu_render_test.cpp`,
-new `port/gpu/test_exact.inc`, `docs/DESIGN-SDL2W-PORT.md` (plus `.omcl/queue.json` bookkeeping). Both full sweeps pass
-(52 runs, 0 oracle mismatches) and the coverage table matches. The last review (Sol) blocked on:
-
-1. **Backdrop double blend (real bug):** `PlanRegion` (gpu_render.cpp ~1048) can blend BG0 against the backdrop after
-   the backdrop already blended with itself; red 123 where the PPU formula gives 112 (32,061 pixels one level past the
-   tolerance in Sol's Direct3D 11 fixture). Fix: use the raw backdrop as the lower contribution (or route via the render
-   target path); add the case to the independent fixture suite in `fe8_gpu_render_test` and run the colour-effect
-   fixtures on Direct3D 11.
-2. **Minor:** the per-recipe colour-mod reset of the cached mask (~1540) ignores the SDL return value; check it and
-   reject the pending GPU frame on failure.
-3. **Minor:** `docs/DESIGN-SDL2W-PORT.md` ~203 still says EVA+EVB < 16 stays on software, and the test description says
-   15 scenes (the fixture has 17).
-
-Recommended: `omcl.py unblock R10-03 --reset-attempts --note "<keep the tree's work; fix exactly the three items>"`,
-then run R10-03 and R10-04 (see "Running the queue"). Then R10-04 (mosaic, OBJ window, remove the software fallback
-from the frontend; gate = 100 % GPU frames, oracle-clean). After phase 5: Linux, Vita (first GPU measurement on the
-Vita; check bmin builds with VitaSDK), Web, cleanup (includes parked P8-10).
+- **sdl2w / bmin:** pinned to sdl2w `main` `9e37cc5` and bmin `experiment/cpp-modules` `074285f` (PR #1 merged:
+  32-bit `size_t` overload guard in `StringStream` for VitaSDK/WASM; local checkout `C:/progs/bmin-074285f`).
+- **GPU renderer (port/gpu/):** Phase 4 (`R9-01..R9-04`) and Phase 5 (`R10-01..R10-04`) complete and verified:
+  **100% GPU frames** across all 52 desktop SDL runs (324,661/324,661, 0 oracle mismatches, 0 fallbacks), software
+  presentation fallback removed from `sdl2w`.
+- **PS Vita (`V11-01..V11-05`):** complete and verified on physical Vita hardware (`192.168.0.148`):
+  - Presets `vita` (`build-vita-eu/fe8.vpk`, release) and `vita-test` (`build-vita-test-eu/fe8.vpk`).
+  - Locked **60 fps** (`16.74 ms` avg, 0 slow frames >20 ms, 0 audio underruns) across all paced workloads
+    (`map`, `battle-anim`, `battle-map`, `save`, `title`, `level-up`, `menu`, `ending`), zero-target-switch GXM
+    exact-path resolve, async `settings.ini` save, and non-reference GPU threat/danger indicators.
+- **Recent QoL & bug fixes (committed on `main`):**
+  - Vita `touch_controls` defaults to `off` and rear touchpad ignored (`291fffc`).
+  - Vita fast-forward defaults to **Triangle (`north`)** (`4e91031`).
+  - Unit Panel no longer snaps to stale `gActiveUnit` when opening the map menu on an empty tile (`929391b`).
+  - Subtle floating pink support hearts (~1.6s) when adjacent units gain support points on Turn 2+ (`fd3765f`, `c8ff164`).
+  - Game Over screen centered with pure black sides / no bezel bars (`6d52331`).
+  - **Start** button skips Enemy/NPC Phase (`gProcScr_CpPhase`) and Player Phase combat animations with smooth fade to
+    black + centered label, stopping immediately on Player Phase, blue unit death/lethal battle, dialogue/events,
+    Game Over, or Start/B (`4b3d55a`, `947f851`, `2e9183c`).
+  - Fixed vanilla GBA out-of-bounds reads in `AiGetFriendZoneCombatScoreComponent` (`f6e62e0`) and
+    `RefreshUnitsOnBmMap` (`11bcad2`, `84f9468`).
+- **Remaining roadmap phases:** Linux (Phase 6), Web/WASM (Phase 8), Cleanup & Docs (Phase 9, including parked `P8-10`
+  and removing merged worktree `C:/progs/super-sacred-stones-ui`), and the future mod/campaign loader & authoring suite.
 
 ## Running the queue
 
@@ -79,3 +68,11 @@ Vita; check bmin builds with VitaSDK), Web, cleanup (includes parked P8-10).
 - `core.autocrlf` is `input` (owner's global); repos store LF. Check `git diff --ignore-cr-at-eol --stat` before pushing.
 - Ask the owner before pushing anything or touching other repos. The owner merges sdl2w PRs.
 - The scratch worktree `C:/progs/super-sacred-stones-ui` (branch `ui-whitefade`, merged) can be removed.
+
+## Shelved / Future Backlog (2026-12-20)
+
+- **Test suite efficiency & token-reduction pass (shelved for now):**
+  - Consolidate redundant Vita scenarios (many repeat the same boot/intro/quit/FTP cycle) into fewer continuous runs.
+  - Strictly split implementor vs. reviewer verification so implementors only run targeted checks while iterating and reviewers run the broader regression once.
+  - Default desktop harness runs to `--jobs 10` (approved by owner).
+- **Long-term direction:** keep Sacred Stones' authentic feel, UI, sprites, and Super Sacred Stones QoL mods, and build toward a clean runtime mod/campaign pack loader + scenario authoring suite on top of this engine.
