@@ -47,8 +47,8 @@
           "effort": "high"
         },
         "competent": {
-          "model": "sonnet",
-          "alternatives": ["claude-sonnet-5-5"],
+          "model": "claude-sonnet-5-6",
+          "alternatives": ["sonnet", "claude-sonnet-5-5"],
           "effort": "medium"
         }
       },

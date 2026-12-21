@@ -17800,6 +17800,169 @@
         }
       ],
       "total_duration_sec": 556.64
+    },
+    {
+      "id": "CC5-01",
+      "phase": "Phase CC5: Cerulean Crescent Full Playability (Stat Screen, Menus, Remaining ASMCs)",
+      "title": "Port Cerulean Crescent Str/Mag split Stat Screen Page 0 layout (matching mGBA)",
+      "description": "Port Cerulean Crescent's custom Str/Mag split Stat Screen Page 0 layout under #ifdef FE8_GAME_CERULEAN so it matches mGBA (see build-cc-windows-harness/contact_sheet.png pair 3):\n\n1. Inspect CeruleanCrescent.gba's Stat Screen Page 0 drawing & help-box layout (Personal Data):\n   - Left column: Str, Mag, Skill, Spd, Luck, Def, Res, Move (8 rows with split Str/Mag bars and values, reading unit/class Mag from CC's split Mag tables).\n   - Right column: Con, Aid, Cond, Lead (with leadership star count/icon from 0x09C057B8), Talk (or Trv/Affin matching mGBA), and the \"Skills\" header + up to 6 skill icons positioned in the right-hand Skills area.\n2. Update R-button help-box navigation (src/statscreen.c / include/statscreen.h) so every stat row (Str, Mag, Skill, Spd, Luck, Def, Res, Move, Con, Aid, Cond, Lead, Talk) and all displayed skill slots are cleanly reachable and display the right help text (SkillDescTable at 0x08B418B4 for skills).\n3. Keep all changes cleanly guarded under #ifdef FE8_GAME_CERULEAN with Vita-safe GBA_GET/PORT_ROM_ADDR usage and zero vanilla FE8 regressions.\n4. Regenerate build-cc-windows-harness/contact_sheet.png via python tools/port/cc_mgba_contact_sheet.py and verify stat_screen_skills matches mGBA's Page 0 layout cleanly, all 3 CC builds + vanilla build compile with 0 warnings, and cc-ch1-smoke.json passes at 100% GPU frames.",
+      "depends_on": [
+        "CC4-03"
+      ],
+      "target_files": [
+        "src/statscreen.c",
+        "include/statscreen.h",
+        "src/cc_skills.c",
+        "include/cc_skills.h"
+      ],
+      "acceptance_criteria": [
+        "Stat Screen Page 0 renders CC's Str/Mag split layout (Str, Mag, Skill, Spd, Luck, Def, Res, Move on left; Con, Aid, Cond, Lead, Talk, and Skills label + skill icons on right) matching mGBA.",
+        "R-button help-box navigation covers Str, Mag, all stats, and all visible skill icons without out-of-bounds or unreachable slots.",
+        "All changes stay guarded under #ifdef FE8_GAME_CERULEAN with Vita-safe ROM reads and zero vanilla FE8 regressions.",
+        "build-cc-windows, build-cc-windows-harness, build-cc-vita, and vanilla build-windows build with 0 warnings, and cc-ch1-smoke.json + cc_chapter_smoke.py 57 0 1 2 pass at 100% GPU frames."
+      ],
+      "verification_commands": [
+        "cmake --build build-cc-windows",
+        "cmake --build build-cc-windows-harness",
+        "cmake --build build-cc-vita",
+        "cmake --build build-windows",
+        "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-smoke.json",
+        "python tools/port/cc_chapter_smoke.py 57 0 1 2"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "smart",
+        "rationale": "UI layout and help-box graph parity against CeruleanCrescent.gba and mGBA."
+      },
+      "max_attempts": 2,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "CC5-02",
+      "phase": "Phase CC5: Cerulean Crescent Full Playability (Stat Screen, Menus, Remaining ASMCs)",
+      "title": "Port remaining CC unit/combat-art/item menu commands (Lunge, Stun, Quick Rain, Capture, Leyline, Stairs, Promote, AoE, item 0x0505) and item/staff dispatch hooks",
+      "description": "Port the remaining Cerulean Crescent unit menu, combat-art, item menu, and item/staff dispatch callbacks under #ifdef FE8_GAME_CERULEAN (see docs/DESIGN-CERULEAN-CRESCENT.md Sections 3.1 & 5):\n\n1. Disassemble from CeruleanCrescent.gba and implement natively in C (src/cc_skills.c, src/menu_def.c, src/bmmenu.c, src/bmmind.c, src/bmbattle.c):\n   - Combat-art / attack variants: Lunge (avail=0x08B4F629, sel=0x08B4F671), Stun (avail=0x08B4F6F1, sel=0x08B4F739), Quick Rain (avail=0x08B4F68D, sel=0x08B4F6D5), Capture (avail=0x08B4BDB1, sel=0x08B4BEDD).\n   - Utility / special map actions: Leyline (avail=0x08B39DA9, sel=0x08B39E05), Stairs (avail=0x08B3D6F5, sel=0x08B3D79D), Promote (avail=0x080F8665, sel=0x080F8719), AoE (avail=0x0812BD81, sel=0x0812BDA9).\n   - Custom Item Menu entry 0x0505 (avail=0x0815D7D5, draw=0x0815D721, sel=0x0815D609).\n2. Audit the 6 repointed item/staff dispatch tables (item_usability 0x098231D0, item_effect 0x098235D0, staff_target 0x099C7920, staff_animation 0x099D66BC, stat_booster 0x098239D0, ai_staff 0x09B2A970) and port any custom non-vanilla handlers used by CC items/staves.\n3. Keep all changes cleanly guarded under #ifdef FE8_GAME_CERULEAN with Vita-safe GBA_GET/PORT_ROM_ADDR reads and zero vanilla FE8 regressions.\n4. Verify all 3 CC builds + vanilla build compile with 0 warnings, and cc-ch1-skills.json, cc-ch1-combat.json, cc-ch1-smoke.json, and cc_chapter_smoke.py 57 0 1 2 pass at 100% GPU frames.",
+      "depends_on": [
+        "CC5-01"
+      ],
+      "target_files": [
+        "src/cc_skills.c",
+        "include/cc_skills.h",
+        "src/menu_def.c",
+        "src/bmmenu.c",
+        "src/bmmind.c",
+        "src/bmbattle.c",
+        "src/bmitemuse.c",
+        "src/bmusemind.c"
+      ],
+      "acceptance_criteria": [
+        "Lunge, Stun, Quick Rain, Capture, Leyline, Stairs, Promote, AoE, and custom item menu entry 0x0505 are disassembled from CeruleanCrescent.gba and implemented natively under #ifdef FE8_GAME_CERULEAN.",
+        "Custom non-vanilla handlers in CC's 6 repointed item/staff dispatch tables are audited and ported cleanly under #ifdef FE8_GAME_CERULEAN.",
+        "All changes stay guarded under #ifdef FE8_GAME_CERULEAN with Vita-safe ROM reads and zero vanilla FE8 regressions.",
+        "build-cc-windows, build-cc-windows-harness, build-cc-vita, and vanilla build-windows build with 0 warnings, and cc-ch1-skills.json, cc-ch1-combat.json, cc-ch1-smoke.json, and cc_chapter_smoke.py 57 0 1 2 pass at 100% GPU frames."
+      ],
+      "verification_commands": [
+        "cmake --build build-cc-windows",
+        "cmake --build build-cc-windows-harness",
+        "cmake --build build-cc-vita",
+        "cmake --build build-windows",
+        "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-skills.json",
+        "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-combat.json",
+        "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-smoke.json",
+        "python tools/port/cc_chapter_smoke.py 57 0 1 2"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "smart",
+        "rationale": "Requires faithful Thumb disassembly and native C ports of CC's remaining menu/combat-art/item callbacks."
+      },
+      "max_attempts": 2,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "CC5-03",
+      "phase": "Phase CC5: Cerulean Crescent Full Playability (Stat Screen, Menus, Remaining ASMCs)",
+      "title": "Port remaining CC event ASMCs Batch 1 (0x0801xxxx-0x0815xxxx, 35 handlers)",
+      "description": "Disassemble from CeruleanCrescent.gba and implement natively in src/cc_skills.c (registered in sCcAsmcTable[] under #ifdef FE8_GAME_CERULEAN) the first batch of remaining unhandled event ASMCs from docs/CC-CHAPTER-AUDIT.md:\n\n- Vanilla/low-ROM: 0x080134D5, 0x080160D1, 0x08048281, 0x080790A5\n- 0x080Fxxxx: 0x080F8901, 0x080F8961, 0x080F89D1, 0x080F8A41, 0x080F8D81, 0x080F9B8D, 0x080F9C31, 0x080FA195, 0x080FA245, 0x080FA2D5, 0x080FA419, 0x080FA495, 0x080FA4C5, 0x080FAA09, 0x080FAA69, 0x080FAAB9, 0x080FAC3D, 0x080FAF05, 0x080FB0F1, 0x080FBBD1, 0x080FBC2D, 0x080FBC85, 0x080FBCA5, 0x080FBCE5, 0x080FBD09\n- 0x0810xxxx-0x0815xxxx: 0x081034A1, 0x0812C141, 0x0815D49D, 0x0815D811, 0x0815D83D, 0x0815D88D\n\nRequirements:\n1. Disassemble every handler faithfully from CeruleanCrescent.gba (using Capstone / Python Thumb disassembler) and implement exact native C equivalents with Vita-safe GBA_GET/PORT_ROM_ADDR memory access.\n2. Run python tools/port/cc_chapter_audit.py and verify all 35 addresses above are now marked handled in docs/CC-CHAPTER-AUDIT.md.\n3. Keep all changes guarded under #ifdef FE8_GAME_CERULEAN with zero vanilla FE8 regressions.\n4. Verify all 3 CC builds + vanilla build compile with 0 warnings, and cc-ch1-smoke.json + cc_chapter_smoke.py 57 0 1 2 pass at 100% GPU frames.",
+      "depends_on": [
+        "CC5-02"
+      ],
+      "target_files": [
+        "src/cc_skills.c",
+        "include/cc_skills.h",
+        "docs/CC-CHAPTER-AUDIT.md"
+      ],
+      "acceptance_criteria": [
+        "All 35 ASMCs in 0x0801xxxx-0x0815xxxx are disassembled from CeruleanCrescent.gba, implemented natively in src/cc_skills.c, and registered in sCcAsmcTable[].",
+        "python tools/port/cc_chapter_audit.py shows 0 UNHANDLED entries for any of these 35 addresses in docs/CC-CHAPTER-AUDIT.md.",
+        "All changes stay guarded under #ifdef FE8_GAME_CERULEAN with Vita-safe ROM reads and zero vanilla FE8 regressions.",
+        "build-cc-windows, build-cc-windows-harness, build-cc-vita, and vanilla build-windows build with 0 warnings, and cc-ch1-smoke.json + cc_chapter_smoke.py 57 0 1 2 pass at 100% GPU frames."
+      ],
+      "verification_commands": [
+        "cmake --build build-cc-windows",
+        "cmake --build build-cc-windows-harness",
+        "cmake --build build-cc-vita",
+        "cmake --build build-windows",
+        "python tools/port/cc_chapter_audit.py",
+        "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-smoke.json",
+        "python tools/port/cc_chapter_smoke.py 57 0 1 2"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "smart",
+        "rationale": "Systematic Thumb disassembly and native C porting of 35 event ASMCs."
+      },
+      "max_attempts": 2,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "CC5-04",
+      "phase": "Phase CC5: Cerulean Crescent Full Playability (Stat Screen, Menus, Remaining ASMCs)",
+      "title": "Port final 16 CC event ASMCs (0x08B8xxxx-0x08CDxxxx) and run multi-chapter smoke sweep (Ch57, Ch0-Ch8)",
+      "description": "Complete native ASMC coverage across all 79 Cerulean Crescent chapter maps and validate mid-campaign chapters:\n\n1. Disassemble from CeruleanCrescent.gba and implement natively in src/cc_skills.c (registered in sCcAsmcTable[] under #ifdef FE8_GAME_CERULEAN) the final 16 unhandled event ASMCs:\n   0x08B88C09, 0x08B88E51, 0x08B88F69, 0x08B89009, 0x08B891CD, 0x08B89249, 0x08B892C5, 0x08B893E5, 0x08B89449, 0x08B8CFD5, 0x08B8D489, 0x08B8D5F5, 0x08B8D67D, 0x08B8D7C9, 0x08B8DDD5, 0x08CD92D5.\n2. Run python tools/port/cc_chapter_audit.py and verify docs/CC-CHAPTER-AUDIT.md has ZERO UNHANDLED ASMCs across all 79 chapter maps.\n3. Run python tools/port/cc_chapter_smoke.py 57 0 1 2 3 4 5 6 7 8 and fix any chapter-specific crashes or missing hooks discovered during boot/hover/stat-screen across Chapters 0-8.\n4. Verify all 3 CC builds + vanilla build compile with 0 warnings and all smoke scenarios pass at 100% GPU frames.",
+      "depends_on": [
+        "CC5-03"
+      ],
+      "target_files": [
+        "src/cc_skills.c",
+        "include/cc_skills.h",
+        "docs/CC-CHAPTER-AUDIT.md",
+        "tools/port/cc_chapter_smoke.py"
+      ],
+      "acceptance_criteria": [
+        "All 16 final ASMCs in 0x08B8xxxx-0x08CDxxxx are disassembled from CeruleanCrescent.gba, implemented natively in src/cc_skills.c, and registered in sCcAsmcTable[].",
+        "python tools/port/cc_chapter_audit.py reports 0 UNHANDLED ASMCs across all 79 chapter maps in docs/CC-CHAPTER-AUDIT.md.",
+        "cc_chapter_smoke.py passes cleanly across chapters 57, 0, 1, 2, 3, 4, 5, 6, 7, 8 at 100% GPU frames with 0 crashes and 0 unhandled ASMC warnings.",
+        "build-cc-windows, build-cc-windows-harness, build-cc-vita, and vanilla build-windows build with 0 warnings."
+      ],
+      "verification_commands": [
+        "cmake --build build-cc-windows",
+        "cmake --build build-cc-windows-harness",
+        "cmake --build build-cc-vita",
+        "cmake --build build-windows",
+        "python tools/port/cc_chapter_audit.py",
+        "python tools/port/cc_chapter_smoke.py 57 0 1 2 3 4 5 6 7 8",
+        "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-smoke.json"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "smart",
+        "rationale": "Completes 100% static ASMC coverage across all 79 chapter maps and validates Ch0-Ch8 end-to-end."
+      },
+      "max_attempts": 2,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
     }
   ]
 }
