@@ -532,6 +532,9 @@ void RefreshUnitsOnBmMap(void) {
     struct Unit* unit;
     int i;
 
+    if (!gBmMapUnit || !gBmMapFog)
+        return;
+
     // 1. Blue & Green units
 
     for (i = 1; i < FACTION_RED; ++i) {
@@ -604,6 +607,9 @@ void RefreshUnitsOnBmMap(void) {
                 continue;
 
             if (unit->state & US_HIDDEN)
+                continue;
+
+            if (unit->xPos < 0 || unit->yPos < 0 || unit->xPos >= gBmMapSize.x || unit->yPos >= gBmMapSize.y)
                 continue;
 
             // See above
