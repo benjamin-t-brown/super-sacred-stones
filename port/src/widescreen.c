@@ -562,7 +562,7 @@ enum { MAP_DOCK_FRAMES = 3 };
 
 static bool MapDockDebounced(bool want)
 {
-    if (want == sMapDock || (sPrevBlack && sLevel == 0)) {
+    if (want == sMapDock || (sPrevBlack && sLevel == 0) || (!want && Port_StatScreenActive())) {
         sMapDock = want;
         sMapDockRun = 0;
     } else if (++sMapDockRun >= MAP_DOCK_FRAMES) {

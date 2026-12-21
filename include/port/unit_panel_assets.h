@@ -21,6 +21,7 @@ const uint32_t* Port_UnitPanelPortrait(int fid);
 uint32_t Port_UnitPanelMatte(int windowColor);
 unsigned char Port_WidePanelDocked(void);
 unsigned char Port_WidePanelMapDockable(void);
+unsigned char Port_StatScreenActive(void);
 void Port_WidePanelReset(void);
 unsigned char Port_UnitPanelWindowColor(void);
 /* The chapter-start animation (chapter number and name) is playing. */

@@ -2884,15 +2884,42 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
         return !Harness_Status();
     }
 #endif
-    gpu::Publish();
-    // Only mix frames on screens clearly faster than the GBA.
-    sBlendActive = sConfig.frameBlend && !sSyncDivisor && !FastForwarding() && sRefreshNs > 0 &&
-                   sRefreshNs < kGbaFrameNs * 9 / 10 && VsyncWorks();
-    const bool sameLayout = layout.panelWidth == sLastLayout.panelWidth && layout.mode == sLastLayout.mode &&
-                            layout.resetSerial == sLastLayout.resetSerial && layout.overlay == sLastLayout.overlay;
-    sPrevValid = sBlendActive && sameLayout && width == sFrameW && gpu::Previous();
-    sFrameW = width;
-    sLastLayout = layout;
+    // Hold the previous published GPU frame across the 1-3 GBA-era blank frames
+    // when opening or closing the unit stat screen (StatScreen_BlackenScreen /
+    // StatScreen_OnClose) so there is no black flash or black-with-bevel frame.
+    static bool sStatWasActive = false;
+    static int sStatCloseHold = 0;
+    const bool statActive = Port_StatScreenActive() != 0;
+    const uint16_t dispcnt = plan.bandCount
+        ? (uint16_t)(plan.band[0].regs.io[0] | (plan.band[0].regs.io[1] << 8))
+        : 0;
+    const bool displayBlank = (dispcnt & 0x0080u) != 0 || (dispcnt & 0x1F00u) == 0;
+    if (statActive) {
+        sStatCloseHold = 0;
+    } else if (sStatWasActive) {
+        sStatCloseHold = 6;
+    }
+    sStatWasActive = statActive;
+    if (sStatCloseHold > 0) {
+        if (displayBlank)
+            --sStatCloseHold;
+        else
+            sStatCloseHold = 0;
+    }
+    const bool holdStatBlank = sPresented > 0 && displayBlank && (statActive || sStatCloseHold > 0);
+    if (!holdStatBlank) {
+        gpu::Publish();
+        // Only mix frames on screens clearly faster than the GBA.
+        sBlendActive = sConfig.frameBlend && !sSyncDivisor && !FastForwarding() && sRefreshNs > 0 &&
+                       sRefreshNs < kGbaFrameNs * 9 / 10 && VsyncWorks();
+        const bool sameLayout = layout.panelWidth == sLastLayout.panelWidth && layout.mode == sLastLayout.mode &&
+                                layout.resetSerial == sLastLayout.resetSerial && layout.overlay == sLastLayout.overlay;
+        sPrevValid = sBlendActive && sameLayout && width == sFrameW && gpu::Previous();
+        sFrameW = width;
+        sLastLayout = layout;
+    } else {
+        sPrevValid = false;
+    }
     // "auto" widescreen follows the window (the next frame uses it).
     if (sConfig.widescreen == PORT_WIDE_AUTO)
         Port_WideSetWidth(WantedFrameWidth());
