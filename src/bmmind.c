@@ -1,4 +1,7 @@
 #include "global.h"
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+#endif
 
 #include "proc.h"
 #include "rng.h"
@@ -168,6 +171,11 @@ u32 ApplyUnitAction(ProcPtr proc) {
         case UNIT_ACTION_PICK:
             ActionPick(proc);
             return 0;
+
+#ifdef FE8_GAME_CERULEAN
+        case UNIT_ACTION_SHOVE:
+            return CcActionShove(proc);
+#endif
 
         default:
             return 1;

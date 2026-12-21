@@ -15922,8 +15922,8 @@
     {
       "id": "CC1-05",
       "phase": "Phase CC1: Cerulean Crescent foundation (branch cerulean-crescent)",
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "max_attempts": 2,
       "depends_on": [
         "CC1-04"
@@ -15946,7 +15946,84 @@
       "files_expected": [
         "docs/DESIGN-CERULEAN-CRESCENT.md"
       ],
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-21T08:47:06Z",
+          "finished_at": "2026-12-21T08:55:09Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC1-05\\attempt_1",
+          "implementor": {
+            "runner": "agy",
+            "model": "gemini-helium-medium",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 353.9,
+            "status": "DONE",
+            "summary": "Implemented the foundational native C SkillSystem hook layer, Shove, and Canto+ under #ifdef FE8_GAME_CERULEAN, reading Cerulean Crescent's verified ROM tables via GBA_GET (PersonalSkillTable 0x08B2AF20, ClassSkillTable 0x08B2AE20, SkillDescTable 0x08B418B4) so both fixed-address desktop and section-relative Vita builds work cleanly. Wired Canto/Canto+ (skill IDs 0x0B/0x03) into TryMakeCantoUnit, PlayPhaseForceActiveUnitCanto, and HandlePostActionTraps, and wired Shove (UNIT_ACTION_SHOVE = 0x23) into gUnitActionMenuItems (text IDs 0x0E13/0x0E14) and ApplyUnitAction with full Con, bounds, occupancy, and terrain checks. Added a Chapter 57 self-check in port/game/harness_game.c and tools/port/scenarios/cc-ch1-skills.json. Both build-cc-windows-harness and build-cc-vita (FECCUS001 fe8.vpk) build cleanly, and both cc-ch1-skills.json and cc-ch1-boot.json pass with 2000/2000 (100.0%) GPU frames and verified CC_SKILLS, CC_CANTO_PLUS, and CC_SHOVE PASS logs.",
+            "files_changed": [
+              "include/cc_skills.h",
+              "src/cc_skills.c",
+              "include/types.h",
+              "src/playerphase.c",
+              "src/bmtrap.c",
+              "src/menu_def.c",
+              "src/bmmind.c",
+              "port/game/harness_game.c",
+              "tools/port/scenarios/cc-ch1-skills.json"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-cc-windows-harness; if ($LASTEXITCODE -eq 0) { cmake --build build-cc-vita }",
+                "notes": "Both build-cc-windows-harness (fe8.exe) and build-cc-vita (fe8.vpk, FECCUS001) built cleanly with exit code 0.",
+                "passed": true
+              },
+              {
+                "command": "python3 tools/port/test_harness.py --target sdl --exe build-cc-windows-harness/fe8.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\CeruleanCrescent.gba\" --scenario tools/port/scenarios/cc-ch1-skills.json --out build-cc-windows-harness/test-cc-ch1-skills",
+                "notes": "PASS in 2.77s, 2000/2000 (100.0%) GPU frames; logged CC_SKILLS PASS (p1=0x87, p6=0x03 Canto+, c1=0x8F, desc=0x0E24/0x0E2A/0x0E9A), CC_CANTO_PLUS PASS (charId=6 triggers US_CANTOING after combat; charId=1 does not), and CC_SHOVE PASS (shoved unit 1 from (7,4) to (8,4)).",
+                "passed": true
+              },
+              {
+                "command": "python3 tools/port/test_harness.py --target sdl --exe build-cc-windows-harness/fe8.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\CeruleanCrescent.gba\" --scenario tools/port/scenarios/cc-ch1-boot.json --out build-cc-windows-harness/test-cc-ch1-boot",
+                "notes": "PASS in 2.74s, 2000/2000 (100.0%) GPU frames; no regression on Chapter 1 boot.",
+                "passed": true
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 128.53,
+            "verdict": "APPROVE",
+            "summary": "Independently verified CC1-05: the native C SkillSystem ROM table reader (PersonalSkillTable, ClassSkillTable, SkillDescTable via GBA_GET), Canto/Canto+ hooks, and Shove unit action/menu are cleanly implemented and guarded under #ifdef FE8_GAME_CERULEAN without affecting vanilla/POSIX builds. Both build-cc-windows-harness and build-cc-vita (FECCUS001 fe8.vpk) build cleanly, and both cc-ch1-skills.json and cc-ch1-boot.json pass with 2000/2000 (100.0%) GPU frames and verified CC_SKILLS, CC_CANTO_PLUS, and CC_SHOVE PASS logs.",
+            "acceptance_checks": [
+              {
+                "criterion": "Native C SkillSystem framework reads Cerulean Crescent's ROM skill tables cleanly under FE8_GAME_CERULEAN",
+                "evidence": "Inspected include/cc_skills.h and src/cc_skills.c: all code is guarded by #ifdef FE8_GAME_CERULEAN and reads PersonalSkillTable (0x08B2AF20), ClassSkillTable (0x08B2AE20), and SkillDescTable (0x08B418B4) via GBA_GET for Desktop and Vita compatibility. Verified values directly against CeruleanCrescent.gba (p1=0x87, p6=0x03, c1=0x8F, desc=0x0E24/0x0E2A/0x0E9A) and confirmed CC_SKILLS PASS in run.log.",
+                "passed": true
+              },
+              {
+                "criterion": "Shove and Canto+ work in Chapter 1 gameplay without crashes or softlocks",
+                "evidence": "Inspected Canto/Canto+ hooks in src/playerphase.c (TryMakeCantoUnit, PlayPhaseForceActiveUnitCanto) and src/bmtrap.c (HandlePostActionTraps), plus Shove menu/target/action wiring in include/types.h, src/menu_def.c, src/bmmind.c, and src/cc_skills.c (matching vanilla Drop target selection structure). Ran cc-ch1-skills.json and cc-ch1-boot.json via tools/port/test_harness.py: both passed with 2000/2000 (100.0%) GPU frames and logged CC_CANTO_PLUS PASS and CC_SHOVE PASS (unit 1 shoved from (7,4) to (8,4)) with zero crashes or softlocks.",
+                "passed": true
+              },
+              {
+                "criterion": "cc-windows-harness targeted scenario passes and cc-vita builds a clean FECCUS001 VPK",
+                "evidence": "Ran `cmake --build build-cc-windows-harness` and `cmake --build build-cc-vita` (both exited 0); verified build-cc-vita/fe8.vpk contains sce_sys/param.sfo with title ID FECCUS001. Ran `python3 tools/port/test_harness.py --target sdl --exe build-cc-windows-harness/fe8.exe --rom C:\\progs\\msys2\\tmp\\opencode\\rom\\CeruleanCrescent.gba --scenario tools/port/scenarios/cc-ch1-skills.json` (PASS in 2.81s, 2000/2000 GPU frames) and cc-ch1-boot.json (PASS in 2.73s, 2000/2000 GPU frames). Non-Cerulean/POSIX paths remain untouched.",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "blocked_reason": null,
+      "total_duration_sec": 482.68
     }
   ]
 }

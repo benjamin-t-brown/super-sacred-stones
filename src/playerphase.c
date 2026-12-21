@@ -1,4 +1,7 @@
 #include "global.h"
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+#endif
 #ifdef FE8_TEST_HARNESS
 #include "port_harness.h"
 #include "worldmap.h"
@@ -811,10 +814,17 @@ s8 PlayerPhase_PrepareAction(ProcPtr proc)
 //! FE8U = 0x0801D244
 bool TryMakeCantoUnit(ProcPtr proc)
 {
+#ifdef FE8_GAME_CERULEAN
+    if (!CcUnitHasCanto(gActiveUnit))
+    {
+        return false;
+    }
+#else
     if (!(UNIT_CATTRIBUTES(gActiveUnit) & CA_CANTO))
     {
         return false;
     }
+#endif
 
     if (gActiveUnit->state & (US_DEAD | US_HAS_MOVED | US_BIT16))
     {
@@ -824,9 +834,16 @@ bool TryMakeCantoUnit(ProcPtr proc)
     switch (gActionData.unitActionType)
     {
         case UNIT_ACTION_WAIT:
+            return false;
         case UNIT_ACTION_COMBAT:
         case UNIT_ACTION_STAFF:
+#ifdef FE8_GAME_CERULEAN
+            if (!CcUnitHasCantoPlus(gActiveUnit))
+                return false;
+            break;
+#else
             return false;
+#endif
     }
 
     if (UNIT_MOV(gActiveUnit) <= gActionData.moveCount)
@@ -1261,14 +1278,26 @@ void PlayerPhase_RangeDisplayIdle_ForceAPress(ProcPtr proc)
 //! FE8U = 0x0801D834
 void PlayPhaseForceActiveUnitCanto(void)
 {
+#ifdef FE8_GAME_CERULEAN
+    if (!CcUnitHasCanto(gActiveUnit))
+        return;
+#else
     if (!(UNIT_CATTRIBUTES(gActiveUnit) & CA_CANTO))
         return;
+#endif
 
     if (gActiveUnit->state & (US_DEAD | US_HAS_MOVED | US_BIT16))
         return;
 
     if ((gActionData.unitActionType == UNIT_ACTION_COMBAT) || (gActionData.unitActionType == UNIT_ACTION_STAFF))
+    {
+#ifdef FE8_GAME_CERULEAN
+        if (!CcUnitHasCantoPlus(gActiveUnit))
+            return;
+#else
         return;
+#endif
+    }
 
     if (UNIT_MOV(gActiveUnit) <= gActionData.moveCount)
         return;

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {"source": "new", "slot": 0},
+  "start": {"chapter_id": 0, "difficulty": "normal"},
+  "settings": {"game": {"skip_intro": false}},
+  "display": {"widescreen": false, "width": 240, "unit_panel": false},
+  "limits": {"frames": 2200, "step_frames": 2100, "wall_seconds": 60},
+  "steps": [
+    {"id": "skip-ch0-intro", "at": {"frame": 500}, "op": "press", "keys": "S", "frames": 3},
+    {"id": "skip-ch57-intro", "at": {"frame": 1000}, "op": "press", "keys": "S", "frames": 3},
+    {"id": "snap-map", "at": {"frame": 1900}, "op": "dump_ppm", "name": "skills_map_ready"},
+    {"id": "stop", "at": {"frame": 2000}, "op": "stop"}
+  ],
+  "assertions": [
+    {"id": "reach-first-blood", "kind": "reach_chapter", "chapter_id": 57, "by_frame": 1800},
+    {"id": "ellerie-on-map", "kind": "unit", "at": {"chapter_id": 57, "milestone": "map_ready"}, "select": {"charId": 1, "faction": "blue"}},
+    {"id": "survive-ch1-skills", "kind": "survive_frames", "frames": 2000}
+  ]
+}

@@ -1,4 +1,7 @@
 #include "global.h"
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+#endif
 
 #include "raw_text_jp.h"
 
@@ -175,6 +178,9 @@ CONST_DATA struct MenuItemDef gUnitActionMenuItems[] = {
     {"　持ち物", MSG_ID(0x68D), MSG_ID(0x6D3), 0, 0x67, ItemCommandUsability, 0, ItemCommandEffect, 0, 0, 0}, // Item > 
     {"　交換", MSG_ID(0x68E), MSG_ID(0x6D4), 4, 0x68, ItemSubMenu_IsTradeAvailable, 0, TradeCommandEffect, 0, 0, 0}, // Trade > 
     {"　輸送隊", MSG_ID(0x68F), MSG_ID(0x6D5), 4, 0x69, SupplyUsability, 0, SupplyCommandEffect, 0, 0, 0}, // Supply > 
+#ifdef FE8_GAME_CERULEAN
+    {"Shove", MSG_ID(0x0E13), MSG_ID(0x0E14), 2, 0x4E, CcShoveCommandUsability, 0, CcShoveCommandEffect, 0, 0, 0}, // Shove
+#endif
     {"　待機", MSG_ID(0x695), MSG_ID(0x6BF), 0, 0x6B, MenuAlwaysEnabled, 0, EffectWait, 0, 0, 0}, // Wait > 
     MenuItemsEnd
 };

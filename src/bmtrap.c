@@ -1,4 +1,7 @@
 #include "global.h"
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+#endif
 
 #include "constants/items.h"
 
@@ -191,6 +194,23 @@ bool HandlePostActionTraps(ProcPtr proc) {
         return 1;
     }
 
+#ifdef FE8_GAME_CERULEAN
+    if (CcUnitHasCanto(gActiveUnit) && !(gActiveUnit->state & US_CANTOING)) {
+        switch (gActionData.unitActionType) {
+            case UNIT_ACTION_WAIT:
+                break;
+
+            case UNIT_ACTION_COMBAT:
+            case UNIT_ACTION_STAFF:
+                if (CcUnitHasCantoPlus(gActiveUnit))
+                    return 1;
+                break;
+
+            default:
+                return 1;
+        }
+    }
+#else
     if ((UNIT_CATTRIBUTES(gActiveUnit) & CA_CANTO) && !(gActiveUnit->state & US_CANTOING)) {
         switch (gActionData.unitActionType) {
             case UNIT_ACTION_WAIT:
@@ -202,6 +222,7 @@ bool HandlePostActionTraps(ProcPtr proc) {
                 return 1;
         }
     }
+#endif
 
     if (!GetPickTrapType(gActiveUnit)) {
         return 1;

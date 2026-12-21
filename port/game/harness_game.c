@@ -36,6 +36,9 @@
 #include "constants/event-flags.h"
 #include "constants/items.h"
 #include "constants/worldmap.h"
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+#endif
 #ifdef REGION_EU
 #include "port/eu.h"
 #endif
@@ -367,14 +370,222 @@ _Bool Harness_GameEventActive(void)
            Proc_Find(ProcScr_BrownTextBox) || Proc_Find(gProcScr_BoxDialogue) || IsTalkActive() || CgTextExists();
 }
 
+#ifdef FE8_GAME_CERULEAN
+static _Bool sCcSkillsVerified;
+
+static void Harness_CcVerifySkillsOnce(void)
+{
+    struct Unit *u1 = NULL;
+    struct Unit *u2 = NULL;
+    struct Unit *cantoTest = NULL;
+    const struct CharacterData *origChar = NULL;
+    u32 origState = 0;
+    s8 origX = 0, origY = 0;
+    int origAction = 0, origMove = 0;
+    struct Unit *origActive = NULL;
+    int i, tx, ty;
+    int dx = 0, dy = 0;
+    _Bool foundDest = false;
+
+    if (sCcSkillsVerified || gPlaySt.chapterIndex != 57)
+        return;
+
+    sCcSkillsVerified = true;
+
+    /* 1. Verify ROM SkillSystem table lookups. */
+    if (CcGetPersonalSkill(1) != 0x87 || CcGetPersonalSkill(6) != CC_SKILL_CANTO_PLUS ||
+        CcGetClassSkill(1) != 0x8F ||
+        CcGetSkillDescTextId(CC_SKILL_CANTO_PLUS) != 0x0E24 ||
+        CcGetSkillDescTextId(CC_SKILL_CANTO) != 0x0E2A ||
+        CcGetSkillDescTextId(CC_SKILL_SHOVE) != 0x0E9A) {
+        Harness_Fail(1, "CC SkillSystem ROM table check failed: p1=0x%02X p6=0x%02X c1=0x%02X dCP=0x%04X dC=0x%04X dSh=0x%04X",
+                     CcGetPersonalSkill(1), CcGetPersonalSkill(6), CcGetClassSkill(1),
+                     CcGetSkillDescTextId(CC_SKILL_CANTO_PLUS),
+                     CcGetSkillDescTextId(CC_SKILL_CANTO),
+                     CcGetSkillDescTextId(CC_SKILL_SHOVE));
+        return;
+    }
+    Port_Log("CC_SKILLS PASS: ROM tables (p1=0x87, p6=0x03 Canto+, c1=0x8F, desc=0x0E24/0x0E2A/0x0E9A)");
+
+    /* Find a live blue unit (Ellerie / charId 1 preferred) on the Chapter 57 map. */
+    for (i = 1; i < FACTION_GREEN; i++) {
+        struct Unit *u = GetUnit(i);
+        if (!UNIT_IS_VALID(u) || (u->state & (US_DEAD | US_HIDDEN | US_RESCUED)))
+            continue;
+        if (!u1)
+            u1 = u;
+        else if (!u2)
+            u2 = u;
+    }
+    if (!u1) {
+        Harness_Fail(1, "CC SkillSystem check: no valid blue unit found in chapter 57");
+        return;
+    }
+
+    /* 2. Verify Canto+ post-combat activation via PlayPhaseForceActiveUnitCanto. */
+    cantoTest = u1;
+    origActive = gActiveUnit;
+    origChar = cantoTest->pCharacterData;
+    origState = cantoTest->state;
+    origAction = gActionData.unitActionType;
+    origMove = gActionData.moveCount;
+
+    gActiveUnit = cantoTest;
+    cantoTest->pCharacterData = GetCharacterData(6); /* Reiker: personal skill Canto+ (0x03) */
+    cantoTest->state &= ~(US_DEAD | US_HAS_MOVED | US_BIT16 | US_CANTOING);
+    gActionData.unitActionType = UNIT_ACTION_COMBAT;
+    gActionData.moveCount = 1;
+
+    if (!CcSkillTester(cantoTest, CC_SKILL_CANTO_PLUS) || !CcUnitHasCantoPlus(cantoTest) || !CcUnitHasCanto(cantoTest)) {
+        gActiveUnit = origActive;
+        cantoTest->pCharacterData = origChar;
+        cantoTest->state = origState;
+        gActionData.unitActionType = origAction;
+        gActionData.moveCount = origMove;
+        Harness_Fail(1, "CC Canto+ SkillTester check failed for charId=6");
+        return;
+    }
+    PlayPhaseForceActiveUnitCanto();
+    if (!(cantoTest->state & US_CANTOING)) {
+        gActiveUnit = origActive;
+        cantoTest->pCharacterData = origChar;
+        cantoTest->state = origState;
+        gActionData.unitActionType = origAction;
+        gActionData.moveCount = origMove;
+        Harness_Fail(1, "CC Canto+ failed to set US_CANTOING after combat");
+        return;
+    }
+
+    /* Verify non-Canto+ unit does NOT gain US_CANTOING after combat. */
+    cantoTest->pCharacterData = GetCharacterData(1); /* Oriana/Ellerie: no Canto+ */
+    cantoTest->state &= ~US_CANTOING;
+    PlayPhaseForceActiveUnitCanto();
+    if (cantoTest->state & US_CANTOING) {
+        gActiveUnit = origActive;
+        cantoTest->pCharacterData = origChar;
+        cantoTest->state = origState;
+        gActionData.unitActionType = origAction;
+        gActionData.moveCount = origMove;
+        Harness_Fail(1, "CC non-Canto+ unit unexpectedly gained US_CANTOING after combat");
+        return;
+    }
+    cantoTest->pCharacterData = origChar;
+    cantoTest->state = origState;
+    gActionData.unitActionType = origAction;
+    gActionData.moveCount = origMove;
+    gActiveUnit = origActive;
+    Port_Log("CC_CANTO_PLUS PASS: charId=6 triggers US_CANTOING after combat; charId=1 does not");
+
+    /* 3. Verify Shove usability, Con check, target list, and tile displacement. */
+    if (!u2) {
+        Port_Log("CC_SHOVE SKIP: only 1 blue unit deployed on chapter 57 map_ready");
+        return;
+    }
+
+    /* Use the heavier unit as shover so Con rule is satisfied, and check the reverse if gap > 2. */
+    if (UNIT_CON(u1) < UNIT_CON(u2)) {
+        struct Unit *tmp = u1;
+        u1 = u2;
+        u2 = tmp;
+    }
+
+    origX = u2->xPos;
+    origY = u2->yPos;
+    origActive = gActiveUnit;
+    origState = u1->state;
+    origAction = gActionData.unitActionType;
+
+    /* Find an open adjacent tile around u1 whose next tile in the same direction is open and traversable by u2. */
+    static const s8 kDirs[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+    for (i = 0; i < 4; i++) {
+        int ax = u1->xPos + kDirs[i][0];
+        int ay = u1->yPos + kDirs[i][1];
+        int bx = ax + kDirs[i][0];
+        int by = ay + kDirs[i][1];
+        if (ax >= 0 && ay >= 0 && ax < gBmMapSize.x && ay < gBmMapSize.y &&
+            bx >= 0 && by >= 0 && bx < gBmMapSize.x && by < gBmMapSize.y &&
+            gBmMapUnit[ay][ax] == 0 && gBmMapUnit[by][bx] == 0 &&
+            !(gBmMapHidden[ay][ax] & HIDDEN_BIT_UNIT) &&
+            !(gBmMapHidden[by][bx] & HIDDEN_BIT_UNIT) &&
+            CanUnitCrossTerrain(u2, gBmMapTerrain[by][bx])) {
+            dx = kDirs[i][0];
+            dy = kDirs[i][1];
+            foundDest = true;
+            break;
+        }
+    }
+
+    if (!foundDest) {
+        Port_Log("CC_SHOVE SKIP: no open 2-tile push lane adjacent to unit %d (%d,%d)", u1->index, u1->xPos, u1->yPos);
+        return;
+    }
+
+    tx = u1->xPos + dx;
+    ty = u1->yPos + dy;
+    u2->xPos = (s8)tx;
+    u2->yPos = (s8)ty;
+    RefreshEntityBmMaps();
+
+    gActiveUnit = u1;
+    u1->state &= ~(US_HAS_MOVED | US_IN_BALLISTA | US_CANTOING);
+    if (CcShoveCommandUsability(NULL, 0) != MENU_ENABLED) {
+        int con1 = UNIT_CON(u1), con2 = UNIT_CON(u2);
+        int terr = gBmMapTerrain[ty + dy][tx + dx];
+        int cross = CanUnitCrossTerrain(u2, terr);
+        int mapUid = gBmMapUnit[ty][tx];
+        u2->xPos = origX;
+        u2->yPos = origY;
+        u1->state = origState;
+        gActiveUnit = origActive;
+        RefreshEntityBmMaps();
+        Harness_Fail(1, "CC Shove usability failed: u1=%d(con=%d,%d,%d) u2=%d(con=%d,%d,%d) mapUid=%d dest=(%d,%d) terr=%d cross=%d",
+                     u1->index, con1, u1->xPos, u1->yPos, u2->index, con2, tx, ty, mapUid, tx + dx, ty + dy, terr, cross);
+        return;
+    }
+
+    gActionData.subjectIndex = u1->index;
+    gActionData.targetIndex = u2->index;
+    gActionData.unitActionType = UNIT_ACTION_SHOVE;
+    CcActionShove(NULL);
+
+    if (u2->xPos != tx + dx || u2->yPos != ty + dy) {
+        int gotX = u2->xPos, gotY = u2->yPos;
+        u2->xPos = origX;
+        u2->yPos = origY;
+        u1->state = origState;
+        gActionData.unitActionType = origAction;
+        gActiveUnit = origActive;
+        RefreshEntityBmMaps();
+        Harness_Fail(1, "CC Shove did not move target: got (%d,%d), expected (%d,%d)", gotX, gotY, tx + dx, ty + dy);
+        return;
+    }
+
+    /* Restore unit position cleanly so gameplay proceeds normally. */
+    u2->xPos = origX;
+    u2->yPos = origY;
+    u1->state = origState;
+    gActionData.unitActionType = origAction;
+    gActiveUnit = origActive;
+    RefreshEntityBmMaps();
+    RenderBmMap();
+    RefreshUnitSprites();
+    Port_Log("CC_SHOVE PASS: shoved unit %d from (%d,%d) to (%d,%d)", u2->index, tx, ty, tx + dx, ty + dy);
+}
+#endif
+
 _Bool Harness_GameIdle(void)
 {
     struct Proc *phase = Proc_Find(gProcScr_PlayerPhase);
-    return !sInterlude && phase && phase->proc_idleCb == (ProcFunc)PlayerPhase_MainIdle && !phase->proc_lockCnt &&
+    _Bool idle = !sInterlude && phase && phase->proc_idleCb == (ProcFunc)PlayerPhase_MainIdle && !phase->proc_lockCnt &&
            gPlaySt.faction == FACTION_BLUE && !Harness_GameEventActive() &&
            !MuExistsActive() && !IsBattleDeamonActive() &&
            !DoesBMXFADEExist() && !FadeExists() && !Proc_Find(ProcScr_CamMove) &&
            !Harness_MenuActive() && !PrepScreenMenuExists() && !sWinQueued;
+#ifdef FE8_GAME_CERULEAN
+    if (idle && !sCcSkillsVerified)
+        Harness_CcVerifySkillsOnce();
+#endif
+    return idle;
 }
 
 uint16_t Harness_GamePromptKeys(void)
