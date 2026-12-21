@@ -51,6 +51,11 @@ struct ProcCmd sProc_MenuItem[] =
     PROC_BLOCK
 };
 
+int Port_UiMenuActive(void)
+{
+    return Proc_Find(sProc_Menu) != NULL || Proc_Find(sProc_MenuMain) != NULL;
+}
+
 static void Menu_AutoHelpBox_OnInit(struct MenuProc* proc);
 #ifdef FE8_TEST_HARNESS
 _Bool Harness_MenuActive(void)

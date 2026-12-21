@@ -155,6 +155,7 @@ struct MenuItemOverride
 
 // function decls
 
+int Port_UiMenuActive(void);
 struct MenuProc* StartOrphanMenuAdjusted(const struct MenuDef* def, int xSubject, int xTileLeft, int xTileRight);
 struct MenuProc* StartMenu(const struct MenuDef* def, ProcPtr parent);
 struct MenuProc* StartOrphanMenuAt(const struct MenuDef* def, struct MenuRect rect);
