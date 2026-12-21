@@ -245,8 +245,76 @@ static void DrawDangerBadges(const struct Overlay *o)
     }
 }
 
+static uint32_t AlphaBlendAbgr(uint32_t dst, uint32_t src)
+{
+    const unsigned a = (src >> 24) & 0xFFu;
+    const unsigned ia = 255u - a;
+    const unsigned r = (((src & 0xFFu) * a) + ((dst & 0xFFu) * ia)) / 255u;
+    const unsigned g = ((((src >> 8) & 0xFFu) * a) + (((dst >> 8) & 0xFFu) * ia)) / 255u;
+    const unsigned b = ((((src >> 16) & 0xFFu) * a) + (((dst >> 16) & 0xFFu) * ia)) / 255u;
+    return 0xFF000000u | (b << 16) | (g << 8) | r;
+}
+
+static void DrawDangerZone(uint32_t* frame, int width, int origin, bool reference)
+{
+    static struct PortDangerZoneState dz;
+    Port_DangerZoneSnapshot(&dz);
+    if (!dz.active)
+        return;
+
+    // Awakening/Conquest purple-magenta translucent fill + crisp outer perimeter border (ABGR).
+    const uint32_t kFill = 0x58B030D4u;   // ~35% alpha RGB(212, 48, 176)
+    const uint32_t kBorder = 0xB8FF78FFu; // ~72% alpha RGB(255, 120, 255)
+    const int offsetX = origin - dz.cameraX;
+    const int offsetY = -dz.cameraY;
+    const int clipL = offsetX > 0 ? offsetX : 0;
+    const int clipT = offsetY > 0 ? offsetY : 0;
+    const int clipR = offsetX + dz.mapW * 16 < width ? offsetX + dz.mapW * 16 : width;
+    const int clipB = offsetY + dz.mapH * 16 < GBA_SCREEN_HEIGHT ? offsetY + dz.mapH * 16 : GBA_SCREEN_HEIGHT;
+    const int gpuEnd = origin + GBA_SCREEN_WIDTH;
+
+    for (int ty = 0; ty < dz.mapH; ty++) {
+        const int sy0 = offsetY + ty * 16;
+        const int sy1 = sy0 + 16;
+        if (sy1 <= clipT || sy0 >= clipB)
+            continue;
+        for (int tx = 0; tx < dz.mapW; tx++) {
+            if (!dz.grid[ty][tx])
+                continue;
+            const int sx0 = offsetX + tx * 16;
+            const int sx1 = sx0 + 16;
+            if (sx1 <= clipL || sx0 >= clipR)
+                continue;
+
+            const bool edgeTop = (ty == 0) || !dz.grid[ty - 1][tx];
+            const bool edgeBot = (ty + 1 >= dz.mapH) || !dz.grid[ty + 1][tx];
+            const bool edgeLeft = (tx == 0) || !dz.grid[ty][tx - 1];
+            const bool edgeRight = (tx + 1 >= dz.mapW) || !dz.grid[ty][tx + 1];
+
+            const int y0 = sy0 > clipT ? sy0 : clipT;
+            const int y1 = sy1 < clipB ? sy1 : clipB;
+            const int x0 = sx0 > clipL ? sx0 : clipL;
+            const int x1 = sx1 < clipR ? sx1 : clipR;
+
+            for (int y = y0; y < y1; y++) {
+                uint32_t* row = frame + (size_t)y * width;
+                const bool isHBorder = (edgeTop && y == sy0) || (edgeBot && y == sy1 - 1);
+                for (int x = x0; x < x1; x++) {
+                    const bool isBorder = isHBorder || (edgeLeft && x == sx0) || (edgeRight && x == sx1 - 1);
+                    const uint32_t col = isBorder ? kBorder : kFill;
+                    if (!reference && x >= origin && x < gpuEnd)
+                        row[x] = col;
+                    else
+                        row[x] = AlphaBlendAbgr(row[x], col);
+                }
+            }
+        }
+    }
+}
+
 void Port_ThreatDraw(uint32_t* frame, int width, int origin, bool reference)
 {
+    DrawDangerZone(frame, width, origin, reference);
     if (!virtuappu_mode1_obj_highlights)
         return;
     virtuappu_mode1_obj_highlights = NULL;

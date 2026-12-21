@@ -31,4 +31,14 @@ void Port_ThreatSnapshot(struct PortThreatState *state);
 int Port_PlayerPhaseSelectingMove(void);
 int Port_ThreatUnitSpriteTag(const struct SMSHandle *sprite);
 
+struct PortDangerZoneState {
+    int active;
+    int mapW, mapH;
+    int cameraX, cameraY;
+    unsigned char grid[64][64];
+};
+
+void Port_DangerZoneToggle(void);
+void Port_DangerZoneSnapshot(struct PortDangerZoneState *out);
+
 #endif

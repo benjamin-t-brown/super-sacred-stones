@@ -14,9 +14,13 @@
 #include "cp_common.h"
 #include "playerphase.h"
 #include "constants/items.h"
+#include "constants/songs.h"
 #include "constants/terrains.h"
+#include "soundwrapper.h"
+#include "m4a.h"
 #include "port/threat.h"
 #include "port/support_hearts.h"
+#include "port/unit_panel_assets.h"
 #include "port/widescreen.h"
 
 #pragma clang section bss = "" data = ""
@@ -318,4 +322,201 @@ int Port_SkipStillActive(int mode, int deadBlueBaseline)
     if (mode == 2)
         return InBattle();
     return 0;
+}
+
+static bool8 sDangerZoneOn;
+static u32 sDangerHash;
+static bool8 sDangerCacheValid;
+static u8 sDangerCache[MAP_MAX][MAP_MAX];
+
+static int DangerZoneAllowedOnMap(void)
+{
+    if (!Port_WidePanelMapDockable() || !gBmMapUnit || !gBmMapTerrain)
+        return 0;
+    if (gBmMapSize.x <= 0 || gBmMapSize.x > MAP_MAX || gBmMapSize.y <= 0 || gBmMapSize.y > MAP_MAX)
+        return 0;
+    if (EventEngineExists() || BattleEventEngineExists() || InBattle() || Port_WideChapterIntroActive())
+        return 0;
+    return 1;
+}
+
+void Port_DangerZoneToggle(void)
+{
+    if (!DangerZoneAllowedOnMap())
+        return;
+    sDangerZoneOn = !sDangerZoneOn;
+    sDangerCacheValid = FALSE;
+    PlaySoundEffect(sDangerZoneOn ? SONG_SE_SYS_WINDOW_SELECT1 : SONG_SE_SYS_WINDOW_CANSEL1);
+}
+
+static u32 HashDangerState(void)
+{
+    u32 h = 2166136261u;
+    #define MIX(v) do { h ^= (u32)(v); h *= 16777619u; } while (0)
+    MIX(gPlaySt.chapterIndex);
+    MIX(gPlaySt.chapterTurnNumber);
+    MIX(gPlaySt.chapterVisionRange);
+    MIX(gBmMapSize.x);
+    MIX(gBmMapSize.y);
+    for (int id = 1; id < 0xC0; id++) {
+        struct Unit *u = GetUnit(id);
+        if (!u || !u->pCharacterData)
+            continue;
+        MIX(id);
+        MIX(u->xPos);
+        MIX(u->yPos);
+        MIX(u->curHP);
+        MIX(u->state);
+        MIX(u->statusIndex);
+        MIX(u->statusDuration);
+        for (int s = 0; s < UNIT_ITEM_COUNT && u->items[s]; s++)
+            MIX(u->items[s]);
+    }
+    if (gPlaySt.chapterVisionRange && gBmMapFog) {
+        for (int y = 0; y < gBmMapSize.y; y++)
+            for (int x = 0; x < gBmMapSize.x; x++)
+                MIX(gBmMapFog[y][x] != 0);
+    }
+    #undef MIX
+    return h;
+}
+
+static void MarkAttackRangeFrom(int sx, int sy, unsigned mask)
+{
+    for (int r = 1; r <= MAX_WEAPON_RANGE; r++) {
+        if (!(mask & (1u << r)))
+            continue;
+        for (int dy = -r; dy <= r; dy++) {
+            const int ty = sy + dy;
+            if (ty < 0 || ty >= gBmMapSize.y)
+                continue;
+            const int rem = r - ABS(dy);
+            const int tx1 = sx - rem;
+            if (tx1 >= 0 && tx1 < gBmMapSize.x)
+                sDangerCache[ty][tx1] = 1;
+            if (rem > 0) {
+                const int tx2 = sx + rem;
+                if (tx2 >= 0 && tx2 < gBmMapSize.x)
+                    sDangerCache[ty][tx2] = 1;
+            }
+        }
+    }
+}
+
+static void RecomputeDangerZone(void)
+{
+    memset(sDangerCache, 0, sizeof(sDangerCache));
+    const int dx[] = { -1, 1, 0, 0 }, dy[] = { 0, 0, -1, 1 };
+
+    for (int id = FACTION_RED + 1; id < FACTION_RED + 0x40; id++) {
+        struct Unit *unit = GetUnit(id);
+        if (!UNIT_IS_VALID(unit) || !unit->pCharacterData)
+            continue;
+        if (unit->state & (US_UNAVAILABLE | US_RESCUED | US_UNDER_A_ROOF))
+            continue;
+        if (unit->xPos < 0 || unit->xPos >= gBmMapSize.x || unit->yPos < 0 || unit->yPos >= gBmMapSize.y)
+            continue;
+        if (gPlaySt.chapterVisionRange && gBmMapFog && gBmMapFog[unit->yPos][unit->xPos] == 0)
+            continue;
+
+        struct Unit nextPhase = *unit;
+        if (nextPhase.statusDuration == 1 && nextPhase.statusIndex != UNIT_STATUS_RECOVER)
+            nextPhase.statusIndex = UNIT_STATUS_NONE;
+        if (nextPhase.statusIndex == UNIT_STATUS_SLEEP || nextPhase.statusIndex == UNIT_STATUS_PETRIFY ||
+            nextPhase.statusIndex == UNIT_STATUS_13)
+            continue;
+
+        const int ridden = (unit->state & US_IN_BALLISTA) ? GetBallistaItemAt(unit->xPos, unit->yPos) : 0;
+        if (ridden) {
+            MarkAttackRangeFrom(unit->xPos, unit->yPos, RangeMask(ridden));
+            continue;
+        }
+        nextPhase.state &= ~US_IN_BALLISTA;
+
+        unsigned physical = 0, magic = 0;
+        const bool8 ballista = (UNIT_CATTRIBUTES(unit) & CA_BALLISTAE) != 0;
+        for (int i = 0; i < UNIT_ITEM_COUNT && unit->items[i]; i++) {
+            const int item = unit->items[i];
+            if (ITEM_INDEX(item) == ITEM_NIGHTMARE || !CanUnitUseWeapon(&nextPhase, item) || !GetItemUses(item))
+                continue;
+            if (GetItemAttributes(item) & IA_MAGIC)
+                magic |= RangeMask(item);
+            else
+                physical |= RangeMask(item);
+        }
+        if (!(physical | magic) && !ballista)
+            continue;
+
+        int mov = UNIT_MOV(unit);
+        if ((unit->ai_config & AI_UNIT_CONFIG_FLAG_STAY) || (unit->ai1 >= AI_A_03 && unit->ai1 <= AI_A_05))
+            mov = 0;
+        mov = Clamp(mov, 0, UNIT_MOV_MAX(unit));
+
+        const int left = Clamp(unit->xPos - mov, 0, gBmMapSize.x - 1);
+        const int right = Clamp(unit->xPos + mov, 0, gBmMapSize.x - 1);
+        const int top = Clamp(unit->yPos - mov, 0, gBmMapSize.y - 1);
+        const int bottom = Clamp(unit->yPos + mov, 0, gBmMapSize.y - 1);
+        const s8 *terrainCosts = GetUnitMovementCost(&nextPhase);
+
+        memset(sMoveCost, 0xFF, sizeof(sMoveCost));
+        sMoveCost[unit->yPos][unit->xPos] = 0;
+
+        for (int cost = 0; cost <= mov; cost++) {
+            for (int y = top; y <= bottom; y++) {
+                for (int x = left; x <= right; x++) {
+                    if (sMoveCost[y][x] != cost)
+                        continue;
+
+                    const int occupant = gBmMapUnit[y][x];
+                    const bool8 empty = (!occupant || (gActiveUnit && occupant == gActiveUnit->index)) &&
+                        !(gBmMapHidden[y][x] & HIDDEN_BIT_UNIT);
+                    if (cost == 0 || empty) {
+                        unsigned mask = physical;
+                        if (magic && !IsPositionMagicSealed(x, y))
+                            mask |= magic;
+                        if (ballista) {
+                            const int bitem = GetBallistaItemAt(x, y);
+                            if (bitem)
+                                mask |= RangeMask(bitem);
+                        }
+                        if (mask)
+                            MarkAttackRangeFrom(x, y, mask);
+                    }
+
+                    for (int dir = 0; dir < 4; dir++) {
+                        const int nx = x + dx[dir], ny = y + dy[dir];
+                        if (nx < left || nx > right || ny < top || ny > bottom)
+                            continue;
+                        const int step = terrainCosts[gBmMapTerrain[ny][nx]];
+                        if (step < 0 || cost + step > mov)
+                            continue;
+                        const int blocker = gBmMapUnit[ny][nx];
+                        if (blocker && !AreUnitsAllied(unit->index, blocker))
+                            continue;
+                        if (cost + step < sMoveCost[ny][nx])
+                            sMoveCost[ny][nx] = (u8)(cost + step);
+                    }
+                }
+            }
+        }
+    }
+}
+
+void Port_DangerZoneSnapshot(struct PortDangerZoneState *out)
+{
+    out->active = 0;
+    if (!sDangerZoneOn || !DangerZoneAllowedOnMap())
+        return;
+    const u32 h = HashDangerState();
+    if (!sDangerCacheValid || h != sDangerHash) {
+        RecomputeDangerZone();
+        sDangerHash = h;
+        sDangerCacheValid = TRUE;
+    }
+    out->active = 1;
+    out->mapW = gBmMapSize.x;
+    out->mapH = gBmMapSize.y;
+    out->cameraX = gBmSt.camera.x;
+    out->cameraY = gBmSt.camera.y;
+    memcpy(out->grid, sDangerCache, sizeof(sDangerCache));
 }

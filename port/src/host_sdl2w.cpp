@@ -1428,6 +1428,8 @@ void HandleEvent(const SDL_Event& e)
                 sSkipPhase = 3;
                 ClearAudio();
                 sInputLatch = true;
+            } else if (sSkipPhase == 0 && sc == SDL_SCANCODE_D && !e.key.repeat) {
+                Port_DangerZoneToggle();
             } else if (sSkipPhase == 0 && isStart && !selHeld) {
                 const int mode = Port_SkipCanStart();
                 if (mode) {
@@ -1484,6 +1486,8 @@ void HandleEvent(const SDL_Event& e)
                 sSkipPhase = 3;
                 ClearAudio();
                 sInputLatch = true;
+            } else if (sSkipPhase == 0 && button == SDL_GAMEPAD_BUTTON_WEST) {
+                Port_DangerZoneToggle();
             } else if (sSkipPhase == 0 && isStart && !selHeld) {
                 const int mode = Port_SkipCanStart();
                 if (mode) {
