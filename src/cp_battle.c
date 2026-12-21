@@ -642,8 +642,6 @@ int AiGetFriendZoneCombatScoreComponent(void)
         u8 x = gBattleActor.unit.xPos + it->x;
         u8 y = gBattleActor.unit.yPos + it->y;
 
-        u8 uid = gBmMapUnit[y][x];
-
         if (x >= gBmMapSize.x) {
             continue;
         }
@@ -651,6 +649,8 @@ int AiGetFriendZoneCombatScoreComponent(void)
         if (y >= gBmMapSize.y) {
             continue;
         }
+
+        u8 uid = gBmMapUnit[y][x];
 
         if (uid == 0) {
             continue;
