@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {"source": "new", "slot": 0},
+  "start": {"title": true},
+  "settings": {"game": {"skip_intro": false}},
+  "display": {"widescreen": false, "width": 240, "unit_panel": false},
+  "limits": {"frames": 1400, "step_frames": 1300, "wall_seconds": 60},
+  "steps": [
+    {"id": "boot-a1", "at": {"frame": 60}, "op": "press", "keys": "A", "frames": 3},
+    {"id": "boot-a2", "at": {"frame": 100}, "op": "press", "keys": "A", "frames": 3},
+    {"id": "boot-a3", "at": {"frame": 340}, "op": "press", "keys": "A", "frames": 3},
+    {"id": "boot-a4", "at": {"frame": 380}, "op": "press", "keys": "A", "frames": 3},
+    {"id": "skip-splash", "at": {"frame": 660}, "op": "press", "keys": "S", "frames": 3},
+    {"id": "skip-opening", "at": {"frame": 1000}, "op": "press", "keys": "S", "frames": 3},
+    {"id": "title", "at": {"frame": 1240}, "op": "dump_ppm", "name": "title"},
+    {"id": "stop", "at": {"frame": 1260}, "op": "stop"}
+  ],
+  "assertions": [
+    {"id": "boot-to-title", "kind": "survive_frames", "frames": 1260}
+  ]
+}

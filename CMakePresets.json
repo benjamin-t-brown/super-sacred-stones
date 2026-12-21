@@ -73,6 +73,21 @@
       }
     },
     {
+      "name": "cc-headless",
+      "displayName": "Cerulean Crescent (Headless, MSYS2 UCRT64)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-cc-headless",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_ASM_COMPILER": "clang",
+        "FE8_HOST": "headless",
+        "FE8_GAME": "cerulean",
+        "FE8_REGION": "us"
+      }
+    },
+    {
       "name": "cc-vita",
       "displayName": "Cerulean Crescent (PS Vita, VitaSDK)",
       "inherits": "vita",

@@ -84,7 +84,11 @@ PortRomStatus Port_LoadRom(const uint8_t* rom, size_t size)
     Port_ProtectRom(true);
     sRomSize = size;
     sRomGeneration++;
+#ifdef FE8_GAME_CERULEAN
+    Port_Log("ROM Cerulean Crescent OK (%zu KiB)", size / 1024);
+#else
     Port_Log("ROM %s OK (%zu KiB)", FE8_ROM_REGION_NAME, size / 1024);
+#endif
     return PORT_ROM_OK;
 }
 
@@ -95,12 +99,21 @@ const char* Port_RomStatusText(PortRomStatus status)
         return "OK";
     case PORT_ROM_MISSING:
         return "No ROM selected";
+#ifdef FE8_GAME_CERULEAN
+    case PORT_ROM_BAD_SIZE:
+        return "The file is not a valid Cerulean Crescent GBA ROM (expected up to 32 MiB)";
+    case PORT_ROM_NOT_FE8:
+        return "The file is not Cerulean Crescent (Fire Emblem: The Sacred Stones US base)";
+    case PORT_ROM_WRONG_VERSION:
+        return "Wrong ROM version (this build needs Cerulean Crescent v2.12)";
+#else
     case PORT_ROM_BAD_SIZE:
         return "The file is not a GBA ROM";
     case PORT_ROM_NOT_FE8:
         return "The file is not Fire Emblem: The Sacred Stones";
     case PORT_ROM_WRONG_VERSION:
         return "Wrong version of Fire Emblem: The Sacred Stones (this build needs the " FE8_ROM_REGION_NAME " ROM)";
+#endif
     }
     return "?";
 }

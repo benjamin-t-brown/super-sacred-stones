@@ -2353,7 +2353,11 @@ void DrawRomScreen(const char* error)
 #else
     char line[160];
     text("Choose your own ROM dump:", { 180, 180, 200, 255 });
+#ifdef FE8_GAME_CERULEAN
+    snprintf(line, sizeof(line), "Cerulean Crescent v2.12 (%s base)", Port_RomRegionName());
+#else
     snprintf(line, sizeof(line), "Fire Emblem: The Sacred Stones (%s)", Port_RomRegionName());
+#endif
     text(line, { 180, 180, 200, 255 });
     y += 8 * scale;
     text("Press A / Enter or click to browse.", { 180, 180, 200, 255 });

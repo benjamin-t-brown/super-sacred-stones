@@ -15619,8 +15619,8 @@
     {
       "id": "CC1-03",
       "phase": "Phase CC1: Cerulean Crescent foundation (branch cerulean-crescent)",
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "max_attempts": 2,
       "depends_on": [
         "CC1-02"
@@ -15646,7 +15646,88 @@
         "port/src/gba_mem.c",
         "port/data/rom_symbols_cc.txt"
       ],
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-21T08:18:28Z",
+          "finished_at": "2026-12-21T08:24:49Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC1-03\\attempt_1",
+          "implementor": {
+            "runner": "agy",
+            "model": "gemini-helium-medium",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 296.37,
+            "status": "DONE",
+            "summary": "Wired FE8_GAME=cerulean ROM acceptance (fe8_cc.sha1: 557a16735eaabbf86df553dcb3186f4c5cb3c9f3), 32 MiB ROM window assertion on Desktop and Vita, repointed table/asset overrides via tools/port/gen_abs_symbols.py --cerulean using port/data/rom_symbols_cc.txt (including gMsgTable, gClassData+0x54, gItemData, battle/UI tables, and gGfx_SubtitlePressStart at 0x09DEAE80), added cc-headless preset and tools/port/scenarios/cc-boot-title.json. All four CC builds compile warning-free, and CeruleanCrescent.gba boots cleanly to the title screen with 0 crashes and 1260/1260 (100.0%) GPU frames.",
+            "files_changed": [
+              "CMakeLists.txt",
+              "CMakePresets.json",
+              "fe8_cc.sha1",
+              "port/src/assets.c",
+              "port/src/gba_mem.c",
+              "port/src/host_sdl2w.cpp",
+              "tools/port/gen_abs_symbols.py",
+              "tools/port/scenarios/cc-boot-title.json"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --preset cc-headless && cmake --build build-cc-headless",
+                "notes": "Configured and built warning-free.",
+                "passed": true
+              },
+              {
+                "command": "cmake --build build-cc-windows && cmake --build build-cc-windows-harness && cmake --build build-cc-vita",
+                "notes": "All three targets built warning-free; Vita gen/abs_symbols.S contains section-relative aliases for repointed 0x09xxxxxx symbols (e.g. gMsgTable = gPortRom + 0x01c8c2f4, gClassData = gPortRom + 0x0125c9c4, gItemData = gPortRom + 0x01262770, gGfx_SubtitlePressStart = gPortRom + 0x01deae80).",
+                "passed": true
+              },
+              {
+                "command": "python3 tools/port/test_harness.py --exe build-cc-headless/fe8_headless.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\CeruleanCrescent.gba\" --scenario tools/port/scenarios/cc-boot-title.json --out build-cc-headless/test-out",
+                "notes": "PASS in 0.92s; ROM Cerulean Crescent OK (32031 KiB); title.ppm 240x160, 86 unique colors, 99.7% non-black.",
+                "passed": true
+              },
+              {
+                "command": "python3 tools/port/test_harness.py --target sdl --gpu --exe build-cc-windows-harness/fe8.exe --rom \"C:\\progs\\msys2\\tmp\\opencode\\rom\\CeruleanCrescent.gba\" --scenario tools/port/scenarios/cc-boot-title.json --out build-cc-windows-harness/test-out",
+                "notes": "PASS in 3.05s; gpu: 1260/1260 frames (100.0 %), max 1 bands, 0 crashes, gpu checkpoint 1240:gpu.",
+                "passed": true
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 85.1,
+            "verdict": "APPROVE",
+            "summary": "All acceptance criteria for CC1-03 are met and independently verified. FE8_GAME=cerulean cleanly wires Cerulean Crescent v2.12 ROM acceptance, 32 MiB ROM mapping on both Desktop and Vita, and repointed table/asset symbol overrides via port/data/rom_symbols_cc.txt while leaving FE8_GAME=fe8 and POSIX paths untouched. All four CC targets build warning-free and cc-boot-title.json boots CeruleanCrescent.gba to the title screen with 0 crashes and 1260/1260 (100.0%) GPU frames.",
+            "acceptance_checks": [
+              {
+                "criterion": "CeruleanCrescent.gba (up to 32 MiB) is accepted and mapped cleanly on Desktop and Vita builds",
+                "evidence": "Inspected CMakeLists.txt, fe8_cc.sha1 (SHA-1 557a16735eaabbf86df553dcb3186f4c5cb3c9f3), port/src/assets.c, port/src/gba_mem.c (_Static_assert sizeof(gPortRom) == 32 MiB), port/src/host_sdl2w.cpp, and tools/port/gen_abs_symbols.py (--cerulean overrides validated within 0x08000000-0x09FFFFFF). Verified generated build-cc-windows/gen/abs_symbols.S (e.g., gMsgTable=0x09c8c2f4, gClassData=0x0925c9c4, gItemData=0x09262770, gGfx_SubtitlePressStart=0x09deae80) and build-cc-vita/gen/abs_symbols.S (section-relative gPortRom + 0x01c8c2f4, + 0x0125c9c4, + 0x01262770, + 0x01deae80). Confirmed PE ImageBase=0x10000000 without DYNAMIC_BASE/HIGH_ENTROPY, and verified FE8_GAME=fe8 (build-windows) rebuilds warning-free with unchanged gen/abs_symbols.S and POSIX paths intact.",
+                "passed": true
+              },
+              {
+                "criterion": "cc-windows, cc-windows-harness, cc-headless, and cc-vita build warning-free",
+                "evidence": "Ran cmake --build on build-cc-windows, build-cc-windows-harness, build-cc-headless, and build-cc-vita (with MSYS2 UCRT64 and VitaSDK on PATH); all four targets built cleanly with exit code 0 and zero warnings.",
+                "passed": true
+              },
+              {
+                "criterion": "A fast scenario boots CeruleanCrescent.gba to the title screen with 0 crashes and 100% GPU frames",
+                "evidence": "Ran tools/port/test_harness.py with tools/port/scenarios/cc-boot-title.json against CeruleanCrescent.gba: build-cc-headless/fe8_headless.exe PASS in 0.82s (ROM Cerulean Crescent OK (32031 KiB), title.ppm 240x160, 86 unique colors, 99.7% non-black); build-cc-windows-harness/fe8.exe (--target sdl --gpu) PASS in 2.57s (1260/1260 GPU frames, 100.0%, max 1 bands, checkpoint 1240:gpu, 0 crashes, title.ppm 240x160, 86 unique colors, 99.7% non-black).",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "blocked_reason": null,
+      "total_duration_sec": 381.72
     },
     {
       "id": "CC1-04",

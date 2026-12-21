@@ -7,6 +7,10 @@
 // (port/data/hardware_symbols.txt).
 #include "port.h"
 
+// The cartridge window must hold expanded 32 MiB ROM hacks (0x08000000-0x09FFFFFF)
+// on both fixed-address desktop builds and translated Vita builds.
+_Static_assert(sizeof(gPortRom) == 32u * 1024u * 1024u, "gPortRom must be 32 MiB");
+
 #ifdef FE8_VITA
 /* Vita uses ordinary virtual memory: each GBA region has aligned backing
  * storage in its own ELF section (gen/abs_symbols.S) and the game symbols are
