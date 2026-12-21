@@ -160,7 +160,12 @@ void PortConfig_DefaultBindings(PortConfig* cfg)
         [PORT_INPUT_DOWN] = { SDL_SCANCODE_DOWN, SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_GAMEPAD_AXIS_LEFTY, +1, "" },
         [PORT_INPUT_R] = { SDL_SCANCODE_S, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, +1, "" },
         [PORT_INPUT_L] = { SDL_SCANCODE_A, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, +1, "" },
+#ifdef FE8_VITA
+        // The Vita has no clickable sticks; use Triangle (north) for fast-forward.
+        [PORT_INPUT_FAST_FORWARD] = { SDL_SCANCODE_TAB, SDL_GAMEPAD_BUTTON_NORTH, SDL_GAMEPAD_AXIS_INVALID, 0, "" },
+#else
         [PORT_INPUT_FAST_FORWARD] = { SDL_SCANCODE_TAB, SDL_GAMEPAD_BUTTON_RIGHT_STICK, SDL_GAMEPAD_AXIS_INVALID, 0, "" },
+#endif
     };
 
     memcpy(cfg->bindings, defaults, sizeof(defaults));
