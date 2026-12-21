@@ -64,6 +64,17 @@ ProcPtr StartPromoTraineeEvent(ProcPtr proc)
 
 bool RemovePromoTraineeEventFace(void)
 {
+#ifdef PLATFORM_PC // only the faces that exist can slide out
+    int i;
+
+    if (!gFaces[0] || (s16)gFaces[0]->xPos > 0x150)
+        return 0;
+    for (i = 0; i < 4; i++) {
+        if (gFaces[i])
+            gFaces[i]->xPos += 4;
+    }
+    return 1;
+#else
     u16 start = gFaces[0]->xPos;
     s16 cmp = start;
 
@@ -80,6 +91,7 @@ bool RemovePromoTraineeEventFace(void)
 
         return 1;
     }
+#endif
 }
 
 void PromoTrainee_InitScreen(struct ProcPromoTraineeEvent *proc)
@@ -159,6 +171,15 @@ void PromoTrainee_Talk1(struct ProcPromoTraineeEvent *proc)
     StartCgText(0x16, 0x12, 0x12, 4, msgs[i], OBJ_VRAM0 + 0x1800, -1, 0);
     SetCgTextFlags(CG_TEXT_FLAG_1 | CG_TEXT_FLAG_3);
 
+#ifdef PLATFORM_PC // the GBA ignores writes through the missing faces' NULL pointers
+    if (gFaces[0])
+        gFaces[0]->displayBits = FACE_DISP_KIND(2) | FACE_DISP_HLAYER(2);
+    for (i = 1; i < 4; i++) {
+        if (gFaces[i])
+            gFaces[i]->displayBits = FACE_DISP_HIDDEN;
+    }
+    (void)b; (void)c; (void)d;
+#else
     gFaces[0]->displayBits = FACE_DISP_KIND(2) | FACE_DISP_HLAYER(2);
     b = gFaces[1];
     c = gFaces[2];
@@ -166,6 +187,7 @@ void PromoTrainee_Talk1(struct ProcPromoTraineeEvent *proc)
     d->displayBits = FACE_DISP_HIDDEN;
     c->displayBits = FACE_DISP_HIDDEN;
     b->displayBits = FACE_DISP_HIDDEN;
+#endif
 
     gUnknown_03005398 = -1;
 }

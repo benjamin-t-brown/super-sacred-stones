@@ -2013,7 +2013,13 @@ u8 Event26_CameraControl(struct EventEngineProc * proc)
     case 1:
         unit = GetUnitStructFromEventParameter(proc->pEventCurrent[1]);
         if (!unit)
+#ifdef FE8_GAME_CERULEAN
+            // EVC_ERROR re-runs the command forever; skip the camera move when
+            // the character is not in the army.
+            return EVC_ADVANCE_CONTINUE;
+#else
             return EVC_ERROR;
+#endif
 
         x = unit->xPos;
         y = unit->yPos;
@@ -3548,7 +3554,11 @@ u8 Event3B_DisplayCursor(struct EventEngineProc * proc)
     case EVSUBCMD_CURSOR_UNIT:
         unit = GetUnitStructFromEventParameter(EVT_CMD_ARGV(proc->pEventCurrent)[0]);
         if (!unit)
+#ifdef FE8_GAME_CERULEAN
+            return EVC_ADVANCE_CONTINUE; // as in Event26: no unit, no cursor
+#else
             return EVC_ERROR;
+#endif
 
         x = unit->xPos;
         y = unit->yPos;

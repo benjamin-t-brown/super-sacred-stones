@@ -16,6 +16,8 @@ from test_harness import REPO_ROOT
 DEFAULT_CHAPTERS = (57, 0, 1)  # First Blood, Sightseeing, Friendly Locals
 WALL_SECONDS = 15
 FRAMES = 6500
+# Story chapters whose events load no red units: Irinde and Enan.
+NO_ENEMY_CHAPTERS = {3, 8}
 
 
 def scenario(chapter):
@@ -31,8 +33,13 @@ def scenario(chapter):
     steps.extend([
         step("hover-player", "cc_hover", faction="blue"),
         step("render-player", "press", frames=24),
-        step("hover-enemy", "cc_hover", faction="red"),
-        step("render-enemy", "press", frames=24),
+    ])
+    if chapter not in NO_ENEMY_CHAPTERS:
+        steps.extend([
+            step("hover-enemy", "cc_hover", faction="red"),
+            step("render-enemy", "press", frames=24),
+        ])
+    steps.extend([
         step("open-stat-screen", "press", keys="r", frames=3),  # R shoulder
         step("render-stat-screen", "press", frames=40),
         step("check-stat-screen", "cc_check_stat_screen"),

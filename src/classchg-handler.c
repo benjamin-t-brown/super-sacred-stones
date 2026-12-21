@@ -51,6 +51,20 @@ u32 PromoHandler_SetupAndStartUI(struct ProcPromoHandler *proc)
         { CHARACTER_EWAN,   10, CLASS_PUPIL },
     };
 
+#ifdef FE8_GAME_CERULEAN
+    {
+        // Cerulean Crescent rewrites the trainee table in place (4-byte rows).
+        const u8 *row = GBA_GET(const u8 *, 0x08207044u);
+        int n;
+
+        for (n = 0; n < 3; n++, row += 4) {
+            trainees[n].charId = row[0];
+            trainees[n].promotionLevel = row[1];
+            trainees[n].class = row[2];
+        }
+    }
+#endif
+
     switch (gPlaySt.chapterModeIndex) {
         case CHAPTER_MODE_EIRIKA:
         default:

@@ -18393,10 +18393,108 @@
         "rationale": "Completes 100% static ASMC coverage across all 79 chapter maps and validates Ch0-Ch8 end-to-end."
       },
       "max_attempts": 2,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "blocked_reason": null,
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-21T23:29:44Z",
+          "finished_at": "2026-12-21T23:44:15Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC5-04\\attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "claude-sonnet-5-6",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 701.45,
+            "status": "DONE",
+            "summary": "All 16 remaining event ASMCs are ported in src/cc_skills.c and registered in sCcAsmcTable[]. The audit reports 0 UNHANDLED across the 79 chapter maps, and the 10-chapter smoke sweep and cc-ch1-smoke pass at 100% GPU frames.\n\nRuntime coverage is limited: apart from 0x08B892C5 in chapter 5, I did not see any of the new handlers called in the runs. The rest are checked only against the ROM disassembly and by compiling.\n\nDeviations from the ROM:\n- 0x08B89009, selector 1: the ROM stores a GetUnit() pointer in pCharacterData; the port looks up the character instead.\n- 0x08B8D7C9 (give EXP): uses a native proc around the vanilla map EXP bar rather than the ROM's proc scripts.\n- 0x08CD92D5 (undo class change): shares the existing 0x08CD93B1 handler, so it also has no sound or animation.\n\nSweep failures in chapters 3, 5, 7 and 8 (all four also happened with the previous cc_skills.c):\n- Chapter 7 crashed: the trainee promotion check used vanilla's table, but Cerulean rewrites it. It is now read from the ROM, and NULL face writes in the trainee event are guarded on PC, which also affects the vanilla PC build.\n- Chapter 5 failed: an event aimed the camera and cursor at character 0x37, who is absent after a chapter jump. Cerulean builds now skip those two commands instead of looping on them.\n- Chapters 3 and 8: their events load no red units, so the smoke script now skips the enemy hover for them.\n\nBuilds succeed for all four targets. The compile flags include -w, so \"0 warnings\" means only that no warnings or errors were printed. .omcl/queue.json was already modified before I started and I did not edit it.",
+            "files_changed": [
+              "src/cc_skills.c",
+              "src/classchg-event.c",
+              "src/classchg-handler.c",
+              "src/eventscr.c",
+              "tools/port/cc_chapter_smoke.py",
+              "docs/CC-CHAPTER-AUDIT.md"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-cc-windows",
+                "passed": true,
+                "notes": "Exit 0, no warnings or errors printed (-w is set)."
+              },
+              {
+                "command": "cmake --build build-cc-windows-harness",
+                "passed": true,
+                "notes": "Exit 0."
+              },
+              {
+                "command": "cmake --build build-cc-vita",
+                "passed": true,
+                "notes": "Exit 0; built only, not run."
+              },
+              {
+                "command": "cmake --build build-windows",
+                "passed": true,
+                "notes": "Vanilla build, exit 0."
+              },
+              {
+                "command": "python tools/port/cc_chapter_audit.py",
+                "passed": true,
+                "notes": "79 chapter maps, 0 UNHANDLED entries."
+              },
+              {
+                "command": "python tools/port/cc_chapter_smoke.py 57 0 1 2 3 4 5 6 7 8",
+                "passed": true,
+                "notes": "10/10 pass, 100% GPU frames, no unhandled ASMC warnings. Chapters 3 and 8 skip the enemy hover (no red units)."
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-smoke.json",
+                "passed": true,
+                "notes": "7105/7105 GPU frames."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 168.2,
+            "verdict": "APPROVE",
+            "summary": "Independent review verified all 16 remaining Cerulean Crescent event ASMCs in src/cc_skills.c and sCcAsmcTable[] (including disassembly spot-checks against CeruleanCrescent.gba), confirmed 0 UNHANDLED ASMCs across all 79 chapter maps in docs/CC-CHAPTER-AUDIT.md, verified all 4 targets (build-cc-windows, build-cc-windows-harness, build-cc-vita, build-windows) build cleanly with 0 warnings, and confirmed both the 10-chapter smoke sweep (57, 0-8) and cc-ch1-smoke pass at 100.0% GPU frames with 0 crashes and 0 unhandled ASMC warnings. Chapter 5/7 fixes in src/eventscr.c, src/classchg-handler.c, and src/classchg-event.c are properly guarded and preserve POSIX/vanilla parity.",
+            "acceptance_checks": [
+              {
+                "criterion": "All 16 final ASMCs in 0x08B8xxxx-0x08CDxxxx are disassembled from CeruleanCrescent.gba, implemented natively in src/cc_skills.c, and registered in sCcAsmcTable[].",
+                "evidence": "Verified all 16 entries (0x08B88C08, 0x08B88E50, 0x08B88F68, 0x08B89008, 0x08B891CC, 0x08B89248, 0x08B892C4, 0x08B893E4, 0x08B89448, 0x08B8CFD4, 0x08B8D488, 0x08B8D5F4, 0x08B8D67C, 0x08B8D7C8, 0x08B8DDD4, 0x08CD92D4) in src/cc_skills.c and sCcAsmcTable[]. Independently disassembled 0x08B89008, 0x08B8CFD4, 0x0800D260, and 0x08CD92D4 from CeruleanCrescent.gba via arm-vita-eabi-objdump and confirmed native logic and 64-bit struct Unit field rebasing match the ROM behavior (with the documented minor deviations).",
+                "passed": true
+              },
+              {
+                "criterion": "python tools/port/cc_chapter_audit.py reports 0 UNHANDLED ASMCs across all 79 chapter maps in docs/CC-CHAPTER-AUDIT.md.",
+                "evidence": "Ran `python tools/port/cc_chapter_audit.py` ('Audited 79 chapter maps') and verified `Select-String -Path docs/CC-CHAPTER-AUDIT.md -Pattern \"UNHANDLED\"` returned 0 lines.",
+                "passed": true
+              },
+              {
+                "criterion": "cc_chapter_smoke.py passes cleanly across chapters 57, 0, 1, 2, 3, 4, 5, 6, 7, 8 at 100% GPU frames with 0 crashes and 0 unhandled ASMC warnings.",
+                "evidence": "Ran `python tools/port/cc_chapter_smoke.py 57 0 1 2 3 4 5 6 7 8`: all 10 chapters passed at 100.0% GPU frames (Ch57 1226/1226, Ch0 4035/4035, Ch1 4172/4172, Ch2 1974/1974, Ch3 1489/1489, Ch4 2670/2670, Ch5 4641/4641, Ch6 4497/4497, Ch7 4136/4136, Ch8 2171/2171) with 'unhandled ASMCs none'. Also ran `python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-smoke.json`: PASS, 7105/7105 GPU frames (100.0%).",
+                "passed": true
+              },
+              {
+                "criterion": "build-cc-windows, build-cc-windows-harness, build-cc-vita, and vanilla build-windows build with 0 warnings.",
+                "evidence": "Ran `cmake --build` for build-cc-windows, build-cc-windows-harness, build-cc-vita (repackaged fe8.vpk cleanly), and build-windows; all four exited with code 0 and 0 warnings/errors printed.",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 871.0
     }
   ]
 }

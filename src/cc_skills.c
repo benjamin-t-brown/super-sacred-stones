@@ -31,6 +31,8 @@
 #include "bm.h"
 #include "bmidoten.h"
 #include "bmtrap.h"
+#include "bmarch.h"
+#include "trapfx.h"
 #include "rng.h"
 #include "proc.h"
 #include "ap.h"
@@ -1429,8 +1431,8 @@ static void CcAsmc_SilentGiveItem(struct EventEngineProc *proc)
         AddItemToConvoy(newItem);
 }
 
-/* 0x08CD93B1: Conditional class transform table at 0x09C33554 (12-byte entries). */
-static void CcAsmc_ConditionalClassChange(struct EventEngineProc *proc)
+/* Conditional class transform table at 0x09C33554 (12-byte entries). */
+static void CcTransformClass(struct EventEngineProc *proc, bool revert)
 {
     struct Unit *unit = CcEventGetUnit(proc);
     const u8 *entry = GBA_GET(const u8 *, 0x09C33554u);
@@ -1440,8 +1442,8 @@ static void CcAsmc_ConditionalClassChange(struct EventEngineProc *proc)
 
     for (; entry[0] || entry[1] || entry[2] || entry[3]; entry += 12) {
         u8 pid = entry[0];
-        u8 newClassId = entry[1];
-        u8 oldClassId = entry[2];
+        u8 newClassId = entry[revert ? 2 : 1];
+        u8 oldClassId = entry[revert ? 1 : 2];
         u8 chapterId = entry[3];
         u16 flagId = (u16)(entry[4] | (entry[5] << 8));
 
@@ -1459,6 +1461,17 @@ static void CcAsmc_ConditionalClassChange(struct EventEngineProc *proc)
             unit->pClassData = newClass;
         return;
     }
+}
+
+/* 0x08CD93B1: apply a table transform; 0x08CD92D5: undo it. */
+static void CcAsmc_ConditionalClassChange(struct EventEngineProc *proc)
+{
+    CcTransformClass(proc, false);
+}
+
+static void CcAsmc_RevertClassChange(struct EventEngineProc *proc)
+{
+    CcTransformClass(proc, true);
 }
 
 /* 0x08E51139: Repair/reset durability of listed items (mode==0) or items with uses==mode. */
@@ -2569,6 +2582,573 @@ static void CcAsmc_RescueAt(struct EventEngineProc *proc)
         UnitRescue(GetUnit(actor), GetUnit(target));
 }
 
+/* ============================================================================
+ * Event ASMCs, batch 2 (CC5-04, 0x08B8xxxx-0x08CDxxxx).
+ * ============================================================================ */
+
+extern void StartMineAnim(ProcPtr parent, int x, int y);
+
+#define CC_TRAP_SLOT_MARKER 0xEF /* marker trap holding two event slot values */
+
+static void CcRefreshMapUnits(void)
+{
+    RefreshEntityBmMaps();
+    RefreshUnitSprites();
+    RenderBmMap();
+}
+
+/* 0x08B88C09: store s1/s2 in the (off-map) marker trap, creating it if needed. */
+static void CcAsmc_SetMarkerTrap(struct EventEngineProc *proc)
+{
+    struct Trap *trap;
+    int i;
+
+    (void)proc;
+    for (i = 0; i < TRAP_MAX_COUNT; i++) {
+        trap = GetTrap(i);
+        if (trap->type == CC_TRAP_SLOT_MARKER)
+            break;
+    }
+    if (i == TRAP_MAX_COUNT)
+        trap = AddTrap(0xFF, 0xFF, CC_TRAP_SLOT_MARKER, 0);
+    if (!trap)
+        return;
+
+    trap->data[0] = (s8)gEventSlots[1];
+    trap->data[1] = (s8)(gEventSlots[1] >> 8);
+    trap->data[2] = (s8)gEventSlots[2];
+    trap->data[3] = (s8)(gEventSlots[2] >> 8);
+}
+
+/* Red units (event flags 0) or green units (otherwise) whose character is
+ * cmd[2] and whose class is cmd[3]; zero matches anything. */
+static struct Unit *CcNextListedUnit(const u8 *cmd, int *i)
+{
+    bool red = (cmd[0] & 0x0F) == 0;
+    struct Unit *units = red ? gUnitArrayRed : gUnitArrayGreen;
+    int count = red ? (int)ARRAY_COUNT(gUnitArrayRed) : (int)ARRAY_COUNT(gUnitArrayGreen);
+
+    while (*i < count) {
+        struct Unit *unit = &units[(*i)++];
+
+        if (!unit->pCharacterData || !unit->pClassData)
+            continue;
+        if (cmd[2] && unit->pCharacterData->number != cmd[2])
+            continue;
+        if (cmd[3] && unit->pClassData->number != cmd[3])
+            continue;
+        return unit;
+    }
+    return NULL;
+}
+
+/* 0x08B88E51: red units defect to green (flags 0), else green units to red. */
+static void CcAsmc_ShiftFaction(struct EventEngineProc *proc)
+{
+    const u8 *cmd = (const u8 *)proc->pEventCurrent;
+    int faction = (cmd[0] & 0x0F) == 0 ? FACTION_GREEN : FACTION_RED;
+    struct Unit *unit;
+    int i = 0;
+
+    while ((unit = CcNextListedUnit(cmd, &i)) != NULL)
+        UnitChangeFaction(unit, faction);
+    CcRefreshMapUnits();
+}
+
+/* 0x08B8D489: set the AI scripts (s1 bytes 0/1; 0x15 / 0x13 keep) of listed units. */
+static void CcAsmc_SetListedAi(struct EventEngineProc *proc)
+{
+    const u8 *cmd = (const u8 *)proc->pEventCurrent;
+    u8 ai1 = (u8)gEventSlots[1];
+    u8 ai2 = (u8)(gEventSlots[1] >> 8);
+    struct Unit *unit;
+    int i = 0;
+
+    while ((unit = CcNextListedUnit(cmd, &i)) != NULL) {
+        if (unit->state & (US_HIDDEN | US_DEAD))
+            continue;
+        if (ai1 != 0x15) {
+            unit->ai1 = ai1;
+            unit->ai_a_pc = 0;
+        }
+        if (ai2 != 0x13) {
+            unit->ai2 = ai2;
+            unit->ai_b_pc = 0;
+            if (ai2 == 0x0C)
+                unit->aiFlags |= 8;
+        }
+    }
+}
+
+/* 0x08B88F69: set the status byte of every unit with character cmd[2] (event
+ * flags 1: class cmd[2]). */
+static void CcAsmc_SetStatusAll(struct EventEngineProc *proc)
+{
+    const u8 *cmd = (const u8 *)proc->pEventCurrent;
+    bool byClass = (cmd[0] & 0x0F) == 1;
+    u8 val = cmd[3];
+    int id;
+
+    if ((val & 0x0F) && !(val & 0xF0))
+        val |= 0x30;
+
+    for (id = 1; id < 0xC0; id++) {
+        struct Unit *unit = GetUnit(id);
+
+        if (!UNIT_IS_VALID(unit) || (unit->state & (US_DEAD | US_NOT_DEPLOYED)))
+            continue;
+        if (byClass ? (!unit->pClassData || unit->pClassData->number != cmd[2])
+                    : unit->pCharacterData->number != cmd[2])
+            continue;
+        unit->statusIndex = val & 0x0F;
+        unit->statusDuration = val >> 4;
+    }
+    CcRefreshMapUnits();
+}
+
+/* Unit filter of 0x08B89009 / 0x08B8DDD5: s1 character, s2 class, s3 item,
+ * s4 faction (0xFF any, 1 red, 2 green, else blue). */
+static bool CcUnitMatchesSlots(struct Unit *unit)
+{
+    u32 faction = gEventSlots[4];
+    u8 index;
+    int i;
+
+    if (!UNIT_IS_VALID(unit) || (unit->state & (US_DEAD | US_NOT_DEPLOYED)))
+        return false;
+    if (gEventSlots[1] && unit->pCharacterData->number != gEventSlots[1])
+        return false;
+    if (gEventSlots[2] && (!unit->pClassData || unit->pClassData->number != gEventSlots[2]))
+        return false;
+    if (gEventSlots[3]) {
+        for (i = 0; i < UNIT_ITEM_COUNT; i++) {
+            if ((unit->items[i] & 0xFF) == gEventSlots[3])
+                break;
+        }
+        if (i == UNIT_ITEM_COUNT)
+            return false;
+    }
+    if (faction == 0xFF)
+        return true;
+    index = (u8)unit->index;
+    if (faction == 1)
+        return index >= 0x80;
+    if (faction == 2)
+        return index >= 0x40 && index < 0x80;
+    return index < 0x40;
+}
+
+/* Write field "offset" (a GBA struct Unit offset) of a unit. */
+static void CcPokeUnit(struct Unit *unit, u32 offset, u32 value)
+{
+    u8 *field;
+
+    if (offset == 0x00) {
+        unit->pCharacterData = GBA_GET(const struct CharacterData *, value);
+        return;
+    }
+    if (offset == 0x01) {
+        /* The ROM stores GetUnit(value) here; the character lookup was meant. */
+        const struct CharacterData *data = GetCharacterData(value);
+        if (data)
+            unit->pCharacterData = data;
+        return;
+    }
+    if (offset == 0x04) {
+        unit->pClassData = GBA_GET(const struct ClassData *, value);
+        return;
+    }
+    if (offset == 0x05) {
+        const struct ClassData *data = GetClassData(value);
+        if (data)
+            unit->pClassData = data;
+        return;
+    }
+    if (offset == 0x0C) {
+        unit->state = value;
+        return;
+    }
+    if (offset >= 0x50 && offset <= 0x57) {
+        /* Low-nibble selectors: conBonus, movBonus, status, torch/barrier. */
+        static const u8 sTargets[4] = { 0x1A, 0x1D, 0x30, 0x31 };
+        offset = sTargets[(offset - 0x50) >> 1];
+        field = (u8 *)&unit->level + (offset - 0x08);
+        *field = (u8)(value | (*field & 0xF0));
+        return;
+    }
+
+    /* Native pointers may be wider than the GBA's, so rebase each block. */
+    if (offset >= 0x08 && offset < 0x3C)
+        field = (u8 *)&unit->level + (offset - 0x08);
+    else if (offset >= 0x40 && offset <= 0x47)
+        field = (u8 *)&unit->ai_config + (offset - 0x40);
+    else
+        return;
+    *field = (u8)value;
+}
+
+/* 0x08B89009: set unit field sA to sB on every unit matching s1-s4. */
+static void CcAsmc_SetUnitField(struct EventEngineProc *proc)
+{
+    int id;
+
+    (void)proc;
+    for (id = 1; id < 0xC0; id++) {
+        struct Unit *unit = GetUnit(id);
+
+        if (CcUnitMatchesSlots(unit))
+            CcPokeUnit(unit, gEventSlots[0xA], gEventSlots[0xB]);
+    }
+    CcRefreshMapUnits();
+}
+
+/* 0x08B8DDD5: sC = units matching s1-s4 inside the area s5..s6 (s6 0: any). */
+static void CcAsmc_CountUnitsInArea(struct EventEngineProc *proc)
+{
+    u32 min = gEventSlots[5], max = gEventSlots[6];
+    int id, count = 0;
+
+    (void)proc;
+    for (id = 1; id < 0xC0; id++) {
+        struct Unit *unit = GetUnit(id);
+
+        if (!CcUnitMatchesSlots(unit))
+            continue;
+        if (max && ((u8)unit->xPos < (u8)min || (u8)unit->yPos < (u8)(min >> 16)
+                || (u8)unit->xPos > (u8)max || (u8)unit->yPos > (u8)(max >> 16)))
+            continue;
+        count++;
+    }
+    gEventSlots[0xC] = count;
+}
+
+static bool CcUnitHasItemId(struct Unit *unit, u32 itemId)
+{
+    int i;
+
+    for (i = 0; i < UNIT_ITEM_COUNT; i++) {
+        if ((u32)(unit->items[i] & 0xFF) == itemId)
+            return true;
+        if (!(unit->items[i] & 0xFF))
+            break;
+    }
+    return false;
+}
+
+/* 0x08B891CD: sC = the convoy or any blue unit holds item cmd[2..3]. */
+static void CcAsmc_ArmyHasItem(struct EventEngineProc *proc)
+{
+    u16 itemId = ((const u16 *)proc->pEventCurrent)[1];
+    const u16 *convoy = GetConvoyItemArray();
+    int i;
+
+    gEventSlots[0xC] = 0;
+    for (i = 0; i < CONVOY_ITEM_COUNT && convoy[i]; i++) {
+        if ((convoy[i] & 0xFF) == itemId) {
+            gEventSlots[0xC] = 1;
+            return;
+        }
+    }
+    for (i = 0; i < (int)ARRAY_COUNT(gUnitArrayBlue) && gUnitArrayBlue[i].pCharacterData; i++) {
+        if (CcUnitHasItemId(&gUnitArrayBlue[i], itemId)) {
+            gEventSlots[0xC] = 1;
+            return;
+        }
+    }
+}
+
+/* 0x08B89249: sC = the unit holds item cmd[3]. */
+static void CcAsmc_UnitHasItem(struct EventEngineProc *proc)
+{
+    struct Unit *unit = CcEventGetUnit(proc);
+
+    gEventSlots[0xC] = unit && CcUnitHasItemId(unit, ((const u8 *)proc->pEventCurrent)[3]);
+}
+
+/* 0x08B892C5: remove every copy of item cmd[3] from the unit. */
+static void CcAsmc_RemoveItemCopies(struct EventEngineProc *proc)
+{
+    struct Unit *unit = CcEventGetUnit(proc);
+    u8 itemId = ((const u8 *)proc->pEventCurrent)[3];
+    int i, out = 0;
+
+    if (!unit)
+        return;
+    for (i = 0; i < UNIT_ITEM_COUNT && (unit->items[i] & 0xFF); i++) {
+        if ((unit->items[i] & 0xFF) != itemId)
+            unit->items[out++] = unit->items[i];
+    }
+    while (out < UNIT_ITEM_COUNT)
+        unit->items[out++] = 0;
+}
+
+/* 0x08B893E5: move the unit's items to the convoy while it has room. */
+static void CcAsmc_SendItemsToConvoy(struct EventEngineProc *proc)
+{
+    struct Unit *unit = CcEventGetUnit(proc);
+    int count;
+
+    if (!unit)
+        return;
+    for (count = GetUnitItemCount(unit); count > 0; count--) {
+        if (GetConvoyItemCount() >= CONVOY_ITEM_COUNT)
+            break;
+        AddItemToConvoy(unit->items[0]);
+        UnitRemoveItem(unit, 0);
+    }
+}
+
+/* 0x08B89449: trap sprite animation at (s1, s2), direction s3, time s4. */
+static void CcAsmc_TrapSpriteAnim(struct EventEngineProc *proc)
+{
+    StartUnkTrapAnim(proc, (u8)gEventSlots[1], (u8)gEventSlots[2],
+        (u8)gEventSlots[3], (u8)gEventSlots[4]);
+}
+
+/* 0x08B8D5F5: copy level, stats, items, ranks and supports of unit cmd[3]. */
+static void CcAsmc_CopyUnitStats(struct EventEngineProc *proc)
+{
+    const u8 *cmd = (const u8 *)proc->pEventCurrent;
+    struct Unit *dst = (cmd[0] & 0x0F) == 0x0F ? gActiveUnit
+        : GetUnitStructFromEventParameter(cmd[2]);
+    struct Unit *src = GetUnitStructFromEventParameter(cmd[3]);
+
+    if (!dst || !src)
+        return;
+    dst->level = src->level;
+    dst->exp = src->exp;
+    dst->maxHP = src->maxHP;
+    dst->curHP = src->curHP;
+    dst->pow = src->pow;
+    dst->skl = src->skl;
+    dst->spd = src->spd;
+    dst->def = src->def;
+    dst->res = src->res;
+    dst->lck = src->lck;
+    dst->conBonus = src->conBonus;
+    dst->movBonus = src->movBonus;
+    memcpy(dst->items, src->items, sizeof(dst->items));
+    memcpy(dst->ranks, src->ranks, sizeof(dst->ranks));
+    memcpy(dst->supports, src->supports, sizeof(dst->supports));
+    dst->supportBits = src->supportBits;
+}
+
+/* 0x08B8D67D: place a trap of kind cmd[2] at sB, parameters in the bytes of s1. */
+static void CcAsmc_AddTrap(struct EventEngineProc *proc)
+{
+    const u8 *cmd = (const u8 *)proc->pEventCurrent;
+    int x = (u16)gEventSlots[0xB];
+    int y = (u16)(gEventSlots[0xB] >> 16);
+    u8 a = (u8)gEventSlots[1];
+    u8 b = (u8)(gEventSlots[1] >> 8);
+    u8 c = (u8)(gEventSlots[1] >> 16);
+
+    switch (cmd[2]) {
+    case 0x1:
+        AddBallista(x, y, a);
+        break;
+    case 0x2:
+        AddTrap(x, y, TRAP_OBSTACLE, a ? a : 0x14);
+        break;
+    case 0x4:
+        AddDamagingTrap(x, y, TRAP_FIRETILE, 0, a, b, 10);
+        break;
+    case 0x5:
+        AddGasTrap(x, y, a, b, c);
+        break;
+    case 0x7:
+        AddArrowTrap(x, a, b);
+        break;
+    case 0x8:
+        AddTrap(x, y, TRAP_8, 0);
+        break;
+    case 0x9:
+        AddTrap(x, y, TRAP_9, a);
+        break;
+    case 0xA:
+        AddTrap(x, y, TRAP_TORCHLIGHT, a ? a : 8);
+        break;
+    case 0xB:
+        AddTrap(x, y, TRAP_MINE, 0);
+        if (cmd[3] == 1)
+            StartMineAnim(proc, x, y);
+        break;
+    case 0xC:
+        AddDamagingTrap(x, y, TRAP_GORGON_EGG, a, b, 1, c);
+        break;
+    case 0xD:
+        AddLightRune(x, y);
+        if (cmd[3] == 1)
+            StartLightRuneAnim(proc, x, y);
+        break;
+    }
+}
+
+/* 0x08B8D7C9: give the unit cmd[3] experience with the map EXP bar. */
+struct CcExpProc {
+    PROC_HEADER;
+    struct Unit *unit;
+};
+
+static void CcExp_ShowBar(struct CcExpProc *proc)
+{
+    struct MAExpBarProc *bar;
+
+    if (!gBattleActor.expGain)
+        return;
+    bar = Proc_StartBlocking(ProcScr_MapAnimExpBar, proc);
+    bar->expFrom = gBattleActor.expPrevious;
+    bar->expTo = gBattleActor.expPrevious + gBattleActor.expGain;
+    bar->actorId = 0;
+}
+
+static void CcExp_Finish(struct CcExpProc *proc)
+{
+    if (gBattleActor.expGain) {
+        UpdateUnitFromBattle(proc->unit, &gBattleActor);
+        UnitCheckStatCaps(proc->unit);
+    }
+    EndAllMus();
+    CcRefreshMapUnits();
+    UnlockGame();
+}
+
+static struct ProcCmd CONST_DATA sProcScr_CcExp[] = {
+    PROC_CALL(LockGame),
+    PROC_SLEEP(5),
+    PROC_CALL(CcExp_ShowBar),
+    PROC_SLEEP(1),
+    PROC_CALL(CcExp_Finish),
+    PROC_END,
+};
+
+static void CcAsmc_GiveExp(struct EventEngineProc *proc)
+{
+    struct Unit *unit = CcEventGetUnit(proc);
+    u8 gain = ((const u8 *)proc->pEventCurrent)[3];
+    struct CcExpProc *exp;
+
+    if (!unit)
+        return;
+
+    InitBattleUnit(&gBattleActor, unit);
+    gBattleActor.expGain = 0;
+    if (!((u8)gBattleActor.unit.index & 0xC0) && CanBattleUnitGainLevels(&gBattleActor)
+            && !(gPlaySt.chapterStateBits & 0x80)) {
+        gBattleActor.expGain = gain;
+        gBattleActor.unit.exp += gain;
+        CheckBattleUnitLevelUp(&gBattleActor);
+    }
+
+    gBattleActor.weaponBefore = 0x4F;
+    gManimSt.hp_changing = 0;
+    gManimSt.mapAnimKind = 2;
+    gManimSt.actorCount = 1;
+    gManimSt.subjectActorId = 0;
+    gManimSt.targetActorId = 1;
+    SetupMapBattleAnim(&gBattleActor, &gBattleTarget, gBattleHitArray);
+
+    exp = Proc_StartBlocking(sProcScr_CcExp, proc);
+    exp->unit = unit;
+}
+
+/* 0x08B8CFD5 helpers (escape chapters). */
+static void CcEscapeEvent(u16 flag)
+{
+    if (!flag)
+        return;
+    CallEvent(GBA_GET(const u16 *, 0x08591F88u), EV_EXEC_GAMEPLAY);
+    gEventSlots[2] = flag;
+}
+
+/* Units with state bit 31 or the class named at 0x0807ADD0 do not count. */
+static bool CcIsEscapeExempt(const struct Unit *unit)
+{
+    return (unit->state >> 31)
+        || unit->pClassData->number == *GBA_GET(const u8 *, 0x0807ADD0u);
+}
+
+static int CcCountLeftToEscape(void)
+{
+    int i, count = 0;
+
+    for (i = 0; i < 50; i++) {
+        const struct Unit *unit = &gUnitArrayBlue[i];
+
+        if (!unit->pCharacterData || !unit->pClassData
+                || (unit->state & (US_DEAD | US_NOT_DEPLOYED | US_RESCUED | (1 << 16))))
+            continue;
+        if (!CcIsEscapeExempt(unit))
+            count++;
+    }
+    return count;
+}
+
+/* The active unit is, or is carrying, this character. */
+static bool CcActiveOrRescueeIs(u8 charId)
+{
+    const struct Unit *other;
+
+    if (gActiveUnit->pCharacterData->number == charId)
+        return true;
+    if (!(gActiveUnit->state & US_RESCUING))
+        return false;
+    other = GetUnit((u8)gActiveUnit->rescue);
+    return other && other->pCharacterData && other->pCharacterData->number == charId;
+}
+
+static void CcRemoveEscapedUnit(void)
+{
+    if ((u8)gActiveUnit->index & 0xC0)
+        return;
+    if (gActiveUnit->state & US_RESCUING) {
+        struct Unit *other = GetUnit((u8)gActiveUnit->rescue);
+        if (other)
+            other->state |= US_NOT_DEPLOYED;
+    }
+    gActiveUnit->curHP = 0;
+    gActiveUnit->state |= US_NOT_DEPLOYED;
+}
+
+static void CcWinByEscape(void)
+{
+    SetFlag(3);
+    CallEndEvent();
+}
+
+/* 0x08B8CFD5: the active unit escapes. s1 mode: 0 plain (s2: per-character
+ * flag table); 1 character s3 sets flag s4 instead of leaving; 2 character s3
+ * escaping ends the chapter. */
+static void CcAsmc_Escape(struct EventEngineProc *proc)
+{
+    u8 mode = (u8)gEventSlots[1];
+
+    (void)proc;
+    if (mode > 2 || !gActiveUnit || !gActiveUnit->pCharacterData || !gActiveUnit->pClassData)
+        return;
+
+    if (mode == 1 && CcCountLeftToEscape() > 1 && CcActiveOrRescueeIs((u8)gEventSlots[3])) {
+        CcEscapeEvent((u16)gEventSlots[4]);
+        return;
+    }
+    if (mode == 2 && CcActiveOrRescueeIs((u8)gEventSlots[3])) {
+        CcWinByEscape();
+        return;
+    }
+
+    if (gEventSlots[2] && gActiveUnit->pCharacterData->number <= 0x45) {
+        const u16 *flags = GBA_GET(const u16 *, gEventSlots[2]);
+        CcEscapeEvent(flags[gActiveUnit->pCharacterData->number]);
+    }
+    if (!CcIsEscapeExempt(gActiveUnit) && CcCountLeftToEscape() <= 1) {
+        CcWinByEscape();
+        return;
+    }
+    CcRemoveEscapedUnit();
+    if (CcCountLeftToEscape() <= 0)
+        CcWinByEscape();
+}
+
 static const struct { u32 addr; void (*func)(struct EventEngineProc *); } sCcAsmcTable[] = {
     { 0x080134D4u, CcAsmc_ArchivePalettes },
     { 0x080160D0u, CcAsmc_StartMapBgm },
@@ -2618,12 +3198,28 @@ static const struct { u32 addr; void (*func)(struct EventEngineProc *); } sCcAsm
     { 0x08B5CAACu, CcAsmc_LearnSkill },
     { 0x08B5CAD8u, CcAsmc_HasSkill },
     { 0x08B5CB04u, CcAsmc_ForgetSkill },
+    { 0x08B88C08u, CcAsmc_SetMarkerTrap },
     { 0x08B88D60u, CcAsmc_CallChoiceMenu },
     { 0x08B88EE4u, CcAsmc_SetUnitStatusByte },
+    { 0x08B88E50u, CcAsmc_ShiftFaction },
+    { 0x08B88F68u, CcAsmc_SetStatusAll },
+    { 0x08B89008u, CcAsmc_SetUnitField },
+    { 0x08B891CCu, CcAsmc_ArmyHasItem },
+    { 0x08B89248u, CcAsmc_UnitHasItem },
+    { 0x08B892C4u, CcAsmc_RemoveItemCopies },
     { 0x08B89348u, CcAsmc_RemoveItemAll },
+    { 0x08B893E4u, CcAsmc_SendItemsToConvoy },
+    { 0x08B89448u, CcAsmc_TrapSpriteAnim },
     { 0x08B89480u, CcAsmc_PlayMapEffect },
+    { 0x08B8CFD4u, CcAsmc_Escape },
     { 0x08B8D1A4u, CcAsmc_SetUnitStatus },
+    { 0x08B8D488u, CcAsmc_SetListedAi },
+    { 0x08B8D5F4u, CcAsmc_CopyUnitStats },
+    { 0x08B8D67Cu, CcAsmc_AddTrap },
+    { 0x08B8D7C8u, CcAsmc_GiveExp },
     { 0x08B8DD24u, CcAsmc_SilentGiveItem },
+    { 0x08B8DDD4u, CcAsmc_CountUnitsInArea },
+    { 0x08CD92D4u, CcAsmc_RevertClassChange },
     { 0x08CD93B0u, CcAsmc_ConditionalClassChange },
     { 0x08E51138u, CcAsmc_RechargeItems },
 };
