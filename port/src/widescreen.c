@@ -572,10 +572,9 @@ static bool MapDockDebounced(bool want)
     return sMapDock;
 }
 
-#if defined(__vita__) && defined(FE8_VITA_TEST)
-// Advances the dock state for a frame whose pixels are not rendered (the Vita
-// scenario harness skips them between captures), so the debounce and dock
-// decisions on the next rendered frame are what a fully rendered run has.
+// Advances the dock state for a frame whose pixels are not rendered (enemy-phase
+// skip or Vita harness skip), so the debounce and dock decisions on the next
+// rendered frame match a fully rendered run.
 void Port_WideSkipFrame(void)
 {
     if (sWidth == GBA_SCREEN_WIDTH)
@@ -597,7 +596,6 @@ void Port_WideSkipFrame(void)
     }
     sPrevBlack = false;
 }
-#endif
 
 static const uint32_t* RenderLayout(int* width);
 

@@ -217,6 +217,26 @@ void Port_RunFrame(void)
         SetVCount(line);
     }
 
+#ifdef FE8_HOST_SDL2W
+    if (Port_HostSkippingFrame()) {
+        // Fast enemy-phase skip: replay scanline IRQs/DMA without rendering
+        // pixels, GPU snapshot, or audio so an enemy turn finishes in <0.5s.
+        for (int line = 0; line < GBA_SCREEN_HEIGHT; line++) {
+            if (line > 0)
+                HBlank(line - 1);
+            SetVCount(line);
+        }
+        Port_WideSkipFrame();
+        UpdateKeys();
+        Port_FlushSave();
+        sFrameCount++;
+        sInFrame = false;
+        if (Port_QuitRequested())
+            Port_ExitToMain();
+        return;
+    }
+#endif
+
     // 2. Draw the frame. PreLine() replays scanline 0..159 events. The
     // software PPU supplies side columns and any requested reference. Record the GPU's
     // per-line registers in PreLine() and its video memory after the frame.

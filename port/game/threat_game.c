@@ -6,6 +6,10 @@
 #include "bmmap.h"
 #include "bmphase.h"
 #include "bmunit.h"
+#include "bmbattle.h"
+#include "ekrbattle.h"
+#include "event.h"
+#include "mapanim.h"
 #include "cp_common.h"
 #include "playerphase.h"
 #include "constants/items.h"
@@ -247,5 +251,60 @@ int Port_SupportHeartGameCamera(int *camX, int *camY, int *mapW, int *mapH, int 
     struct Proc *pp = Proc_Find(gProcScr_PlayerPhase);
     *ready = (pp && !pp->proc_lockCnt && pp->proc_idleCb == (ProcFunc)PlayerPhase_MainIdle &&
               !(dispcnt & (7 | DISPCNT_FORCED_BLANK)) && (dispcnt & DISPCNT_BG3_ON)) ? 1 : 0;
+    return 1;
+}
+
+extern struct ProcCmd CONST_DATA ProcScr_GameOverScreen[];
+
+int Port_CountDeadBlueUnits(void)
+{
+    int dead = 0;
+    for (int id = 1; id < 0x40; id++) {
+        struct Unit *u = GetUnit(id);
+        if (!UNIT_IS_VALID(u) || !u->pCharacterData)
+            continue;
+        if ((u->state & US_DEAD) || u->curHP <= 0)
+            dead++;
+    }
+    return dead;
+}
+
+int Port_EnemyPhaseCanSkip(void)
+{
+    if (!Proc_Find(gProc_BMapMain) || Proc_Find(ProcScr_GameOverScreen))
+        return 0;
+    if (gPlaySt.faction == FACTION_BLUE)
+        return 0;
+    if (EventEngineExists() || BattleEventEngineExists())
+        return 0;
+    return 1;
+}
+
+static int BlueUnitDyingInBattle(void)
+{
+    if (!Proc_Find(gProc_ekrBattle) && !Proc_Find(gProc_ekrBattleDeamon) &&
+        !Proc_Find(ProcScr_MapAnimBattle) && !Proc_Find(ProcScr_MapAnimEventBattle))
+        return 0;
+    if (gBattleActor.unit.pCharacterData && UNIT_FACTION(&gBattleActor.unit) == FACTION_BLUE &&
+        gBattleActor.hpInitial > 0 && gBattleActor.unit.curHP <= 0)
+        return 1;
+    if (gBattleTarget.unit.pCharacterData && UNIT_FACTION(&gBattleTarget.unit) == FACTION_BLUE &&
+        gBattleTarget.hpInitial > 0 && gBattleTarget.unit.curHP <= 0)
+        return 1;
+    return 0;
+}
+
+int Port_EnemyPhaseStillSkipping(int deadBlueBaseline)
+{
+    if (!Proc_Find(gProc_BMapMain) || Proc_Find(ProcScr_GameOverScreen))
+        return 0;
+    if (gPlaySt.faction == FACTION_BLUE)
+        return 0;
+    if (EventEngineExists() || BattleEventEngineExists())
+        return 0;
+    if (Port_CountDeadBlueUnits() > deadBlueBaseline)
+        return 0;
+    if (BlueUnitDyingInBattle())
+        return 0;
     return 1;
 }

@@ -183,6 +183,9 @@ bool sFastForwardOn;        // toggle mode
 bool sFastForwardAxisHeld;  // the fast-forward stick direction was past the dead zone
 bool sMenuRequested;        // opened at the next frame boundary
 bool sInputLatch;           // ignore the game's input until everything is released
+bool sSkipEnemyPhase;       // Start-button fast-step skip during Enemy/NPC Phase
+bool sSkipFrame;            // true while stepping a non-rendered skip burst frame
+int sSkipDeadBlueBaseline;  // blue unit death count when skip began
 bool sPrevMenuCombo, sPrevSaveCombo, sPrevLoadCombo;
 int sStateSlot = 1;         // F5 / F8
 int sPendingState;          // 0, or +slot (save) / -slot (load)
@@ -1091,6 +1094,7 @@ void FinishMenuSession()
     sInputLatch = true;
     sFastForwardHeld = false;
     sFastForwardAxisHeld = false;
+    sSkipEnemyPhase = false;
     sPrevValid = false;
     sAudioQueued = 0;
     sLastPresentNs = 0;
@@ -1324,6 +1328,24 @@ void HandleEvent(const SDL_Event& e)
         } else if (sConfig.fastForwardToggle &&
                    e.key.keysym.scancode == sConfig.bindings[PORT_INPUT_FAST_FORWARD].key) {
             sFastForwardOn = !sFastForwardOn;
+        } else if (!sHarness && !PortMenu_IsOpen()) {
+            const SDL_Scancode sc = e.key.keysym.scancode;
+            const bool isStart = sc != SDL_SCANCODE_UNKNOWN && sc == sConfig.bindings[PORT_INPUT_START].key;
+            const bool isB = sc != SDL_SCANCODE_UNKNOWN && sc == sConfig.bindings[PORT_INPUT_B].key;
+            const Uint8* kb = SDL_GetKeyboardState(nullptr);
+            const SDL_Scancode selSc = sConfig.bindings[PORT_INPUT_SELECT].key;
+            const bool selHeld = selSc != SDL_SCANCODE_UNKNOWN && kb[selSc];
+            if (sSkipEnemyPhase && (isStart || isB)) {
+                sSkipEnemyPhase = false;
+                ClearAudio();
+                sInputLatch = true;
+            } else if (!sSkipEnemyPhase && isStart && !selHeld && Port_EnemyPhaseCanSkip()) {
+                sSkipEnemyPhase = true;
+                sSkipDeadBlueBaseline = Port_CountDeadBlueUnits();
+                ClearAudio();
+                sInputLatch = true;
+                Toast("Skipping enemy phase...");
+            }
         }
         break;
     case SDL_FINGERDOWN:
@@ -1360,6 +1382,23 @@ void HandleEvent(const SDL_Event& e)
             sMenuRequested = true;
         if (sConfig.fastForwardToggle && IsFastForwardButton(button))
             sFastForwardOn = !sFastForwardOn;
+        if (!sHarness && !PortMenu_IsOpen()) {
+            const bool isStart = button == sConfig.bindings[PORT_INPUT_START].button;
+            const bool isB = button == sConfig.bindings[PORT_INPUT_B].button;
+            const bool selHeld = PadButton(sConfig.bindings[PORT_INPUT_SELECT].button) ||
+                                 PadButton(SDL_GAMEPAD_BUTTON_BACK);
+            if (sSkipEnemyPhase && (isStart || isB)) {
+                sSkipEnemyPhase = false;
+                ClearAudio();
+                sInputLatch = true;
+            } else if (!sSkipEnemyPhase && isStart && !selHeld && Port_EnemyPhaseCanSkip()) {
+                sSkipEnemyPhase = true;
+                sSkipDeadBlueBaseline = Port_CountDeadBlueUnits();
+                ClearAudio();
+                sInputLatch = true;
+                Toast("Skipping enemy phase...");
+            }
+        }
         break;
     }
     default:
@@ -2100,6 +2139,30 @@ bool LoopStep()
     const uint64_t frameBefore = Port_FrameCount();
 #endif
     const bool menuPause = PortMenu_IsOpen() && !sHarness;
+    if (sSkipEnemyPhase && !menuPause && !sHarness) {
+        const uint64_t skipStart = NowNs();
+        for (int i = 0; i < 96; i++) {
+            sSkipFrame = true;
+            const bool ok = Port_GameStep();
+            sSkipFrame = false;
+            if (!ok || Port_QuitRequested()) {
+                sSkipEnemyPhase = false;
+                return false;
+            }
+            if (!Port_EnemyPhaseStillSkipping(sSkipDeadBlueBaseline)) {
+                sSkipEnemyPhase = false;
+                ClearAudio();
+                break;
+            }
+            if (NowNs() - skipStart >= 10000000ULL)
+                break;
+        }
+        if (sSkipEnemyPhase) {
+            if (sPresented > 0)
+                DrawScene(1.0f, true);
+            return true;
+        }
+    }
     const bool running = (menuPause || Port_GameStep()) && !Port_QuitRequested();
     if (!running
 #ifdef FE8_VITA_TEST
@@ -2790,6 +2853,8 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
 
 uint16_t Port_HostPollKeys(void)
 {
+    if (sSkipFrame)
+        return 0;
 #ifdef FE8_TEST_HARNESS
     if (Harness_Active()) {
         const uint16_t rawKeys = Harness_Keys();
@@ -2869,6 +2934,11 @@ void Port_HostQueueAudio(const int16_t* samples, int frames)
         sAudioQueued += (queued - sAudioQueued) * 0.05;
         SetAudioRatio(PortPacing_AudioRatio(sSyncSpeed, sAudioQueued, AudioTarget()));
     }
+}
+
+bool Port_HostSkippingFrame(void)
+{
+    return sSkipFrame;
 }
 
 void Port_HostWaitFrame(void)

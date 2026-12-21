@@ -113,6 +113,10 @@ void Port_WideResetLayout(void);
 const uint32_t* Port_WideRenderFrame(int* width, bool reference);
 #ifdef FE8_HOST_SDL2W
 bool Port_HostNeedsSoftwareFrame(void);
+bool Port_HostSkippingFrame(void);
+int Port_CountDeadBlueUnits(void);
+int Port_EnemyPhaseCanSkip(void);
+int Port_EnemyPhaseStillSkipping(int deadBlueBaseline);
 #endif
 // What the CPU composed around and over the GBA picture this frame, as a frame-wide
 // x 160 ABGR image with alpha 0 where the GPU picture shows through: the 240 picture
@@ -122,9 +126,7 @@ bool Port_HostNeedsSoftwareFrame(void);
 // with no CPU drawing) or no picture was captured. Only built while the GPU
 // renderer is on; it is drawn last, over the GPU picture.
 const uint32_t* Port_WideOverlay(void);
-#if defined(__vita__) && defined(FE8_VITA_TEST)
 void Port_WideSkipFrame(void);
-#endif
 
 // Movement-selection overlay. The buffer covers the map viewport only.
 void Port_ThreatSetEnabled(bool enabled);
