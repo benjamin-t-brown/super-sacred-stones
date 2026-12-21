@@ -2978,7 +2978,14 @@ u8 Event33_CheckUnitVarious(struct EventEngineProc * proc)
 
     case EVSUBCMD_CHECK_DEPLOYED:
         if (!unit)
+        {
+#ifdef FE8_GAME_CERULEAN
+            gEventSlots[0xC] = 0;
+            break;
+#else
             return EVC_ERROR;
+#endif
+        }
 
         if (unit->state & US_NOT_DEPLOYED)
             gEventSlots[0xC] = 0;

@@ -1,0 +1,896 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {
+    "source": "new",
+    "slot": 0
+  },
+  "start": {
+    "title": true
+  },
+  "settings": {
+    "game": {
+      "skip_intro": false
+    }
+  },
+  "display": {
+    "widescreen": true,
+    "unit_panel": true,
+    "threat_indicators": true,
+    "map_battle_stats": true
+  },
+  "limits": {
+    "frames": 9000,
+    "step_frames": 8500,
+    "wall_seconds": 60
+  },
+  "steps": [
+    {
+      "id": "boot-a1",
+      "at": {
+        "frame": 60
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "boot-a2",
+      "at": {
+        "frame": 100
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "boot-a3",
+      "at": {
+        "frame": 340
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "boot-a4",
+      "at": {
+        "frame": 380
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "skip-splash",
+      "at": {
+        "frame": 660
+      },
+      "op": "press",
+      "keys": "S",
+      "frames": 3
+    },
+    {
+      "id": "skip-opening",
+      "at": {
+        "frame": 1000
+      },
+      "op": "press",
+      "keys": "S",
+      "frames": 3
+    },
+    {
+      "id": "press-start-title",
+      "at": {
+        "frame": 1260
+      },
+      "op": "press",
+      "keys": "S",
+      "frames": 3
+    },
+    {
+      "id": "snap-save-menu",
+      "at": {
+        "frame": 1380
+      },
+      "op": "dump_screen",
+      "name": "save_menu"
+    },
+    {
+      "id": "select-new-game",
+      "at": {
+        "frame": 1420
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "select-diff-down",
+      "at": {
+        "frame": 1460
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 3
+    },
+    {
+      "id": "select-diff",
+      "at": {
+        "frame": 1490
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "select-slot1",
+      "at": {
+        "frame": 1580
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "skip-wm-1",
+      "at": {
+        "frame": 1900
+      },
+      "op": "press",
+      "keys": "S",
+      "frames": 3
+    },
+    {
+      "id": "skip-wm-2",
+      "at": {
+        "frame": 2100
+      },
+      "op": "press",
+      "keys": "S",
+      "frames": 3
+    },
+    {
+      "id": "skip-ch0-s1",
+      "at": {
+        "frame": 2633
+      },
+      "op": "press",
+      "keys": "S",
+      "frames": 3
+    },
+    {
+      "id": "tut-no-a",
+      "at": {
+        "frame": 3400
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "opt-a1",
+      "at": {
+        "frame": 3800
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "opt-a2",
+      "at": {
+        "frame": 3900
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "opt-a3",
+      "at": {
+        "frame": 4000
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "opt-a4",
+      "at": {
+        "frame": 4100
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "skip-cutscene",
+      "at": {
+        "frame": 4200
+      },
+      "op": "press",
+      "keys": "S",
+      "frames": 3
+    },
+    {
+      "id": "setup-combat",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "edit_units",
+      "units": [
+        {
+          "op": "edit",
+          "select": {
+            "charId": 1,
+            "faction": "blue"
+          },
+          "x": 6,
+          "y": 16
+        },
+        {
+          "op": "edit",
+          "select": {
+            "unitId": 129
+          },
+          "x": 6,
+          "y": 15,
+          "stats": {
+            "hp": 1
+          },
+          "items": []
+        }
+      ]
+    },
+    {
+      "id": "wait-ally-hover",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 20
+    },
+    {
+      "id": "snap-ally-hover",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "dump_screen",
+      "name": "ally_hover"
+    },
+    {
+      "id": "open-ally-stat",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "r",
+      "frames": 3
+    },
+    {
+      "id": "wait-ally-stat1",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 45
+    },
+    {
+      "id": "ally-stat-p2",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "R",
+      "frames": 3
+    },
+    {
+      "id": "wait-ally-stat2",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 20
+    },
+    {
+      "id": "ally-stat-p3",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "R",
+      "frames": 3
+    },
+    {
+      "id": "wait-ally-stat3",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 20
+    },
+    {
+      "id": "close-ally-stat",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "B",
+      "frames": 3
+    },
+    {
+      "id": "wait-after-ally-stat",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 30
+    },
+    {
+      "id": "move-to-enemy",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "U",
+      "frames": 6
+    },
+    {
+      "id": "wait-enemy-hover",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 30
+    },
+    {
+      "id": "snap-enemy-hover",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "dump_screen",
+      "name": "enemy_hover"
+    },
+    {
+      "id": "open-enemy-stat",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "r",
+      "frames": 3
+    },
+    {
+      "id": "wait-enemy-stat",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 45
+    },
+    {
+      "id": "close-enemy-stat",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "B",
+      "frames": 3
+    },
+    {
+      "id": "wait-after-enemy-stat",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 30
+    },
+    {
+      "id": "move-back-ally",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 6
+    },
+    {
+      "id": "wait-ally-again",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 10
+    },
+    {
+      "id": "select-ally",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "wait-select",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 15
+    },
+    {
+      "id": "open-unit-menu",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "wait-unit-menu",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 15
+    },
+    {
+      "id": "choose-attack",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "wait-weapon-menu",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 15
+    },
+    {
+      "id": "choose-weapon",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "wait-forecast",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 30
+    },
+    {
+      "id": "snap-forecast",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "dump_screen",
+      "name": "battle_forecast"
+    },
+    {
+      "id": "confirm-attack",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "wait-combat",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 440
+    },
+    {
+      "id": "move-empty-tile",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "U",
+      "frames": 6
+    },
+    {
+      "id": "wait-empty-tile",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 15
+    },
+    {
+      "id": "open-map-menu",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "wait-map-menu",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 20
+    },
+    {
+      "id": "snap-map-menu",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "dump_screen",
+      "name": "map_menu"
+    },
+    {
+      "id": "open-unit-list",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "wait-unit-list",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 60
+    },
+    {
+      "id": "close-unit-list",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "B",
+      "frames": 3
+    },
+    {
+      "id": "wait-back-map1",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 50
+    },
+    {
+      "id": "reopen-menu-status",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "wait-menu-status",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 20
+    },
+    {
+      "id": "down-status",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 3
+    },
+    {
+      "id": "wait-down-status",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 10
+    },
+    {
+      "id": "open-status",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "wait-status",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 60
+    },
+    {
+      "id": "close-status",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "B",
+      "frames": 3
+    },
+    {
+      "id": "wait-back-map2",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 50
+    },
+    {
+      "id": "reopen-menu-options",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "wait-menu-options",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 20
+    },
+    {
+      "id": "down-opt-1",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 3
+    },
+    {
+      "id": "wait-opt-1",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 10
+    },
+    {
+      "id": "down-opt-2",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 3
+    },
+    {
+      "id": "wait-opt-2",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 10
+    },
+    {
+      "id": "down-opt-3",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 3
+    },
+    {
+      "id": "wait-opt-3",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 10
+    },
+    {
+      "id": "open-options",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "wait-options",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 60
+    },
+    {
+      "id": "close-options",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "B",
+      "frames": 3
+    },
+    {
+      "id": "wait-back-map3",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 50
+    },
+    {
+      "id": "reopen-menu-end",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "wait-menu-end",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 20
+    },
+    {
+      "id": "wrap-to-end",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "U",
+      "frames": 3
+    },
+    {
+      "id": "wait-wrap-end",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 10
+    },
+    {
+      "id": "confirm-end-turn",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "wait-turn2",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 1050
+    },
+    {
+      "id": "stop",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "stop"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "reach-ch0",
+      "kind": "reach_chapter",
+      "chapter_id": 0,
+      "by_frame": 5000
+    },
+    {
+      "id": "ellerie-on-map",
+      "kind": "unit",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "select": {
+        "charId": 1,
+        "faction": "blue"
+      }
+    },
+    {
+      "id": "survive-smoke",
+      "kind": "survive_frames",
+      "frames": 6700
+    }
+  ]
+}
