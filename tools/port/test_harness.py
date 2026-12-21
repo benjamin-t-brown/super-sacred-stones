@@ -605,6 +605,19 @@ def assertion_error(assertion, trace, directory):
         return None
     if kind == "ppm":
         return check_ppm(assertion, trace, directory)
+    if kind == "battle_forecast":
+        expected = {key: assertion[key] for key in (
+            "chapter_id", "actor", "target", "weapon", "attacker", "defender"
+        )}
+        forecasts = [
+            record for record in trace if record["type"] == "battle_forecast"
+            and record["frame"] <= assertion["by_frame"]
+            and all(record.get(key) == expected[key] for key in ("chapter_id", "actor", "target", "weapon"))
+        ]
+        if any(equal_fields(expected, record) for record in forecasts):
+            return None
+        observed = {key: forecasts[0][key] for key in expected} if forecasts else None
+        return f"expected forecast {expected}, got {observed}"
     if kind == "battle_damage":
         animation = None
         for record in trace:

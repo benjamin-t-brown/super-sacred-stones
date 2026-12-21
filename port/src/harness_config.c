@@ -129,7 +129,11 @@ static HarnessSelector Selector(const Json *v)
     return selector;
 }
 
+#ifdef FE8_GAME_CERULEAN
+#define UNIT_FIELDS "charId classId faction level exp stats ranks items x y deployment acted"
+#else
 #define UNIT_FIELDS "charId classId faction level exp stats ranks items x y deployment"
+#endif
 
 static void UnitFields(const Json *v, HarnessEdit *unit)
 {
@@ -146,6 +150,9 @@ static void UnitFields(const Json *v, HarnessEdit *unit)
     unit->x = Int(v, "x", 0, 127, -1);
     unit->y = Int(v, "y", 0, 127, -1);
     unit->reserve = CHOICE(v, "deployment", deployment, -1);
+#ifdef FE8_GAME_CERULEAN
+    unit->acted = Flag(v, "acted", HARNESS_UNSET);
+#endif
 
     const Json *stats = Field(v, "stats", JSON_OBJECT, false);
     if (stats)
@@ -350,7 +357,7 @@ static void Assertions(Scenario *config, const Json *array)
     static const char *const kinds[] = {
         "reach_chapter","survive_frames","unit","popup","ppm","campaign_end","capture","settings",
 #ifdef FE8_GAME_CERULEAN
-        "battle_damage",
+        "battle_damage","battle_forecast",
 #endif
     };
     static const char *const fields[] = {
@@ -359,6 +366,7 @@ static void Assertions(Scenario *config, const Json *array)
         "id kind name","id kind section key value initial",
 #ifdef FE8_GAME_CERULEAN
         "id kind chapter_id actor target weapon initial_hp final_hp by_frame",
+        "id kind chapter_id actor target weapon attacker defender by_frame",
 #endif
     };
     int count = JsonCount(array);
@@ -449,6 +457,27 @@ static void Assertions(Scenario *config, const Json *array)
             Int(v, "weapon", 1, 255, -2);
             int initial = Int(v, "initial_hp", 1, 127, -2);
             Int(v, "final_hp", 0, initial - 1, -2);
+            break;
+        }
+        case 9: {
+            Int(v, "chapter_id", 0, 126, -2);
+            Int(v, "by_frame", 0, config->frames, -2);
+            Int(v, "actor", 1, 255, -2);
+            Int(v, "target", 1, 255, -2);
+            Int(v, "weapon", 1, 255, -2);
+            const Json *attacker = Field(v, "attacker", JSON_OBJECT, true);
+            const Json *defender = Field(v, "defender", JSON_OBJECT, true);
+            const Json *sides[] = {attacker, defender};
+            for (int side = 0; side < 2; ++side) {
+                const Json *stats = sides[side];
+                Object(stats, "attack defense damage hit crit speed");
+                Int(stats, "attack", -32768, 32767, -2);
+                Int(stats, "defense", -32768, 32767, -2);
+                Int(stats, "damage", 0, 32767, -2);
+                Int(stats, "hit", 0, 255, -2);
+                Int(stats, "crit", 0, 32767, -2);
+                Int(stats, "speed", 0, 32767, -2);
+            }
             break;
         }
 #endif

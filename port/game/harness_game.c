@@ -760,6 +760,9 @@ int Harness_GameUnit(const HarnessSelector *select, HarnessUnit *result)
             .unit = i, .character = UNIT_CHAR_ID(unit), .class_id = UNIT_CLASS_ID(unit),
             .faction = UNIT_FACTION(unit), .level = unit->level, .exp = (uint8_t)unit->exp,
             .x = unit->xPos, .y = unit->yPos, .reserve = !!(unit->state & US_NOT_DEPLOYED),
+#ifdef FE8_GAME_CERULEAN
+            .acted = !!(unit->state & US_UNSELECTABLE),
+#endif
         };
         ReadStats(unit, result->stats);
         for (int j = 0; j < HARNESS_RANK_COUNT; ++j)
@@ -917,6 +920,12 @@ static const char *ApplyEdit(struct Unit *unit, const HarnessEdit *edit, int slo
                 !CanUnitCrossTerrain(unit, gBmMapTerrain[unit->yPos][unit->xPos]))) {
         return "unit cannot occupy the requested map tile";
     }
+#ifdef FE8_GAME_CERULEAN
+    if (edit->acted == 1)
+        unit->state |= US_UNSELECTABLE;
+    else if (edit->acted == 0)
+        unit->state &= ~(US_UNSELECTABLE | US_HAS_MOVED | US_HAS_MOVED_AI);
+#endif
     unit->pMapSpriteHandle = NULL;
     return NULL;
 }

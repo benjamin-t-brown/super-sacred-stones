@@ -1,4 +1,7 @@
 #include "global.h"
+#if defined(FE8_GAME_CERULEAN) && defined(FE8_TEST_HARNESS)
+#include "port_harness.h"
+#endif
 
 #include "hardware.h"
 #include "fontgrp.h"
@@ -648,6 +651,20 @@ u8 AttackMapSelect_SwitchIn(ProcPtr proc, struct SelectTarget* target) {
         BattleGenerateSimulation(gActiveUnit, unit, -1, -1, gActionData.itemSlotIndex);
     }
 
+#if defined(FE8_GAME_CERULEAN) && defined(FE8_TEST_HARNESS)
+    if (unit) {
+        const HarnessForecast attacker = {
+            gBattleActor.battleAttack, gBattleActor.battleDefense, gBattleActor.battleEffectiveHitRate,
+            gBattleActor.battleEffectiveCritRate, gBattleActor.battleSpeed,
+        };
+        const HarnessForecast defender = {
+            gBattleTarget.battleAttack, gBattleTarget.battleDefense, gBattleTarget.battleEffectiveHitRate,
+            gBattleTarget.battleEffectiveCritRate, gBattleTarget.battleSpeed,
+        };
+        Harness_BattleForecast(UNIT_CHAR_ID(gActiveUnit), UNIT_CHAR_ID(unit),
+                               GetItemIndex(gBattleActor.weaponBefore), &attacker, &defender);
+    }
+#endif
     UpdateBattleForecastContents();
 
     return 0;

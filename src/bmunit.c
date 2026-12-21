@@ -1140,8 +1140,12 @@ void ClearActiveFactionGrayedStates(void) {
     for (i = gPlaySt.faction + 1; i < gPlaySt.faction + 0x40; ++i) {
         struct Unit* unit = GetUnit(i);
 
-        if (UNIT_IS_VALID(unit))
-            unit->state = unit->state &~ (US_UNSELECTABLE | US_HAS_MOVED | US_HAS_MOVED_AI);
+        if (UNIT_IS_VALID(unit)) {
+            unit->state &= ~(US_UNSELECTABLE | US_HAS_MOVED | US_HAS_MOVED_AI);
+#ifdef FE8_GAME_CERULEAN
+            unit->state &= ~US_CC_LEAD_BY_EXAMPLE_USED;
+#endif
+        }
     }
 }
 

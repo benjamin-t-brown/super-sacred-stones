@@ -38,6 +38,9 @@ typedef struct {
     int op;
     HarnessSelector select;
     int character, class_id, faction, level, exp, x, y, reserve;
+#ifdef FE8_GAME_CERULEAN
+    int acted;
+#endif
     int stats[HARNESS_STAT_COUNT], ranks[HARNESS_RANK_COUNT];
     int item_count;
     HarnessItem items[HARNESS_ITEM_COUNT];
@@ -45,6 +48,9 @@ typedef struct {
 
 typedef struct {
     int unit, character, class_id, faction, level, exp, x, y, reserve;
+#ifdef FE8_GAME_CERULEAN
+    _Bool acted;
+#endif
     int stats[HARNESS_STAT_COUNT], ranks[HARNESS_RANK_COUNT];
     HarnessItem items[HARNESS_ITEM_COUNT];
 } HarnessUnit;
@@ -96,6 +102,11 @@ void Harness_EventEnded(unsigned address);
 void Harness_BattleStarted(int actor, int target, int hits, int actor_hp, int target_hp);
 void Harness_BattleEnded(int actor, int target, int actor_hp, int target_hp);
 #ifdef FE8_GAME_CERULEAN
+typedef struct {
+    int attack, defense, hit, crit, speed;
+} HarnessForecast;
+void Harness_BattleForecast(int actor, int target, int weapon,
+                            const HarnessForecast *attacker, const HarnessForecast *defender);
 void Harness_BattleAnimationEnded(int actor, int target, int weapon, int initial_hp, int displayed_hp);
 #endif
 void Harness_Language(int language);

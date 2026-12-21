@@ -2,7 +2,11 @@
 
 #include "global.h"
 #include "cc_skills.h"
+#include "bmbattle.h"
+#include "bmitem.h"
 #include "bmmap.h"
+#include "bmphase.h"
+#include "eventinfo.h"
 #include "bmmenu.h"
 #include "bmsave.h"
 #include "bmunit.h"
@@ -114,6 +118,148 @@ bool CcSkillTester(struct Unit *unit, u8 skillId)
     }
 
     return false;
+}
+
+/* ItemData's final ROM byte grants a skill while the item is equipped. */
+static bool CcHasBattleSkill(struct BattleUnit *unit, u8 skill)
+{
+    int item = GetItemIndex(unit->weaponBefore);
+    const u8 *itemData = (const u8 *)GetItemData(item);
+
+    return CcSkillTester(&unit->unit, skill) ||
+           (item && itemData[0x23] == skill);
+}
+
+int CcGetBattleMagic(struct Unit *unit)
+{
+    if (!UNIT_IS_VALID(unit) || !unit->pClassData)
+        return 0;
+
+    /* The ROM's split magic bases and the equipped item's Mag bonus. */
+    const s8 *characters = GBA_GET(const s8 *, 0x08B2C124);
+    const s8 *classes = GBA_GET(const s8 *, 0x08B2C324);
+    const s8 *bonuses = (const s8 *)GetItemStatBonuses(GetUnitEquippedWeapon(unit));
+    return characters[2 * UNIT_CHAR_ID(unit)] + classes[4 * UNIT_CLASS_ID(unit)] +
+           (bonuses ? bonuses[9] : 0);
+}
+
+static int CcCountLeadership(int faction)
+{
+    const u8 *table = GBA_GET(const u8 *, 0x09C057B8);
+    int stars = 0;
+
+    for (int id = faction + 1; id < faction + 0x40; ++id) {
+        const struct Unit *unit = GetUnit(id);
+        if (!UNIT_IS_VALID(unit) || (unit->state & US_UNAVAILABLE))
+            continue;
+
+        for (const u8 *entry = table; entry[0]; entry += 2) {
+            if (entry[0] == UNIT_CHAR_ID(unit)) {
+                stars += entry[1];
+                break;
+            }
+        }
+    }
+
+    return stars;
+}
+
+static bool CcIsNearBattleSkill(struct BattleUnit *unit, u8 skill, bool allies, int distance)
+{
+    for (int id = 1; id < 0xC0; ++id) {
+        struct Unit *other = GetUnit(id);
+        if (!UNIT_IS_VALID(other) || other->index == unit->unit.index ||
+            (other->state & (US_UNAVAILABLE | US_RESCUED)))
+            continue;
+
+        if (AreUnitsAllied(unit->unit.index, other->index) == allies &&
+            RECT_DISTANCE(unit->unit.xPos, unit->unit.yPos, other->xPos, other->yPos) <= distance &&
+            CcSkillTester(other, skill))
+            return true;
+    }
+
+    return false;
+}
+
+void CcApplyBattleStatModifiers(struct BattleUnit *unit, struct BattleUnit *opponent)
+{
+    enum {
+        CC_SKILL_FENGYAN = 0x7E,
+        CC_SKILL_SPEED_AURA = 0x54,
+        CC_SKILL_DEFENSE_AURA = 0x9A,
+    };
+    bool duel = gBattleStats.config != BATTLE_CONFIG_BIT2 && opponent->unit.pClassData;
+    int faction = UNIT_FACTION(&unit->unit);
+
+    /* 0x08B50868: temporary player army bonus. */
+    if (faction == FACTION_BLUE && CheckFlag(0x8A)) {
+        unit->battleAttack += 4;
+        unit->battleDefense += 4;
+        unit->battleHitRate += 20;
+        unit->battleAvoidRate += 20;
+    }
+
+    if (duel) {
+        /* 0x08B39E78: positive leadership advantage, three Hit/Avo per star. */
+        int stars = CcCountLeadership(faction) - CcCountLeadership(UNIT_FACTION(&opponent->unit));
+        if (stars > 0) {
+            unit->battleHitRate += 3 * stars;
+            unit->battleAvoidRate += 3 * stars;
+        }
+
+        if (CcIsNearBattleSkill(unit, CC_SKILL_SPEED_AURA, true, 1))
+            unit->battleSpeed = 0;
+        if (CcIsNearBattleSkill(unit, CC_SKILL_DEFENSE_AURA, false, 3))
+            unit->battleDefense >>= 1;
+    }
+
+    /* 0x08B512B0: Fengyan's adjacent, initiating attack. */
+    if (duel && unit == &gBattleActor && faction == FACTION_BLUE &&
+        gPlaySt.faction == FACTION_BLUE && gBattleStats.range == 1 &&
+        CcHasBattleSkill(unit, CC_SKILL_FENGYAN)) {
+        unit->battleAttack += unit->unit.lck;
+        unit->battleDefense += unit->unit.lck;
+    }
+
+    /* 0x08B3EBA0 and 0x08B3DA8C: weapon-specific stat overrides. */
+    if (GetItemCrit(unit->weaponBefore) == 0xFF)
+        unit->battleCritRate = 0;
+
+    const u8 *fixedMight = GBA_GET(const u8 *, 0x09B9F154);
+    for (; *fixedMight; ++fixedMight) {
+        if (*fixedMight == GetItemIndex(unit->weaponBefore)) {
+            unit->battleAttack = GetItemMight(unit->weaponBefore);
+            break;
+        }
+    }
+}
+
+void CcApplyLeadByExample(struct Unit *actor, const struct Unit *target)
+{
+    /* The post-battle entry at 0x08B4FA2C calls the adjacent refresh event. */
+    if (!UNIT_IS_VALID(actor) || !UNIT_IS_VALID(target) ||
+        actor->curHP <= 0 || target->curHP != 0 ||
+        gPlaySt.faction != FACTION_BLUE || UNIT_FACTION(actor) != FACTION_BLUE ||
+        AreUnitsAllied(actor->index, target->index) ||
+        (actor->state & US_CC_LEAD_BY_EXAMPLE_USED) ||
+        !CcSkillTester(actor, CC_SKILL_LEAD_BY_EXAMPLE))
+        return;
+
+    bool refreshed = false;
+    for (int id = FACTION_BLUE + 1; id < FACTION_BLUE + 0x40; ++id) {
+        struct Unit *ally = GetUnit(id);
+        if (!UNIT_IS_VALID(ally) || ally == actor || ally->curHP <= 0 ||
+            !(ally->state & US_UNSELECTABLE) ||
+            (ally->state & (US_UNAVAILABLE | US_HIDDEN | US_RESCUED)) ||
+            RECT_DISTANCE(actor->xPos, actor->yPos, ally->xPos, ally->yPos) != 1)
+            continue;
+
+        ally->state &= ~(US_UNSELECTABLE | US_HAS_MOVED | US_HAS_MOVED_AI);
+        refreshed = true;
+    }
+
+    if (refreshed)
+        actor->state |= US_CC_LEAD_BY_EXAMPLE_USED;
 }
 
 bool CcUnitHasCantoPlus(struct Unit *unit)

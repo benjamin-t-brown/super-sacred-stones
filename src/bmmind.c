@@ -627,6 +627,9 @@ void BATTLE_HandleCombatDeaths(struct CombatActionProc* proc) {
     DropRescueOnDeath(proc, unitA);
     DropRescueOnDeath(proc, unitB);
 
+#ifdef FE8_GAME_CERULEAN
+    CcApplyLeadByExample(unitA, unitB);
+#endif
     KillUnitOnCombatDeath(unitA, unitB);
     KillUnitOnCombatDeath(unitB, unitA);
 

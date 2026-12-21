@@ -253,7 +253,9 @@ enum
     US_BIT25 = (1 << 25),
     US_BIT26 = (1 << 26),
     US_BIT27 = (1 << 27),
-    // = (1 << 28),
+#ifdef FE8_GAME_CERULEAN
+    US_CC_LEAD_BY_EXAMPLE_USED = (1 << 28),
+#endif
     // = (1 << 29),
     // = (1 << 30),
     // = (1 << 31),

@@ -21,6 +21,9 @@
 #include "bmsave.h"
 #include "ekrbattle.h"
 #include "bmbattle.h"
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+#endif
 #include "mapanim.h"
 #include "worldmap.h"
 
@@ -39,6 +42,15 @@ struct WeaponTriangleRule {
 };
 
 static CONST_DATA struct WeaponTriangleRule sWeaponTriangleRules[] = {
+#ifdef FE8_GAME_CERULEAN
+    /* Cerulean's table at 0x0859BA90 contains the physical triangle only. */
+    { ITYPE_SWORD, ITYPE_LANCE, -30, -3 },
+    { ITYPE_SWORD, ITYPE_AXE,   +30, +3 },
+    { ITYPE_LANCE, ITYPE_AXE,   -30, -3 },
+    { ITYPE_LANCE, ITYPE_SWORD, +30, +3 },
+    { ITYPE_AXE,   ITYPE_SWORD, -30, -3 },
+    { ITYPE_AXE,   ITYPE_LANCE, +30, +3 },
+#else
     { ITYPE_SWORD, ITYPE_LANCE, -15, -1 },
     { ITYPE_SWORD, ITYPE_AXE,   +15, +1 },
 
@@ -57,6 +69,7 @@ static CONST_DATA struct WeaponTriangleRule sWeaponTriangleRules[] = {
     { ITYPE_DARK,  ITYPE_LIGHT, -15, -1 },
     { ITYPE_DARK,  ITYPE_ANIMA, +15, +1 },
 
+#endif
     { -1 },
 };
 
@@ -506,8 +519,13 @@ void ComputeBattleUnitStats(struct BattleUnit* attacker, struct BattleUnit* defe
     ComputeBattleUnitCritRate(attacker);
     ComputeBattleUnitDodgeRate(attacker);
     ComputeBattleUnitSupportBonuses(attacker, defender);
+#ifndef FE8_GAME_CERULEAN
     ComputeBattleUnitWeaponRankBonuses(attacker);
+#endif
     ComputeBattleUnitStatusBonuses(attacker);
+#ifdef FE8_GAME_CERULEAN
+    CcApplyBattleStatModifiers(attacker, defender);
+#endif
 }
 
 void ComputeBattleUnitEffectiveStats(struct BattleUnit* attacker, struct BattleUnit* defender) {
@@ -533,9 +551,14 @@ void ComputeBattleUnitSupportBonuses(struct BattleUnit* attacker, struct BattleU
 }
 
 void ComputeBattleUnitDefense(struct BattleUnit* attacker, struct BattleUnit* defender) {
-    if (GetItemAttributes(defender->weapon) & IA_MAGICDAMAGE)
+#ifdef FE8_GAME_CERULEAN
+    const u32 attributes = defender->weaponAttributes;
+#else
+    const u32 attributes = GetItemAttributes(defender->weapon);
+#endif
+    if (attributes & IA_MAGICDAMAGE)
         attacker->battleDefense = attacker->terrainResistance + attacker->unit.res;
-    else if (GetItemAttributes(defender->weapon) & IA_MAGIC)
+    else if (attributes & IA_MAGIC)
         attacker->battleDefense = attacker->terrainResistance + attacker->unit.res;
     else
         attacker->battleDefense = attacker->terrainDefense + attacker->unit.def;
@@ -551,14 +574,26 @@ void ComputeBattleUnitAttack(struct BattleUnit* attacker, struct BattleUnit* def
     attacker->battleAttack = GetItemMight(attacker->weapon) + attacker->wTriangleDmgBonus;
     attack = attacker->battleAttack;
 
+#ifndef FE8_GAME_CERULEAN
     if (IsUnitEffectiveAgainst(&attacker->unit, &defender->unit) == TRUE)
         attack = attacker->battleAttack * 3;
+#endif
 
     if (IsItemEffectiveAgainst(attacker->weapon, &defender->unit) == TRUE) {
         attack = attacker->battleAttack;
 
         switch (GetItemIndex(attacker->weapon)) {
 
+#ifdef FE8_GAME_CERULEAN
+        case 0x3E:
+        case 0x85:
+        case 0x87:
+        case 0x8E:
+        case 0x91:
+        case 0x92:
+        case 0x93:
+        case 0x94:
+#else
         case ITEM_SWORD_AUDHULMA:
         case ITEM_LANCE_VIDOFNIR:
         case ITEM_AXE_GARM:
@@ -567,6 +602,7 @@ void ComputeBattleUnitAttack(struct BattleUnit* attacker, struct BattleUnit* def
         case ITEM_LIGHT_IVALDI:
         case ITEM_SWORD_SIEGLINDE:
         case ITEM_LANCE_SIEGMUND:
+#endif
             attack *= 2;
             break;
 
@@ -578,10 +614,22 @@ void ComputeBattleUnitAttack(struct BattleUnit* attacker, struct BattleUnit* def
     }
 
     attacker->battleAttack = attack;
+#ifdef FE8_GAME_CERULEAN
+    if ((attacker->weaponAttributes & IA_MAGICDAMAGE) ||
+        (attacker->weaponType >= ITYPE_STAFF && attacker->weaponType != ITYPE_MONSTER))
+        attacker->battleAttack += CcGetBattleMagic(&attacker->unit);
+    else
+        attacker->battleAttack += attacker->unit.pow;
+
+    /* Nightmare's damage is applied by its own weapon effect. */
+    if (GetItemIndex(attacker->weapon) == 0xB5)
+        attacker->battleAttack = 0;
+#else
     attacker->battleAttack += attacker->unit.pow;
 
     if (GetItemIndex(attacker->weapon) == ITEM_MONSTER_STONE)
         attacker->battleAttack = 0;
+#endif
 }
 
 void ComputeBattleUnitSpeed(struct BattleUnit* bu) {
@@ -599,7 +647,11 @@ void ComputeBattleUnitSpeed(struct BattleUnit* bu) {
 }
 
 void ComputeBattleUnitHitRate(struct BattleUnit* bu) {
+#ifdef FE8_GAME_CERULEAN
+    bu->battleHitRate = 2 * bu->unit.skl + GetItemHit(bu->weapon) + bu->unit.lck + bu->wTriangleHitBonus;
+#else
     bu->battleHitRate = (bu->unit.skl * 2) + GetItemHit(bu->weapon) + (bu->unit.lck / 2) + bu->wTriangleHitBonus;
+#endif
 }
 
 void ComputeBattleUnitAvoidRate(struct BattleUnit* bu) {
@@ -612,8 +664,10 @@ void ComputeBattleUnitAvoidRate(struct BattleUnit* bu) {
 void ComputeBattleUnitCritRate(struct BattleUnit* bu) {
     bu->battleCritRate = GetItemCrit(bu->weapon) + (bu->unit.skl / 2);
 
+#ifndef FE8_GAME_CERULEAN
     if (UNIT_CATTRIBUTES(&bu->unit) & CA_CRITBONUS)
         bu->battleCritRate += 15;
+#endif
 }
 
 void ComputeBattleUnitDodgeRate(struct BattleUnit* bu) {
@@ -675,6 +729,16 @@ void ComputeBattleUnitWeaponRankBonuses(struct BattleUnit* bu) {
 }
 
 void ComputeBattleUnitStatusBonuses(struct BattleUnit* bu) {
+#ifdef FE8_GAME_CERULEAN
+    const u8 *bonus = GBA_GET(const u8 *, 0x08B8B670) + 8 * bu->unit.statusIndex;
+    bu->battleAttack += bonus[0];
+    bu->battleDefense += bonus[1];
+    bu->battleSpeed += bonus[2];
+    bu->battleHitRate += bonus[3];
+    bu->battleAvoidRate += bonus[4];
+    bu->battleEffectiveHitRate += bonus[5];
+    bu->battleCritRate += bonus[6];
+#else
     switch (bu->unit.statusIndex) {
 
     case UNIT_STATUS_ATTACK:
@@ -694,6 +758,7 @@ void ComputeBattleUnitStatusBonuses(struct BattleUnit* bu) {
         break;
 
     } // switch (bu->unit.statusIndex)
+#endif
 }
 
 void ComputeBattleUnitSpecialWeaponStats(struct BattleUnit* attacker, struct BattleUnit* defender) {
@@ -1944,11 +2009,28 @@ void BattleApplyWeaponTriangleEffect(struct BattleUnit* attacker, struct BattleU
         }
     }
 
+#ifdef FE8_GAME_CERULEAN
+    const u32 attributes = attacker->weaponAttributes | defender->weaponAttributes;
+    if ((attacker->weaponAttributes ^ defender->weaponAttributes) & IA_REVERTTRIANGLE) {
+        attacker->wTriangleHitBonus = -attacker->wTriangleHitBonus;
+        attacker->wTriangleDmgBonus = -attacker->wTriangleDmgBonus;
+        defender->wTriangleHitBonus = -defender->wTriangleHitBonus;
+        defender->wTriangleDmgBonus = -defender->wTriangleDmgBonus;
+    }
+    /* 0x08B3EB58 doubles the triangle with a weapon such as Fengyan. */
+    if (attributes & (1u << 22)) {
+        attacker->wTriangleHitBonus *= 2;
+        attacker->wTriangleDmgBonus *= 2;
+        defender->wTriangleHitBonus *= 2;
+        defender->wTriangleDmgBonus *= 2;
+    }
+#else
     if (attacker->weaponAttributes & IA_REVERTTRIANGLE)
         BattleApplyReaverEffect(attacker, defender);
 
     if (defender->weaponAttributes & IA_REVERTTRIANGLE)
         BattleApplyReaverEffect(attacker, defender);
+#endif
 }
 
 void BattleInitTargetCanCounter(void) {

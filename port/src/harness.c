@@ -423,6 +423,9 @@ static void Observe(Observation *obs)
             fputs("\"disabled\"", sRun.trace);
         else
             fprintf(sRun.trace, "%d", unit.exp);
+#ifdef FE8_GAME_CERULEAN
+        fprintf(sRun.trace, ",\"acted\":%s", unit.acted ? "true" : "false");
+#endif
         fprintf(sRun.trace, ",\"x\":%d,\"y\":%d,\"deployment\":\"%s\",\"stats\":{",
                 unit.x, unit.y, unit.reserve ? "reserve" : "map");
         for (int i = 0; i < HARNESS_STAT_COUNT; ++i)
@@ -933,6 +936,26 @@ void Harness_BattleEnded(int actor, int target, int actor_hp, int target_hp)
 }
 
 #ifdef FE8_GAME_CERULEAN
+static void TraceForecastStats(const char *name, const HarnessForecast *side, int defense)
+{
+    int damage = side->attack - defense;
+    fprintf(sRun.trace, ",\"%s\":{\"attack\":%d,\"defense\":%d,\"damage\":%d,"
+            "\"hit\":%d,\"crit\":%d,\"speed\":%d}", name, side->attack, side->defense,
+            damage > 0 ? damage : 0, side->hit, side->crit, side->speed);
+}
+
+void Harness_BattleForecast(int actor, int target, int weapon,
+                            const HarnessForecast *attacker, const HarnessForecast *defender)
+{
+    if (!sRun.active || !sRun.trace)
+        return;
+    Trace("battle_forecast");
+    fprintf(sRun.trace, ",\"actor\":%d,\"target\":%d,\"weapon\":%d", actor, target, weapon);
+    TraceForecastStats("attacker", attacker, defender->defense);
+    TraceForecastStats("defender", defender, attacker->defense);
+    RecordEnd();
+}
+
 void Harness_BattleAnimationEnded(int actor, int target, int weapon, int initial_hp, int displayed_hp)
 {
     if (!sRun.active || !sRun.trace)

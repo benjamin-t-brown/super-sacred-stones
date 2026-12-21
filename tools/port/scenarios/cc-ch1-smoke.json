@@ -214,33 +214,6 @@
       "frames": 3
     },
     {
-      "id": "setup-combat",
-      "at": {
-        "chapter_id": 0,
-        "milestone": "map_ready"
-      },
-      "op": "edit_units",
-      "units": [
-        {
-          "op": "edit",
-          "select": {
-            "charId": 1,
-            "faction": "blue"
-          },
-          "x": 6,
-          "y": 16
-        },
-        {
-          "op": "edit",
-          "select": {
-            "unitId": 129
-          },
-          "x": 6,
-          "y": 15
-        }
-      ]
-    },
-    {
       "id": "wait-ally-hover",
       "at": {
         "chapter_id": 0,
@@ -334,6 +307,16 @@
       "op": "press",
       "frames": 30
     },
+    {"id": "cursor-east-to-pirate-1", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "keys": "R", "frames": 2},
+    {"id": "cursor-east-to-pirate-1-pause", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "frames": 10},
+    {"id": "cursor-east-to-pirate-2", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "keys": "R", "frames": 2},
+    {"id": "cursor-east-to-pirate-2-pause", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "frames": 10},
+    {"id": "cursor-east-to-pirate-3", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "keys": "R", "frames": 2},
+    {"id": "cursor-east-to-pirate-3-pause", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "frames": 10},
+    {"id": "cursor-east-to-pirate-4", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "keys": "R", "frames": 2},
+    {"id": "cursor-east-to-pirate-4-pause", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "frames": 10},
+    {"id": "cursor-east-to-pirate-5", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "keys": "R", "frames": 2},
+    {"id": "cursor-east-to-pirate-5-pause", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "frames": 10},
     {
       "id": "move-to-enemy",
       "at": {
@@ -400,6 +383,16 @@
       "op": "press",
       "frames": 30
     },
+    {"id": "cursor-west-to-ellerie-1", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "keys": "L", "frames": 2},
+    {"id": "cursor-west-to-ellerie-1-pause", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "frames": 10},
+    {"id": "cursor-west-to-ellerie-2", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "keys": "L", "frames": 2},
+    {"id": "cursor-west-to-ellerie-2-pause", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "frames": 10},
+    {"id": "cursor-west-to-ellerie-3", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "keys": "L", "frames": 2},
+    {"id": "cursor-west-to-ellerie-3-pause", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "frames": 10},
+    {"id": "cursor-west-to-ellerie-4", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "keys": "L", "frames": 2},
+    {"id": "cursor-west-to-ellerie-4-pause", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "frames": 10},
+    {"id": "cursor-west-to-ellerie-5", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "keys": "L", "frames": 2},
+    {"id": "cursor-west-to-ellerie-5-pause", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "frames": 10},
     {
       "id": "move-back-ally",
       "at": {
@@ -438,6 +431,16 @@
       "op": "press",
       "frames": 15
     },
+    {"id": "move-east-to-pirate-1", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "keys": "R", "frames": 2},
+    {"id": "move-east-to-pirate-1-pause", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "frames": 10},
+    {"id": "move-east-to-pirate-2", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "keys": "R", "frames": 2},
+    {"id": "move-east-to-pirate-2-pause", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "frames": 10},
+    {"id": "move-east-to-pirate-3", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "keys": "R", "frames": 2},
+    {"id": "move-east-to-pirate-3-pause", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "frames": 10},
+    {"id": "move-east-to-pirate-4", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "keys": "R", "frames": 2},
+    {"id": "move-east-to-pirate-4-pause", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "frames": 10},
+    {"id": "move-north-to-pirate-1", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "keys": "U", "frames": 2},
+    {"id": "move-north-to-pirate-1-pause", "at": {"chapter_id": 0, "milestone": "map_ready"}, "op": "press", "frames": 10},
     {
       "id": "open-unit-menu",
       "at": {
@@ -455,7 +458,7 @@
         "milestone": "map_ready"
       },
       "op": "press",
-      "frames": 15
+      "frames": 65
     },
     {
       "id": "choose-attack",
@@ -891,8 +894,19 @@
       "target": 85,
       "weapon": 20,
       "initial_hp": 26,
-      "final_hp": 13,
-      "by_frame": 5400
+      "final_hp": 15,
+      "by_frame": 5800
+    },
+    {
+      "id": "iron-lance-mgba-forecast",
+      "kind": "battle_forecast",
+      "chapter_id": 0,
+      "actor": 1,
+      "target": 85,
+      "weapon": 20,
+      "by_frame": 5000,
+      "attacker": {"attack": 13, "defense": 6, "damage": 11, "hit": 87, "crit": 0, "speed": 7},
+      "defender": {"attack": 19, "defense": 2, "damage": 13, "hit": 89, "crit": 0, "speed": 6}
     },
     {
       "id": "survive-smoke",

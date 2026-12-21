@@ -22,9 +22,16 @@
       },
       {
         "op": "edit",
-        "select": {"unitId": 129},
+        "select": {"unitId": 131},
         "x": 2,
         "y": 6
+      },
+      {
+        "op": "edit",
+        "select": {"unitId": 1},
+        "x": 3,
+        "y": 5,
+        "acted": true
       }
     ]},
     {"id": "hover-setup-snap", "at": {"chapter_id": 57, "milestone": "map_ready"}, "op": "press", "frames": 15},
@@ -47,13 +54,38 @@
     {"id": "confirm-target-4", "at": {"chapter_id": 57, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
     {"id": "battle-snap", "at": {"frame": 2190}, "op": "dump_screen", "name": "battle_anim"},
     {"id": "post-combat-snap", "at": {"frame": 2560}, "op": "dump_screen", "name": "post_combat"},
-    {"id": "stop", "at": {"frame": 2600}, "op": "stop"}
+    {"id": "setup-second-kill", "at": {"frame": 2620}, "op": "edit_units", "units": [
+      {"op": "edit", "select": {"charId": 1, "faction": "blue"}, "acted": false},
+      {"op": "edit", "select": {"unitId": 1}, "acted": true},
+      {"op": "edit", "select": {"unitId": 2}, "acted": false},
+      {"op": "edit", "select": {"unitId": 130}, "x": 2, "y": 6}
+    ]},
+    {"id": "reselect-ellerie", "at": {"frame": 2640}, "op": "press", "keys": "A", "frames": 3},
+    {"id": "confirm-same-tile", "at": {"frame": 2670}, "op": "press", "keys": "A", "frames": 3},
+    {"id": "second-attack", "at": {"frame": 2700}, "op": "press", "keys": "A", "frames": 3},
+    {"id": "second-weapon", "at": {"frame": 2730}, "op": "press", "keys": "A", "frames": 3},
+    {"id": "second-target", "at": {"frame": 2760}, "op": "press", "keys": "A", "frames": 3},
+    {"id": "stop", "at": {"frame": 3590}, "op": "stop"}
   ],
   "assertions": [
     {"id": "reach-first-blood", "kind": "reach_chapter", "chapter_id": 57, "by_frame": 1800},
     {"id": "ellerie-on-map", "kind": "unit", "at": {"chapter_id": 57, "milestone": "map_ready"}, "select": {"charId": 1, "faction": "blue"}},
-    {"id": "fengyan-lands-for-ten", "kind": "battle_damage", "chapter_id": 57, "actor": 1, "target": 129,
-     "weapon": 160, "initial_hp": 25, "final_hp": 15, "by_frame": 2600},
-    {"id": "survive-ch1-combat", "kind": "survive_frames", "frames": 2600}
+    {"id": "fengyan-kills-tutorial-swordsman", "kind": "battle_damage", "chapter_id": 57, "actor": 1, "target": 129,
+     "weapon": 160, "initial_hp": 23, "final_hp": 0, "by_frame": 2600},
+    {"id": "fengyan-mgba-forecast", "kind": "battle_forecast", "chapter_id": 57,
+     "actor": 1, "target": 129, "weapon": 160, "by_frame": 2052,
+     "attacker": {"attack": 32, "defense": 16, "damage": 30, "hit": 100, "crit": 0, "speed": 7},
+     "defender": {"attack": 7, "defense": 2, "damage": 0, "hit": 41, "crit": 0, "speed": 11}},
+    {"id": "lead-by-example-refreshes-ally", "kind": "unit", "at": {"frame": 2599},
+     "select": {"unitId": 1}, "equals": {"acted": false}},
+    {"id": "fengyan-mgba-magical-counter", "kind": "battle_forecast", "chapter_id": 57,
+     "actor": 1, "target": 129, "weapon": 160, "by_frame": 2760,
+     "attacker": {"attack": 26, "defense": 14, "damage": 24, "hit": 100, "crit": 0, "speed": 7},
+     "defender": {"attack": 18, "defense": 2, "damage": 4, "hit": 69, "crit": 0, "speed": 6}},
+    {"id": "second-target-defeated", "kind": "unit", "at": {"frame": 3570},
+     "select": {"unitId": 130}, "exists": false},
+    {"id": "lead-by-example-once-per-turn", "kind": "unit", "at": {"frame": 3570},
+     "select": {"unitId": 1}, "equals": {"acted": true}},
+    {"id": "survive-ch1-combat", "kind": "survive_frames", "frames": 3590}
   ]
 }

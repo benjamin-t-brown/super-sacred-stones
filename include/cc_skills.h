@@ -25,11 +25,13 @@
 #define CC_SKILL_CANTO       0x0B
 #define CC_SKILL_SHOVE       0x7A
 #define CC_SKILL_SMITE       0x7B
+#define CC_SKILL_LEAD_BY_EXAMPLE 0x87
 #define CC_SKILL_PIVOT       0x88
 #define CC_SKILL_REPOSITION  0x89
 #define CC_SKILL_SWAP        0x8A
 #define CC_SKILL_ANY         0xFF
 
+struct BattleUnit;
 struct MenuItemDef;
 struct MenuProc;
 struct MenuItemProc;
@@ -40,6 +42,10 @@ u8 CcGetClassSkill(int classId);
 u16 CcGetSkillDescTextId(u8 skillId);
 int CcGetUnitSkills(struct Unit *unit, u8 *outSkills, int maxSkills);
 bool CcSkillTester(struct Unit *unit, u8 skillId);
+
+void CcApplyBattleStatModifiers(struct BattleUnit *unit, struct BattleUnit *opponent);
+void CcApplyLeadByExample(struct Unit *actor, const struct Unit *target);
+int CcGetBattleMagic(struct Unit *unit);
 
 bool CcUnitHasCantoPlus(struct Unit *unit);
 bool CcUnitHasCanto(struct Unit *unit);
