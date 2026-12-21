@@ -13,6 +13,11 @@
 #include "scene.h"
 #include "cp_common.h"
 #include "playerphase.h"
+#include "uimenu.h"
+#include "bmtrade.h"
+#include "bksel.h"
+#include "uiconfig.h"
+#include "statscreen.h"
 #include "constants/items.h"
 #include "constants/songs.h"
 #include "constants/terrains.h"
@@ -333,9 +338,14 @@ static int DangerZoneAllowedOnMap(void)
 {
     if (!Port_WidePanelMapDockable() || !gBmMapUnit || !gBmMapTerrain)
         return 0;
+    if (gBmSt.gameGfxSemaphore != 0)
+        return 0;
     if (gBmMapSize.x <= 0 || gBmMapSize.x > MAP_MAX || gBmMapSize.y <= 0 || gBmMapSize.y > MAP_MAX)
         return 0;
     if (EventEngineExists() || BattleEventEngineExists() || InBattle() || Port_WideChapterIntroActive())
+        return 0;
+    if (Port_UiMenuActive() || Proc_Find(ProcScr_TradeMenu) || Proc_Find(gProcScr_BKSEL) ||
+        Proc_Find(ProcScr_Config_Field) || Proc_Find(gProcScr_HelpBox))
         return 0;
     return 1;
 }
