@@ -8,9 +8,9 @@ enum {
     MAX_HEARTS = 32,
     HEART_W = 7,
     HEART_H = 6,
-    HEART_DURATION = 56,
-    HEART_FADE_IN = 6,
-    HEART_FADE_OUT = 16,
+    HEART_DURATION = 96,
+    HEART_FADE_IN = 8,
+    HEART_FADE_OUT = 22,
     HEART_MAX_ALPHA = 235,
 };
 
@@ -135,8 +135,8 @@ void Port_SupportHeartsDraw(uint32_t* frame, int width, int origin, bool referen
         if (alpha == 0xFEu)
             alpha = 0xFDu;
 
-        // Gentle ease-out float upward (0 -> 10 px) with a subtle 1 px sway.
-        const int lift = (10 * h->age * (2 * HEART_DURATION - h->age)) / (HEART_DURATION * HEART_DURATION);
+        // Gentle ease-out float upward (0 -> 12 px) with a subtle 1 px sway.
+        const int lift = (12 * h->age * (2 * HEART_DURATION - h->age)) / (HEART_DURATION * HEART_DURATION);
         const int sway = ((h->age / 14) & 1) ? (((h->age / 28) & 1) ? -1 : 1) : 0;
         const int baseX = h->tileX * 16 + 8 - HEART_W / 2 + sway + offsetX;
         const int baseY = h->tileY * 16 - 2 - lift + offsetY;
