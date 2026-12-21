@@ -33,6 +33,19 @@
 #include "bmtrap.h"
 #include "rng.h"
 #include "proc.h"
+#include "ap.h"
+#include "bmio.h"
+#include "bmlib.h"
+#include "bmreliance.h"
+#include "bmshop.h"
+#include "bmtrick.h"
+#include "bmusailment.h"
+#include "ctc.h"
+#include "functions.h"
+#include "mapanim.h"
+#include "prepscreen.h"
+#include "scene.h"
+#include "sysutil.h"
 
 extern s8 CanUnitCrossTerrain(struct Unit *unit, int terrain);
 extern u8 GenericSelection_BackToUM(ProcPtr proc, struct SelectTarget *target);
@@ -1005,6 +1018,10 @@ u8 CcMapMenuTTurnsCommandEffect(struct MenuProc *menu, struct MenuItemProc *menu
  * Shared Cerulean Crescent & vanilla event ASMCs (disassembled from ROM)
  * ============================================================================ */
 
+static void CcAsmc_CastAoe(struct EventEngineProc *proc);
+static u16 CcRead16(const u8 *p);
+static u32 CcRead32(const u8 *p);
+
 static struct Unit *CcEventGetUnit(struct EventEngineProc *proc)
 {
     const u8 *cmd = (const u8 *)proc->pEventCurrent;
@@ -1704,7 +1721,890 @@ static void CcAsmc_RestorePromotionItem(struct EventEngineProc *proc)
         gActiveUnit->items[0] = gEventSlots[3];
 }
 
+/* ============================================================================
+ * Event ASMCs, batch 1 (CC5-03). Parameters come from the event slots:
+ * s1 = gEventSlots[1], sB = gEventSlots[0xB] (packed x/y), sC = result.
+ * ============================================================================ */
+
+extern void BeginUnitPoisonDamageAnim(struct Unit *unit, int damage);
+extern void BeginUnitHealAnim(struct Unit *unit, int hp);
+extern void KillUnitOnArenaDeathMaybe(struct Unit *unit);
+extern int sub_80321C8(void);
+extern void StartTacticianNameSelect(ProcPtr parent);
+extern void StartStatusHealEffect(struct Unit *unit, ProcPtr proc);
+
+static struct Unit *CcSlotUnit(int slot)
+{
+    return GetUnitStructFromEventParameter((s16)gEventSlots[slot]);
+}
+
+/* Unit selector of the two-parameter ASMCs that have no "active unit" case. */
+static struct Unit *CcEventGetUnitByParam(struct EventEngineProc *proc)
+{
+    const u8 *cmd = (const u8 *)proc->pEventCurrent;
+    u8 flags = cmd[0] & 0x0F;
+
+    if (flags == 0x01)
+        return GetUnitStructFromEventParameter(-1);
+    if (flags == 0x0B)
+        return GetUnitStructFromEventParameter(-2);
+    return GetUnitStructFromEventParameter(cmd[2]);
+}
+
+/* 0x080134D5: vanilla ArchiveCurrentPalettes. */
+static void CcAsmc_ArchivePalettes(struct EventEngineProc *proc)
+{
+    (void)proc;
+    ArchiveCurrentPalettes();
+}
+
+/* 0x080160D1: vanilla, restart the current map music. */
+static void CcAsmc_StartMapBgm(struct EventEngineProc *proc)
+{
+    (void)proc;
+    StartBgm(GetCurrentMapMusicIndex(), NULL);
+}
+
+/* 0x08048281: vanilla StartTacticianNameSelect. */
+static void CcAsmc_TacticianNameSelect(struct EventEngineProc *proc)
+{
+    StartTacticianNameSelect(proc);
+}
+
+/* 0x080790A5: vanilla EndAllMus. */
+static void CcAsmc_EndAllMus(struct EventEngineProc *proc)
+{
+    (void)proc;
+    EndAllMus();
+}
+
+/* Proc script 0x080F8AE0: wait for the map animation, then commit its result. */
+struct CcMapAnimWaitProc {
+    PROC_HEADER;
+    const struct ProcCmd *anim;
+};
+
+static void CcMapAnimWait_Loop(struct CcMapAnimWaitProc *proc)
+{
+    struct Unit *unit;
+
+    if (Proc_Find(proc->anim))
+        return;
+
+    EndAllMus();
+    unit = GetUnit((u8)gBattleActor.unit.index);
+    UpdateUnitFromBattle(unit, &gBattleActor);
+    KillUnitOnArenaDeathMaybe(unit);
+    sub_80321C8();
+    Proc_Break(proc);
+}
+
+static struct ProcCmd CONST_DATA sProcScr_CcMapAnimWait[] = {
+    PROC_REPEAT(CcMapAnimWait_Loop),
+    PROC_END,
+};
+
+static void CcWaitMapAnim(struct EventEngineProc *parent, const struct ProcCmd *anim)
+{
+    struct CcMapAnimWaitProc *proc = Proc_StartBlocking(sProcScr_CcMapAnimWait, parent);
+    proc->anim = anim;
+}
+
+/* 0x080F8901: heal unit s1 by s6 with the map animation. */
+static void CcAsmc_HealAnim(struct EventEngineProc *proc)
+{
+    struct Unit *unit = CcSlotUnit(1);
+
+    if (!unit || (u8)unit->curHP >= (u8)unit->maxHP)
+        return;
+
+    HideUnitSprite(unit);
+    BeginUnitHealAnim(unit, gEventSlots[6]);
+    CcWaitMapAnim(proc, ProcScr_MapAnimEventBattle);
+}
+
+/* 0x080F8961 / 0x080F89D1: damage unit s1 by s6 (0xFF = leave 1 HP). */
+static void CcDamageAnim(struct EventEngineProc *proc, bool crit)
+{
+    struct Unit *unit = CcSlotUnit(1);
+    int damage;
+
+    if (!unit)
+        return;
+
+    HideUnitSprite(unit);
+    gActionData.trapType = 10;
+    damage = gEventSlots[6];
+    if (damage == 0xFF) {
+        if (!unit->curHP)
+            return;
+        damage = (u8)unit->curHP - 1;
+    }
+
+    if (crit) {
+        BeginUnitCritDamageAnim(unit, damage);
+        CcWaitMapAnim(proc, ProcScr_MapAnimCritAtk);
+    } else {
+        BeginUnitPoisonDamageAnim(unit, damage);
+        CcWaitMapAnim(proc, ProcScr_MapAnimPoisonDmg);
+    }
+}
+
+static void CcAsmc_PoisonDamageAnim(struct EventEngineProc *proc)
+{
+    CcDamageAnim(proc, false);
+}
+
+static void CcAsmc_CritDamageAnim(struct EventEngineProc *proc)
+{
+    CcDamageAnim(proc, true);
+}
+
+/* 0x080F8A41: cure unit s1's status with the restore animation. */
+static void CcAsmc_CureStatus(struct EventEngineProc *proc)
+{
+    struct Unit *unit = CcSlotUnit(1);
+
+    if (!unit)
+        return;
+
+    StartStatusHealEffect(unit, proc);
+    unit->statusIndex = 0;
+    unit->statusDuration = 0;
+}
+
+/* 0x080F8D81 (proc 0x080F9464): map effect s1 (frame table 0x080F93BC) at sB,
+ * or on every marked movement-map tile when s2 == -1.
+ * The ROM's floating damage number only shows during battle and is omitted. */
+#define CC_ADDR_MAP_FX_TABLE 0x080F93BCu
+#define CC_MAP_FX_DELAY      0x1C
+
+struct CcMapFxProc {
+    PROC_HEADER;
+    u32 start;
+    int fx;
+};
+
+static const u8 *CcMapFxFrames(int fx)
+{
+    u32 addr;
+
+    if (fx < 0 || fx > 0x1F)
+        return NULL;
+    addr = *GBA_GET(const u32 *, CC_ADDR_MAP_FX_TABLE + 8 * fx);
+    if (addr < 0x08000000u || addr >= 0x0A000000u)
+        return NULL;
+    return GBA_GET(const u8 *, addr);
+}
+
+static void CcMapFxPut(int x, int y)
+{
+    PutSpriteExt(4, (x * 16 - 0x18 - gBmSt.camera.x) & 0x1FF,
+        ((y * 16 - 0x18 - gBmSt.camera.y) & 0xFF) | 0x400, gObject_64x64, 0xA198);
+}
+
+static void CcMapFx_Init(struct CcMapFxProc *proc)
+{
+    proc->start = 0;
+    EnsureCameraOntoPosition(NULL, (u8)gEventSlots[0xB], (u8)(gEventSlots[0xB] >> 16));
+}
+
+static void CcMapFx_Loop(struct CcMapFxProc *proc)
+{
+    int x = (u16)gEventSlots[0xB];
+    int y = (u16)(gEventSlots[0xB] >> 16);
+    const u8 *frame = CcMapFxFrames(proc->fx);
+    int elapsed, end = 0, count = 0;
+
+    if (!frame) {
+        Proc_Break(proc);
+        return;
+    }
+    if (IsCameraNotWatchingPosition(x, y))
+        return;
+
+    if (!proc->start)
+        proc->start = GetGameClock();
+    elapsed = GetGameClock() - proc->start;
+
+    if (elapsed > CC_MAP_FX_DELAY) {
+        const u8 *f;
+        int total = 0;
+
+        for (f = frame; CcRead16(f); f += 12)
+            total += CcRead16(f);
+        if (elapsed >= total)
+            Proc_Break(proc);
+    }
+
+    for (;; frame += 12) {
+        if (!CcRead16(frame))
+            return;
+        end += CcRead16(frame);
+        if (elapsed <= end)
+            break;
+    }
+
+    if (elapsed == end && CcRead16(frame + 2))
+        PlaySoundEffect(CcRead16(frame + 2));
+
+    ApplyPalette(GBA_GET(const u16 *, CcRead32(frame + 8)), 0x1A);
+    Decompress(GBA_GET(const u8 *, CcRead32(frame + 4)), gGenericBuffer);
+    Copy2dChr(gGenericBuffer, (void *)(VRAM + 0x13300), 8, 8);
+
+    if (gEventSlots[2] != 0xFFFFFFFFu) {
+        CcMapFxPut(x, y);
+        return;
+    }
+    for (y = 0; y < gBmMapSize.y; y++) {
+        for (x = 0; x < gBmMapSize.x; x++) {
+            if (gBmMapMovement[y][x] == 0xFF)
+                continue;
+            if (++count >= 30)
+                return;
+            CcMapFxPut(x, y);
+        }
+    }
+}
+
+static void CcMapFx_End(struct CcMapFxProc *proc)
+{
+    (void)proc;
+    RegisterFillTile(0, (void *)(VRAM + 0x13300), 0x1000);
+    gEventSlots[2] = 0;
+}
+
+static struct ProcCmd CONST_DATA sProcScr_CcMapFx[] = {
+    PROC_SLEEP(0),
+    PROC_CALL(CcMapFx_Init),
+    PROC_REPEAT(CcMapFx_Loop),
+    PROC_CALL(CcMapFx_End),
+    PROC_END,
+};
+
+static void CcAsmc_MapEffect(struct EventEngineProc *proc)
+{
+    struct CcMapFxProc *fx = Proc_StartBlocking(sProcScr_CcMapFx, proc);
+    fx->fx = gEventSlots[1];
+}
+
+/* 0x080F9B8D: sC = support level of the unit with character cmd[3]. */
+static struct Unit *CcFindSupporter(struct Unit *unit, int charId, int *index)
+{
+    int i;
+
+    for (i = 0; i < 7; i++) {
+        struct Unit *other = GetUnitSupporterUnit(unit, i);
+        if (other && other->pCharacterData->number == charId) {
+            *index = i;
+            return other;
+        }
+    }
+    return NULL;
+}
+
+static void CcAsmc_GetSupportLevel(struct EventEngineProc *proc)
+{
+    const u8 *cmd = (const u8 *)proc->pEventCurrent;
+    struct Unit *unit = CcEventGetUnit(proc);
+    int index;
+
+    gEventSlots[0xC] = (unit && CcFindSupporter(unit, cmd[3], &index))
+        ? GetUnitSupportLevel(unit, index) : 0;
+}
+
+/* 0x080F9C31: set the mutual support of unit and character cmd[3] to rank s2. */
+static void CcAsmc_SetSupportLevel(struct EventEngineProc *proc)
+{
+    static const u8 sExp[4] = { 0, 0x51, 0xB1, 0xF1 };
+    const u8 *cmd = (const u8 *)proc->pEventCurrent;
+    struct Unit *unit = CcEventGetUnit(proc);
+    u8 rank = (u8)gEventSlots[2];
+    u8 value = sExp[rank < 3 ? rank : 3];
+    struct Unit *other;
+    int index;
+
+    if (!unit)
+        return;
+    other = CcFindSupporter(unit, cmd[3], &index);
+    if (!other)
+        return;
+    unit->supports[index] = value;
+    if (CcFindSupporter(other, unit->pCharacterData->number, &index))
+        other->supports[index] = value;
+}
+
+/* 0x080FA195: sC = character id of the unit rescued by unit s1. */
+static void CcAsmc_GetRescuee(struct EventEngineProc *proc)
+{
+    struct Unit *unit = CcSlotUnit(1);
+    struct Unit *other = NULL;
+
+    (void)proc;
+    if (unit && (unit->state & US_RESCUING) && unit->rescue)
+        other = GetUnit((u8)unit->rescue);
+    gEventSlots[0xC] = (other && other->pCharacterData) ? other->pCharacterData->number : 0;
+}
+
+/* 0x080FA245: shop for unit s1, item list s4, shop type s3. */
+static void CcAsmc_StartShop(struct EventEngineProc *proc)
+{
+    struct Unit *unit = CcSlotUnit(1);
+
+    if (unit)
+        StartShopScreen(unit, gEventSlots[4] ? GBA_GET(const u16 *, gEventSlots[4]) : NULL,
+            (u8)gEventSlots[3], proc);
+}
+
+/* 0x080FA2D5: give the blue unit s7 s8 level ups. */
+static void CcAsmc_LevelUpUnit(struct EventEngineProc *proc)
+{
+    struct Unit *unit = CcSlotUnit(7);
+    u32 count = gEventSlots[8];
+    u8 level;
+
+    (void)proc;
+    if (!unit || (u8)unit->index >= 0x40 || (u8)unit->exp >= 100 || !count)
+        return;
+
+    level = unit->level;
+    count += level;
+    do {
+        struct BattleUnit bu;
+
+        memset(&bu, 0, sizeof(bu));
+        InitBattleUnit(&bu, unit);
+        bu.unit.exp += 100;
+        CheckBattleUnitLevelUp(&bu);
+        if ((u8)bu.unit.exp >= 100) {
+            UpdateUnitFromBattle(unit, &bu);
+            break;
+        }
+        UpdateUnitFromBattle(unit, &bu);
+        if ((u8)++level >= count)
+            unit->exp = 0;
+    } while (level < count);
+
+    UnitCheckStatCaps(unit);
+}
+
+/* 0x080FA419: remove the first copy of item cmd[3] from the unit. */
+static void CcAsmc_RemoveItemOne(struct EventEngineProc *proc)
+{
+    const u8 *cmd = (const u8 *)proc->pEventCurrent;
+    struct Unit *unit = CcEventGetUnitByParam(proc);
+    u8 itemId = cmd[3];
+    int read, write = 0;
+
+    if (!unit)
+        return;
+
+    for (read = 0; read < UNIT_ITEM_COUNT; read++) {
+        u16 item = unit->items[read];
+        if (!(item & 0xFF))
+            break;
+        if ((item & 0xFF) == itemId)
+            itemId = 0;
+        else
+            unit->items[write++] = item;
+    }
+    while (write < UNIT_ITEM_COUNT)
+        unit->items[write++] = 0;
+}
+
+/* 0x080FA495: SetTalkNumber(slot cmd[2]). */
+static void CcAsmc_SetTalkNumber(struct EventEngineProc *proc)
+{
+    const u8 *cmd = (const u8 *)proc->pEventCurrent;
+
+    SetTalkNumber(gEventSlots[cmd[2] & 0x0F]);
+}
+
+/* 0x080FA4C5: sC = living deployed units matching class-independent filters:
+ * s1 char, s2 class, s3 item, s4 faction (0 blue, 1 red, 2 green, 0xFF any). */
+static void CcAsmc_CountUnitsDeployed(struct EventEngineProc *proc)
+{
+    u32 charId = gEventSlots[1];
+    u32 classId = gEventSlots[2];
+    u32 itemId = gEventSlots[3];
+    u32 faction = gEventSlots[4];
+    int id, i, count = 0;
+
+    (void)proc;
+    for (id = 1; id < 0xC0; id++) {
+        struct Unit *unit = GetUnit(id);
+        u8 index;
+
+        if (!UNIT_IS_VALID(unit) || (unit->state & (US_DEAD | US_NOT_DEPLOYED)))
+            continue;
+        if (charId && unit->pCharacterData->number != charId)
+            continue;
+        if (classId && (!unit->pClassData || unit->pClassData->number != classId))
+            continue;
+        if (itemId) {
+            for (i = 0; i < UNIT_ITEM_COUNT; i++) {
+                if ((unit->items[i] & 0xFF) == itemId)
+                    break;
+            }
+            if (i == UNIT_ITEM_COUNT)
+                continue;
+        }
+        index = (u8)unit->index;
+        if (faction != 0xFF) {
+            if (faction == 1 ? index < 0x80
+                : faction == 2 ? (index < 0x40 || index >= 0x80) : index >= 0x40)
+                continue;
+        }
+        count++;
+    }
+    gEventSlots[0xC] = count;
+}
+
+/* 0x080FAA09: sC = whether map change cmd[2] has been applied. */
+static void CcAsmc_IsMapChangeApplied(struct EventEngineProc *proc)
+{
+    const u8 *cmd = (const u8 *)proc->pEventCurrent;
+    struct Trap *trap;
+
+    gEventSlots[0xC] = 0;
+    for (trap = GetTrap(0); trap->type != TRAP_NONE; trap++) {
+        if (trap->type == TRAP_MAPCHANGE && trap->extra == cmd[2]) {
+            gEventSlots[0xC] = 1;
+            return;
+        }
+    }
+}
+
+/* 0x080FAA69: sC = unit level. */
+static void CcAsmc_GetUnitLevel(struct EventEngineProc *proc)
+{
+    struct Unit *unit = CcEventGetUnitByParam(proc);
+
+    if (unit)
+        gEventSlots[0xC] = (u8)unit->level;
+}
+
+/* 0x080FAAB9: set the chapter mode. */
+static void CcAsmc_SetChapterMode(struct EventEngineProc *proc)
+{
+    gPlaySt.chapterModeIndex = ((const u8 *)proc->pEventCurrent)[2];
+}
+
+/* 0x080FAC3D: difficulty s1 (0 easy, 1 normal, 2+ hard). */
+static void CcAsmc_SetDifficulty(struct EventEngineProc *proc)
+{
+    int difficulty = gEventSlots[1];
+    u8 *raw = (u8 *)&gPlaySt;
+
+    (void)proc;
+    if (difficulty > 0)
+        raw[0x42] |= 0x20;
+    else
+        raw[0x42] &= ~0x20;
+
+    if (difficulty > 1)
+        gPlaySt.chapterStateBits |= PLAY_FLAG_HARD;
+    else
+        gPlaySt.chapterStateBits &= ~PLAY_FLAG_HARD;
+}
+
+/* 0x080FAF05: raise unit s1 by s3 levels with autolevel gains (s4 != 0 also
+ * changes the level number, capped at 10 or the ROM's level cap). */
+static void CcAsmc_AutolevelUnit(struct EventEngineProc *proc)
+{
+    struct Unit *unit = CcSlotUnit(1);
+    int cap = *GBA_GET(const u8 *, 0x0802BA78u);
+    int gains;
+
+    (void)proc;
+    if (!unit)
+        return;
+
+    gains = (int)gEventSlots[3] < 0xFF ? (int)gEventSlots[3] : 0xFF;
+    if (gEventSlots[4]) {
+        int level;
+
+        if ((UNIT_CATTRIBUTES(unit)) & CA_MAXLEVEL10)
+            cap = 10;
+        level = (u8)unit->level + (int)gEventSlots[3];
+        if (level >= cap) {
+            gains -= level - cap;
+            level = cap;
+        }
+        unit->level = level;
+    }
+    UnitAutolevelCore(unit, unit->pClassData->number, gains);
+    UnitCheckStatCaps(unit);
+    unit->curHP = unit->maxHP;
+}
+
+/* 0x080FB0F1: sC = whether the unit holds a usable weapon (flags 1: unit s1). */
+static void CcAsmc_HasUsableWeapon(struct EventEngineProc *proc)
+{
+    const u8 *cmd = (const u8 *)proc->pEventCurrent;
+    u8 flags = cmd[0] & 0x0F;
+    struct Unit *unit;
+    int i;
+
+    if (flags == 0x01)
+        unit = GetUnitStructFromEventParameter((u8)gEventSlots[1]);
+    else
+        unit = CcEventGetUnit(proc);
+    if (!unit)
+        return;
+
+    gEventSlots[0xC] = 0;
+    for (i = 0; i < UNIT_ITEM_COUNT && unit->items[i]; i++) {
+        if (CanUnitUseWeapon(unit, unit->items[i]) == 1) {
+            gEventSlots[0xC] = 1;
+            break;
+        }
+    }
+}
+
+/* Proc 0x080FBD4C: blend the archived palettes towards the target tint. */
+struct CcTintFadeProc {
+    PROC_HEADER;
+    int speed, t;
+    int from[3];
+    int to[3];
+};
+
+static void CcTintFade_Init(struct CcTintFadeProc *proc)
+{
+    proc->t = 0;
+}
+
+static void CcTintFade_Loop(struct CcTintFadeProc *proc)
+{
+    int c[3], i, t;
+
+    proc->t += proc->speed;
+    t = proc->t;
+    if (t > 0xFF) {
+        t = 0x100;
+        Proc_Break(proc);
+    }
+    for (i = 0; i < 3; i++)
+        c[i] = (proc->from[i] * (0x100 - t) + proc->to[i] * t) / 0x100;
+    WriteFadedPaletteFromArchive(c[0], c[1], c[2], -1);
+}
+
+static struct ProcCmd CONST_DATA sProcScr_CcTintFade[] = {
+    PROC_SLEEP(0),
+    PROC_CALL(CcTintFade_Init),
+    PROC_REPEAT(CcTintFade_Loop),
+    PROC_END,
+};
+
+static void CcStartTintFade(struct EventEngineProc *parent, int r, int g, int b)
+{
+    struct CcTintFadeProc *proc = Proc_StartBlocking(sProcScr_CcTintFade, parent);
+
+    proc->speed = 0x20;
+    proc->from[0] = GetPalFadeStClkEnd1();
+    proc->from[1] = GetPalFadeStClkEnd2();
+    proc->from[2] = GetPalFadeStClkEnd3();
+    proc->to[0] = r;
+    proc->to[1] = g;
+    proc->to[2] = b;
+}
+
+/* 0x080FBBD1: flash to red. */
+static void CcAsmc_FadeToRed(struct EventEngineProc *proc)
+{
+    CcStartTintFade(proc, 0x1A0, 8, 8);
+}
+
+/* 0x080FBC2D: fade to a dim red-less tint. */
+static void CcAsmc_FadeToDim(struct EventEngineProc *proc)
+{
+    CcStartTintFade(proc, 0x100, 0x10, 0x10);
+}
+
+/* 0x080FBC85: restore normal brightness. */
+static void CcAsmc_FadeReset(struct EventEngineProc *proc)
+{
+    (void)proc;
+    WriteFadedPaletteFromArchive(0x100, 0x100, 0x100, -1);
+}
+
+/* Fog overlay, procs 0x080FBD34 (scroll) and 0x080FBD6C (fade in/out). */
+struct CcFogProc {
+    PROC_HEADER;
+    /* 4C */ s16 timer;
+    /* 58 */ u32 wave;
+};
+
+static void CcFogScroll_Init(struct CcFogProc *proc)
+{
+    proc->wave = 0;
+}
+
+static void CcFogScroll_Loop(struct CcFogProc *proc)
+{
+    proc->wave++;
+    BG_SetPosition(2, (u16)(proc->wave / 2), (u16)(proc->wave / 4));
+}
+
+static struct ProcCmd CONST_DATA sProcScr_CcFogScroll[] = {
+    PROC_CALL(CcFogScroll_Init),
+    PROC_REPEAT(CcFogScroll_Loop),
+    PROC_END,
+};
+
+/* 0x080FB668 */
+static void CcFog_OnHBlank(void)
+{
+    u16 vcount = REG_VCOUNT;
+
+    if (vcount >= DISPLAY_HEIGHT) {
+        gManimActiveScanlineBuf = gManimScanlineBufs[0];
+    } else if ((vcount + 1) & 1) {
+        REG_BG2HOFS = gManimActiveScanlineBuf[vcount + 1] + gLCDControlBuffer.bgoffset[2].x;
+        REG_BG2VOFS = gManimActiveScanlineBuf[vcount + 1 + DISPLAY_HEIGHT]
+            + gLCDControlBuffer.bgoffset[2].y;
+    }
+}
+
+/* 0x080FBA44: parallel worker building the wave. */
+static void CcFog_Wave(struct CcFogProc *proc)
+{
+    u16 *buf = gManimScanlineBufs[1];
+    int t = (s16)++proc->wave;
+    int line;
+
+    for (line = 1; line < DISPLAY_HEIGHT; line += 2) {
+        int amp = ABS(line - 60);
+
+        buf[line] = (gSinLookup[(t + 2 * line) & 0xFF] * amp * 48) >> 20;
+        buf[DISPLAY_HEIGHT + line] = (gSinLookup[(t + 4 * line) & 0xFF] * amp * 32) >> 20;
+    }
+    SwapScanlineBufs();
+}
+
+static void CcFog_End(struct CcFogProc *proc)
+{
+    (void)proc;
+    Proc_End(Proc_Find(sProcScr_CcFogScroll));
+    SetPrimaryHBlankHandler(NULL);
+    BG_SetPosition(2, 0, 0);
+    BG_Fill(gBG2TilemapBuffer, 0);
+    BG_EnableSyncByMask(BG2_SYNC_BIT);
+    gLCDControlBuffer.bg0cnt.priority = 0;
+    gLCDControlBuffer.bg1cnt.priority = 1;
+    gLCDControlBuffer.bg2cnt.priority = 3;
+}
+
+static void CcFog_LockParent(struct CcFogProc *proc)
+{
+    TryLockProc(proc->proc_parent);
+}
+
+static void CcFog_UnlockParent(struct CcFogProc *proc)
+{
+    TryUnlockProc(proc->proc_parent);
+}
+
+static void CcFog_Init(struct CcFogProc *proc)
+{
+    SetBlendConfig(1, 0, 0x10, 0);
+    SetBlendTargetA(0, 0, 1, 0, 0);
+    SetBlendTargetB(0, 0, 0, 1, 0);
+    ApplyPalette(GBA_GET(const u16 *, 0x08A0AE64u), 5);
+    Decompress(GBA_GET(const u8 *, 0x08A07DD8u), (void *)(VRAM + 0x4000));
+    CallARM_FillTileRect(gBG2TilemapBuffer, GBA_GET(const u8 *, 0x085A647Cu), 0x5200);
+    BG_EnableSyncByMask(BG2_SYNC_BIT | BG3_SYNC_BIT);
+    BG_SetPosition(2, 0, 0);
+    proc->timer = 0;
+    proc->wave = 0;
+    InitScanline();
+    SetPrimaryHBlankHandler(CcFog_OnHBlank);
+    StartParallelWorker(CcFog_Wave, proc);
+    Proc_Start(sProcScr_CcFogScroll, proc);
+}
+
+static void CcFog_FadeIn(struct CcFogProc *proc)
+{
+    int v = proc->timer++ >> 1;
+
+    SetBlendConfig(1, v, 0x10 - v, 0);
+    if (v == 0x10)
+        Proc_Break(proc);
+}
+
+static void CcFog_InitFadeOut(struct CcFogProc *proc)
+{
+    SetBlendConfig(1, 0x10, 0, 0);
+    SetBlendTargetA(0, 0, 1, 0, 0);
+    SetBlendTargetB(0, 0, 0, 1, 1);
+    proc->timer = 0;
+}
+
+static void CcFog_FadeOut(struct CcFogProc *proc, int last)
+{
+    int v = proc->timer++ >> 2;
+
+    SetBlendConfig(1, 0x10 - v, v, 0);
+    if (v == last)
+        Proc_Break(proc);
+}
+
+static void CcFog_FadePartial(struct CcFogProc *proc)
+{
+    CcFog_FadeOut(proc, 0xA);
+}
+
+static void CcFog_FadeAway(struct CcFogProc *proc)
+{
+    CcFog_FadeOut(proc, 0x10);
+}
+
+static struct ProcCmd CONST_DATA sProcScr_CcFog[] = {
+    PROC_SET_END_CB(CcFog_End),
+    PROC_CALL(CcFog_LockParent),
+    PROC_CALL(CcFog_Init),
+    PROC_REPEAT(CcFog_FadeIn),
+    PROC_CALL(CcFog_UnlockParent),
+    PROC_BLOCK,
+PROC_LABEL(0),
+    PROC_CALL(CcFog_LockParent),
+    PROC_CALL(CcFog_InitFadeOut),
+    PROC_REPEAT(CcFog_FadePartial),
+    PROC_CALL(CcFog_UnlockParent),
+    PROC_BLOCK,
+PROC_LABEL(1),
+    PROC_CALL(CcFog_LockParent),
+    PROC_CALL(CcFog_InitFadeOut),
+    PROC_REPEAT(CcFog_FadeAway),
+    PROC_CALL(CcFog_UnlockParent),
+    PROC_BLOCK,
+    PROC_END,
+};
+
+/* 0x080FBCA5 / 0x080FBCE5 / 0x080FBD09: start, fade out and end the fog. */
+static void CcAsmc_StartFog(struct EventEngineProc *proc)
+{
+    Proc_Start(sProcScr_CcFog, proc);
+}
+
+static void CcAsmc_FadeOutFog(struct EventEngineProc *proc)
+{
+    struct CcFogProc *fog = Proc_Find(sProcScr_CcFog);
+
+    (void)proc;
+    if (fog)
+        Proc_Goto(fog, 1);
+}
+
+static void CcAsmc_EndFog(struct EventEngineProc *proc)
+{
+    (void)proc;
+    Proc_End(Proc_Find(sProcScr_CcFog));
+}
+
+/* 0x081034A1: remove the trap of type cmd[2] at sB. */
+static void CcAsmc_RemoveTrapAt(struct EventEngineProc *proc)
+{
+    int x = (u16)gEventSlots[0xB];
+    int y = (u16)(gEventSlots[0xB] >> 16);
+    u8 type = ((const u8 *)proc->pEventCurrent)[2];
+    struct Trap *trap;
+
+    for (trap = GetTrap(0); trap->type != TRAP_NONE; trap++) {
+        if (trap->xPos == x && trap->yPos == y && trap->type == type)
+            break;
+    }
+    if (trap->type == TRAP_NONE)
+        return;
+    if (trap->type == TRAP_LIGHT_RUNE)
+        gBmMapTerrain[trap->yPos][trap->xPos] = GetTrueTerrainAt(trap->xPos, trap->yPos);
+    RemoveTrap(trap);
+}
+
+/* 0x0815D49D: fully heal and cure a faction (s1: 1 red, 2 green, else blue). */
+static void CcAsmc_RestoreFaction(struct EventEngineProc *proc)
+{
+    int base = gEventSlots[1] == 1 ? 0x80 : gEventSlots[1] == 2 ? 0x40 : 0;
+    int id;
+
+    (void)proc;
+    for (id = base; id < base + 0x40; id++) {
+        struct Unit *unit = id ? GetUnit(id) : NULL;
+
+        if (!UNIT_IS_VALID(unit))
+            continue;
+        unit->curHP = unit->maxHP;
+        unit->statusIndex = 0;
+        unit->statusDuration = 0;
+    }
+    RefreshEntityBmMaps();
+    RefreshUnitSprites();
+    RenderBmMap();
+}
+
+/* 0x0815D811: set the tactician name to text cmd[2..3]. */
+static void CcAsmc_SetTacticianName(struct EventEngineProc *proc)
+{
+    SetTacticianName(GetStringFromIndex(((const u16 *)proc->pEventCurrent)[1]));
+}
+
+/* 0x0815D83D: sC = tactician name equals text cmd[2..3]. */
+static void CcAsmc_IsTacticianName(struct EventEngineProc *proc)
+{
+    const char *name = GetStringFromIndex(((const u16 *)proc->pEventCurrent)[1]);
+
+    gEventSlots[0xC] = strcmp(GetTacticianName(), name) == 0;
+}
+
+/* 0x0815D88D: unit at s1 rescues unit at s2. */
+static void CcAsmc_RescueAt(struct EventEngineProc *proc)
+{
+    u32 a = gEventSlots[1], b = gEventSlots[2];
+    u8 actor = gBmMapUnit[(u16)(a >> 16)][(u16)a];
+    u8 target = gBmMapUnit[(u16)(b >> 16)][(u16)b];
+
+    (void)proc;
+    if (actor && target)
+        UnitRescue(GetUnit(actor), GetUnit(target));
+}
+
 static const struct { u32 addr; void (*func)(struct EventEngineProc *); } sCcAsmcTable[] = {
+    { 0x080134D4u, CcAsmc_ArchivePalettes },
+    { 0x080160D0u, CcAsmc_StartMapBgm },
+    { 0x08048280u, CcAsmc_TacticianNameSelect },
+    { 0x080790A4u, CcAsmc_EndAllMus },
+    { 0x080F8900u, CcAsmc_HealAnim },
+    { 0x080F8960u, CcAsmc_PoisonDamageAnim },
+    { 0x080F89D0u, CcAsmc_CritDamageAnim },
+    { 0x080F8A40u, CcAsmc_CureStatus },
+    { 0x080F8D80u, CcAsmc_MapEffect },
+    { 0x080F9B8Cu, CcAsmc_GetSupportLevel },
+    { 0x080F9C30u, CcAsmc_SetSupportLevel },
+    { 0x080FA194u, CcAsmc_GetRescuee },
+    { 0x080FA244u, CcAsmc_StartShop },
+    { 0x080FA2D4u, CcAsmc_LevelUpUnit },
+    { 0x080FA418u, CcAsmc_RemoveItemOne },
+    { 0x080FA494u, CcAsmc_SetTalkNumber },
+    { 0x080FA4C4u, CcAsmc_CountUnitsDeployed },
+    { 0x080FAA08u, CcAsmc_IsMapChangeApplied },
+    { 0x080FAA68u, CcAsmc_GetUnitLevel },
+    { 0x080FAAB8u, CcAsmc_SetChapterMode },
+    { 0x080FAC3Cu, CcAsmc_SetDifficulty },
+    { 0x080FAF04u, CcAsmc_AutolevelUnit },
+    { 0x080FB0F0u, CcAsmc_HasUsableWeapon },
+    { 0x080FBBD0u, CcAsmc_FadeToRed },
+    { 0x080FBC2Cu, CcAsmc_FadeToDim },
+    { 0x080FBC84u, CcAsmc_FadeReset },
+    { 0x080FBCA4u, CcAsmc_StartFog },
+    { 0x080FBCE4u, CcAsmc_FadeOutFog },
+    { 0x080FBD08u, CcAsmc_EndFog },
+    { 0x081034A0u, CcAsmc_RemoveTrapAt },
+    { 0x0812C140u, CcAsmc_CastAoe },
+    { 0x0815D49Cu, CcAsmc_RestoreFaction },
+    { 0x0815D810u, CcAsmc_SetTacticianName },
+    { 0x0815D83Cu, CcAsmc_IsTacticianName },
+    { 0x0815D88Cu, CcAsmc_RescueAt },
     { 0x0800D390u, CcAsmc_CallGameOverEvent },
     { 0x08022738u, CcAsmc_SetActionWait },
     { 0x08026688u, CcAsmc_ResetUnitSprites },
@@ -2516,6 +3416,7 @@ u8 CcItemEventEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)
 EWRAM_DATA static u8 sCcAoeSpell = 0;
 EWRAM_DATA static s8 sCcAoeCursorX = 0;
 EWRAM_DATA static s8 sCcAoeCursorY = 0;
+EWRAM_DATA static u8 sCcAoeRotation = 0;
 
 static const u8 *CcAoeSpell(int index)
 {
@@ -2563,7 +3464,7 @@ u8 CcAoeCommandUsability(const struct MenuItemDef *def, int number)
 static bool CcAoeCovers(const u8 *spell, int cx, int cy, int x, int y)
 {
     const u32 *templates = GBA_GET(const u32 *, CC_ADDR_AOE_TEMPLATES);
-    const u8 *shape = GBA_GET(const u8 *, templates[spell[14] * 4]);
+    const u8 *shape = GBA_GET(const u8 *, templates[spell[14] * 4 + sCcAoeRotation]);
     int dx = x - cx + shape[2];
     int dy = y - cy + shape[3];
 
@@ -2739,6 +3640,60 @@ u8 CcAoeCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)
     (void)menu; (void)menuItem;
     StartOrphanMenu(&sCcAoeMenuDef);
     return MENU_ACT_SKIPCURSOR | MENU_ACT_END | MENU_ACT_SND6A;
+}
+
+/* 0x0812C141: unit s1 casts AoE spell s6 (rotation s7) at sB. */
+#define CC_ADDR_AOE_EFFECTS 0x0812C7B8u /* 12-byte rows: ?, event @+4, song @+8 */
+
+static void CcAoeCast_Effect(ProcPtr proc)
+{
+    const u8 *spell = CcAoeSpell(sCcAoeSpell);
+    u32 event = CcRead32(GBA_GET(const u8 *, CC_ADDR_AOE_EFFECTS + 12 * spell[15]) + 4);
+    struct CcMapFxProc *fx;
+
+    if (!event)
+        return;
+    gEventSlots[2] = 0xFFFFFFFFu;
+    fx = Proc_StartBlocking(sProcScr_CcMapFx, proc);
+    fx->fx = *GBA_GET(const u32 *, event + 4); /* the event's SVAL s1 */
+}
+
+static void CcAoeCast_Apply(ProcPtr proc)
+{
+    (void)proc;
+    CcAoeExecute(CcAoeSpell(sCcAoeSpell));
+    sCcAoeRotation = 0;
+}
+
+static struct ProcCmd CONST_DATA sProcScr_CcAoeCast[] = {
+    PROC_CALL(CcAoeCast_Effect),
+    PROC_CALL(CcAoeCast_Apply),
+    PROC_END,
+};
+
+static void CcAsmc_CastAoe(struct EventEngineProc *proc)
+{
+    struct Unit *unit = CcSlotUnit(1);
+
+    if (!unit)
+        return;
+
+    gActiveUnit = unit;
+    sCcAoeSpell = (u8)gEventSlots[6];
+    if (sCcAoeSpell >= CC_AOE_SPELL_COUNT)
+        return;
+    sCcAoeRotation = (u8)gEventSlots[7] & 3;
+    gEventSlots[3] = (u8)gEventSlots[7];
+    sCcAoeCursorX = (u16)gEventSlots[0xB];
+    sCcAoeCursorY = (u16)(gEventSlots[0xB] >> 16);
+    gActionData.targetIndex = 0;
+    gActionData.unitActionType = UNIT_ACTION_WAIT;
+    gActionData.xOther = sCcAoeCursorX;
+    gActionData.yOther = sCcAoeCursorY;
+
+    CcAoeShowArea(CcAoeSpell(sCcAoeSpell));
+    HideMoveRangeGraphics();
+    Proc_StartBlocking(sProcScr_CcAoeCast, proc);
 }
 
 #endif /* FE8_GAME_CERULEAN */

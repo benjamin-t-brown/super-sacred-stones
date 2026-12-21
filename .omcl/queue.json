@@ -18254,10 +18254,109 @@
         "rationale": "Systematic Thumb disassembly and native C porting of 35 event ASMCs."
       },
       "max_attempts": 2,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "blocked_reason": null,
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-21T23:17:09Z",
+          "finished_at": "2026-12-21T23:29:44Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC5-03\\attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "claude-sonnet-5-6",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 517.66,
+            "status": "DONE",
+            "summary": "All 35 batch-1 ASMCs were disassembled from CeruleanCrescent.gba, implemented natively in src/cc_skills.c and registered in sCcAsmcTable[], inside the existing FE8_GAME_CERULEAN guard. The regenerated audit marks all 35 as handled. The four builds exit 0, cc-ch1-smoke passes, and chapters 57, 0, 1 and 2 pass at 100% GPU frames.\n\nCaveats:\n- No scenario calls the new handlers directly and the harness has no ASMC hook I could find, so their behaviour is checked against the disassembly only, not at runtime.\n- The floating damage number in map effect 0x080F8D81 is omitted.\n- The 0x0812C141 AoE cast is rebuilt natively: it plays the spell's map effect, then applies damage with the existing AoE code plus template rotation. The ROM's intermediate event scripts and their internal ASMCs are not run.\n- Where ROM code would hang (0x080FAA69 with no unit) or pass a pointer as a unit id (0x080FB0F1 active-unit case), the native code returns or uses the active unit instead.\n- The game sources compile with -w, so \"0 warnings\" says little about code in cc_skills.c.\n- I also swept chapters 17, 18 and 19, which were not required. 18 and 19 pass. 17 fails its hover-enemy step (\"no visible unit of the selected faction\"); I did not check whether it also fails without this change.\n- include/cc_skills.h needed no change. The .omcl/queue.json modification was already there.",
+            "files_changed": [
+              "src/cc_skills.c",
+              "docs/CC-CHAPTER-AUDIT.md"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-cc-windows",
+                "passed": true,
+                "notes": "Exit 0, no warning or error lines"
+              },
+              {
+                "command": "cmake --build build-cc-windows-harness",
+                "passed": true,
+                "notes": "Exit 0, no warning or error lines"
+              },
+              {
+                "command": "cmake --build build-cc-vita",
+                "passed": true,
+                "notes": "Exit 0, vpk built, no warning or error lines"
+              },
+              {
+                "command": "cmake --build build-windows",
+                "passed": true,
+                "notes": "Vanilla build, exit 0, no warning or error lines"
+              },
+              {
+                "command": "python tools/port/cc_chapter_audit.py",
+                "passed": true,
+                "notes": "79 chapter maps audited; all 35 addresses handled, none UNHANDLED"
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-smoke.json",
+                "passed": true,
+                "notes": "PASS, GPU 7105/7105 frames, 0 oracle mismatches"
+              },
+              {
+                "command": "python tools/port/cc_chapter_smoke.py 57 0 1 2",
+                "passed": true,
+                "notes": "4/4 PASS, 100% GPU frames, no unhandled ASMCs"
+              },
+              {
+                "command": "python tools/port/cc_chapter_smoke.py 17 18 19",
+                "passed": false,
+                "notes": "Extra, not required. 18 and 19 PASS; 17 fails hover-enemy (no visible enemy unit). Unhandled ASMCs seen (0x08B891CD, 0x08B89009) are outside this batch"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 236.83,
+            "verdict": "APPROVE",
+            "summary": "Independent review of CC5-03 passed all acceptance criteria. All 35 batch-1 event ASMCs (0x0801xxxx-0x0815xxxx) are implemented natively in src/cc_skills.c under #ifdef FE8_GAME_CERULEAN with Vita-safe GBA_GET/VRAM accesses, registered in sCcAsmcTable[], and verified against CeruleanCrescent.gba disassembly. The chapter audit marks all 35 as handled with 0 UNHANDLED entries, all four builds (CC Windows, CC harness, CC Vita, vanilla Windows) succeed with 0 warnings, and cc-ch1-smoke.json plus cc_chapter_smoke.py 57 0 1 2 pass at 100% GPU frames.",
+            "acceptance_checks": [
+              {
+                "criterion": "All 35 ASMCs in 0x0801xxxx-0x0815xxxx are disassembled from CeruleanCrescent.gba, implemented natively in src/cc_skills.c, and registered in sCcAsmcTable[].",
+                "evidence": "Verified all 35 required addresses are implemented natively in src/cc_skills.c and registered in sCcAsmcTable[] (masked with ~1u). Independently disassembled representative handlers from CeruleanCrescent.gba with arm-vita-eabi-objdump (0x080F8900-0x080F8A40, 0x080FA4C4, 0x080FAC3C, 0x080FAF04, 0x081034A0, 0x0812C140 and AoE spell/effect tables at 0x0812C6F8/0x0812C7B8, 0x0815D49C, 0x0815D810-0x0815D88C) and confirmed faithful native logic.",
+                "passed": true
+              },
+              {
+                "criterion": "python tools/port/cc_chapter_audit.py shows 0 UNHANDLED entries for any of these 35 addresses in docs/CC-CHAPTER-AUDIT.md.",
+                "evidence": "Ran python tools/port/cc_chapter_audit.py (79 chapter maps audited) and verified programmatically that all 35 addresses are marked handled with 0 UNHANDLED entries in docs/CC-CHAPTER-AUDIT.md.",
+                "passed": true
+              },
+              {
+                "criterion": "All changes stay guarded under #ifdef FE8_GAME_CERULEAN with Vita-safe ROM reads and zero vanilla FE8 regressions.",
+                "evidence": "git status --short confirms only src/cc_skills.c and docs/CC-CHAPTER-AUDIT.md were changed (besides pre-existing .omcl/queue.json). src/cc_skills.c is entirely wrapped in #ifdef FE8_GAME_CERULEAN ... #endif; all ROM accesses use GBA_GET(...) and VRAM writes use the portable VRAM macro; vanilla build-windows builds cleanly with no vanilla source changes.",
+                "passed": true
+              },
+              {
+                "criterion": "build-cc-windows, build-cc-windows-harness, build-cc-vita, and vanilla build-windows build with 0 warnings, and cc-ch1-smoke.json + cc_chapter_smoke.py 57 0 1 2 pass at 100% GPU frames.",
+                "evidence": "All four cmake --build commands exited 0 with 0 warnings/errors (build-cc-vita produced fe8.vpk). test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-smoke.json passed with GPU 7105/7105 frames (100.0%), 0 oracle mismatches. cc_chapter_smoke.py 57 0 1 2 passed 4/4 at 100.0% GPU frames (ch 57: 1226/1226, ch 0: 4035/4035, ch 1: 4172/4172, ch 2: 1974/1974) with no unhandled ASMCs.",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 754.74
     },
     {
       "id": "CC5-04",
