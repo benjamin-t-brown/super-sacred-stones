@@ -324,7 +324,7 @@ void PrepItemScreen_SetupGfx(struct PrepItemScreenProc * proc)
 
     SetDispEnable(0, 0, 0, 0, 0);
 
-    SetupDebugFontForOBJ((u32)OBJ_CHR_ADDR(0x3C0), 0);
+    SetupDebugFontForOBJ(0x3C0 * CHR_SIZE, 0);
 
     gLCDControlBuffer.bg0cnt.priority = 0;
     gLCDControlBuffer.bg1cnt.priority = 2;

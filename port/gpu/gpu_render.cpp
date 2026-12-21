@@ -1980,6 +1980,8 @@ bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnaps
     uint8_t ctrlRow[kScreenWidth];
     int lastSeg = -1;
     const bool hasWin = bw.n > 0;
+    bool rowConstCtrl = !bw.objMask && !hasWin;
+    uint8_t rowCtrl = 0x3F;
     if (!hasWin)
         memset(ctrlRow, 0x3F, sizeof(ctrlRow));
 
@@ -1991,6 +1993,7 @@ bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnaps
             bgHofs[2] = Io16(plan.band[scrollBand], 0x18);
         }
         if (bw.objMask) {
+            rowConstCtrl = false;
             for (int x = 0; x < kScreenWidth; x++) {
                 const int c = CtrlAt(bw, x, y);
                 ctrlRow[x] = (uint8_t)(c < 0 ? 0x3F : c);
@@ -2008,9 +2011,13 @@ bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnaps
                 if (segIdx != lastSeg) {
                     lastSeg = segIdx;
                     if (segIdx < 0) {
+                        rowConstCtrl = true;
+                        rowCtrl = 0x3F;
                         memset(ctrlRow, 0x3F, sizeof(ctrlRow));
                     } else {
                         const Seg& seg = bw.seg[segIdx];
+                        rowConstCtrl = (seg.n == 1 && seg.span[0].x0 <= 0 && seg.span[0].x1 >= kScreenWidth);
+                        rowCtrl = rowConstCtrl ? seg.span[0].ctrl : 0x3F;
                         for (int s = 0; s < seg.n; s++) {
                             const int x0 = std::max(0, seg.span[s].x0);
                             const int x1 = std::min(kScreenWidth, seg.span[s].x1);
@@ -2041,21 +2048,33 @@ bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnaps
         int mxBase = 0, mxRem = mosX;
 
         if (!hasAffBg2 && mosX == 1) {
-            const bool fullCtrl = !bw.objMask && bw.n == 1 && bw.seg[0].n == 1 && bw.seg[0].span[0].ctrl == 0x3F;
+            const bool fullCtrl = rowConstCtrl && rowCtrl == 0x3F;
             const bool noClamp = (eva + evb <= 16);
-            if (fullCtrl && (effect == 0 || first == 0) && !(lineObj && rowHasSemi[y] && second)) {
-                // Without an effect, all we need is the opaque BG winner and
-                // its priority. Paint back to front, then insert the OAM winner
-                // if it is in front of (or ties) that BG.
+            const bool blendOn = (rowCtrl & 0x20) != 0;
+            // True when no non-semi-transparent layer can blend on this row:
+            // either no effect, window disables effects, first==0, or alpha
+            // with a single non-backdrop layer in first that only targets itself.
+            const bool noBgObjBlend = (effect == 0) || !blendOn ||
+                (effect == 1 && (first == 0 || second == 0 ||
+                    ((first & 0x20) == 0 && (first & (first - 1)) == 0 && first == second)));
+            if (rowConstCtrl && noBgObjBlend) {
+                // Without BG-on-BG blending, paint enabled BGs back to front with
+                // NEON, packing (prio << 3) | layerId into priorities[], then
+                // overlay winning sprites (alpha-blending semi-transparent ones
+                // against the layer below).
+                const bool rowObj = lineObj && ((rowCtrl & 0x10) != 0);
                 uint32_t priorities[kScreenWidth];
                 std::fill_n(out, kScreenWidth, backdrop);
-                if (lineObj)
-                    std::fill_n(priorities, kScreenWidth, 4u);
+                if (rowObj)
+                    std::fill_n(priorities, kScreenWidth, (4u << 3) | 5u);
                 for (int oi = norder - 1; oi >= 0; oi--) {
                     const int bg = order[oi];
+                    if (!(rowCtrl & (1 << bg)))
+                        continue;
                     const int sx0 = bgHofs[bg] & bgMaskW[bg];
                     const int firstRun = std::min(kScreenWidth, bgMapW[bg] - sx0);
-                    const uint32x4_t prio = vdupq_n_u32(bgPrio[bg]);
+                    const uint32_t prioTag = ((uint32_t)bgPrio[bg] << 3) | (uint32_t)bg;
+                    const uint32x4_t prio = vdupq_n_u32(prioTag);
                     const auto paint = [&](int x, int count, const uint32_t* pixels) {
                         int i = 0;
                         for (; i + 4 <= count; i += 4) {
@@ -2063,24 +2082,60 @@ bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnaps
                             const uint32x4_t mask =
                                 vreinterpretq_u32_s32(vshrq_n_s32(vreinterpretq_s32_u32(pixel), 31));
                             vst1q_u32(out + x + i, vbslq_u32(mask, pixel, vld1q_u32(out + x + i)));
-                            if (lineObj)
+                            if (rowObj)
                                 vst1q_u32(priorities + x + i, vbslq_u32(mask, prio, vld1q_u32(priorities + x + i)));
                         }
                         for (; i < count; i++) {
                             if (pixels[i] >> 24) {
                                 out[x + i] = pixels[i];
-                                if (lineObj)
-                                    priorities[x + i] = (uint32_t)bgPrio[bg];
+                                if (rowObj)
+                                    priorities[x + i] = prioTag;
                             }
                         }
                     };
                     paint(0, firstRun, bgRow[bg] + sx0);
                     paint(firstRun, kScreenWidth - firstRun, bgRow[bg]);
                 }
-                if (lineObj)
-                    for (int x = rowObjX0[y]; x < rowObjX1[y]; x++)
-                        if (wrow[x] >= 0 && (uint32_t)sObj[wrow[x]].prio <= priorities[x])
-                            out[x] = crow[x];
+                if (rowObj) {
+                    const bool rowSemi = rowHasSemi[y] && blendOn && second != 0;
+                    const int ox0 = rowObjX0[y], ox1 = rowObjX1[y];
+                    if (!rowSemi) {
+                        for (int x = ox0; x < ox1; x++)
+                            if (wrow[x] >= 0 && (uint32_t)sObj[wrow[x]].prio <= (priorities[x] >> 3))
+                                out[x] = crow[x];
+                    } else {
+                        for (int x = ox0; x < ox1; x++) {
+                            const int w = wrow[x];
+                            if (w < 0 || (uint32_t)sObj[w].prio > (priorities[x] >> 3))
+                                continue;
+                            const uint32_t topCol = crow[x];
+                            if (sObj[w].semi && (second & (1 << (priorities[x] & 7)))) {
+                                const uint32_t belowCol = out[x];
+                                if (noClamp) {
+                                    const uint32_t rb = ((((topCol >> 3) & 0x001F001Fu) * (uint32_t)eva +
+                                                          ((belowCol >> 3) & 0x001F001Fu) * (uint32_t)evb) >>
+                                                         4) &
+                                                        0x001F001Fu;
+                                    const uint32_t gg = ((((topCol >> 11) & 0x1Fu) * (uint32_t)eva +
+                                                          ((belowCol >> 11) & 0x1Fu) * (uint32_t)evb) >>
+                                                         4);
+                                    out[x] = 0xFF000000u | (rb << 3) | (gg << 11);
+                                } else {
+                                    const uint32_t r1 = (topCol & 0xFFu) >> 3, g1 = ((topCol >> 8) & 0xFFu) >> 3,
+                                                   b1 = ((topCol >> 16) & 0xFFu) >> 3;
+                                    const uint32_t r2 = (belowCol & 0xFFu) >> 3, g2 = ((belowCol >> 8) & 0xFFu) >> 3,
+                                                   b2 = ((belowCol >> 16) & 0xFFu) >> 3;
+                                    const uint32_t rr = std::min(31u, (r1 * (uint32_t)eva + r2 * (uint32_t)evb) >> 4);
+                                    const uint32_t gg = std::min(31u, (g1 * (uint32_t)eva + g2 * (uint32_t)evb) >> 4);
+                                    const uint32_t bb = std::min(31u, (b1 * (uint32_t)eva + b2 * (uint32_t)evb) >> 4);
+                                    out[x] = 0xFF000000u | (bb << 19) | (gg << 11) | (rr << 3);
+                                }
+                            } else {
+                                out[x] = topCol;
+                            }
+                        }
+                    }
+                }
                 continue;
             }
             if (fullCtrl && effect == 1 && first == 0x3F && second == 0x3F) {
