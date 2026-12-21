@@ -87,6 +87,11 @@ enum
 
     STATSCREEN_TEXT_BWL, // 34
 
+#ifdef FE8_GAME_CERULEAN
+    STATSCREEN_TEXT_CC_MAG,
+    STATSCREEN_TEXT_CC_SKILLS,
+#endif
+
     STATSCREEN_TEXT_MAX
 };
 
@@ -401,8 +406,12 @@ extern DECL_INFO sHelpInfo_Ss0Traveler;
 extern DECL_INFO sHelpInfo_Ss0Affinity;
 extern DECL_INFO sHelpInfo_Ss0Status;
 #ifdef FE8_GAME_CERULEAN
-extern DECL_INFO sHelpInfo_CcSkill0;
-extern DECL_INFO sHelpInfo_CcSkill1;
+#define CC_STATSCREEN_SKILL_SLOTS 6
+extern DECL_INFO sHelpInfo_CcMag;
+extern DECL_INFO sHelpInfo_CcLead;
+extern DECL_INFO sHelpInfo_CcTalk;
+extern DECL_INFO sHelpInfo_CcSkillsLabel;
+extern DECL_INFO sHelpInfo_CcSkills[CC_STATSCREEN_SKILL_SLOTS];
 int CcStatHelpTargetValid(const struct HelpBoxInfo* info);
 void HbPopulate_CcSkill(struct HelpBoxProc* proc);
 #endif

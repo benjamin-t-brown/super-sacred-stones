@@ -12,6 +12,7 @@
 #include "bmmenu.h"
 #include "bmsave.h"
 #include "bmunit.h"
+#include "chapterdata.h"
 #include "bmudisp.h"
 #include "mu.h"
 #include "playerphase.h"
@@ -140,22 +141,80 @@ static bool CcHasBattleSkill(struct BattleUnit *unit, u8 skill)
            (item && itemData[0x23] == skill);
 }
 
+/* Split magic tables: per-character {base, ?} and per-class {base, ?, cap, ?}. */
+#define CC_ADDR_CHAR_MAGIC_TABLE  0x08B2C124u
+#define CC_ADDR_CLASS_MAGIC_TABLE 0x08B2C324u
+#define CC_ADDR_LEADERSHIP_TABLE  0x09C057B8u /* {charId, stars} pairs, 0-terminated */
+
+int CcGetUnitMagicBase(struct Unit *unit)
+{
+    if (!UNIT_IS_VALID(unit) || !unit->pClassData)
+        return 0;
+
+    const s8 *characters = GBA_GET(const s8 *, CC_ADDR_CHAR_MAGIC_TABLE);
+    const s8 *classes = GBA_GET(const s8 *, CC_ADDR_CLASS_MAGIC_TABLE);
+    return characters[2 * UNIT_CHAR_ID(unit)] + classes[4 * UNIT_CLASS_ID(unit)];
+}
+
+int CcGetUnitMagicMax(struct Unit *unit)
+{
+    const s8 *classes = GBA_GET(const s8 *, CC_ADDR_CLASS_MAGIC_TABLE);
+    return classes[4 * UNIT_CLASS_ID(unit) + 2];
+}
+
 int CcGetBattleMagic(struct Unit *unit)
 {
     if (!UNIT_IS_VALID(unit) || !unit->pClassData)
         return 0;
 
     /* The ROM's split magic bases and the equipped item's Mag bonus. */
-    const s8 *characters = GBA_GET(const s8 *, 0x08B2C124);
-    const s8 *classes = GBA_GET(const s8 *, 0x08B2C324);
     const s8 *bonuses = (const s8 *)GetItemStatBonuses(GetUnitEquippedWeapon(unit));
-    return characters[2 * UNIT_CHAR_ID(unit)] + classes[4 * UNIT_CLASS_ID(unit)] +
-           (bonuses ? bonuses[9] : 0);
+    return CcGetUnitMagicBase(unit) + (bonuses ? bonuses[9] : 0);
+}
+
+int CcGetLeadershipStars(struct Unit *unit)
+{
+    const u8 *entry = GBA_GET(const u8 *, CC_ADDR_LEADERSHIP_TABLE);
+
+    for (; entry[0]; entry += 2) {
+        if (entry[0] == UNIT_CHAR_ID(unit))
+            return entry[1];
+    }
+    return 0xFF;
+}
+
+static bool CcIsCharacterOnMap(int charId)
+{
+    for (int id = 1; id < 0xC0; ++id) {
+        const struct Unit *unit = GetUnit(id);
+        if (UNIT_IS_VALID(unit) && UNIT_CHAR_ID(unit) == charId &&
+            !(unit->state & (US_DEAD | US_NOT_DEPLOYED | US_BIT16)))
+            return true;
+    }
+    return false;
+}
+
+/* 0x08B3AD90: first pending Talk event of this unit whose partner is on the map.
+ * Entries are 16 bytes: flag at +2 (0 ends the list), speakers at +8 and +9. */
+int CcGetTalkPartner(struct Unit *unit)
+{
+    const u8 *entry = GBA_GET(const u8 *,
+        GetChapterEventDataPointer(gPlaySt.chapterIndex)->characterBasedEvents);
+
+    if (!entry)
+        return 0;
+
+    for (; entry[2]; entry += 0x10) {
+        if (entry[8] == UNIT_CHAR_ID(unit) && !CheckFlag(entry[2]) &&
+            CcIsCharacterOnMap(entry[9]))
+            return entry[9];
+    }
+    return 0;
 }
 
 static int CcCountLeadership(int faction)
 {
-    const u8 *table = GBA_GET(const u8 *, 0x09C057B8);
+    const u8 *table = GBA_GET(const u8 *, CC_ADDR_LEADERSHIP_TABLE);
     int stars = 0;
 
     for (int id = faction + 1; id < faction + 0x40; ++id) {

@@ -132,6 +132,10 @@ struct TextInitInfo CONST_DATA sSSMasterTextInitInfo[] =
     { gStatScreen.text + STATSCREEN_TEXT_SUPPORT3,   7  },
     { gStatScreen.text + STATSCREEN_TEXT_SUPPORT4,   7  },
     { gStatScreen.text + STATSCREEN_TEXT_BWL,        16 },
+#ifdef FE8_GAME_CERULEAN
+    { gStatScreen.text + STATSCREEN_TEXT_CC_MAG,     3  },
+    { gStatScreen.text + STATSCREEN_TEXT_CC_SKILLS,  4  },
+#endif
 
     { }, // end
 };
@@ -424,6 +428,13 @@ void DisplayLeftPanel(void)
         gBG0TilemapBuffer + TILEMAP_INDEX(3, 10),
         TEXT_COLOR_SYSTEM_WHITE, namexoff, 0, namestr);
 
+#ifdef FE8_GAME_CERULEAN
+    // CC shows the affinity icon in the name box instead of on page 0.
+    DrawIcon(gBG0TilemapBuffer + TILEMAP_INDEX(10, 10),
+        GetUnitAffinityIcon(gStatScreen.unit),
+        OAM2_PAL(STATSCREEN_BGPAL_EXTICONS));
+#endif
+
     // Display class name
     PutDrawText(
         &gStatScreen.text[STATSCREEN_TEXT_CLASSNAME],
@@ -531,6 +542,13 @@ void DisplayBwl(void)
         TEXT_COLOR_SYSTEM_BLUE, stats->lossAmt);
 }
 
+// Stat value that fills a whole bar; CC raises it from 30 to 40 (ROM 0x080870FE).
+#ifdef FE8_GAME_CERULEAN
+#define STAT_BAR_CAP 40
+#else
+#define STAT_BAR_CAP 30
+#endif
+
 void DrawStatWithBar(int num, int x, int y, int base, int total, int max)
 {
     int diff = total - base;
@@ -540,34 +558,102 @@ void DrawStatWithBar(int num, int x, int y, int base, int total, int max)
 
     PutNumberBonus(diff, gUiTmScratchA + TILEMAP_INDEX(x + 1, y));
 
-    if (total > 30)
+    if (total > STAT_BAR_CAP)
     {
-        total = 30;
+        total = STAT_BAR_CAP;
         diff = total - base;
     }
 
     DrawStatBarGfx(0x401 + num*6, 6,
         gUiTmScratchC + TILEMAP_INDEX(x - 2, y + 1),
-        TILEREF(0, STATSCREEN_BGPAL_6), max * 41 / 30, base * 41 / 30, diff * 41 / 30);
+        TILEREF(0, STATSCREEN_BGPAL_6), max * 41 / STAT_BAR_CAP, base * 41 / STAT_BAR_CAP, diff * 41 / STAT_BAR_CAP);
 }
 
 #ifdef FE8_GAME_CERULEAN
-// CC SkillSystem: personal/class skill icons (icon sheet 1, id 0x100|skill).
+// CC SkillSystem skill icons (icon sheet 1, id 0x100|skill): two rows of three.
 void CcDrawStatScreenSkills(struct Unit *unit)
 {
     u8 skills[8];
     int i, n = CcGetUnitSkills(unit, skills, 8);
 
-    if (n > 2)
-        n = 2;
+    if (n > CC_STATSCREEN_SKILL_SLOTS)
+        n = CC_STATSCREEN_SKILL_SLOTS;
     for (i = 0; i < n; i++)
-        DrawIcon(gUiTmScratchA + TILEMAP_INDEX(1 + i * 2, 12),
-            CC_SKILL_ICON(skills[i]), OAM2_PAL(STATSCREEN_BGPAL_EXTICONS));
+        DrawIcon(gUiTmScratchA + TILEMAP_INDEX(9 + (i % 3) * 3, 13 + (i / 3) * 2),
+            CC_SKILL_ICON(skills[i]), OAM2_PAL(STATSCREEN_BGPAL_ITEMICONS));
+}
+
+static void CcPutStatLabel(int textId, int x, int y, int color, int msgId)
+{
+    PutDrawText(
+        &gStatScreen.text[textId],
+        gUiTmScratchA + TILEMAP_INDEX(x, y),
+        color, 0, 0,
+        GetStringFromIndex(msgId));
+}
+
+/* Cerulean Crescent's page 0 (ROM 0x08B3A2F8): split Str/Mag layout. */
+static void CcDisplayPage0(void)
+{
+    struct Unit *unit = gStatScreen.unit;
+    int stars, partner;
+
+    CcPutStatLabel(STATSCREEN_TEXT_POWLABEL, 1, 1,  TEXT_COLOR_SYSTEM_GOLD, 0x4FE); // Str
+    CcPutStatLabel(STATSCREEN_TEXT_CC_MAG,   1, 3,  TEXT_COLOR_SYSTEM_GOLD, 0x4FF); // Mag
+    CcPutStatLabel(STATSCREEN_TEXT_SKLLABEL, 1, 5,  TEXT_COLOR_SYSTEM_GOLD, 0x4EC); // Skill
+    CcPutStatLabel(STATSCREEN_TEXT_SPDLABEL, 1, 7,  TEXT_COLOR_SYSTEM_GOLD, 0x4ED); // Spd
+    CcPutStatLabel(STATSCREEN_TEXT_LCKLABEL, 1, 9,  TEXT_COLOR_SYSTEM_GOLD, 0x4EE); // Luck
+    CcPutStatLabel(STATSCREEN_TEXT_DEFLABEL, 1, 11, TEXT_COLOR_SYSTEM_GOLD, 0x4EF); // Def
+    CcPutStatLabel(STATSCREEN_TEXT_RESLABEL, 1, 13, TEXT_COLOR_SYSTEM_GOLD, 0x4F0); // Res
+    CcPutStatLabel(STATSCREEN_TEXT_MOVLABEL, 1, 15, TEXT_COLOR_SYSTEM_GOLD, 0x4F6); // Move
+
+    DrawStatWithBar(0, 5, 1,  unit->pow, GetUnitPower(unit),      UNIT_POW_MAX(unit));
+    DrawStatWithBar(1, 5, 3,  CcGetUnitMagicBase(unit), CcGetBattleMagic(unit), CcGetUnitMagicMax(unit));
+    DrawStatWithBar(2, 5, 5,  unit->skl, GetUnitSkill(unit),      UNIT_SKL_MAX(unit));
+    DrawStatWithBar(3, 5, 7,  unit->spd, GetUnitSpeed(unit),      UNIT_SPD_MAX(unit));
+    DrawStatWithBar(6, 5, 9,  unit->lck, GetUnitLuck(unit),       UNIT_LCK_MAX(unit));
+    DrawStatWithBar(4, 5, 11, unit->def, GetUnitDefense(unit),    UNIT_DEF_MAX(unit));
+    DrawStatWithBar(5, 5, 13, unit->res, GetUnitResistance(unit), UNIT_RES_MAX(unit));
+    DrawStatWithBar(8, 5, 15, UNIT_MOV_BASE(unit), UNIT_MOV(unit), UNIT_MOV_MAX(unit));
+
+    CcPutStatLabel(STATSCREEN_TEXT_CONLABEL, 9, 1, TEXT_COLOR_SYSTEM_GOLD, 0x4F7); // Con
+    DrawStatWithBar(7, 13, 1, UNIT_CON_BASE(unit), UNIT_CON(unit), UNIT_CON_MAX(unit));
+
+    CcPutStatLabel(STATSCREEN_TEXT_AIDLABEL, 9, 3, TEXT_COLOR_SYSTEM_GOLD, 0x4F8); // Aid
+    PutNumberOrBlank(gUiTmScratchA + TILEMAP_INDEX(13, 3), TEXT_COLOR_SYSTEM_BLUE, GetUnitAid(unit));
+    DrawIcon(gUiTmScratchA + TILEMAP_INDEX(14, 3),
+        GetUnitAidIconId(UNIT_CATTRIBUTES(unit)),
+        OAM2_PAL(STATSCREEN_BGPAL_EXTICONS));
+
+    CcPutStatLabel(STATSCREEN_TEXT_STATUS, 9, 5, TEXT_COLOR_SYSTEM_GOLD, 0x4FA); // Cond
+    Text_InsertDrawString(&gStatScreen.text[STATSCREEN_TEXT_STATUS],
+        22, TEXT_COLOR_SYSTEM_BLUE, GetUnitStatusName(unit));
+    if (unit->statusIndex != UNIT_STATUS_NONE && unit->statusIndex != UNIT_STATUS_RECOVER)
+        PutNumberSmall(gUiTmScratchA + TILEMAP_INDEX(16, 5), 0, unit->statusDuration);
+
+    CcPutStatLabel(STATSCREEN_TEXT_AFFINLABEL, 9, 7, TEXT_COLOR_SYSTEM_GOLD, 0x42); // Lead
+    stars = CcGetLeadershipStars(unit);
+    PutNumberOrBlank(gUiTmScratchA + TILEMAP_INDEX(13, 7), TEXT_COLOR_SYSTEM_BLUE, stars);
+    if (stars != 0xFF)
+        DrawIcon(gUiTmScratchA + TILEMAP_INDEX(14, 7), CC_ICON_LEADERSHIP_STAR,
+            OAM2_PAL(STATSCREEN_BGPAL_EXTICONS));
+
+    CcPutStatLabel(STATSCREEN_TEXT_RESCUENAME, 9, 9, TEXT_COLOR_SYSTEM_GOLD, 0xE01); // Talk
+    partner = CcGetTalkPartner(unit);
+    Text_InsertDrawString(&gStatScreen.text[STATSCREEN_TEXT_RESCUENAME],
+        24, TEXT_COLOR_SYSTEM_BLUE,
+        partner ? GetStringFromIndex(GetCharacterData(partner)->nameTextId) : "\x7F\x7F\x7F");
+
+    CcPutStatLabel(STATSCREEN_TEXT_CC_SKILLS, 11, 11, TEXT_COLOR_SYSTEM_WHITE, 0xE02); // Skills
+    CcDrawStatScreenSkills(unit);
 }
 #endif
 
 void DisplayPage0(void)
 {
+#ifdef FE8_GAME_CERULEAN
+    CcDisplayPage0();
+#else
     DisplayTexts(sPage0TextInfo);
 
     // Displaying str/mag label
@@ -722,11 +808,8 @@ void DisplayPage0(void)
         GetUnitAffinityIcon(gStatScreen.unit),
         OAM2_PAL(STATSCREEN_BGPAL_EXTICONS));
 
-#ifdef FE8_GAME_CERULEAN
-    CcDrawStatScreenSkills(gStatScreen.unit);
-#endif
-
     DisplayBwl();
+#endif
 }
 
 void DisplayPage1(void)
@@ -1785,6 +1868,12 @@ void StartStatScreenHelp(int pageid, struct Proc* proc)
         } // switch (pageid)
     }
 
+#ifdef FE8_GAME_CERULEAN
+    // The remembered skill slot may not exist on the unit now shown.
+    if (!CcStatHelpTargetValid(gStatScreen.help))
+        gStatScreen.help = &sHelpInfo_CcSkillsLabel;
+#endif
+
     StartMovingHelpBox(gStatScreen.help, proc);
 }
 
@@ -1904,7 +1993,7 @@ void HbPopulate_CcSkill(struct HelpBoxProc* proc)
 {
     u8 skills[8];
     int n = CcGetUnitSkills(gStatScreen.unit, skills, 8);
-    int slot = (proc->info == &sHelpInfo_CcSkill1) ? 1 : 0;
+    int slot = proc->info->msgId; // skill nodes store their slot index here
 
     proc->msgId = (slot < n) ? CcGetSkillDescTextId(skills[slot]) : MSG_6BE;
 }
@@ -1912,12 +2001,10 @@ void HbPopulate_CcSkill(struct HelpBoxProc* proc)
 int CcStatHelpTargetValid(const struct HelpBoxInfo* info)
 {
     u8 skills[8];
-    int n;
 
-    if (info != &sHelpInfo_CcSkill0 && info != &sHelpInfo_CcSkill1)
+    if (info < sHelpInfo_CcSkills || info >= sHelpInfo_CcSkills + CC_STATSCREEN_SKILL_SLOTS)
         return TRUE;
-    n = CcGetUnitSkills(gStatScreen.unit, skills, 8);
-    return n > ((info == &sHelpInfo_CcSkill1) ? 1 : 0);
+    return info->msgId < CcGetUnitSkills(gStatScreen.unit, skills, 8);
 }
 #endif
 
@@ -2537,6 +2624,120 @@ DECL_INFO sHelpInfo_HP =
     6, 136, MSG_544,
 };
 
+#ifdef FE8_GAME_CERULEAN
+DECL_INFO gHelpInfo_Ss0Pow =
+{
+    NULL, &sHelpInfo_CcMag, &sHelpInfo_Char, &sHelpInfo_Ss0Con,
+    102, 24, 0x546,
+};
+
+DECL_INFO sHelpInfo_CcMag =
+{
+    &gHelpInfo_Ss0Pow, &sHelpInfo_Ss0Skl, &sHelpInfo_Char, &sHelpInfo_Ss0Aid,
+    102, 40, 0x547,
+};
+
+DECL_INFO sHelpInfo_Ss0Skl =
+{
+    &sHelpInfo_CcMag, &sHelpInfo_Ss0Spd, &sHelpInfo_Char, &sHelpInfo_Ss0Status,
+    102, 56, 0x548,
+};
+
+DECL_INFO sHelpInfo_Ss0Spd =
+{
+    &sHelpInfo_Ss0Skl, &sHelpInfo_Ss0Lck, &sHelpInfo_Char, &sHelpInfo_CcLead,
+    102, 72, 0x549,
+};
+
+DECL_INFO sHelpInfo_Ss0Lck =
+{
+    &sHelpInfo_Ss0Spd, &sHelpInfo_Ss0Def, &sHelpInfo_Char, &sHelpInfo_CcTalk,
+    102, 88, 0x54A,
+};
+
+DECL_INFO sHelpInfo_Ss0Def =
+{
+    &sHelpInfo_Ss0Lck, &sHelpInfo_Ss0Res, &sHelpInfo_Class, &sHelpInfo_CcSkillsLabel,
+    102, 104, 0x54B,
+};
+
+DECL_INFO sHelpInfo_Ss0Res =
+{
+    &sHelpInfo_Ss0Def, &sHelpInfo_Ss0Mov, &sHelpInfo_Exp, &sHelpInfo_CcSkills[0],
+    102, 120, 0x54C,
+};
+
+DECL_INFO sHelpInfo_Ss0Mov =
+{
+    &sHelpInfo_Ss0Res, NULL, &sHelpInfo_Exp, &sHelpInfo_CcSkills[0],
+    102, 136, 0x54D,
+};
+
+DECL_INFO sHelpInfo_Ss0Con =
+{
+    NULL, &sHelpInfo_Ss0Aid, &gHelpInfo_Ss0Pow, NULL,
+    166, 24, 0x54E,
+};
+
+DECL_INFO sHelpInfo_Ss0Aid =
+{
+    &sHelpInfo_Ss0Con, &sHelpInfo_Ss0Status, &sHelpInfo_CcMag, NULL,
+    166, 40, 0x54F,
+};
+
+DECL_INFO sHelpInfo_Ss0Status =
+{
+    &sHelpInfo_Ss0Aid, &sHelpInfo_CcLead, &sHelpInfo_Ss0Skl, NULL,
+    166, 56, 0x550,
+};
+
+DECL_INFO sHelpInfo_CcLead =
+{
+    &sHelpInfo_Ss0Status, &sHelpInfo_CcTalk, &sHelpInfo_Ss0Spd, NULL,
+    166, 72, 0xF16,
+};
+
+DECL_INFO sHelpInfo_CcTalk =
+{
+    &sHelpInfo_CcLead, &sHelpInfo_CcSkillsLabel, &sHelpInfo_Ss0Lck, NULL,
+    166, 88, 0xE03,
+};
+
+DECL_INFO sHelpInfo_CcSkillsLabel =
+{
+    &sHelpInfo_CcTalk, &sHelpInfo_CcSkills[0], &sHelpInfo_Ss0Def, NULL,
+    182, 104, 0xE04,
+};
+
+// msgId holds the skill slot; HbPopulate_CcSkill replaces it with the skill's text.
+DECL_INFO sHelpInfo_CcSkills[CC_STATSCREEN_SKILL_SLOTS] =
+{
+    {
+        &sHelpInfo_CcSkillsLabel, &sHelpInfo_CcSkills[3], &sHelpInfo_Ss0Res, &sHelpInfo_CcSkills[1],
+        166, 120, 0, NULL, HbPopulate_CcSkill,
+    },
+    {
+        &sHelpInfo_CcSkillsLabel, &sHelpInfo_CcSkills[4], &sHelpInfo_CcSkills[0], &sHelpInfo_CcSkills[2],
+        190, 120, 1, NULL, HbPopulate_CcSkill,
+    },
+    {
+        &sHelpInfo_CcSkillsLabel, &sHelpInfo_CcSkills[5], &sHelpInfo_CcSkills[1], NULL,
+        214, 120, 2, NULL, HbPopulate_CcSkill,
+    },
+    {
+        &sHelpInfo_CcSkills[0], NULL, &sHelpInfo_Ss0Mov, &sHelpInfo_CcSkills[4],
+        166, 136, 3, NULL, HbPopulate_CcSkill,
+    },
+    {
+        &sHelpInfo_CcSkills[1], NULL, &sHelpInfo_CcSkills[3], &sHelpInfo_CcSkills[5],
+        190, 136, 4, NULL, HbPopulate_CcSkill,
+    },
+    {
+        &sHelpInfo_CcSkills[2], NULL, &sHelpInfo_CcSkills[4], NULL,
+        214, 136, 5, NULL, HbPopulate_CcSkill,
+    },
+};
+#else
 DECL_INFO gHelpInfo_Ss0Pow =
 {
     NULL, &sHelpInfo_Ss0Skl, &sHelpInfo_Char, &sHelpInfo_Ss0Mov,
@@ -2569,11 +2770,7 @@ DECL_INFO sHelpInfo_Ss0Def =
 
 DECL_INFO sHelpInfo_Ss0Res =
 {
-#ifdef FE8_GAME_CERULEAN
-    &sHelpInfo_Ss0Def, &sHelpInfo_CcSkill0, &sHelpInfo_Class, &sHelpInfo_Ss0Status,
-#else
     &sHelpInfo_Ss0Def, NULL, &sHelpInfo_Class, &sHelpInfo_Ss0Status,
-#endif
     102, 104, MSG_54C,
 };
 
@@ -2609,25 +2806,8 @@ DECL_INFO sHelpInfo_Ss0Affinity =
 
 DECL_INFO sHelpInfo_Ss0Status =
 {
-#ifdef FE8_GAME_CERULEAN
-    &sHelpInfo_Ss0Affinity, &sHelpInfo_CcSkill1, &sHelpInfo_Ss0Res, NULL,
-#else
     &sHelpInfo_Ss0Affinity, NULL, &sHelpInfo_Ss0Res, NULL,
-#endif
     166, 104, 0, NULL, HbPopulate_SSStatus,
-};
-
-#ifdef FE8_GAME_CERULEAN
-DECL_INFO sHelpInfo_CcSkill0 =
-{
-    &sHelpInfo_Ss0Res, NULL, NULL, &sHelpInfo_CcSkill1,
-    102, 112, 0, NULL, HbPopulate_CcSkill,
-};
-
-DECL_INFO sHelpInfo_CcSkill1 =
-{
-    &sHelpInfo_Ss0Status, NULL, &sHelpInfo_CcSkill0, NULL,
-    118, 112, 0, NULL, HbPopulate_CcSkill,
 };
 #endif
 

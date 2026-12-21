@@ -79,6 +79,12 @@ void CcGetUnitRangeBonus(struct Unit *unit, int item, int *minRange, int *maxRan
 int CcGetUnitMoveBonus(struct Unit *unit);
 void CcApplyLeadByExample(struct Unit *actor, const struct Unit *target);
 int CcGetBattleMagic(struct Unit *unit);
+int CcGetUnitMagicBase(struct Unit *unit);
+int CcGetUnitMagicMax(struct Unit *unit);
+int CcGetLeadershipStars(struct Unit *unit); /* 0xFF if the unit has none */
+int CcGetTalkPartner(struct Unit *unit);     /* character id, 0 if none */
+
+#define CC_ICON_LEADERSHIP_STAR 0xCA
 
 bool CcUnitHasCantoPlus(struct Unit *unit);
 bool CcUnitHasCanto(struct Unit *unit);

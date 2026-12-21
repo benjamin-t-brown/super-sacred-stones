@@ -17835,10 +17835,111 @@
         "rationale": "UI layout and help-box graph parity against CeruleanCrescent.gba and mGBA."
       },
       "max_attempts": 2,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "blocked_reason": null,
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-21T22:43:57Z",
+          "finished_at": "2026-12-21T22:52:48Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC5-01\\attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "claude-sonnet-5-6",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 346.42,
+            "status": "DONE",
+            "summary": "Ported Cerulean Crescent's Str/Mag split Stat Screen Page 0, based on a disassembly of the ROM routine (0x08B3A2F8). The regenerated contact sheet's stat_screen_skills pair matches mGBA on every row, label, value, bar and icon.\n\nLayout changes (all under FE8_GAME_CERULEAN):\n- Left column: Str, Mag, Skill, Spd, Luck, Def, Res, Move.\n- Right column: Con, Aid, Cond, Lead with star, Talk partner, \"Skills\" header and up to 6 icons (palette 4).\n- Affinity icon moved into the name box.\n- Stat bar cap raised from 30 to 40, as the CC ROM does.\n- BWL counters are no longer drawn, as in the ROM.\n\nR-button help: rebuilt the node graph with the ROM's positions and text IDs. Skill slots the unit does not have cannot be selected, and a remembered empty slot falls back to the Skills label. A temporary harness scenario confirmed correct text for Str, Mag, Move, two skills, the Skills label, Talk, Lead, Cond, Aid and Con. Skill, Spd, Luck, Def and Res were passed over but not captured, and slots 3-6 are untested because Ellerie has only two skills.\n\nNot ported or still limited:\n- Mag shows the character + class base from CC's split tables (plus the item bonus in the total). The port does not track Mag gained on level-up (the unit's Mag byte at 0x3A is never set), so a levelled unit will show too low a Mag. This needs a follow-up task.\n- The ROM's growth-rate display toggle and the extra \"Skills\" counter beside the header were not ported.\n\nThe vanilla code path in statscreen.c is textually unchanged. All four builds completed with no warnings, and the smoke and chapter runs passed at 100% GPU frames.",
+            "files_changed": [
+              "src/statscreen.c",
+              "include/statscreen.h",
+              "src/cc_skills.c",
+              "include/cc_skills.h"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-cc-windows",
+                "passed": true,
+                "notes": "exit 0, no warnings"
+              },
+              {
+                "command": "cmake --build build-cc-windows-harness",
+                "passed": true,
+                "notes": "exit 0, no warnings"
+              },
+              {
+                "command": "cmake --build build-cc-vita",
+                "passed": true,
+                "notes": "exit 0, no warnings"
+              },
+              {
+                "command": "cmake --build build-windows",
+                "passed": true,
+                "notes": "vanilla build, exit 0, no warnings"
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-smoke.json",
+                "passed": true,
+                "notes": "PASS, GPU 7105/7105 (100%)"
+              },
+              {
+                "command": "python tools/port/cc_chapter_smoke.py 57 0 1 2",
+                "passed": true,
+                "notes": "All 4 chapters PASS at 100% GPU frames, no unhandled ASMCs"
+              },
+              {
+                "command": "python tools/port/cc_mgba_contact_sheet.py",
+                "passed": true,
+                "notes": "Regenerated contact_sheet.png; stat_screen_skills page 0 matches mGBA on visual inspection"
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --gpu --scenario build-cc-windows-harness/ss/help.json",
+                "passed": true,
+                "notes": "Temporary help-box navigation scenario; screenshots inspected. Run before the later bar-cap change, which does not touch help nodes."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 184.95,
+            "verdict": "APPROVE",
+            "summary": "Approved CC5-01. Cerulean Crescent's Str/Mag split Stat Screen Page 0 layout and R-button help-box navigation are cleanly implemented under #ifdef FE8_GAME_CERULEAN using Vita-safe GBA_GET ROM reads, with vanilla FE8 paths untouched. Visual comparison of build-cc-windows-harness/contact_sheet.png confirms stat_screen_skills matches mGBA 0.10, all four CMake targets build cleanly with zero warnings, and both cc-ch1-smoke.json and cc_chapter_smoke.py 57 0 1 2 pass at 100% GPU frames.",
+            "acceptance_checks": [
+              {
+                "criterion": "Stat Screen Page 0 renders CC's Str/Mag split layout (Str, Mag, Skill, Spd, Luck, Def, Res, Move on left; Con, Aid, Cond, Lead, Talk, and Skills label + skill icons on right) matching mGBA.",
+                "evidence": "Inspected src/statscreen.c (CcDisplayPage0, DisplayLeftPanel, DrawStatWithBar, CcDrawStatScreenSkills), src/cc_skills.c (CcGetUnitMagicBase, CcGetUnitMagicMax, CcGetLeadershipStars, CcGetTalkPartner), and visually verified build-cc-windows-harness/contact_sheet.png pair 3 (stat_screen_skills): all 8 left-column stats with bars, right-column Con/Aid/Cond/Lead+star/Talk/Skills+icons, and affinity icon in the name box match mGBA 0.10.",
+                "passed": true
+              },
+              {
+                "criterion": "R-button help-box navigation covers Str, Mag, all stats, and all visible skill icons without out-of-bounds or unreachable slots.",
+                "evidence": "Audited the CC help-box graph in src/statscreen.c (gHelpInfo_Ss0Pow through sHelpInfo_CcSkills[0..5]), CcStatHelpTargetValid, HbPopulate_CcSkill, TryRelocateHbDown/Right, and StartStatScreenHelp. All 8 left stats, 6 right items, and up to 6 skill slots (2x3) are reachable when present; empty skill slots are blocked and invalid remembered slots fall back to sHelpInfo_CcSkillsLabel.",
+                "passed": true
+              },
+              {
+                "criterion": "All changes stay guarded under #ifdef FE8_GAME_CERULEAN with Vita-safe ROM reads and zero vanilla FE8 regressions.",
+                "evidence": "Verified via git diff that all modifications in src/statscreen.c and include/statscreen.h are strictly guarded by #ifdef FE8_GAME_CERULEAN (leaving vanilla FE8 paths and STAT_BAR_CAP=30 untouched), all ROM table reads in src/cc_skills.c use GBA_GET, and git status shows no unintended or untracked files.",
+                "passed": true
+              },
+              {
+                "criterion": "build-cc-windows, build-cc-windows-harness, build-cc-vita, and vanilla build-windows build with 0 warnings, and cc-ch1-smoke.json + cc_chapter_smoke.py 57 0 1 2 pass at 100% GPU frames.",
+                "evidence": "Independently ran cmake --build on all four presets (all exited 0 with 0 warnings), test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-smoke.json (PASS, 7105/7105 GPU frames, 100.0%), and cc_chapter_smoke.py 57 0 1 2 (all 4 chapters PASS at 100.0% GPU frames: ch57 1226/1226, ch0 4035/4035, ch1 4172/4172, ch2 1974/1974, no unhandled ASMCs).",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 531.62
     },
     {
       "id": "CC5-02",
