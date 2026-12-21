@@ -52,6 +52,35 @@
         "FE8_VITA_TEST": "ON",
         "FE8_TEST_HARNESS": "ON"
       }
+    },
+    {
+      "name": "cc-windows",
+      "displayName": "Cerulean Crescent (Windows, MSYS2 UCRT64)",
+      "inherits": "windows",
+      "binaryDir": "${sourceDir}/build-cc-windows",
+      "cacheVariables": {
+        "FE8_GAME": "cerulean",
+        "FE8_REGION": "us"
+      }
+    },
+    {
+      "name": "cc-windows-harness",
+      "displayName": "Cerulean Crescent (Windows) with the scenario harness",
+      "inherits": "cc-windows",
+      "binaryDir": "${sourceDir}/build-cc-windows-harness",
+      "cacheVariables": {
+        "FE8_TEST_HARNESS": "ON"
+      }
+    },
+    {
+      "name": "cc-vita",
+      "displayName": "Cerulean Crescent (PS Vita, VitaSDK)",
+      "inherits": "vita",
+      "binaryDir": "${sourceDir}/build-cc-vita",
+      "cacheVariables": {
+        "FE8_GAME": "cerulean",
+        "FE8_REGION": "us"
+      }
     }
   ]
 }

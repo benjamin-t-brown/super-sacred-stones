@@ -10,6 +10,12 @@
 cmake_minimum_required(VERSION 3.22)
 project(fire_emblem_ss_recomp C ASM)
 
+set(FE8_GAME "fe8" CACHE STRING "Game variant: fe8 or cerulean")
+set_property(CACHE FE8_GAME PROPERTY STRINGS fe8 cerulean)
+if(NOT FE8_GAME STREQUAL "fe8" AND NOT FE8_GAME STREQUAL "cerulean")
+    message(FATAL_ERROR "FE8_GAME must be fe8 or cerulean")
+endif()
+
 set(FE8_REGION "us" CACHE STRING "Game region: us, eu")
 set(FE8_HOST "sdl2w" CACHE STRING "Frontend: sdl2w, headless or vita")
 if(VITA)
@@ -225,6 +231,9 @@ string(REGEX MATCH "^[0-9a-fA-F]+" FE8_ROM_SHA1 "${FE8_SHA1_LINE}")
 string(TOLOWER "${FE8_ROM_SHA1}" FE8_ROM_SHA1)
 target_compile_definitions(fe8_port PRIVATE
     FE8_ROM_SHA1="${FE8_ROM_SHA1}" FE8_ROM_REGION_NAME="${FE8_REGION_UPPER}")
+if(FE8_GAME STREQUAL "cerulean")
+    target_compile_definitions(fe8_port PUBLIC FE8_GAME_CERULEAN=1)
+endif()
 if(FE8_HOST STREQUAL "sdl2w" OR VITA)
     target_compile_definitions(fe8_port PRIVATE FE8_HOST_SDL2W=1)
 endif()
@@ -439,9 +448,16 @@ elseif(FE8_HOST STREQUAL "sdl2w" OR VITA)
         if(FE8_VITA_TEST)
             target_compile_definitions(fe8_vita PRIVATE FE8_VITA_TEST=1)
         endif()
-    else()
+    elseif(WIN32)
         set(FE8_EXE fe8)
-        add_executable(fe8 ${FE8_SDL2W_SOURCES} packaging/windows/fe8.rc)
+        if(FE8_GAME STREQUAL "cerulean")
+            set(FE8_WINDOWS_RESOURCE packaging/windows/fecc.rc)
+            set_source_files_properties(packaging/windows/fecc.rc PROPERTIES
+                OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/packaging/windows/fecc.ico")
+        else()
+            set(FE8_WINDOWS_RESOURCE packaging/windows/fe8.rc)
+        endif()
+        add_executable(fe8 ${FE8_SDL2W_SOURCES} ${FE8_WINDOWS_RESOURCE})
         fe8_low_image(fe8)
     endif()
     if(FE8_TEST_HARNESS)
@@ -472,21 +488,23 @@ elseif(FE8_HOST STREQUAL "sdl2w" OR VITA)
             SceDisplay_stub SceCtrl_stub SceAudio_stub SceAudioIn_stub SceSysmodule_stub
             SceGxm_stub SceCommonDialog_stub SceAppMgr_stub SceAppUtil_stub SceTouch_stub SceHid_stub
             SceMotion_stub ScePower_stub SceIofilemgr_stub SceSysmem_stub SceLibKernel_stub)
-        if(FE8_REGION STREQUAL "eu")
+        set(VITA_APP_NAME "Super Sacred Stones")
+        set(VITA_SCE_SYS ${CMAKE_SOURCE_DIR}/packaging/vita/sce_sys)
+        if(FE8_GAME STREQUAL "cerulean")
+            set(VITA_TITLEID "FECCUS001")
+            set(VITA_APP_NAME "Cerulean Crescent")
+            set(VITA_SCE_SYS ${CMAKE_SOURCE_DIR}/packaging/vita/sce_sys_cc)
+        elseif(FE8_REGION STREQUAL "eu")
             set(VITA_TITLEID "FE8GMEU01")
-            set(VITA_APP_NAME "Super Sacred Stones")
         else()
             set(VITA_TITLEID "FE8GMUS01")
-            set(VITA_APP_NAME "Super Sacred Stones")
         endif()
         set(VITA_VERSION "01.00")
         # No MEMSIZE (-m) or PHYCONT (-pm) flags: -m marks a "system mode" app with
         # a fixed budget and no CDRAM, which left SDL's GXM renderer out of memory
         # (see packaging/vita/README.md). UNSAFE keeps ux0:data access for the ROM.
         vita_create_self(fe8_vita.self fe8_vita UNSAFE)
-        # Bubble icon, boot image and LiveArea art come from
-        # tools/vita/make_livearea.py (8-bit indexed PNGs, as the installer needs).
-        set(VITA_SCE_SYS ${CMAKE_SOURCE_DIR}/packaging/vita/sce_sys)
+        # The installer requires 8-bit indexed PNGs for the LiveArea art.
         vita_create_vpk(fe8.vpk ${VITA_TITLEID} fe8_vita.self
             VERSION ${VITA_VERSION}
             NAME "${VITA_APP_NAME}"

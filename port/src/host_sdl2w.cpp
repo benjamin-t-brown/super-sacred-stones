@@ -63,12 +63,12 @@ extern uint8_t virtuappu_vita_paced;
 }
 #include "../gpu/gpu_render.h"
 #include "font8x8.h"
+#include "port_branding.h"
 #include "port_menu.h"
 
 namespace {
 
 #ifdef FE8_VITA
-#define VITA_DATA_DIR "ux0:data/super-sacred-stones"
 #ifdef FE8_VITA_TEST
 #define VITA_TEST_DIR VITA_DATA_DIR "/test"
 #endif
@@ -2343,7 +2343,7 @@ void DrawRomScreen(const char* error)
         DrawText(8.0f * scale, (float)y, (float)scale, t);
         y += 12 * scale;
     };
-    text("Fire Emblem: The Sacred Stones", { 255, 255, 255, 255 });
+    text(PORT_WINDOW_TITLE, { 255, 255, 255, 255 });
     y += 8 * scale;
 #ifdef FE8_VITA
     text(error ? "The ROM could not be loaded." : "The game ROM is missing.", { 255, 160, 140, 255 });
@@ -2507,7 +2507,15 @@ bool Port_HostInit(const PortHostConfig* cfg)
     }
 #endif
 #else
+#if defined(_WIN32) && defined(FE8_GAME_CERULEAN)
+    char* pref = SDL_GetPrefPath(nullptr, PORT_CC_DATA_DIR);
+    if (!pref) {
+        Port_Log("Cannot open Cerulean Crescent data directory: %s", SDL_GetError());
+        return false;
+    }
+#else
     char* pref = SDL_GetPrefPath("fire-emblem-ss-recomp", "fe8");
+#endif
     const std::string prefPath = pref ? pref : "";
     SDL_free(pref);
     // Each region keeps its own save and ROM copy: all builds share this
@@ -2556,7 +2564,7 @@ bool Port_HostInit(const PortHostConfig* cfg)
         sStore = std::make_unique<sdl2w::Store>();
         sWindow = std::make_unique<sdl2w::Window>(
             *sStore, sdl2w::Window2Params{ .mode = sdl2w::DrawMode::GPU,
-                                           .title = "Fire Emblem: The Sacred Stones",
+                                           .title = PORT_WINDOW_TITLE,
                                            .w = windowW,
                                            .h = windowH,
                                            .x = SDL_WINDOWPOS_CENTERED,

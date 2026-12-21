@@ -3,6 +3,7 @@
 #include "port.h"
 #include "port_game.h"
 #include "port_assets.h"
+#include "port_branding.h"
 #include "section_bounds.h"
 
 #include <setjmp.h>
@@ -55,7 +56,7 @@ int Port_NewGameChapter(void)
 #if defined(FE8_VITA) && defined(FE8_VITA_TEST)
     if (warp == NULL) {
         static char buf[16];
-        SceUID fd = sceIoOpen("ux0:data/super-sacred-stones/warp.txt", SCE_O_RDONLY, 0);
+        SceUID fd = sceIoOpen(VITA_DATA_DIR "/warp.txt", SCE_O_RDONLY, 0);
         if (fd >= 0) {
             int n = (int)sceIoRead(fd, buf, sizeof(buf) - 1);
             char more = 0;
@@ -111,7 +112,7 @@ static size_t VitaLogWriteChunk(const char* data, size_t len)
     static bool sSizeKnown;
     static unsigned sLogBytes;
     if (!sDirReady) {
-        sceIoMkdir("ux0:data/super-sacred-stones", 0777);
+        sceIoMkdir(VITA_DATA_DIR, 0777);
         sDirReady = true;
     }
     const char* region = Port_RomRegionName();
@@ -123,7 +124,7 @@ static size_t VitaLogWriteChunk(const char* data, size_t len)
             lower[i] = (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
         }
     }
-    snprintf(path, sizeof(path), "ux0:data/super-sacred-stones/fe8_%s.log", lower[0] ? lower : "vita");
+    snprintf(path, sizeof(path), VITA_DATA_DIR "/fe8_%s.log", lower[0] ? lower : "vita");
     if (!sSizeKnown) {
         SceIoStat st;
         memset(&st, 0, sizeof(st));
