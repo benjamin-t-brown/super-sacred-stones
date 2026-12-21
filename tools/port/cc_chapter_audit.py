@@ -63,9 +63,12 @@ def audit(data, clean):
         int(re.search(rf"CC_ADDR_{kind}_SKILL_TABLE\s+(0x[0-9A-Fa-f]+)", skills)[1], 16)
         - 0x08000000 for kind in ("PERSONAL", "CLASS")
     )
-    # Cerulean's generated Port_GbaFunc table uses the US function list.
+    # Cerulean's generated Port_GbaFunc table uses the US function list, plus CC ASMCs in src/cc_skills.c.
     names = (ROOT / "port/data/rom_funcs_us.txt").read_text(encoding="utf-8")
     native = {int(addr, 16): name for name, addr in map(str.split, names.splitlines())}
+    cc_skills_src = (ROOT / "src/cc_skills.c").read_text(encoding="utf-8")
+    for addr, name in re.findall(r"\{\s*(0x[0-9A-Fa-f]+)u?,\s*(CcAsmc_\w+)\s*\}", cc_skills_src):
+        native[int(addr, 16) & ~1] = name
     spells = custom_spells(data, targets)
 
     chapters = []

@@ -904,7 +904,7 @@
       "actor": 1,
       "target": 85,
       "weapon": 20,
-      "by_frame": 5000,
+      "by_frame": 5100,
       "attacker": {"attack": 13, "defense": 6, "damage": 11, "hit": 87, "crit": 0, "speed": 7},
       "defender": {"attack": 19, "defense": 2, "damage": 13, "hit": 89, "crit": 0, "speed": 6}
     },

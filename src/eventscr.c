@@ -1,6 +1,7 @@
 #include "global.h"
 #ifdef FE8_GAME_CERULEAN
 #include "port/platform.h"
+#include "cc_skills.h"
 #endif
 #ifdef FE8_TEST_HARNESS
 #include "port_harness.h"
@@ -433,7 +434,9 @@ u8 Event0D_AsmCall(struct EventEngineProc * proc)
 
 #ifdef FE8_GAME_CERULEAN
     u32 address = EVT_CMD_ARG32_BE(proc->pEventCurrent);
-    func = GBA_FUNC(void *, address);
+    func = (void (*)(struct EventEngineProc *))CcLookupAsmc(address);
+    if (!func)
+        func = GBA_FUNC(void *, address);
     if (!func) {
         Port_Log("WARNING: UNHANDLED ASMC 0x%08X (chapter %d)", (unsigned)address, gPlaySt.chapterIndex);
         return EVC_ADVANCE_CONTINUE;

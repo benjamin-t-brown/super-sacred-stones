@@ -73,7 +73,7 @@
     {"id": "fengyan-kills-tutorial-swordsman", "kind": "battle_damage", "chapter_id": 57, "actor": 1, "target": 129,
      "weapon": 160, "initial_hp": 23, "final_hp": 0, "by_frame": 2600},
     {"id": "fengyan-mgba-forecast", "kind": "battle_forecast", "chapter_id": 57,
-     "actor": 1, "target": 129, "weapon": 160, "by_frame": 2052,
+     "actor": 1, "target": 129, "weapon": 160, "by_frame": 2100,
      "attacker": {"attack": 32, "defense": 16, "damage": 30, "hit": 100, "crit": 0, "speed": 7},
      "defender": {"attack": 7, "defense": 2, "damage": 0, "hit": 41, "crit": 0, "speed": 11}},
     {"id": "lead-by-example-refreshes-ally", "kind": "unit", "at": {"frame": 2599},

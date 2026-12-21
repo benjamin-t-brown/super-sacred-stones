@@ -68,6 +68,48 @@ struct SnapshotText {
     char scratch[0x1000];
 };
 
+#ifdef FE8_GAME_CERULEAN
+// CC's compact text stores narrow letter variants as glyph codes 0x81-0xBC
+// (a..z without i/l/m/w, then a few capitals/punctuation). Map them back to
+// ASCII so the panel's own font can draw them.
+static int CcNarrowToAscii(int c)
+{
+    static const char lower[] = "abcdefghjknopqrs"; // 0x81..0x90
+    if (c >= 0x81 && c <= 0x90)
+        return lower[c - 0x81];
+    switch (c) {
+    case 0x91: case 0x92: return '\'';
+    case 0x93: case 0x94: return '"';
+    case 0x95: return 't';
+    case 0x96: return 'u';
+    case 0x97: return 'v';
+    case 0x98: return 'x';
+    case 0x99: return 'y';
+    case 0x9a: return 'z';
+    case 0x9b: return 'A';
+    case 0x9c: return 'B';
+    case 0x9d: return 'C';
+    case 0x9e: return 'D';
+    case 0x9f: return 'E';
+    case 0xa0: return 'F';
+    case 0xa2: return 'G';
+    case 0xa3: return 'H';
+    case 0xa4: return 'J';
+    case 0xa5: return 'K';
+    case 0xa6: return 'L';
+    case 0xa7: return 'O';
+    case 0xa8: return 'P';
+    case 0xa9: return 'Q';
+    case 0xac: return 'R';
+    case 0xad: return 'S';
+    case 0xae: return 'U';
+    case 0xaf: return 'V';
+    case 0xbc: return ' ';
+    }
+    return 0;
+}
+#endif
+
 static void CopyMsg(struct SnapshotText *text, char *out, int size, int id)
 {
     static struct { int id; char text[32]; } cache[256];
@@ -86,6 +128,10 @@ static void CopyMsg(struct SnapshotText *text, char *out, int size, int id)
         for (src = (const u8 *)text->scratch; *src && n < (int)sizeof(cache[slot].text) - 1; src++) {
             if ((*src >= 0x20 && *src < 0x7F) || *src >= 0xC0)
                 dst[n++] = *src;
+#ifdef FE8_GAME_CERULEAN
+            else if (CcNarrowToAscii(*src))
+                dst[n++] = (char)CcNarrowToAscii(*src);
+#endif
             else if (*src < 0x20 && n > 0 && dst[n - 1] != ' ')
                 dst[n++] = ' ';
         }

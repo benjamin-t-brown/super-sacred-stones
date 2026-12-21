@@ -33,6 +33,9 @@
 #include "constants/classes.h"
 #include "constants/msg.h"
 #include "constants/songs.h"
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+#endif
 
 struct StatScreenInfo EWRAM_DATA sStatScreenInfo = {};
 struct HelpBoxInfo EWRAM_DATA sMutableHbi = {};
@@ -548,6 +551,21 @@ void DrawStatWithBar(int num, int x, int y, int base, int total, int max)
         TILEREF(0, STATSCREEN_BGPAL_6), max * 41 / 30, base * 41 / 30, diff * 41 / 30);
 }
 
+#ifdef FE8_GAME_CERULEAN
+// CC SkillSystem: personal/class skill icons (icon sheet 1, id 0x100|skill).
+void CcDrawStatScreenSkills(struct Unit *unit)
+{
+    u8 skills[8];
+    int i, n = CcGetUnitSkills(unit, skills, 8);
+
+    if (n > 2)
+        n = 2;
+    for (i = 0; i < n; i++)
+        DrawIcon(gUiTmScratchA + TILEMAP_INDEX(1 + i * 2, 12),
+            CC_SKILL_ICON(skills[i]), OAM2_PAL(STATSCREEN_BGPAL_EXTICONS));
+}
+#endif
+
 void DisplayPage0(void)
 {
     DisplayTexts(sPage0TextInfo);
@@ -703,6 +721,10 @@ void DisplayPage0(void)
         gUiTmScratchA + TILEMAP_INDEX(12, 9),
         GetUnitAffinityIcon(gStatScreen.unit),
         OAM2_PAL(STATSCREEN_BGPAL_EXTICONS));
+
+#ifdef FE8_GAME_CERULEAN
+    CcDrawStatScreenSkills(gStatScreen.unit);
+#endif
 
     DisplayBwl();
 }
@@ -1877,6 +1899,28 @@ void HbPopulate_SSCharacter(struct HelpBoxProc* proc)
         proc->msgId = MSG_6BE; // "There are no messages for[.][NL]this menu item.[.]"
 }
 
+#ifdef FE8_GAME_CERULEAN
+void HbPopulate_CcSkill(struct HelpBoxProc* proc)
+{
+    u8 skills[8];
+    int n = CcGetUnitSkills(gStatScreen.unit, skills, 8);
+    int slot = (proc->info == &sHelpInfo_CcSkill1) ? 1 : 0;
+
+    proc->msgId = (slot < n) ? CcGetSkillDescTextId(skills[slot]) : MSG_6BE;
+}
+
+int CcStatHelpTargetValid(const struct HelpBoxInfo* info)
+{
+    u8 skills[8];
+    int n;
+
+    if (info != &sHelpInfo_CcSkill0 && info != &sHelpInfo_CcSkill1)
+        return TRUE;
+    n = CcGetUnitSkills(gStatScreen.unit, skills, 8);
+    return n > ((info == &sHelpInfo_CcSkill1) ? 1 : 0);
+}
+#endif
+
 void HbPopulate_SSClass(struct HelpBoxProc* proc)
 {
     proc->msgId = gStatScreen.unit->pClassData->descTextId;
@@ -2317,6 +2361,10 @@ int TryRelocateHbDown(struct HelpBoxProc* proc)
 {
     if (!proc->info->adjDown)
         return FALSE;
+#ifdef FE8_GAME_CERULEAN
+    if (!CcStatHelpTargetValid(proc->info->adjDown))
+        return FALSE;
+#endif
 
     proc->info    = proc->info->adjDown;
     proc->moveKey = DPAD_DOWN;
@@ -2344,6 +2392,10 @@ int TryRelocateHbLeft(struct HelpBoxProc* proc)
 int TryRelocateHbRight(struct HelpBoxProc* proc)
 {
     // whoa bad hardcoded thing!
+#ifdef FE8_GAME_CERULEAN
+    if (proc->info->adjRight && !CcStatHelpTargetValid(proc->info->adjRight))
+        return FALSE;
+#endif
     if (!proc->info->adjRight || (proc->info == &gHelpInfo_Ss1CharName && !gStatScreen.unit->items[0]))
         return FALSE;
 
@@ -2517,7 +2569,11 @@ DECL_INFO sHelpInfo_Ss0Def =
 
 DECL_INFO sHelpInfo_Ss0Res =
 {
+#ifdef FE8_GAME_CERULEAN
+    &sHelpInfo_Ss0Def, &sHelpInfo_CcSkill0, &sHelpInfo_Class, &sHelpInfo_Ss0Status,
+#else
     &sHelpInfo_Ss0Def, NULL, &sHelpInfo_Class, &sHelpInfo_Ss0Status,
+#endif
     102, 104, MSG_54C,
 };
 
@@ -2553,9 +2609,27 @@ DECL_INFO sHelpInfo_Ss0Affinity =
 
 DECL_INFO sHelpInfo_Ss0Status =
 {
+#ifdef FE8_GAME_CERULEAN
+    &sHelpInfo_Ss0Affinity, &sHelpInfo_CcSkill1, &sHelpInfo_Ss0Res, NULL,
+#else
     &sHelpInfo_Ss0Affinity, NULL, &sHelpInfo_Ss0Res, NULL,
+#endif
     166, 104, 0, NULL, HbPopulate_SSStatus,
 };
+
+#ifdef FE8_GAME_CERULEAN
+DECL_INFO sHelpInfo_CcSkill0 =
+{
+    &sHelpInfo_Ss0Res, NULL, NULL, &sHelpInfo_CcSkill1,
+    102, 112, 0, NULL, HbPopulate_CcSkill,
+};
+
+DECL_INFO sHelpInfo_CcSkill1 =
+{
+    &sHelpInfo_Ss0Status, NULL, &sHelpInfo_CcSkill0, NULL,
+    118, 112, 0, NULL, HbPopulate_CcSkill,
+};
+#endif
 
 // Stat Screen Page 1 (Items & battle stats) (Ss1)
 

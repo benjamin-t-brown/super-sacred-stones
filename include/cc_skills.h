@@ -41,6 +41,11 @@ u8 CcGetPersonalSkill(int charId);
 u8 CcGetClassSkill(int classId);
 u16 CcGetSkillDescTextId(u8 skillId);
 int CcGetUnitSkills(struct Unit *unit, u8 *outSkills, int maxSkills);
+void CcDrawStatScreenSkills(struct Unit *unit);
+void *CcLookupAsmc(u32 addr);
+/* Skill icons live on icon sheet 1 (ROM 0x08B41AB4, 0x80 bytes each). */
+#define CC_ADDR_SKILL_ICONS 0x08B41AB4u
+#define CC_SKILL_ICON(id) (0x100 + (id))
 bool CcSkillTester(struct Unit *unit, u8 skillId);
 
 void CcApplyBattleStatModifiers(struct BattleUnit *unit, struct BattleUnit *opponent);

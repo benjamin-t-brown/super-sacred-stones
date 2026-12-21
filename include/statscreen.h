@@ -400,5 +400,11 @@ extern DECL_INFO sHelpInfo_Ss0Aid;
 extern DECL_INFO sHelpInfo_Ss0Traveler;
 extern DECL_INFO sHelpInfo_Ss0Affinity;
 extern DECL_INFO sHelpInfo_Ss0Status;
+#ifdef FE8_GAME_CERULEAN
+extern DECL_INFO sHelpInfo_CcSkill0;
+extern DECL_INFO sHelpInfo_CcSkill1;
+int CcStatHelpTargetValid(const struct HelpBoxInfo* info);
+void HbPopulate_CcSkill(struct HelpBoxProc* proc);
+#endif
 
 #endif // GUARD_STATSCREEN_H

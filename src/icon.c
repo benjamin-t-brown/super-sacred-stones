@@ -2,7 +2,11 @@
 #include "icon.h"
 #include "hardware.h"
 
+#ifdef FE8_GAME_CERULEAN
+#define MAX_ICON_COUNT 0x200 // sheet 0 (items) + sheet 1 (skills)
+#else
 #define MAX_ICON_COUNT 224
+#endif
 #define MAX_ICON_GFX_COUNT 32
 
 EWRAM_DATA static struct IconStruct DrawnIconLookupTable[MAX_ICON_COUNT] = {0};
@@ -74,7 +78,12 @@ u16 GetIconTileIndex(int Index)
         DrawnIconLookupTable[Index].Index = GetIconGfxIndex(Index) + 1;
 
         RegisterDataMove(
+#ifdef FE8_GAME_CERULEAN
+            (Index >= 0x100) ? GBA_GET(const u8 *, 0x08B41AB4u) + ((Index & 0xFF) * 0x80)
+                             : item_icon_tiles + (Index * 0x80),
+#else
             item_icon_tiles + (Index * 0x80),
+#endif
             (void*)(VRAM + (0x1FFE0 & (0x20 * GetIconGfxTileIndex(DrawnIconLookupTable[Index].Index)))),
             0x80
         );

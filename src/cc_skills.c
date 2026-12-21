@@ -3,9 +3,11 @@
 #include "global.h"
 #include "cc_skills.h"
 #include "bmbattle.h"
+#include "bmcontainer.h"
 #include "bmitem.h"
 #include "bmmap.h"
 #include "bmphase.h"
+#include "event.h"
 #include "eventinfo.h"
 #include "bmmenu.h"
 #include "bmsave.h"
@@ -64,6 +66,9 @@ u16 CcGetSkillDescTextId(u8 skillId)
     return (u16)p[0] | (u16)((u16)p[1] << 8);
 }
 
+/* Learned skill slots (4 per player charId < 0x46), kept separate from vanilla BWL counters. */
+EWRAM_DATA static u8 sCcLearnedSkills[CC_BWL_MAX_CHAR_ID][4] = {0};
+
 int CcGetUnitSkills(struct Unit *unit, u8 *outSkills, int maxSkills)
 {
     int count = 0;
@@ -84,12 +89,16 @@ int CcGetUnitSkills(struct Unit *unit, u8 *outSkills, int maxSkills)
             outSkills[count++] = skill;
     }
 
-    /*
-     * Matches CC's SkillGetter at 0x08B40934: BWL slots for charId < 0x46.
-     * In the native port, BWL bytes are initialized to 0 until a skill is
-     * explicitly stored by future level-up/scroll hooks; we keep the slot
-     * layout check guarded against non-skill vanilla stats.
-     */
+    if (unit->pCharacterData && unit->pCharacterData->number < CC_BWL_MAX_CHAR_ID) {
+        int charId = unit->pCharacterData->number;
+        int i;
+        for (i = 0; i < 4 && count < maxSkills; i++) {
+            skill = sCcLearnedSkills[charId][i];
+            if (skill != CC_SKILL_NONE)
+                outSkills[count++] = skill;
+        }
+    }
+
     if (count < maxSkills)
         outSkills[count] = CC_SKILL_NONE;
 
@@ -434,5 +443,550 @@ struct SelectInfo CONST_DATA gSelectInfo_CcShove = {
     .onSelect = CcShoveSelection_OnSelect,
     .onCancel = GenericSelection_BackToUM,
 };
+
+/* ============================================================================
+ * Shared Cerulean Crescent & vanilla event ASMCs (disassembled from ROM)
+ * ============================================================================ */
+
+static struct Unit *CcEventGetUnit(struct EventEngineProc *proc)
+{
+    const u8 *cmd = (const u8 *)proc->pEventCurrent;
+    u8 flags = cmd[0] & 0x0F;
+
+    if (flags == 0x01)
+        return GetUnitStructFromEventParameter(-1);
+    if (flags == 0x0B)
+        return GetUnitStructFromEventParameter(-2);
+    if (flags == 0x0F)
+        return gActiveUnit;
+    return GetUnitStructFromEventParameter(cmd[2]);
+}
+
+static bool CcIsWritableGbaAddr(u32 addr)
+{
+    /* Allow EWRAM (0x02xxxxxx) and IWRAM (0x03xxxxxx) only. */
+    return (addr >= 0x02000000u && addr < 0x02040000u) ||
+           (addr >= 0x03000000u && addr < 0x03008000u);
+}
+
+static bool CcIsReadableGbaAddr(u32 addr)
+{
+    return CcIsWritableGbaAddr(addr) ||
+           (addr >= 0x08000000u && addr < 0x0A000000u);
+}
+
+/* 0x080F8515: Add / Sub / Set party gold using gEventSlots[2]. */
+static void CcAsmc_ModifyGold(struct EventEngineProc *proc)
+{
+    const u8 *cmd = (const u8 *)proc->pEventCurrent;
+    u8 op = cmd[2];
+    u32 amount = gEventSlots[2];
+    u32 gold = gPlaySt.partyGoldAmount;
+    const u32 kMaxGold = 999999u; /* 0x000F423F */
+
+    if (op == 1) {
+        gold = (gold >= amount) ? (gold - amount) : 0;
+    } else if (op == 2) {
+        gold = (amount > kMaxGold) ? kMaxGold : amount;
+    } else {
+        gold = (gold + amount > kMaxGold) ? kMaxGold : (gold + amount);
+    }
+    gPlaySt.partyGoldAmount = gold;
+}
+
+/* 0x080FAE91: Write word/halfword/byte from slot 2 to GBA addr in slot 3. */
+static void CcAsmc_WriteMemory(struct EventEngineProc *proc)
+{
+    u32 val = gEventSlots[2];
+    u32 addr = gEventSlots[3];
+    u32 type = gEventSlots[4];
+
+    (void)proc;
+    if (!CcIsWritableGbaAddr(addr))
+        return;
+
+    if (type == 0) {
+        u32 *p = GBA_GET(u32 *, addr);
+        if (p)
+            *p = val;
+    } else if (type == 1) {
+        u16 *p = GBA_GET(u16 *, addr);
+        if (p)
+            *p = (u16)val;
+    } else if (type == 2) {
+        u8 *p = GBA_GET(u8 *, addr);
+        if (p)
+            *p = (u8)val;
+    }
+}
+
+/* 0x080FAEC9: Read word/halfword/byte from GBA addr in slot 3 into slot 2. */
+static void CcAsmc_ReadMemory(struct EventEngineProc *proc)
+{
+    u32 addr = gEventSlots[3];
+    u32 type = gEventSlots[4];
+
+    (void)proc;
+    if (!CcIsReadableGbaAddr(addr)) {
+        gEventSlots[2] = 0;
+        return;
+    }
+
+    if (type == 0) {
+        const u32 *p = GBA_GET(const u32 *, addr);
+        gEventSlots[2] = p ? *p : 0;
+    } else if (type == 1) {
+        const u16 *p = GBA_GET(const u16 *, addr);
+        gEventSlots[2] = p ? *p : 0;
+    } else if (type == 2) {
+        const u8 *p = GBA_GET(const u8 *, addr);
+        gEventSlots[2] = p ? *p : 0;
+    }
+}
+
+/* 0x08103301: Read unit field into gEventSlots[0xC]. */
+static void CcAsmc_GetUnitStatus(struct EventEngineProc *proc)
+{
+    struct Unit *unit = CcEventGetUnit(proc);
+    const u8 *cmd = (const u8 *)proc->pEventCurrent;
+    u8 field = cmd[3];
+    u32 val = 0;
+
+    if (!unit)
+        return;
+
+    switch (field) {
+    case 0x00:
+        val = unit->pCharacterData ? (u32)(uintptr_t)unit->pCharacterData : 0;
+        break;
+    case 0x01:
+        val = unit->pCharacterData ? unit->pCharacterData->number : 0;
+        break;
+    case 0x04:
+        val = unit->pClassData ? (u32)(uintptr_t)unit->pClassData : 0;
+        break;
+    case 0x05:
+        val = unit->pClassData ? unit->pClassData->number : 0;
+        break;
+    case 0x08: val = (u8)unit->level; break;
+    case 0x09: val = (u8)unit->exp; break;
+    case 0x0A: val = (u8)unit->aiFlags; break;
+    case 0x0B: val = (u8)unit->index; break;
+    case 0x0C: val = unit->state; break;
+    case 0x10: val = (u8)unit->xPos; break;
+    case 0x11: val = (u8)unit->yPos; break;
+    case 0x12: val = (u8)unit->maxHP; break;
+    case 0x13: val = (u8)unit->curHP; break;
+    case 0x14: val = (u8)unit->pow; break;
+    case 0x15: val = (u8)unit->skl; break;
+    case 0x16: val = (u8)unit->spd; break;
+    case 0x17: val = (u8)unit->def; break;
+    case 0x18: val = (u8)unit->res; break;
+    case 0x19: val = (u8)unit->lck; break;
+    case 0x1A: val = (u8)unit->conBonus; break;
+    case 0x1B: val = (u8)unit->rescue; break;
+    case 0x1C: val = (u8)unit->ballistaIndex; break;
+    case 0x1D: val = (u8)unit->movBonus; break;
+    case 0x1E: case 0x1F: case 0x20: case 0x21:
+    case 0x22: case 0x23: case 0x24: case 0x25:
+    case 0x26: case 0x27: {
+        int slot = (field - 0x1E) / 2;
+        u16 item = unit->items[slot];
+        val = (field & 1) ? ((item >> 8) & 0xFF) : (item & 0xFF);
+        break;
+    }
+    case 0x28: case 0x29: case 0x2A: case 0x2B:
+    case 0x2C: case 0x2D: case 0x2E: case 0x2F:
+        val = unit->ranks[field - 0x28];
+        break;
+    case 0x30:
+        val = (u8)(unit->statusIndex | (unit->statusDuration << 4));
+        break;
+    case 0x31:
+        val = (u8)(unit->torchDuration | (unit->barrierDuration << 4));
+        break;
+    case 0x32: case 0x33: case 0x34: case 0x35:
+    case 0x36: case 0x37: case 0x38:
+        val = unit->supports[field - 0x32];
+        break;
+    case 0x39: val = unit->supportBits; break;
+    case 0x40: val = unit->ai_config & 0xFF; break;
+    case 0x41: val = (unit->ai_config >> 8) & 0xFF; break;
+    case 0x42: val = unit->ai1; break;
+    case 0x43: val = unit->ai_a_pc; break;
+    case 0x44: val = unit->ai2; break;
+    case 0x45: val = unit->ai_b_pc; break;
+    case 0x50: case 0x51: val = unit->conBonus & 0x0F; break;
+    case 0x52: case 0x53: val = unit->movBonus & 0x0F; break;
+    case 0x54: case 0x55: val = unit->statusIndex & 0x0F; break;
+    case 0x56: case 0x57: val = unit->torchDuration & 0x0F; break;
+    default:
+        return;
+    }
+
+    gEventSlots[0xC] = val;
+}
+
+/* 0x08B8D1A5: Write unit field from gEventSlots[2], then refresh maps/sprites. */
+static void CcAsmc_SetUnitStatus(struct EventEngineProc *proc)
+{
+    struct Unit *unit = CcEventGetUnit(proc);
+    const u8 *cmd = (const u8 *)proc->pEventCurrent;
+    u8 field = cmd[3];
+    u32 val = gEventSlots[2];
+
+    if (!unit)
+        return;
+
+    switch (field) {
+    case 0x00:
+    case 0x01: {
+        const struct CharacterData *ch = GetCharacterData((u8)val);
+        if (!ch)
+            return;
+        unit->pCharacterData = ch;
+        break;
+    }
+    case 0x04:
+    case 0x05: {
+        const struct ClassData *cl = GetClassData((u8)val);
+        if (!cl)
+            return;
+        unit->pClassData = cl;
+        break;
+    }
+    case 0x08: unit->level = (s8)val; break;
+    case 0x09: unit->exp = (u8)val; break;
+    case 0x0A: unit->aiFlags = (u8)val; break;
+    case 0x0B: unit->index = (s8)val; break;
+    case 0x0C: unit->state = val; break;
+    case 0x10: unit->xPos = (s8)val; break;
+    case 0x11: unit->yPos = (s8)val; break;
+    case 0x12: unit->maxHP = (s8)val; break;
+    case 0x13: unit->curHP = (s8)val; break;
+    case 0x14: unit->pow = (s8)val; break;
+    case 0x15: unit->skl = (s8)val; break;
+    case 0x16: unit->spd = (s8)val; break;
+    case 0x17: unit->def = (s8)val; break;
+    case 0x18: unit->res = (s8)val; break;
+    case 0x19: unit->lck = (s8)val; break;
+    case 0x1A: unit->conBonus = (s8)val; break;
+    case 0x1B: unit->rescue = (u8)val; break;
+    case 0x1C: unit->ballistaIndex = (u8)val; break;
+    case 0x1D: unit->movBonus = (s8)val; break;
+    case 0x1E: case 0x1F: case 0x20: case 0x21:
+    case 0x22: case 0x23: case 0x24: case 0x25:
+    case 0x26: case 0x27: {
+        int slot = (field - 0x1E) / 2;
+        u16 item = unit->items[slot];
+        if (field & 1)
+            item = (u16)((item & 0x00FF) | ((val & 0xFF) << 8));
+        else
+            item = (u16)((item & 0xFF00) | (val & 0xFF));
+        unit->items[slot] = item;
+        break;
+    }
+    case 0x28: case 0x29: case 0x2A: case 0x2B:
+    case 0x2C: case 0x2D: case 0x2E: case 0x2F:
+        unit->ranks[field - 0x28] = (u8)val;
+        break;
+    case 0x30:
+        unit->statusIndex = val & 0x0F;
+        unit->statusDuration = (val >> 4) & 0x0F;
+        break;
+    case 0x31:
+        unit->torchDuration = val & 0x0F;
+        unit->barrierDuration = (val >> 4) & 0x0F;
+        break;
+    case 0x32: case 0x33: case 0x34: case 0x35:
+    case 0x36: case 0x37: case 0x38:
+        unit->supports[field - 0x32] = (u8)val;
+        break;
+    case 0x39: unit->supportBits = (u8)val; break;
+    case 0x40: unit->ai_config = (u16)((unit->ai_config & 0xFF00) | (val & 0xFF)); break;
+    case 0x41: unit->ai_config = (u16)((unit->ai_config & 0x00FF) | ((val & 0xFF) << 8)); break;
+    case 0x42: unit->ai1 = (u8)val; break;
+    case 0x43: unit->ai_a_pc = (u8)val; break;
+    case 0x44: unit->ai2 = (u8)val; break;
+    case 0x45: unit->ai_b_pc = (u8)val; break;
+    case 0x50: case 0x51: unit->conBonus = (s8)((unit->conBonus & ~0x0F) | (val & 0x0F)); break;
+    case 0x52: case 0x53: unit->movBonus = (s8)((unit->movBonus & ~0x0F) | (val & 0x0F)); break;
+    case 0x54: case 0x55: unit->statusIndex = val & 0x0F; break;
+    case 0x56: case 0x57: unit->torchDuration = val & 0x0F; break;
+    default:
+        return;
+    }
+
+    RefreshEntityBmMaps();
+    RefreshUnitSprites();
+    RenderBmMap();
+}
+
+/* 0x08B5CAAD: Learn skill (slot 1 = skillId, slot 2 = unit param). */
+static void CcAsmc_LearnSkill(struct EventEngineProc *proc)
+{
+    struct Unit *unit = GetUnitStructFromEventParameter((s16)gEventSlots[2]);
+    u8 skillId = (u8)gEventSlots[1];
+    int charId;
+    int i;
+
+    (void)proc;
+    if (!unit || !unit->pCharacterData || skillId == CC_SKILL_NONE)
+        return;
+
+    charId = unit->pCharacterData->number;
+    if (charId <= 0 || charId >= CC_BWL_MAX_CHAR_ID)
+        return;
+
+    for (i = 0; i < 4; i++) {
+        if (sCcLearnedSkills[charId][i] == skillId)
+            return;
+    }
+    for (i = 0; i < 4; i++) {
+        if (sCcLearnedSkills[charId][i] == CC_SKILL_NONE) {
+            sCcLearnedSkills[charId][i] = skillId;
+            return;
+        }
+    }
+}
+
+/* 0x08B5CAD9: Check whether unit has skill (slot 1 = skillId, slot 2 = unit param). */
+static void CcAsmc_HasSkill(struct EventEngineProc *proc)
+{
+    struct Unit *unit = GetUnitStructFromEventParameter((s16)gEventSlots[2]);
+    u8 skillId = (u8)gEventSlots[1];
+
+    (void)proc;
+    gEventSlots[0xC] = CcSkillTester(unit, skillId) ? 1u : 0u;
+}
+
+/* 0x08B5CB05: Forget learned skill (slot 1 = skillId, slot 2 = unit param). */
+static void CcAsmc_ForgetSkill(struct EventEngineProc *proc)
+{
+    struct Unit *unit = GetUnitStructFromEventParameter((s16)gEventSlots[2]);
+    u8 skillId = (u8)gEventSlots[1];
+    int charId;
+    int i, j;
+
+    (void)proc;
+    gEventSlots[0xC] = 0;
+    if (!unit || !unit->pCharacterData || skillId == CC_SKILL_NONE)
+        return;
+
+    charId = unit->pCharacterData->number;
+    if (charId <= 0 || charId >= CC_BWL_MAX_CHAR_ID)
+        return;
+
+    for (i = 0; i < 4; i++) {
+        if (sCcLearnedSkills[charId][i] == skillId) {
+            for (j = i; j < 3; j++)
+                sCcLearnedSkills[charId][j] = sCcLearnedSkills[charId][j + 1];
+            sCcLearnedSkills[charId][3] = CC_SKILL_NONE;
+            gEventSlots[0xC] = 1;
+            return;
+        }
+    }
+}
+
+/* 0x08B89349: Remove all copies of itemId from convoy and all units. */
+static void CcAsmc_RemoveItemAll(struct EventEngineProc *proc)
+{
+    const u8 *cmd = (const u8 *)proc->pEventCurrent;
+    u8 itemId = cmd[2];
+    u16 *convoy = GetConvoyItemArray();
+    int read, write;
+    int id;
+
+    if (convoy) {
+        write = 0;
+        for (read = 0; read < CONVOY_ITEM_COUNT; read++) {
+            u16 item = convoy[read];
+            if (item == 0)
+                break;
+            if ((item & 0xFF) != itemId)
+                convoy[write++] = item;
+        }
+        while (write < CONVOY_ITEM_COUNT)
+            convoy[write++] = 0;
+    }
+
+    for (id = 1; id < 0xC0; id++) {
+        struct Unit *unit = GetUnit(id);
+        if (!UNIT_IS_VALID(unit))
+            continue;
+        write = 0;
+        for (read = 0; read < UNIT_ITEM_COUNT; read++) {
+            u16 item = unit->items[read];
+            if (item == 0)
+                break;
+            if ((item & 0xFF) != itemId)
+                unit->items[write++] = item;
+        }
+        while (write < UNIT_ITEM_COUNT)
+            unit->items[write++] = 0;
+    }
+}
+
+/* 0x08B8DD25: Silently give item (cmd[3]) to unit, falling back to convoy for blue units. */
+static void CcAsmc_SilentGiveItem(struct EventEngineProc *proc)
+{
+    const u8 *cmd = (const u8 *)proc->pEventCurrent;
+    u8 flags = cmd[0] & 0x0F;
+    int newItem = MakeNewItem(cmd[3]);
+    int i;
+
+    if (flags == 0x02) {
+        AddItemToConvoy(newItem);
+        return;
+    }
+
+    struct Unit *unit = CcEventGetUnit(proc);
+    if (!unit)
+        return;
+
+    for (i = 0; i < UNIT_ITEM_COUNT; i++) {
+        if (unit->items[i] == 0) {
+            unit->items[i] = (u16)newItem;
+            return;
+        }
+    }
+
+    if ((u8)unit->index < 0x40)
+        AddItemToConvoy(newItem);
+}
+
+/* 0x08CD93B1: Conditional class transform table at 0x09C33554 (12-byte entries). */
+static void CcAsmc_ConditionalClassChange(struct EventEngineProc *proc)
+{
+    struct Unit *unit = CcEventGetUnit(proc);
+    const u8 *entry = GBA_GET(const u8 *, 0x09C33554u);
+
+    if (!unit || !unit->pClassData || !entry)
+        return;
+
+    for (; entry[0] || entry[1] || entry[2] || entry[3]; entry += 12) {
+        u8 pid = entry[0];
+        u8 newClassId = entry[1];
+        u8 oldClassId = entry[2];
+        u8 chapterId = entry[3];
+        u16 flagId = (u16)(entry[4] | (entry[5] << 8));
+
+        if (pid != 0 && (!unit->pCharacterData || unit->pCharacterData->number != pid))
+            continue;
+        if (oldClassId != unit->pClassData->number)
+            continue;
+        if (chapterId != 0xFF && (u8)gPlaySt.chapterIndex != chapterId)
+            continue;
+        if (flagId != 0 && !CheckFlag(flagId))
+            continue;
+
+        const struct ClassData *newClass = GetClassData(newClassId);
+        if (newClass)
+            unit->pClassData = newClass;
+        return;
+    }
+}
+
+/* 0x08E51139: Repair/reset durability of listed items (mode==0) or items with uses==mode. */
+static void CcAsmc_RechargeItems(struct EventEngineProc *proc)
+{
+    u8 mode = (u8)gEventSlots[1];
+    const u8 *itemList = GBA_GET(const u8 *, 0x08E517BCu);
+    u16 *convoy = GetConvoyItemArray();
+    int id, i;
+
+    (void)proc;
+    if (!itemList)
+        return;
+
+    for (id = 1; id < 0x3E; id++) {
+        struct Unit *unit = GetUnit(id);
+        if (!UNIT_IS_VALID(unit))
+            continue;
+        for (i = 0; i < UNIT_ITEM_COUNT && unit->items[i]; i++) {
+            u16 item = unit->items[i];
+            int idx = GetItemIndex(item);
+            if (mode == 0) {
+                const u8 *p = itemList;
+                for (; *p; p++) {
+                    if (*p == idx) {
+                        unit->items[i] = (u16)MakeNewItem(idx);
+                        break;
+                    }
+                }
+            } else if (GetItemUses(item) == mode) {
+                unit->items[i] = (u16)MakeNewItem(idx);
+            }
+        }
+    }
+
+    if (convoy) {
+        for (i = 0; i < CONVOY_ITEM_COUNT && convoy[i]; i++) {
+            u16 item = convoy[i];
+            int idx = GetItemIndex(item);
+            if (mode == 0) {
+                const u8 *p = itemList;
+                for (; *p; p++) {
+                    if (*p == idx) {
+                        convoy[i] = (u16)MakeNewItem(idx);
+                        break;
+                    }
+                }
+            } else if (GetItemUses(item) == mode) {
+                convoy[i] = (u16)MakeNewItem(idx);
+            }
+        }
+    }
+}
+
+/* 0x08022739: Vanilla ASMC — set gActionData.unitActionType = UNIT_ACTION_WAIT. */
+static void CcAsmc_SetActionWait(struct EventEngineProc *proc)
+{
+    (void)proc;
+    gActionData.unitActionType = UNIT_ACTION_WAIT;
+}
+
+/* 0x08026689: Vanilla ASMC — ResetUnitSprites. */
+static void CcAsmc_ResetUnitSprites(struct EventEngineProc *proc)
+{
+    (void)proc;
+    ResetUnitSprites();
+}
+
+/* 0x0800D391: Vanilla ASMC — CallGameOverEvent. */
+static void CcAsmc_CallGameOverEvent(struct EventEngineProc *proc)
+{
+    (void)proc;
+    CallGameOverEvent();
+}
+
+static const struct { u32 addr; void (*func)(struct EventEngineProc *); } sCcAsmcTable[] = {
+    { 0x0800D390u, CcAsmc_CallGameOverEvent },
+    { 0x08022738u, CcAsmc_SetActionWait },
+    { 0x08026688u, CcAsmc_ResetUnitSprites },
+    { 0x080F8514u, CcAsmc_ModifyGold },
+    { 0x080FAE90u, CcAsmc_WriteMemory },
+    { 0x080FAEC8u, CcAsmc_ReadMemory },
+    { 0x08103300u, CcAsmc_GetUnitStatus },
+    { 0x08B5CAACu, CcAsmc_LearnSkill },
+    { 0x08B5CAD8u, CcAsmc_HasSkill },
+    { 0x08B5CB04u, CcAsmc_ForgetSkill },
+    { 0x08B89348u, CcAsmc_RemoveItemAll },
+    { 0x08B8D1A4u, CcAsmc_SetUnitStatus },
+    { 0x08B8DD24u, CcAsmc_SilentGiveItem },
+    { 0x08CD93B0u, CcAsmc_ConditionalClassChange },
+    { 0x08E51138u, CcAsmc_RechargeItems },
+};
+
+void *CcLookupAsmc(u32 addr)
+{
+    int i;
+    addr &= ~1u;
+    for (i = 0; i < (int)ARRAY_COUNT(sCcAsmcTable); i++) {
+        if (sCcAsmcTable[i].addr == addr)
+            return (void *)sCcAsmcTable[i].func;
+    }
+    return NULL;
+}
 
 #endif /* FE8_GAME_CERULEAN */
