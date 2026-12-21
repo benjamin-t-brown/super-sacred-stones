@@ -859,8 +859,10 @@ static inline s16 GetBanimAllyPosition(int faction1, int faction2)
 
 bool PrepareBattleGraphicsMaybe(void)
 {
+#ifndef FE8_GAME_CERULEAN
     u16 i;
     u16 pid, jid;
+#endif
     void * zero;
     struct Unit * unit_bu1;
     struct Unit * unit_bu2;
@@ -1019,6 +1021,12 @@ bool PrepareBattleGraphicsMaybe(void)
         }
     }
 
+#ifdef FE8_GAME_CERULEAN
+    if (valid_l)
+        gBanimUniquePal[POS_L] = CcGetBanimUniquePalette(UNIT_CHAR_ID(unit_bu1), UNIT_CLASS_ID(unit_bu1));
+    if (valid_r)
+        gBanimUniquePal[POS_R] = CcGetBanimUniquePalette(UNIT_CHAR_ID(unit_bu2), UNIT_CLASS_ID(unit_bu2));
+#else
     pid = UNIT_CHAR_ID(unit_bu1) - 1;
     jid = UNIT_CLASS_ID(unit_bu1);
 
@@ -1056,6 +1064,7 @@ bool PrepareBattleGraphicsMaybe(void)
             break;
         }
     }
+#endif
 
     if (valid_l)
         gBanimTriAtkPalettes[POS_L] = (void *)FilterBattleAnimCharacterPalette(gBanimIdx[POS_L], bu1->weaponBefore);

@@ -11,6 +11,12 @@
 #include "efxbattle.h"
 #include "ekrdragon.h"
 
+#if defined(FE8_GAME_CERULEAN) && defined(FE8_TEST_HARNESS)
+#include "bmbattle.h"
+#include "bmitem.h"
+#include "port_harness.h"
+#endif
+
 bool sub_8055BB4(void)
 {
     return PrepareBattleGraphicsMaybe();
@@ -64,6 +70,15 @@ void EkrMainEndExec(void)
         ExecEkrHenseiEnd();
         return;
     }
+
+#if defined(FE8_GAME_CERULEAN) && defined(FE8_TEST_HARNESS)
+    if (gBattleTarget.unit.pCharacterData && !(gBattleStats.config & BATTLE_CONFIG_REFRESH)) {
+        int targetSide = gpEkrBattleUnitLeft == &gBattleTarget ? EKR_POS_L : EKR_POS_R;
+        Harness_BattleAnimationEnded(UNIT_CHAR_ID(&gBattleActor.unit),
+            UNIT_CHAR_ID(&gBattleTarget.unit), GetItemIndex(gBattleActor.weaponBefore),
+            gBattleTarget.hpInitial, gEkrGaugeHp[targetSide]);
+    }
+#endif
 
     NewEkrbattleending();
     SetMainUpdateRoutine(MainUpdate_8055C68);

@@ -18,17 +18,13 @@
         "op": "edit",
         "select": {"charId": 1, "faction": "blue"},
         "x": 2,
-        "y": 5,
-        "ranks": {"sword": 251, "lance": 251},
-        "items": [{"itemId": 20}]
+        "y": 5
       },
       {
         "op": "edit",
         "select": {"unitId": 129},
         "x": 2,
-        "y": 6,
-        "stats": {"hp": 1},
-        "items": []
+        "y": 6
       }
     ]},
     {"id": "hover-setup-snap", "at": {"chapter_id": 57, "milestone": "map_ready"}, "op": "press", "frames": 15},
@@ -47,14 +43,17 @@
     {"id": "confirm-target", "at": {"chapter_id": 57, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
     {"id": "confirm-target-2", "at": {"chapter_id": 57, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
     {"id": "confirm-target-3", "at": {"chapter_id": 57, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
+    {"id": "forecast-snap", "at": {"chapter_id": 57, "milestone": "map_ready"}, "op": "dump_screen", "name": "battle_forecast"},
     {"id": "confirm-target-4", "at": {"chapter_id": 57, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 20},
-    {"id": "battle-snap", "at": {"frame": 2250}, "op": "dump_screen", "name": "battle_anim"},
-    {"id": "post-combat-snap", "at": {"frame": 2540}, "op": "dump_screen", "name": "post_combat"},
+    {"id": "battle-snap", "at": {"frame": 2190}, "op": "dump_screen", "name": "battle_anim"},
+    {"id": "post-combat-snap", "at": {"frame": 2560}, "op": "dump_screen", "name": "post_combat"},
     {"id": "stop", "at": {"frame": 2600}, "op": "stop"}
   ],
   "assertions": [
     {"id": "reach-first-blood", "kind": "reach_chapter", "chapter_id": 57, "by_frame": 1800},
     {"id": "ellerie-on-map", "kind": "unit", "at": {"chapter_id": 57, "milestone": "map_ready"}, "select": {"charId": 1, "faction": "blue"}},
+    {"id": "fengyan-lands-for-ten", "kind": "battle_damage", "chapter_id": 57, "actor": 1, "target": 129,
+     "weapon": 160, "initial_hp": 25, "final_hp": 15, "by_frame": 2600},
     {"id": "survive-ch1-combat", "kind": "survive_frames", "frames": 2600}
   ]
 }

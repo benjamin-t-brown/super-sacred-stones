@@ -41,6 +41,8 @@ VITA3K_ROM = VITA3K_DATA / "fe8_eu.gba"
 VITA3K_LOG = VITA3K_ROOT / "portable" / "vita3k.log"
 DEFAULT_VPK = REPO_ROOT / "build-vita-test-eu" / "fe8.vpk"
 DEFAULT_SDL_EXE = REPO_ROOT / "build-windows-harness" / "fe8.exe"
+DEFAULT_CC_SDL_EXE = REPO_ROOT / "build-cc-windows-harness" / "fe8.exe"
+DEFAULT_CC_ROM = Path("C:/progs/msys2/tmp/opencode/rom/CeruleanCrescent.gba")
 DEFAULT_REFERENCE_EXE = DEFAULT_SDL_EXE
 # Vita game-frame captures are compared with the desktop capture of the same step.
 COMPARE_CHANNEL_DELTA = 40   # per-channel difference that makes a pixel "different"
@@ -603,6 +605,25 @@ def assertion_error(assertion, trace, directory):
         return None
     if kind == "ppm":
         return check_ppm(assertion, trace, directory)
+    if kind == "battle_damage":
+        animation = None
+        for record in trace:
+            if record["frame"] > assertion["by_frame"]:
+                break
+            if any(record.get(key) != assertion[key] for key in ("chapter_id", "actor", "target")):
+                continue
+            if record["type"] == "battle_start":
+                animation = None
+            elif record["type"] == "battle_animation_end":
+                animation = record
+            elif record["type"] == "battle_end" and animation is not None:
+                expected = (assertion["weapon"], assertion["initial_hp"], assertion["final_hp"])
+                displayed = (animation["weapon"], animation["initial_hp"], animation["displayed_hp"])
+                if displayed == expected and record["target_hp"] == assertion["final_hp"]:
+                    return None
+                return (f"expected weapon and HP transition {expected}, got {displayed} "
+                        f"with committed target HP {record['target_hp']}")
+        return "no matching battle animation and committed damage by the deadline"
 
     def matches(record):
         if record["frame"] > assertion["by_frame"]:
@@ -1958,6 +1979,8 @@ def main():
                              "or a PS Vita running VitaCompanion (vita-hw)")
     parser.add_argument("--exe", type=Path, help="fe8_headless or fe8 executable (not used for vita3k/vita-hw)")
     parser.add_argument("--rom", type=Path, help="ROM accepted by the selected build")
+    parser.add_argument("--cerulean", action="store_true",
+                        help="use the Cerulean Crescent desktop harness and FE8_CC_ROM defaults")
     parser.add_argument("--vpk", type=Path, help="Vita test VPK to install or refresh (vita3k or vita-hw)")
     parser.add_argument("--install-vpk", action="store_true",
                         help="install/refresh --vpk (or the test VPK) into portable Vita3K or Vita")
@@ -2001,6 +2024,12 @@ def main():
         return 1 if problem else 0
     if args.jobs < 1:
         parser.error("--jobs must be positive")
+    if args.cerulean:
+        if args.target != "sdl":
+            parser.error("--cerulean selects desktop defaults and requires --target sdl")
+        args.exe = args.exe or DEFAULT_CC_SDL_EXE
+        args.rom = args.rom or Path(os.environ.get("FE8_CC_ROM", DEFAULT_CC_ROM))
+        args.out = args.out or DEFAULT_CC_SDL_EXE.parent / "test-out"
     if (args.gpu or args.oracle) and args.target != "sdl":
         parser.error("--gpu and --oracle need --target sdl")
     if args.oracle:

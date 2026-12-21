@@ -135,6 +135,9 @@ void Port_UnitPanelBattleInfo(struct PortS2Detail *out, struct Unit *unit)
     out->banimPalId = -1;
     if (!out->banimId && !weapon && def && def->wtype)
         out->banimId = def->index;
+#ifdef FE8_GAME_CERULEAN
+    out->banimPalId = CcGetBanimUniquePalette(UNIT_CHAR_ID(unit), UNIT_CLASS_ID(unit));
+#else
     if (UNIT_CHAR_ID(unit) != 0) {
         const int pid = UNIT_CHAR_ID(unit) - 1;
         for (int i = 0; i < 7; i++) {
@@ -144,6 +147,7 @@ void Port_UnitPanelBattleInfo(struct PortS2Detail *out, struct Unit *unit)
             }
         }
     }
+#endif
 }
 
 static void RefreshArtCache(void)

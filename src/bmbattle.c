@@ -161,13 +161,21 @@ void BattleGenerateRealInternal(struct Unit* actor, struct Unit* target) {
 }
 
 void BattleApplyGameStateUpdates(void) {
-#ifdef FE8_TEST_HARNESS
+#if defined(FE8_TEST_HARNESS) && !defined(FE8_GAME_CERULEAN)
     Harness_BattleEnded(UNIT_CHAR_ID(&gBattleActor.unit),
                         gBattleTarget.unit.pCharacterData ? UNIT_CHAR_ID(&gBattleTarget.unit) : -1,
                         gBattleActor.unit.curHP, gBattleTarget.unit.curHP);
 #endif
     BattleApplyUnitUpdates();
     BattleApplyBallistaUpdates();
+
+#if defined(FE8_GAME_CERULEAN) && defined(FE8_TEST_HARNESS)
+    const struct Unit *actor = GetUnit(gBattleActor.unit.index);
+    const struct Unit *target = GetUnit(gBattleTarget.unit.index);
+    Harness_BattleEnded(UNIT_CHAR_ID(&gBattleActor.unit),
+                        gBattleTarget.unit.pCharacterData ? UNIT_CHAR_ID(&gBattleTarget.unit) : -1,
+                        actor->curHP, target ? target->curHP : gBattleTarget.unit.curHP);
+#endif
 
     BattlePrintDebugUnitInfo(&gBattleActor, &gBattleTarget);
     BattlePrintDebugHitInfo();

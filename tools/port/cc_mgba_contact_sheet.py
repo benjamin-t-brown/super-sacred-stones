@@ -35,9 +35,12 @@ GBA_KEYS = {
 }
 
 C_DRIVER = r"""
+#include <fcntl.h>
 #include <mgba/core/config.h>
 #include <mgba/core/core.h>
 #include <mgba/core/interface.h>
+#include <mgba/core/serialize.h>
+#include <mgba-util/vfs.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -81,7 +84,7 @@ static void write_ppm(const char *path, const color_t *buf)
 int main(int argc, char **argv)
 {
     if (argc < 3) {
-        fprintf(stderr, "usage: %s <rom.gba> <script.txt>\n", argv[0]);
+        fprintf(stderr, "usage: %s <rom.gba> <script.txt> [mGBA state]\n", argv[0]);
         return 1;
     }
     const char *rom_path = argv[1];
@@ -151,6 +154,14 @@ int main(int argc, char **argv)
         return 2;
     }
     core->reset(core);
+    if (argc > 3) {
+        struct VFile *state = VFileOpen(argv[3], O_RDONLY);
+        if (!state || !mCoreLoadStateNamed(core, state, 0)) {
+            fprintf(stderr, "failed to load state %s\n", argv[3]);
+            return 2;
+        }
+        state->close(state);
+    }
 
     for (int f = 0; f <= max_frame; f++) {
         uint32_t mask = 0;
@@ -214,7 +225,7 @@ def ensure_mgba_capture(build_dir: pathlib.Path) -> pathlib.Path:
         "-LC:/progs/msys2/ucrt64/lib",
         "-lmgba",
     ]
-    res = subprocess.run(cmd, capture_output=True, text=True)
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
     if res.returncode != 0:
         raise RuntimeError(f"Failed to build mgba_capture.exe:\n{res.stderr}")
     return exe
@@ -353,7 +364,7 @@ def run_native_smoke(exe: pathlib.Path, rom: pathlib.Path, scenario: pathlib.Pat
         "--out", str(out_dir),
         "--scenario", str(scenario),
     ]
-    res = subprocess.run(cmd, check=True)
+    res = subprocess.run(cmd, check=True, timeout=120)
     _ = res
     return find_latest_run(out_dir)
 
@@ -373,14 +384,12 @@ def stitch_contact_sheet(
     header_h = 22
     row_h = tile_h + header_h + pad
 
-    # Use native width of first image if non-widescreen
+    # Display both renderers at the same height regardless of the window scale.
     if native_dumps:
         first_native = native_dir / f"{native_dumps[0][1]}.frame.ppm"
         if first_native.exists():
             with Image.open(first_native) as im:
-                native_w = im.width * scale
-                tile_h = im.height * scale
-                row_h = tile_h + header_h + pad
+                native_w = round(im.width * tile_h / im.height)
 
     sheet_w = pad + native_w + pad + mgba_w + pad
     sheet_h = pad + row_h * len(native_dumps)
@@ -414,6 +423,9 @@ def main():
     parser.add_argument("--exe", default="build-cc-windows-harness/fe8.exe")
     parser.add_argument("--scenario", default="tools/port/scenarios/cc-ch1-smoke.json")
     parser.add_argument("--native-dir", default=None, help="Existing harness run directory containing trace.jsonl and *.frame.ppm")
+    parser.add_argument("--mgba-state", type=pathlib.Path, help="Optional local mGBA save state to replay read-only")
+    parser.add_argument("--mgba-plan", type=pathlib.Path,
+                        help="JSON reference replay with key_spans [start, end, mask] and frames keyed by capture name")
     parser.add_argument("--build-dir", default="build-cc-windows-harness", help="Directory for helper mgba_capture.exe")
     parser.add_argument("--out", default="build-cc-windows-harness/contact_sheet.png")
     parser.add_argument("--scale", type=int, default=2)
@@ -437,7 +449,11 @@ def main():
     expected_names = {name for _, name in native_dumps}
     calibrated_spans, calibrated_dumps = build_cc_ch1_mgba_script()
     calibrated_names = {name for _, name in calibrated_dumps}
-    if expected_names and expected_names.issubset(calibrated_names):
+    if args.mgba_plan:
+        plan = json.loads(args.mgba_plan.read_text())
+        mgba_spans = plan["key_spans"]
+        mgba_dumps = [(plan["frames"][name], name) for _, name in native_dumps]
+    elif expected_names and expected_names.issubset(calibrated_names):
         mgba_spans = calibrated_spans
         mgba_dumps = [(fr, name) for fr, name in calibrated_dumps if name in expected_names]
     else:
@@ -446,7 +462,7 @@ def main():
     mgba_frames = {name: fr for fr, name in mgba_dumps}
 
     mgba_exe = ensure_mgba_capture(build_dir)
-    with tempfile.TemporaryDirectory(prefix="cc_mgba_") as tmp:
+    with tempfile.TemporaryDirectory(prefix="cc_mgba_", dir=build_dir.resolve()) as tmp:
         mgba_dir = pathlib.Path(tmp)
         script_path = mgba_dir / "script.txt"
         lines = [f"K {s} {e} {k}" for s, e, k in mgba_spans]
@@ -454,8 +470,11 @@ def main():
             lines.append(f"D {frame} {(mgba_dir / (name + '.ppm')).as_posix()}")
         script_path.write_text("\n".join(lines) + "\n")
 
+        command = [str(mgba_exe), str(rom), str(script_path)]
+        if args.mgba_state:
+            command.append(str(args.mgba_state))
         subprocess.run(
-            [str(mgba_exe), str(rom), str(script_path)],
+            command,
             check=True,
             timeout=60,
             stdout=subprocess.DEVNULL,

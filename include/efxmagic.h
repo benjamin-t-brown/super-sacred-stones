@@ -303,6 +303,9 @@ extern struct ProcCmd gProcScr_efxMistyrainOBJ2[];
 // extern ??? ProcScr_efxIvaldiWOUT
 
 void StartSpellAnimation(struct Anim * anim);
+#ifdef FE8_GAME_CERULEAN
+void CcStartCustomSpellAnimation(struct Anim * anim, int index);
+#endif
 // ??? sub_805B3FC(???);
 
 void sub_805B94C(ProcPtr proc);

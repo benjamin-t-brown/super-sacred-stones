@@ -155,6 +155,10 @@ int GetBanimBackgroundIndex(u16 terrain, u16 tileset)
 
 s16 GetSpellAnimId(u16 jid, u16 weapon)
 {
+#ifdef FE8_GAME_CERULEAN
+    u16 ret = GetSpellAssocEfxIndex(weapon);
+    if (ret == SASSOC_EFX_Javelin)
+#else
     u16 ret;
     u16 item = GetItemIndex(weapon);
     const struct SpellAssoc * it;
@@ -165,6 +169,7 @@ s16 GetSpellAnimId(u16 jid, u16 weapon)
     }
     ret = it->efx;
     if (it->efx == 3)
+#endif
     {
         switch (jid) {
         case CLASS_CAVALIER:
@@ -314,6 +319,30 @@ const u16 gUnknown_080DAEE6[EKR_DISTANCE_MAX] = {
 
 #define ANIM_REF_OFFSET(off_ref_round, off_ref_pos) ((off_ref_round) * 2 + off_ref_pos)
 
+#ifdef FE8_GAME_CERULEAN
+static s16 CcGetWeaponAnimDistance(u16 weapon, s16 distance)
+{
+    // CC's zero-terminated list specifies weapons that use their ranged
+    // animation even when the two units are adjacent.
+    const u8 *item = (const u8 *)PORT_ROM_ADDR(0x09F058D8);
+    int weaponId = GetItemIndex(weapon);
+    if (distance == EKR_DISTANCE_CLOSE) {
+        for (; *item; ++item)
+            if (*item == weaponId)
+                return EKR_DISTANCE_FAR;
+    }
+    return distance;
+}
+
+static bool CcUsesRangedAttackMode(const struct BattleUnit * attacker)
+{
+    // CC replaces the vanilla magic-rank test with a distance check. Ellerie
+    // has a staff rank, but Fengyan needs the melee script's impact command.
+    return gEkrDistanceType != EKR_DISTANCE_CLOSE ||
+           (GetBattleAnimArenaFlag() && GetItemMinRange(attacker->weapon) >= 2);
+}
+#endif
+
 void ParseBattleHitToBanimCmd(void)
 {
     u32 i;
@@ -363,6 +392,10 @@ void ParseBattleHitToBanimCmd(void)
     bul_sp04 = gpEkrBattleUnitLeft;
     bur_sp08 = gpEkrBattleUnitRight;
 
+#ifdef FE8_GAME_CERULEAN
+    distance_sp14 = CcGetWeaponAnimDistance(bul_sp04->weaponBefore, distance_sp14);
+    distance_sp18 = CcGetWeaponAnimDistance(bur_sp08->weaponBefore, distance_sp18);
+#else
     if (GetItemIndex(bul_sp04->weaponBefore) == ITEM_SWORD_RUNESWORD && distance_sp14 == EKR_DISTANCE_CLOSE)
         distance_sp14 = EKR_DISTANCE_FAR;
     if (GetItemIndex(bur_sp08->weaponBefore) == ITEM_SWORD_RUNESWORD && distance_sp18 == EKR_DISTANCE_CLOSE)
@@ -382,6 +415,7 @@ void ParseBattleHitToBanimCmd(void)
         distance_sp14 = EKR_DISTANCE_FAR;
     if (GetItemIndex(bur_sp08->weaponBefore) == ITEM_AXE_HATCHET && distance_sp18 == EKR_DISTANCE_CLOSE)
         distance_sp18 = EKR_DISTANCE_FAR;
+#endif
 
     /* _08058332 */
     gEfxHpLut[0] = gEkrGaugeHp[0];
@@ -395,8 +429,9 @@ void ParseBattleHitToBanimCmd(void)
         s16 r3;
         s16 distance_r4;
         u16 * r5;
-        struct Unit * unit_r6;
         u16 * r8;
+        struct BattleUnit * attacker;
+        bool ranged;
 
         if (hit->info & BATTLE_HIT_INFO_RETALIATION)
             is_enemy = true;
@@ -409,7 +444,7 @@ void ParseBattleHitToBanimCmd(void)
             r8 = &sp00[POS_R];
             distance_r4 = distance_sp14;
             distance_sp1C = distance_sp18;
-            unit_r6 = &bul_sp04->unit;
+            attacker = bul_sp04;
             r3 = is_dark_breath;
 
             if (round_sp0C == 0)
@@ -422,12 +457,18 @@ void ParseBattleHitToBanimCmd(void)
             r8 = &sp00[POS_L];
             distance_r4 = distance_sp18;
             distance_sp1C = distance_sp14;
-            unit_r6 = &bur_sp08->unit;
+            attacker = bur_sp08;
             r3 = 0;
 
             if (round_sp0C == 0)
                 gEkrInitialHitSide = POS_R;
         }
+
+#ifdef FE8_GAME_CERULEAN
+        ranged = CcUsesRangedAttackMode(attacker);
+#else
+        ranged = UnitHasMagicRank(&attacker->unit);
+#endif
 
         /* _080583B4 */
         if (hit->attributes & BATTLE_HIT_ATTR_TATTACK)
@@ -439,21 +480,21 @@ void ParseBattleHitToBanimCmd(void)
         /* _080583D0 */
         if (hit->attributes & BATTLE_HIT_ATTR_CRIT)
         {
-            if (!UnitHasMagicRank(unit_r6))
+            if (!ranged)
                 *r5 = gUnknown_080DAEA0[distance_r4];
             else
                 *r5 = gUnknown_080DAEC8[distance_r4];
         }
         else if (hit->attributes & BATTLE_HIT_ATTR_SILENCER)
         {
-            if (!UnitHasMagicRank(unit_r6))
+            if (!ranged)
                 *r5 = gUnknown_080DAEA0[distance_r4];
             else
                 *r5 = gUnknown_080DAEC8[distance_r4];
         }
         else if (r3 >= 0)
         {
-            if (!UnitHasMagicRank(unit_r6))
+            if (!ranged)
                 *r5 = gUnknown_080DAE8C[distance_r4];
             else
                 *r5 = gUnknown_080DAEBE[distance_r4];
@@ -481,7 +522,7 @@ void ParseBattleHitToBanimCmd(void)
         /* _0805848C */
         if (hit->attributes & BATTLE_HIT_ATTR_MISS)
         {
-            if (!UnitHasMagicRank(unit_r6))
+            if (!ranged)
                 *r5 = gUnknown_080DAE96[distance_r4];
             else
                 *r5 = gUnknown_080DAEBE[distance_r4];

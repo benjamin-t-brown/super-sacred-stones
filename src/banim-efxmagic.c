@@ -96,12 +96,32 @@ void StartSpellAnimation(struct Anim *anim)
 {
     s16 index = gEkrSpellAnimIndex[GetAnimPosition(anim)];
 
+#ifdef FE8_GAME_CERULEAN
+    extern const u32 cc_table_spell_animation_dispatch[];
+    enum { CC_LAST_SPELL = 107 };
+
+    if (index >= 0 && index <= CC_LAST_SPELL) {
+        u32 callback = cc_table_spell_animation_dispatch[index];
+        if (callback == 0x0895D7ED) {
+            CcStartCustomSpellAnimation(anim, index);
+            return;
+        }
+        // The first 72 entries retain FE8 US's slot order. Call the
+        // corresponding native routine without executing the ROM callback.
+        if (callback && index < ARRAY_COUNT(gEkrSpellAnimLut) && gEkrSpellAnimLut[index]) {
+            gEkrSpellAnimLut[index](anim);
+            return;
+        }
+    }
+    CcStartCustomSpellAnimation(anim, -1);
+#else
 #if BUGFIX
     if (gEkrSpellAnimLut[index](anim) == NULL)
         return;
 #endif
 
     gEkrSpellAnimLut[index](anim);
+#endif
 }
 
 void sub_805B3FC(void)

@@ -92,6 +92,9 @@ void Harness_EventStarted(unsigned address, int execution);
 void Harness_EventEnded(unsigned address);
 void Harness_BattleStarted(int actor, int target, int hits, int actor_hp, int target_hp);
 void Harness_BattleEnded(int actor, int target, int actor_hp, int target_hp);
+#ifdef FE8_GAME_CERULEAN
+void Harness_BattleAnimationEnded(int actor, int target, int weapon, int initial_hp, int displayed_hp);
+#endif
 void Harness_Language(int language);
 size_t Harness_PopupAppend(char *line, size_t capacity, size_t length, const char *text);
 void Harness_Popup(const char *line, const int *messages, size_t count);

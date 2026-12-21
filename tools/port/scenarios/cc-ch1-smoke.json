@@ -236,11 +236,7 @@
             "unitId": 129
           },
           "x": 6,
-          "y": 15,
-          "stats": {
-            "hp": 1
-          },
-          "items": []
+          "y": 15
         }
       ]
     },
@@ -886,6 +882,17 @@
         "charId": 1,
         "faction": "blue"
       }
+    },
+    {
+      "id": "real-inventory-combat",
+      "kind": "battle_damage",
+      "chapter_id": 0,
+      "actor": 1,
+      "target": 85,
+      "weapon": 20,
+      "initial_hp": 26,
+      "final_hp": 13,
+      "by_frame": 5400
     },
     {
       "id": "survive-smoke",

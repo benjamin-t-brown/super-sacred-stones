@@ -206,6 +206,8 @@ int GetBanimPalette(int banim_id, enum ekr_battle_unit_position pos)
 #ifdef FE8_GAME_CERULEAN
 extern const u8 cc_table_battle_animations[];
 extern const u8 cc_table_battle_animation_palettes[];
+extern const u8 cc_table_character_palette_classes[256][7];
+extern const u8 cc_table_character_palette_ids[256][7];
 #define CC_BANIM_COUNT 0x200
 #define CC_BANIM_PAL_COUNT 0x100
 #pragma clang section bss = "" data = ""
@@ -260,6 +262,17 @@ struct BattleAnimCharaPal *CcGetBanimCharaPalTable(void)
         sCcBanimPalReady = TRUE;
     }
     return sCcBanimCharaPals;
+}
+
+int CcGetBanimUniquePalette(int character, int classId)
+{
+    if (character > 0 && classId > 0) {
+        int row = character - 1;
+        for (int i = 0; i < 7; i++)
+            if (cc_table_character_palette_classes[row][i] == classId)
+                return cc_table_character_palette_ids[row][i] - 1;
+    }
+    return -1;
 }
 #endif
 
@@ -348,11 +361,18 @@ void UpdateBanimFrame(void)
 
     if (gpEkrTriangleUnits[0] != NULL) {
         {
+#ifndef FE8_GAME_CERULEAN
             u16 pid, jid;
             u16 i;
+#endif
             u16 idx = GetBattleAnimationId_WithUnique(gpEkrTriangleUnits[0], GBA_GET(const struct BattleAnimDef *, gpEkrTriangleUnits[0]->pClassData->pBattleAnimDef), 0, &val1);
             gBanimTriAtkPalettes[0] = banim[idx].pal;
 
+#ifdef FE8_GAME_CERULEAN
+            int pal = CcGetBanimUniquePalette(UNIT_CHAR_ID(gpEkrTriangleUnits[0]), UNIT_CLASS_ID(gpEkrTriangleUnits[0]));
+            if (pal >= 0)
+                gBanimTriAtkPalettes[0] = cbapt[pal].pal;
+#else
             pid = gpEkrTriangleUnits[0]->pCharacterData->number - 1;
             jid = gpEkrTriangleUnits[0]->pClassData->number;
 
@@ -362,13 +382,21 @@ void UpdateBanimFrame(void)
                     break;
                 }
             }
+#endif
         }
         {
+#ifndef FE8_GAME_CERULEAN
             u16 pid, jid;
             u16 i;
+#endif
             u16 idx = GetBattleAnimationId_WithUnique(gpEkrTriangleUnits[1], GBA_GET(const struct BattleAnimDef *, gpEkrTriangleUnits[1]->pClassData->pBattleAnimDef), 0, &val1);
             gBanimTriAtkPalettes[1] = banim[idx].pal;
 
+#ifdef FE8_GAME_CERULEAN
+            int pal = CcGetBanimUniquePalette(UNIT_CHAR_ID(gpEkrTriangleUnits[1]), UNIT_CLASS_ID(gpEkrTriangleUnits[1]));
+            if (pal >= 0)
+                gBanimTriAtkPalettes[1] = cbapt[pal].pal;
+#else
             pid = gpEkrTriangleUnits[1]->pCharacterData->number - 1;
             jid = gpEkrTriangleUnits[1]->pClassData->number;
 
@@ -378,6 +406,7 @@ void UpdateBanimFrame(void)
                     break;
                 }
             }
+#endif
         }
     }
 }

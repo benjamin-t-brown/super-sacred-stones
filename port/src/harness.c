@@ -908,6 +908,18 @@ void Harness_BattleEnded(int actor, int target, int actor_hp, int target_hp)
     RecordEnd();
 }
 
+#ifdef FE8_GAME_CERULEAN
+void Harness_BattleAnimationEnded(int actor, int target, int weapon, int initial_hp, int displayed_hp)
+{
+    if (!sRun.active || !sRun.trace)
+        return;
+    Trace("battle_animation_end");
+    fprintf(sRun.trace, ",\"actor\":%d,\"target\":%d,\"weapon\":%d,\"initial_hp\":%d,\"displayed_hp\":%d",
+            actor, target, weapon, initial_hp, displayed_hp);
+    RecordEnd();
+}
+#endif
+
 void Harness_Language(int language)
 {
     if (language < 0 || language >= (int)(sizeof(sLanguages) / sizeof(*sLanguages))) {

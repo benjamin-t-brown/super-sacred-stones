@@ -28,6 +28,7 @@ extern struct BattleAnimCharaPal character_battle_animation_palette_table[];
 #ifdef FE8_GAME_CERULEAN
 struct BattleAnim * CcGetBanimData(void);
 struct BattleAnimCharaPal * CcGetBanimCharaPalTable(void);
+int CcGetBanimUniquePalette(int character, int classId);
 #endif
 
 struct BattleAnimTerrain {

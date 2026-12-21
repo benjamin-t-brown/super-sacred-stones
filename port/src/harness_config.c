@@ -336,12 +336,18 @@ static void Steps(Scenario *config, const Json *array)
 static void Assertions(Scenario *config, const Json *array)
 {
     static const char *const kinds[] = {
-        "reach_chapter","survive_frames","unit","popup","ppm","campaign_end","capture","settings"
+        "reach_chapter","survive_frames","unit","popup","ppm","campaign_end","capture","settings",
+#ifdef FE8_GAME_CERULEAN
+        "battle_damage",
+#endif
     };
     static const char *const fields[] = {
         "id kind chapter_id visit by_frame turn","id kind frames","id kind at select exists equals",
         "id kind chapter_id text msg_ids by_frame","id kind name width height sha256","id kind route by_frame",
         "id kind name","id kind section key value initial",
+#ifdef FE8_GAME_CERULEAN
+        "id kind chapter_id actor target weapon initial_hp final_hp by_frame",
+#endif
     };
     int count = JsonCount(array);
     if (!count)
@@ -422,6 +428,18 @@ static void Assertions(Scenario *config, const Json *array)
             String(v, "value", true);
             String(v, "initial", false);
             break;
+#ifdef FE8_GAME_CERULEAN
+        case 8: {
+            Int(v, "chapter_id", 0, 126, -2);
+            Int(v, "by_frame", 0, config->frames, -2);
+            Int(v, "actor", 1, 255, -2);
+            Int(v, "target", 1, 255, -2);
+            Int(v, "weapon", 1, 255, -2);
+            int initial = Int(v, "initial_hp", 1, 127, -2);
+            Int(v, "final_hp", 0, initial - 1, -2);
+            break;
+        }
+#endif
         }
     }
     sPath = "$";
