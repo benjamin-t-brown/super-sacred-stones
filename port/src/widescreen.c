@@ -33,6 +33,7 @@
 #include "../../include/port/screen2.h"
 #include "../../include/port/unit_panel_assets.h"
 #include "../../include/port/mapbattle.h"
+#include "../../include/port/support_hearts.h"
 #include "../ppu/include/cpu/mode1.h"
 #include "../ppu/include/virtuappu.h"
 
@@ -106,6 +107,7 @@ void Port_WideResetLayout(void)
     sHasLastDetail = false;
     Port_WidePanelReset();
     Port_MapBattleReset();
+    Port_SupportHeartsReset();
     // Restored OAM has no matching host tags until the game syncs it again.
     Port_WideResetOamTags();
     sLayout = (PortWideLayout){ .resetSerial = sLayout.resetSerial + 1 };
@@ -280,6 +282,7 @@ static const uint32_t* RenderWide(int w, bool overlay)
         }
     }
     Port_ThreatDraw(frame, w, origin, sReference);
+    Port_SupportHeartsDraw(frame, w, origin, sReference);
     if (overlay)
         sOverlayDrawn |= Port_MapBattleDraw(frame, w, origin);
     return frame;
@@ -291,6 +294,7 @@ static const uint32_t* RenderNative(bool overlay)
     uint32_t* frame = (uint32_t*)Port_PpuRenderFrame(GBA_SCREEN_WIDTH, sReference ? -1 : 0);
     CapturePicture(frame, GBA_SCREEN_WIDTH, 0);
     Port_ThreatDraw(frame, GBA_SCREEN_WIDTH, 0, sReference);
+    Port_SupportHeartsDraw(frame, GBA_SCREEN_WIDTH, 0, sReference);
     if (overlay)
         sOverlayDrawn |= Port_MapBattleDraw(frame, GBA_SCREEN_WIDTH, 0);
     return frame;

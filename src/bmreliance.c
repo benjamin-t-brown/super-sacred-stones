@@ -3,6 +3,9 @@
 #include "bmunit.h"
 
 #include "bmreliance.h"
+#ifdef PLATFORM_PC
+#include "port/support_hearts.h"
+#endif
 
 CONST_DATA
 static int sSupportMaxExpLookup[] = {
@@ -104,6 +107,10 @@ void UnitGainSupportExp(struct Unit* unit, int num)
 
         unit->supports[num] = currentExp + gain;
         gPlaySt.chapterTotalSupportGain += gain;
+#ifdef PLATFORM_PC
+        if (gain > 0)
+            Port_SupportHeartNotify(unit->xPos, unit->yPos);
+#endif
     }
 }
 

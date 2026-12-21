@@ -208,6 +208,7 @@ add_library(fe8_port STATIC
     port/src/savestate.c
     port/src/unit_panel.c
     port/src/threat_indicators.c
+    port/src/support_hearts.c
     port/src/map_battle_stats.c
     port/src/widescreen.c
     port/src/rumble.c

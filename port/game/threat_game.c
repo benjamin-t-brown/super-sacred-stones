@@ -11,6 +11,7 @@
 #include "constants/items.h"
 #include "constants/terrains.h"
 #include "port/threat.h"
+#include "port/support_hearts.h"
 #include "port/widescreen.h"
 
 #pragma clang section bss = "" data = ""
@@ -227,4 +228,24 @@ void Port_ThreatSnapshot(struct PortThreatState *state)
         if (CanThreaten(unit, state->destination))
             state->enemies[state->count++] = (struct PortThreatTile){ unit->xPos, unit->yPos };
     }
+}
+
+int Port_SupportHeartGameCamera(int *camX, int *camY, int *mapW, int *mapH, int *ready)
+{
+    const unsigned dispcnt = REG_DISPCNT;
+    if (!Proc_Find(gProc_BMapMain) || !gBmMapUnit ||
+        gBmMapSize.x <= 0 || gBmMapSize.x > MAP_MAX ||
+        gBmMapSize.y <= 0 || gBmMapSize.y > MAP_MAX)
+        return 0;
+
+    *camX = gBmSt.camera.x;
+    *camY = gBmSt.camera.y;
+    *mapW = gBmMapSize.x * 16;
+    *mapH = gBmMapSize.y * 16;
+
+    // Wait until the Player Phase banner has cleared and the player is on the map.
+    struct Proc *pp = Proc_Find(gProcScr_PlayerPhase);
+    *ready = (pp && !pp->proc_lockCnt && pp->proc_idleCb == (ProcFunc)PlayerPhase_MainIdle &&
+              !(dispcnt & (7 | DISPCNT_FORCED_BLANK)) && (dispcnt & DISPCNT_BG3_ON)) ? 1 : 0;
+    return 1;
 }
