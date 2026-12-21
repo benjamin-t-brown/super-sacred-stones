@@ -191,6 +191,19 @@ void MakeTargetListForWeapon(struct Unit* unit, int item) {
 
     gSubjectUnit = unit;
 
+#ifdef FE8_GAME_CERULEAN
+    if (unit->state & US_CC_CAPTURING) {
+        /* 0x08B4BEFC: capturing only allows adjacent weapons and capturable foes. */
+        if (GetItemMinRange(item) == 1) {
+            CcMakeTargetListForCapture(unit);
+        } else {
+            InitTargets(x, y);
+            BmMapFill(gBmMapRange, 0);
+        }
+        return;
+    }
+#endif
+
     InitTargets(x, y);
 
     BmMapFill(gBmMapRange, 0);
@@ -1380,3 +1393,87 @@ void MakeTargetListForDanceRing(struct Unit* unit) {
 
     return;
 }
+#ifdef FE8_GAME_CERULEAN
+/* 0x08B4BE7C */
+static void CcTryAddUnitToCaptureTargetList(struct Unit* unit) {
+    if ((UNIT_CATTRIBUTES(unit) & 0x2000) || AreUnitsAllied(gSubjectUnit->index, unit->index)) {
+        return;
+    }
+
+    if (CanUnitRescue(gSubjectUnit, unit)) {
+        AddTarget(unit->xPos, unit->yPos, unit->index, 0);
+    }
+}
+
+void CcMakeTargetListForCapture(struct Unit* unit) {
+    gSubjectUnit = unit;
+    InitTargets(unit->xPos, unit->yPos);
+    BmMapFill(gBmMapRange, 0);
+    ForEachAdjacentUnit(unit->xPos, unit->yPos, CcTryAddUnitToCaptureTargetList);
+}
+
+static EWRAM_DATA u16 sCcStaffItem = 0;
+
+void CcSetStaffItem(int item) {
+    sCcStaffItem = item;
+}
+
+/* 0x08B3DDD0 / 0x08B3DF54: staff reach comes from the item's encoded range. */
+static void CcMakeStaffList(struct Unit* unit, void (*adder)(struct Unit*)) {
+    int x = unit->xPos;
+    int y = unit->yPos;
+    int minRange = GetItemMinRange(sCcStaffItem);
+    int maxRange = GetItemMaxRange(sCcStaffItem);
+
+    gSubjectUnit = unit;
+    InitTargets(x, y);
+    BmMapFill(gBmMapRange, 0);
+
+    if (unit->state & US_CC_CAPTURING) {
+        return;
+    }
+
+    if (minRange == 1 && maxRange == 0) {
+        maxRange = GetUnitMagBy2Range(unit);
+    } else if (minRange == 15 && maxRange == 15) {
+        minRange = 0;
+        maxRange = 0xFF;
+    }
+
+    MapAddInRange(x, y, maxRange, 1);
+
+    if (minRange > 0) {
+        MapAddInRange(x, y, minRange - 1, -1);
+    }
+
+    ForEachUnitInRange(adder);
+}
+
+void CcMakeStaffHealList(struct Unit* unit) {
+    CcMakeStaffList(unit, TryAddUnitToHealTargetList);
+}
+
+void CcMakeStaffRestoreList(struct Unit* unit) {
+    CcMakeStaffList(unit, TryAddUnitToRestoreTargetList);
+}
+
+void CcMakeStaffRescueList(struct Unit* unit) {
+    CcMakeStaffList(unit, TryAddUnitToRescueStaffTargetList);
+}
+
+void CcMakeStaffSilenceList(struct Unit* unit) {
+    CcMakeStaffList(unit, TryAddUnitToSilenceTargetList);
+}
+
+void CcMakeStaffSleepList(struct Unit* unit) {
+    CcMakeStaffList(unit, TryAddUnitToSleepTargetList);
+}
+
+void CcMakeStaffBerserkList(struct Unit* unit) {
+    CcMakeStaffList(unit, TryAddUnitToBerserkTargetList);
+}
+
+void CcMakeStaffWarpList(struct Unit* unit) {
+    CcMakeStaffList(unit, TryAddUnitToWarpTargetList);
+}
+#endif

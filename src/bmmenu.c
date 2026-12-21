@@ -2319,6 +2319,9 @@ u8 ExitCommandEffect(struct MenuProc* menu, struct MenuItemProc* menuItem) {
 
 u8 AttackCommandUsability(const struct MenuItemDef* def, int number) {
     int i;
+#ifdef FE8_GAME_CERULEAN
+    CcResetAttackState();
+#endif
 
     if (gActiveUnit->state & US_HAS_MOVED) {
         return MENU_NOTSHOWN;

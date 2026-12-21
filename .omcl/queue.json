@@ -17981,10 +17981,244 @@
         "rationale": "Requires faithful Thumb disassembly and native C ports of CC's remaining menu/combat-art/item callbacks."
       },
       "max_attempts": 2,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 2,
       "blocked_reason": null,
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-21T22:52:49Z",
+          "finished_at": "2026-12-21T23:08:48Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC5-02\\attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "claude-sonnet-5-6",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 705.75,
+            "status": "DONE",
+            "summary": "Ported the remaining Cerulean Crescent commands under FE8_GAME_CERULEAN. All four builds succeed with no warnings, and the three scenarios and the chapter sweep pass at 100% GPU frames. No scenario triggers any of the new commands, so their behaviour has not been verified at runtime. The only extra check was a temporary scenario that opened the item submenu, where 0x0505 stayed hidden because the held item has no event row.\n\nWHAT WAS PORTED\n- Combat arts: Lunge, Stun, Quick Rain and Capture, including their combat effects. A captured foe is rescued instead of killed, and a released captive at 0 HP leaves the map.\n- Map and item actions: Leyline, Stairs, Promote, AoE and item menu entry 0x0505.\n- Dispatch tables: the five item/staff jump tables are read from ROM. Every handler they point to is vanilla code with items reassigned, so each maps back to the matching C case.\n- Staff range: CC's rewritten target-list functions, which take staff reach from the item's range, are ported.\n- AI staff table: now uses CC's entries.\n- The earlier automatic Lunge swap and per-turn Quick Rain state are replaced by the menu commands, as the ROM does it.\n\nKNOWN GAPS AND DEVIATIONS\n1. AoE never appears in the shipped data, because all ten spell rows require character 0xFF. Its execution is also simplified: no ROM camera or animation events, no death quotes, and only the first template rotation.\n2. Item 0xBF, the magic booster, gets CC's message but stays unusable. The port has nowhere to store permanent magic gains.\n3. CC also hooks a weapon/item lock check into CanUnitUseItem (0x080FAC91). It is outside the six tables and was not ported.\n4. I found no stat penalty while capturing in the battle stat chain I inspected, so none is applied. The search was not exhaustive.\n5. The Vita build was compiled only, not run.",
+            "files_changed": [
+              "include/bmunit.h",
+              "include/cc_skills.h",
+              "src/banim-efxsound.c",
+              "src/bmbattle.c",
+              "src/bmitemuse.c",
+              "src/bmmenu.c",
+              "src/bmmind.c",
+              "src/bmtarget.c",
+              "src/bmusemind.c",
+              "src/cc_skills.c",
+              "src/cp_staff.c",
+              "src/menu_def.c"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-cc-windows",
+                "passed": true,
+                "notes": "Exit 0, no warnings or errors in output."
+              },
+              {
+                "command": "cmake --build build-cc-windows-harness",
+                "passed": true,
+                "notes": "Exit 0, no warnings or errors."
+              },
+              {
+                "command": "cmake --build build-cc-vita",
+                "passed": true,
+                "notes": "Exit 0; compile and package only."
+              },
+              {
+                "command": "cmake --build build-windows",
+                "passed": true,
+                "notes": "Vanilla build, exit 0, no warnings or errors."
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-skills.json",
+                "passed": true,
+                "notes": "GPU 2340/2340 frames (100%)."
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-combat.json",
+                "passed": true,
+                "notes": "GPU 3590/3590 frames (100%)."
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-smoke.json",
+                "passed": true,
+                "notes": "GPU 7105/7105 frames (100%)."
+              },
+              {
+                "command": "python tools/port/cc_chapter_smoke.py 57 0 1 2",
+                "passed": true,
+                "notes": "All four chapters pass at 100% GPU frames, no unhandled ASMCs."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 253.05,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "All four builds (build-cc-windows, build-cc-windows-harness, build-cc-vita, build-windows) compile with 0 warnings and all four runtime suites (cc-ch1-skills, cc-ch1-combat, cc-ch1-smoke, cc_chapter_smoke 57 0 1 2) pass at 100% GPU frames. The six repointed item/staff dispatch tables, item-range staff target lists, Lunge/Stun/Quick Rain/Capture, Leyline, Stairs, AoE, and item 0x0505 are cleanly guarded under #ifdef FE8_GAME_CERULEAN with Vita-safe GBA_GET reads. However, independent ROM verification uncovered two major functional defects: Promote calls a ROM event whose two custom ASMCs (0x080F873D and 0x080F8785) are not implemented, making Promote a no-op; and gCcCombatArt is not cleared when cancelling out of a combat-art menu or on turn start, allowing a cancelled player combat art to leak into Enemy Phase combat.",
+            "acceptance_checks": [
+              {
+                "criterion": "Lunge, Stun, Quick Rain, Capture, Leyline, Stairs, Promote, AoE, and custom item menu entry 0x0505 are disassembled from CeruleanCrescent.gba and implemented natively under #ifdef FE8_GAME_CERULEAN.",
+                "evidence": "Lunge, Stun, Quick Rain, Capture, Leyline, Stairs, AoE, and item 0x0505 are implemented in src/cc_skills.c and wired in src/menu_def.c. However, Promote's CcPromoteCommandEffect calls ROM event 0x080F864C which executes ASMC 0x080F873D (StartBmPromotion wrapper) and ASMC 0x080F8785 (restore slot 0 item), neither of which is implemented in src/eventscr.c, so Promote does nothing. In addition, gCcCombatArt is not cleared on menu cancel or turn start, leaking into Enemy Phase combat.",
+                "passed": false
+              },
+              {
+                "criterion": "Custom non-vanilla handlers in CC's 6 repointed item/staff dispatch tables are audited and ported cleanly under #ifdef FE8_GAME_CERULEAN.",
+                "evidence": "Verified all 6 tables directly in CeruleanCrescent.gba (item_usability 0x098231D0: 19 unique handlers, item_effect 0x098235D0: 16, staff_target 0x099C7920: 12, staff_anim 0x099D66BC: 3, stat_booster 0x098239D0: 11, ai_staff 0x09B2A970: 13 entries). Every non-default handler maps accurately in CcDispatchItem / sAiStaffFuncLut, and CC's item-range staff target list hooks (0x08B3E849..0x08B3E8A9) are ported in src/bmtarget.c and src/bmitemuse.c.",
+                "passed": true
+              },
+              {
+                "criterion": "All changes stay guarded under #ifdef FE8_GAME_CERULEAN with Vita-safe ROM reads and zero vanilla FE8 regressions.",
+                "evidence": "Inspected full git diff across all 12 changed C/header files. Every change is guarded by #ifdef FE8_GAME_CERULEAN, all ROM table/pointer reads use GBA_GET and unaligned-safe CcRead16/CcRead32 helpers, build-cc-vita builds cleanly, and vanilla build-windows builds with 0 warnings.",
+                "passed": true
+              },
+              {
+                "criterion": "build-cc-windows, build-cc-windows-harness, build-cc-vita, and vanilla build-windows build with 0 warnings, and cc-ch1-skills.json, cc-ch1-combat.json, cc-ch1-smoke.json, and cc_chapter_smoke.py 57 0 1 2 pass at 100% GPU frames.",
+                "evidence": "Independently ran all 4 cmake builds (exit 0, 0 warnings) and all 4 runtime commands: cc-ch1-skills (2340/2340, 100%), cc-ch1-combat (3590/3590, 100%), cc-ch1-smoke (7105/7105, 100%), cc_chapter_smoke 57/0/1/2 (1226/1226, 4035/4035, 4172/4172, 1974/1974, all 100% GPU frames, 0 unhandled ASMCs).",
+                "passed": true
+              }
+            ],
+            "issues": [
+              {
+                "description": "CcPromoteCommandEffect calls ROM event 0x080F864C, whose script runs ASMC 0x080F873D (saves gActiveUnit->items[0] to gEventSlots[3], sets gActionData.unitActionType=1 and itemSlotIndex=0, calls StartBmPromotion at 0x080CCA14 and 0x080790A4) followed by ASMC 0x080F8785 (restores gActiveUnit->items[0] from gEventSlots[3]). Neither ASMC address is handled in src/eventscr.c, so selecting Promote logs two UNHANDLED ASMC warnings and ends the unit's turn without promoting.",
+                "file": "src/cc_skills.c",
+                "required_fix": "Register and implement native #ifdef FE8_GAME_CERULEAN ASMC handlers for 0x080F873D and 0x080F8785 in src/eventscr.c (matching the ROM disassembly so Promote opens the promotion UI and preserves item slot 0).",
+                "severity": "major"
+              },
+              {
+                "description": "gCcCombatArt is set when selecting Lunge, Stun, or Quick Rain, but is not cleared when cancelling back to the unit menu (AttackCommandUsability only clears US_CC_CAPTURING) or at turn start (CcOnTurnStart). If a player selects a combat art, cancels out of weapon/target select and the unit menu with B, and ends their turn, gCcCombatArt stays set during Enemy Phase combat (ApplyUnitAction skips CcResetAttackState for UNIT_ACTION_COMBAT), granting the attacking enemy Quick Rain, Stun, or Lunge.",
+                "file": "src/bmmenu.c",
+                "required_fix": "Call CcResetAttackState() in AttackCommandUsability (src/bmmenu.c) instead of only clearing US_CC_CAPTURING, and also call CcResetAttackState() in CcOnTurnStart (src/cc_skills.c).",
+                "severity": "major"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-21T23:08:48Z",
+          "finished_at": "2026-12-21T23:17:09Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC5-02\\attempt_2",
+          "implementor": {
+            "runner": "claude",
+            "model": "claude-sonnet-5-6",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 294.31,
+            "status": "DONE",
+            "summary": "Both reviewer findings from attempt 1 are fixed, on top of the attempt 1 port. All four builds and all runtime checks pass.\n\nFIXES\n1. Promote: added native handlers for ASMCs 0x080F873D (park item slot 0 in gEventSlots[3], set the unit action, call StartBmPromotion and EndAllMus) and 0x080F8785 (restore slot 0) from the ROM disassembly. They are registered in the CC ASMC table in src/cc_skills.c, not in src/eventscr.c. The menu callback no longer forces UNIT_ACTION_WAIT, because the ROM's first ASMC sets the unit action.\n2. Combat art leak: AttackCommandUsability and CcOnTurnStart now call CcResetAttackState().\n\nRUNTIME CHECK OF PROMOTE\nI used a temporary scenario with an added level 10 villager. Promote appeared in the unit menu, the unit became a level 1 Bishop, its turn ended, and both of its items were kept. To place that unit (class 143), I briefly raised the harness class ID limit of 127, then restored both harness files before the final builds and tests.\n\nNOT VERIFIED AT RUNTIME\n- Cancelling out of the promotion screen.\n- The combat art cancel and turn start fix.\n- Lunge, Stun, Quick Rain, Capture, Leyline, Stairs, AoE and item 0x0505: none of the runs I made triggers them.\n- The Vita build was compiled only.\n\nKNOWN GAPS CARRIED OVER FROM ATTEMPT 1\n- AoE cannot appear with the shipped data (all spell rows require character 0xFF), and its execution is simplified.\n- Item 0xBF (magic booster) shows its message but stays unusable, because the port has nowhere to store permanent magic gains.\n- The weapon/item lock check CC hooks into CanUnitUseItem (0x080FAC91) is outside the six tables and was not ported.\n- No stat penalty while capturing is applied; I found none in the chain I inspected, but the search was not exhaustive.",
+            "files_changed": [
+              "include/bmunit.h",
+              "include/cc_skills.h",
+              "src/banim-efxsound.c",
+              "src/bmbattle.c",
+              "src/bmitemuse.c",
+              "src/bmmenu.c",
+              "src/bmmind.c",
+              "src/bmtarget.c",
+              "src/bmusemind.c",
+              "src/cc_skills.c",
+              "src/cp_staff.c",
+              "src/menu_def.c"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-cc-windows",
+                "passed": true,
+                "notes": "exit 0, no warnings in output"
+              },
+              {
+                "command": "cmake --build build-cc-windows-harness",
+                "passed": true,
+                "notes": "exit 0, no warnings in output"
+              },
+              {
+                "command": "cmake --build build-cc-vita",
+                "passed": true,
+                "notes": "exit 0, no warnings in output"
+              },
+              {
+                "command": "cmake --build build-windows",
+                "passed": true,
+                "notes": "exit 0, no warnings in output (vanilla)"
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-skills.json",
+                "passed": true,
+                "notes": "PASS, 2340/2340 GPU frames"
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-combat.json",
+                "passed": true,
+                "notes": "PASS, 3590/3590 GPU frames"
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-smoke.json",
+                "passed": true,
+                "notes": "PASS, 7105/7105 GPU frames"
+              },
+              {
+                "command": "python tools/port/cc_chapter_smoke.py 57 0 1 2",
+                "passed": true,
+                "notes": "4/4 PASS, 100% GPU frames, no unhandled ASMCs"
+              },
+              {
+                "command": "temporary Promote scenario via tools/port/test_harness.py",
+                "passed": true,
+                "notes": "Villager promoted to Bishop with both items kept; needed a temporary harness class ID limit change, since reverted"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 206.12,
+            "verdict": "APPROVE",
+            "summary": "All CC5-02 acceptance criteria are met and independently verified. Attempt 2 cleanly resolves the Promote ASMC handling (0x080F873C / 0x080F8784 in sCcAsmcTable) and combat-art/capture state reset on menu re-entry, non-combat actions, post-combat, and turn start. All 9 unit/item menu commands and all 6 repointed item/staff dispatch tables are implemented under #ifdef FE8_GAME_CERULEAN with Vita-safe GBA_GET reads and zero vanilla regressions. All 4 builds (CC Windows, CC Windows harness, CC Vita, vanilla Windows) succeed with 0 warnings, and all 4 runtime suites (cc-ch1-skills, cc-ch1-combat, cc-ch1-smoke, cc_chapter_smoke 57 0 1 2) pass at 100.0% GPU frames with no unhandled ASMCs.",
+            "acceptance_checks": [
+              {
+                "criterion": "Lunge, Stun, Quick Rain, Capture, Leyline, Stairs, Promote, AoE, and custom item menu entry 0x0505 are disassembled from CeruleanCrescent.gba and implemented natively under #ifdef FE8_GAME_CERULEAN.",
+                "evidence": "Inspected git diff across src/cc_skills.c, src/menu_def.c, src/bmmenu.c, src/bmmind.c, src/bmbattle.c, src/bmtarget.c, include/bmunit.h, and include/cc_skills.h. All 9 commands are wired in gUnitActionMenuItems / gItemSubMenuItems and implemented natively in C, including Attempt 2 fixes: native Promote ASMCs 0x080F873C (CcAsmc_StartPromotion) and 0x080F8784 (CcAsmc_RestorePromotionItem) registered in sCcAsmcTable, and CcResetAttackState() called in AttackCommandUsability, ApplyUnitAction, CcApplyPostCombatSkills, and CcOnTurnStart to prevent combat art / capture state leaks.",
+                "passed": true
+              },
+              {
+                "criterion": "Custom non-vanilla handlers in CC's 6 repointed item/staff dispatch tables are audited and ported cleanly under #ifdef FE8_GAME_CERULEAN.",
+                "evidence": "Inspected CcDispatchItem() in src/cc_skills.c covering CC_ADDR_ITEM_USABILITY_DISPATCH (0x098231D0), CC_ADDR_ITEM_EFFECT_DISPATCH (0x098235D0), CC_ADDR_STAFF_TARGET_DISPATCH (0x099C7920), CC_ADDR_STAFF_ANIM_DISPATCH (0x099D66BC), and CC_ADDR_STAT_BOOSTER_DISPATCH (0x098239D0) hooked into src/bmitemuse.c, src/bmusemind.c, and src/banim-efxsound.c, plus item-range-driven CcMakeStaff*List helpers in src/bmtarget.c and the repointed AI staff table (0x09B2A970) with 0x57/0xF3 entries in src/cp_staff.c.",
+                "passed": true
+              },
+              {
+                "criterion": "All changes stay guarded under #ifdef FE8_GAME_CERULEAN with Vita-safe ROM reads and zero vanilla FE8 regressions.",
+                "evidence": "Verified every modified non-CC file (include/bmunit.h, src/banim-efxsound.c, src/bmbattle.c, src/bmitemuse.c, src/bmmenu.c, src/bmmind.c, src/bmtarget.c, src/bmusemind.c, src/cp_staff.c, src/menu_def.c) guards all additions with #ifdef FE8_GAME_CERULEAN, all ROM table accesses use GBA_GET() and byte-safe CcRead16/CcRead32 helpers, git status shows no stray/untracked files, and vanilla build-windows builds cleanly.",
+                "passed": true
+              },
+              {
+                "criterion": "build-cc-windows, build-cc-windows-harness, build-cc-vita, and vanilla build-windows build with 0 warnings, and cc-ch1-skills.json, cc-ch1-combat.json, cc-ch1-smoke.json, and cc_chapter_smoke.py 57 0 1 2 pass at 100% GPU frames.",
+                "evidence": "Independently ran all 8 commands: cmake --build build-cc-windows (exit 0), build-cc-windows-harness (exit 0), build-cc-vita (exit 0, vpk generated), build-windows (exit 0); test_harness.py cc-ch1-skills.json PASS 2340/2340 (100.0% GPU), cc-ch1-combat.json PASS 3590/3590 (100.0% GPU), cc-ch1-smoke.json PASS 7105/7105 (100.0% GPU); cc_chapter_smoke.py 57 0 1 2 PASS 4/4 (1226/1226, 4035/4035, 4172/4172, 1974/1974, all 100.0% GPU, unhandled ASMCs none).",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 1459.77
     },
     {
       "id": "CC5-03",

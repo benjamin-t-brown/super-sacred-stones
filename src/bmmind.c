@@ -110,6 +110,11 @@ void LoadRNStateFromActionStruct(void) {
 u32 ApplyUnitAction(ProcPtr proc) {
     gActiveUnit = GetUnit(gActionData.subjectIndex);
 
+#ifdef FE8_GAME_CERULEAN
+    if (gActionData.unitActionType != UNIT_ACTION_COMBAT)
+        CcResetAttackState();
+#endif
+
     if (gActionData.unitActionType == UNIT_ACTION_COMBAT) {
         int itemIdx = GetItemIndex(
             GetUnit(gActionData.subjectIndex)->items[gActionData.itemSlotIndex]
@@ -257,6 +262,12 @@ s8 ActionDrop(ProcPtr proc) {
         gActionData.xOther,
         gActionData.yOther
     );
+
+#ifdef FE8_GAME_CERULEAN
+    /* 0x08B4C084: a released captive (0 HP) leaves the map. */
+    if (target->curHP == 0)
+        target->state |= US_HIDDEN | US_NOT_DEPLOYED;
+#endif
 
     child = Proc_StartBlocking(sProcScr_AfterDropAction, proc);
     child->unit = target;
@@ -638,10 +649,17 @@ void BATTLE_HandleCombatDeaths(struct CombatActionProc* proc) {
     DropRescueOnDeath(proc, unitB);
 
 #ifdef FE8_GAME_CERULEAN
-    CcApplyPostCombatSkills(unitA, unitB);
-#endif
+    {
+        bool captured = CcTryCapture(unitA, unitB);
+        CcApplyPostCombatSkills(unitA, unitB);
+        KillUnitOnCombatDeath(unitA, unitB);
+        if (!captured)
+            KillUnitOnCombatDeath(unitB, unitA);
+    }
+#else
     KillUnitOnCombatDeath(unitA, unitB);
     KillUnitOnCombatDeath(unitB, unitA);
+#endif
 
     return;
 }

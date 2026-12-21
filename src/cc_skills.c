@@ -3,6 +3,7 @@
 #include "global.h"
 #include "cc_skills.h"
 #include "bmbattle.h"
+#include "classchg.h"
 #include "bmcontainer.h"
 #include "bmitem.h"
 #include "bmmap.h"
@@ -26,6 +27,12 @@
 #include "uiutils.h"
 #include "m4a.h"
 #include "constants/songs.h"
+#include "constants/items.h"
+#include "bm.h"
+#include "bmidoten.h"
+#include "bmtrap.h"
+#include "rng.h"
+#include "proc.h"
 
 extern s8 CanUnitCrossTerrain(struct Unit *unit, int terrain);
 extern u8 GenericSelection_BackToUM(ProcPtr proc, struct SelectTarget *target);
@@ -69,6 +76,8 @@ u16 CcGetSkillDescTextId(u8 skillId)
 }
 
 /* Learned skill slots (4 per player charId < 0x46), kept separate from vanilla BWL counters. */
+EWRAM_DATA u8 gCcCombatArt = CC_ART_NONE;
+
 EWRAM_DATA static u8 sCcLearnedSkills[CC_BWL_MAX_CHAR_ID][4] = {0};
 
 int CcGetUnitSkills(struct Unit *unit, u8 *outSkills, int maxSkills)
@@ -265,7 +274,6 @@ EWRAM_DATA static u16 sCcDevourDefTurn[0x100] = {0};
 EWRAM_DATA static u8  sCcDevourMoveBonus[0x100] = {0};
 EWRAM_DATA static u16 sCcDevourChapter[0x100] = {0};
 EWRAM_DATA static u16 sCcGaleforceTurn[0x100] = {0};
-EWRAM_DATA static u16 sCcQuickRainTurn[0x100] = {0};
 EWRAM_DATA static u16 sCcAlterEgoChapter[0x100] = {0};
 EWRAM_DATA static u8  sCcAlterEgoUsed[0x100] = {0};
 
@@ -324,9 +332,6 @@ void CcApplyBattleStatModifiers(struct BattleUnit *unit, struct BattleUnit *oppo
             unit->battleDefense += 5;
         }
 
-        /* 0x6C Quick Rain: when active, guarantee doubling but set hit to 70. */
-        if (CcHasQuickRainActive(unit))
-            unit->battleHitRate = 70;
     }
 
     /* 0x08B512B0: Fengyan's adjacent, initiating attack. */
@@ -346,6 +351,21 @@ void CcApplyBattleStatModifiers(struct BattleUnit *unit, struct BattleUnit *oppo
         if (*fixedMight == GetItemIndex(unit->weaponBefore)) {
             unit->battleAttack = GetItemMight(unit->weaponBefore);
             break;
+        }
+    }
+
+    /* 0x08B503F8: Stun inflicts status 9 on the target. */
+    if (gCcCombatArt == CC_ART_STUN && unit == &gBattleActor)
+        gBattleTarget.statusOut = UNIT_STATUS_SICK;
+
+    /* 0x08B507D8 / 0x08B51394: Quick Rain guarantees doubling at 70 hit vs 0 avoid. */
+    if (gCcCombatArt == CC_ART_QUICK_RAIN) {
+        if (unit == &gBattleActor) {
+            unit->battleSpeed = 100;
+            if (gBattleStats.config != BATTLE_CONFIG_BIT2)
+                unit->battleHitRate = 70;
+        } else if (gBattleStats.config != BATTLE_CONFIG_BIT2) {
+            gBattleTarget.battleAvoidRate = 0;
         }
     }
 }
@@ -397,16 +417,6 @@ void CcApplyMiracle(struct BattleUnit *defender, int prevHp)
     }
 }
 
-/* 0x6C Quick Rain: returns true when the unit has Quick Rain active this turn. */
-bool CcHasQuickRainActive(struct BattleUnit *bu)
-{
-    if (!bu)
-        return false;
-
-    return sCcQuickRainTurn[(u8)bu->unit.index] == CC_TURN_STAMP &&
-           CcHasBattleSkill(bu, CC_SKILL_QUICK_RAIN);
-}
-
 /* 0xF3 Blade Beam: maximum range of swords is increased by 3. */
 void CcGetUnitRangeBonus(struct Unit *unit, int item, int *minRange, int *maxRange)
 {
@@ -450,6 +460,9 @@ void CcOnTurnStart(int faction)
 {
     int id;
 
+    /* A cancelled player combat art must not reach the next phase. */
+    CcResetAttackState();
+
     for (id = faction + 1; id < faction + 0x40; id++) {
         struct Unit *unit = GetUnit(id);
 
@@ -481,8 +494,10 @@ void CcApplyPostCombatSkills(struct Unit *actor, struct Unit *target)
     bool killed;
     u8 idx;
 
-    if (!UNIT_IS_VALID(actor) || !UNIT_IS_VALID(target))
+    if (!UNIT_IS_VALID(actor) || !UNIT_IS_VALID(target)) {
+        CcResetAttackState();
         return;
+    }
 
     idx = (u8)actor->index;
     killed = (actor->curHP > 0 && target->curHP == 0 &&
@@ -511,17 +526,17 @@ void CcApplyPostCombatSkills(struct Unit *actor, struct Unit *target)
         sCcGaleforceTurn[idx] = CC_TURN_STAMP;
     }
 
-    /* 0x53 Lunge: swap places with opponent after combat if both survive and can cross terrain. */
-    if (actor->curHP > 0 && target->curHP > 0 &&
-        !AreUnitsAllied(actor->index, target->index) &&
-        CcSkillTester(actor, CC_SKILL_LUNGE) &&
-        CanUnitCrossTerrain(actor, gBmMapTerrain[target->yPos][target->xPos]) &&
-        CanUnitCrossTerrain(target, gBmMapTerrain[actor->yPos][actor->xPos])) {
+    /* 0x08B5BD8C: the Lunge command moves the attacker onto the target's tile and
+     * the target onto the attacker's, unless the target is flagged immovable. */
+    if (gCcCombatArt == CC_ART_LUNGE && actor->curHP > 0 &&
+        (target->ai_config & 0xFF00) != 0x2000) {
         s8 ax = actor->xPos, ay = actor->yPos;
         actor->xPos = target->xPos;
         actor->yPos = target->yPos;
         target->xPos = ax;
         target->yPos = ay;
+        gActionData.xMove = actor->xPos;
+        gActionData.yMove = actor->yPos;
         RefreshEntityBmMaps();
         RenderBmMap();
         RefreshUnitSprites();
@@ -548,6 +563,8 @@ void CcApplyPostCombatSkills(struct Unit *actor, struct Unit *target)
                                : ally->curHP + heal);
         }
     }
+
+    CcResetAttackState();
 }
 
 void CcApplyLeadByExample(struct Unit *actor, const struct Unit *target)
@@ -1665,11 +1682,35 @@ static void CcAsmc_PlayMapEffect(struct EventEngineProc *proc)
     }
 }
 
+/* 0x080F873D: promote the active unit. The class change consumes the item in
+ * slot 0, so that item is parked in gEventSlots[3] until it finishes. */
+static void CcAsmc_StartPromotion(struct EventEngineProc *proc)
+{
+    if (!gActiveUnit)
+        return;
+
+    gEventSlots[3] = gActiveUnit->items[0];
+    gActionData.unitActionType = UNIT_ACTION_WAIT;
+    gActionData.itemSlotIndex = 0;
+    StartBmPromotion(proc);
+    EndAllMus();
+}
+
+/* 0x080F8785: give back the slot 0 item parked by CcAsmc_StartPromotion. */
+static void CcAsmc_RestorePromotionItem(struct EventEngineProc *proc)
+{
+    (void)proc;
+    if (gActiveUnit)
+        gActiveUnit->items[0] = gEventSlots[3];
+}
+
 static const struct { u32 addr; void (*func)(struct EventEngineProc *); } sCcAsmcTable[] = {
     { 0x0800D390u, CcAsmc_CallGameOverEvent },
     { 0x08022738u, CcAsmc_SetActionWait },
     { 0x08026688u, CcAsmc_ResetUnitSprites },
     { 0x080F8514u, CcAsmc_ModifyGold },
+    { 0x080F873Cu, CcAsmc_StartPromotion },
+    { 0x080F8784u, CcAsmc_RestorePromotionItem },
     { 0x080FAE90u, CcAsmc_WriteMemory },
     { 0x080FAEC8u, CcAsmc_ReadMemory },
     { 0x080FB1C4u, CcAsmc_CountUnits },
@@ -2089,4 +2130,615 @@ u8 CcSpecialCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)
     gActionData.unitActionType = UNIT_ACTION_WAIT;
     return MENU_ACT_SKIPCURSOR | MENU_ACT_END | MENU_ACT_SND6A | MENU_ACT_CLEAR;
 }
+/* ============================================================================
+ * Repointed item/staff dispatch tables. Every entry targets a vanilla .text
+ * handler, so map it back to the vanilla item that shares its C switch case.
+ * ============================================================================ */
+struct CcDispatchCase {
+    u32 handler;
+    u8 item;
+};
+
+int CcDispatchItem(u32 table, int itemId)
+{
+    static const struct CcDispatchCase cases[] = {
+        /* item usability (CanUnitUseItem) */
+        {0x08028A8C, 0x4B}, {0x08028A9C, 0x4E}, {0x08028AAC, 0x4F}, {0x08028ABC, 0x50},
+        {0x08028ACC, 0x55}, {0x08028AEC, 0x51}, {0x08028AFC, 0x52}, {0x08028B0C, 0x53},
+        {0x08028B1C, 0x54}, {0x08028B4C, 0x5B}, {0x08028B56, 0x64}, {0x08028B60, 0x6C},
+        {0x08028B70, 0x70}, {0x08028B80, 0x69}, {0x08028B90, 0x6B}, {0x08028BA8, 0x7A},
+        {0x08028BB8, 0x7B}, {0x08028BE8, 0x89},
+        /* item effect (ActionStaffDoorChestUseItem) */
+        {0x0802FE6C, 0x4B}, {0x0802FE74, 0x51}, {0x0802FE84, 0x4F}, {0x0802FE8C, 0x50},
+        {0x0802FE94, 0x55}, {0x0802FEA4, 0x54}, {0x0802FEBC, 0x70}, {0x0802FEC4, 0x6C},
+        {0x0802FECE, 0x6D}, {0x0802FEE6, 0x69}, {0x0802FEEC, 0x64}, {0x0802FF40, 0x5B},
+        {0x0802FF50, 0x7A}, {0x0802FF58, 0x7B}, {0x0802FF68, 0x7D},
+        /* staff target (DoItemUse) */
+        {0x08028F94, 0x4B}, {0x08028F9C, 0x4E}, {0x08028FAC, 0x55}, {0x08028FBC, 0x50},
+        {0x08028FCC, 0x51}, {0x08028FD4, 0x52}, {0x08028FDC, 0x53}, {0x08029004, 0x54},
+        {0x08029014, 0x4F}, {0x0802901C, 0x7A}, {0x0802902C, 0x7B}, {0x08029040, 0x56},
+        /* staff animation (EfxCheckStaffType) */
+        {0x0807269C, 0x4B}, {0x080726A0, 0x51},
+        /* stat booster (ApplyStatBoostItem) */
+        {0x0802F8DC, 0x5D}, {0x0802F8E0, 0x5F}, {0x0802F8E4, 0x5B}, {0x0802F8E8, 0x60},
+        {0x0802F8EC, 0x5E}, {0x0802F8F0, 0x61}, {0x0802F8F4, 0x62}, {0x0802F8F8, 0x63},
+        {0x0802F8FC, 0x5C}, {0x0802F900, CC_ITEM_MAGIC_BOOSTER},
+    };
+    const u32 *handlers = GBA_GET(const u32 *, table);
+    u32 handler;
+    unsigned i;
+
+    if (itemId < 0 || itemId > 0xFE)
+        return 0;
+
+    handler = handlers[itemId] & ~1u;
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        if (cases[i].handler == handler)
+            return cases[i].item;
+    }
+    return 0;
+}
+
+static u32 CcRead32(const u8 *p)
+{
+    return (u32)p[0] | ((u32)p[1] << 8) | ((u32)p[2] << 16) | ((u32)p[3] << 24);
+}
+
+static u16 CcRead16(const u8 *p)
+{
+    return (u16)(p[0] | (p[1] << 8));
+}
+
+#define CC_MENU_DONE (MENU_ACT_SKIPCURSOR | MENU_ACT_END | MENU_ACT_SND6A | MENU_ACT_CLEAR)
+
+/* ---- Combat arts and Capture (0x08B4F629.. / 0x08B4BDB1) ---- */
+
+void CcResetAttackState(void)
+{
+    gCcCombatArt = CC_ART_NONE;
+    if (gActiveUnit)
+        gActiveUnit->state &= ~US_CC_CAPTURING;
+}
+
+static u8 CcStartAttack(struct MenuProc *menu, struct MenuItemProc *menuItem, u8 art)
+{
+    gCcCombatArt = art;
+    return UnitActionMenu_Attack(menu, menuItem);
+}
+
+u8 CcAttackCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)
+{
+    CcResetAttackState();
+    return CcStartAttack(menu, menuItem, CC_ART_NONE);
+}
+
+static u8 CcArtUsability(const struct MenuItemDef *def, int number, u8 skill)
+{
+    if ((gActiveUnit->state & US_HAS_MOVED) || !CcSkillTester(gActiveUnit, skill))
+        return MENU_NOTSHOWN;
+    return AttackCommandUsability(def, number) == MENU_ENABLED ? MENU_ENABLED : MENU_NOTSHOWN;
+}
+
+u8 CcLungeCommandUsability(const struct MenuItemDef *def, int number)
+{
+    return CcArtUsability(def, number, CC_SKILL_LUNGE);
+}
+
+u8 CcStunCommandUsability(const struct MenuItemDef *def, int number)
+{
+    return CcArtUsability(def, number, CC_SKILL_STUN);
+}
+
+u8 CcQuickRainCommandUsability(const struct MenuItemDef *def, int number)
+{
+    return CcArtUsability(def, number, CC_SKILL_QUICK_RAIN);
+}
+
+u8 CcLungeCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)
+{
+    CcResetAttackState();
+    return CcStartAttack(menu, menuItem, CC_ART_LUNGE);
+}
+
+u8 CcStunCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)
+{
+    CcResetAttackState();
+    return CcStartAttack(menu, menuItem, CC_ART_STUN);
+}
+
+u8 CcQuickRainCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)
+{
+    CcResetAttackState();
+    return CcStartAttack(menu, menuItem, CC_ART_QUICK_RAIN);
+}
+
+u8 CcCaptureCommandUsability(const struct MenuItemDef *def, int number)
+{
+    int i;
+
+    (void)def; (void)number;
+    gActiveUnit->state &= ~US_CC_CAPTURING;
+
+    if ((gActiveUnit->state & (US_HAS_MOVED | US_RESCUING | US_IN_BALLISTA)) || !CheckFlag(0x85))
+        return MENU_NOTSHOWN;
+
+    for (i = 0; i < UNIT_ITEM_COUNT && gActiveUnit->items[i]; i++) {
+        int item = gActiveUnit->items[i];
+
+        if (!CanUnitUseWeapon(gActiveUnit, item) || GetItemMinRange(item) != 1)
+            continue;
+        CcMakeTargetListForCapture(gActiveUnit);
+        if (GetSelectTargetCount() != 0)
+            return MENU_ENABLED;
+    }
+    return MENU_NOTSHOWN;
+}
+
+u8 CcCaptureCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)
+{
+    CcResetAttackState();
+    gActiveUnit->state |= US_CC_CAPTURING;
+    return CcStartAttack(menu, menuItem, CC_ART_NONE);
+}
+
+/* 0x08B4BFF0: a captor that downs its target carries it instead of killing it. */
+bool CcTryCapture(struct Unit *actor, struct Unit *target)
+{
+    if (!UNIT_IS_VALID(actor) || !(actor->state & US_CC_CAPTURING))
+        return false;
+
+    actor->state &= ~US_CC_CAPTURING;
+    if (!UNIT_IS_VALID(target) || actor->curHP <= 0 || target->curHP != 0)
+        return false;
+
+    UnitRescue(actor, target);
+    return true;
+}
+
+/* ---- Leyline (0x08B39DA9 / 0x08B39E05): trap type 6 runs an event once. ---- */
+u8 CcLeylineCommandUsability(const struct MenuItemDef *def, int number)
+{
+    struct Trap *trap;
+
+    (void)def; (void)number;
+    if (gActiveUnit->state & (US_RESCUED | US_HAS_MOVED))
+        return MENU_NOTSHOWN;
+    trap = GetTrapAt(gActiveUnit->xPos, gActiveUnit->yPos);
+    return trap && trap->type == 6 ? MENU_ENABLED : MENU_NOTSHOWN;
+}
+
+u8 CcLeylineCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)
+{
+    struct Trap *trap = GetTrapAt(gActiveUnit->xPos, gActiveUnit->yPos);
+
+    (void)menu; (void)menuItem;
+    if (trap) {
+        u32 event = GBA_GET(const u32 *, 0x0942F224u)[trap->extra];
+        CallEvent(GBA_GET(const u16 *, event), 0);
+        RemoveTrap(trap);
+    }
+    gActionData.unitActionType = UNIT_ACTION_WAIT;
+    return CC_MENU_DONE;
+}
+
+/* ---- Stairs (0x08B3D6F5 / 0x08B3D79D): paired location events, command 0x22. ---- */
+EWRAM_DATA static u16 sCcStairsTurn[0x100] = {0};
+
+static bool CcFindStairs(int x, int y, int *outX, int *outY)
+{
+    const u8 *list = GBA_GET(const u8 *,
+        GetChapterEventDataPointer(gPlaySt.chapterIndex)->locationBasedEvents);
+    const u8 *here, *entry;
+
+    if (!list)
+        return false;
+
+    for (here = list; CcRead16(here); here += 12) {
+        if (here[10] == 0x22 && here[8] == x && here[9] == y)
+            break;
+    }
+    if (!CcRead16(here))
+        return false;
+
+    for (entry = list; CcRead16(entry); entry += 12) {
+        if (entry[10] == 0x22 && entry[2] == here[2] && (entry[8] != x || entry[9] != y)) {
+            *outX = entry[8];
+            *outY = entry[9];
+            return true;
+        }
+    }
+    return false;
+}
+
+u8 CcStairsCommandUsability(const struct MenuItemDef *def, int number)
+{
+    int x, y, id;
+
+    (void)def; (void)number;
+    if (sCcStairsTurn[(u8)gActiveUnit->index] == CC_TURN_STAMP ||
+        (gActiveUnit->state & (US_RESCUING | US_HAS_MOVED)) ||
+        !CcFindStairs(gActionData.xMove, gActionData.yMove, &x, &y))
+        return MENU_NOTSHOWN;
+
+    for (id = 1; id < 0xC0; id++) {
+        struct Unit *unit = GetUnit(id);
+        if (UNIT_IS_VALID(unit) && !(unit->state & US_UNAVAILABLE) &&
+            unit->xPos == x && unit->yPos == y)
+            return MENU_DISABLED;
+    }
+    return MENU_ENABLED;
+}
+
+u8 CcStairsCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)
+{
+    int x, y;
+
+    if (menuItem->availability == MENU_DISABLED) {
+        MenuFrozenHelpBox(menu, 0x0EE1);
+        return MENU_ACT_SND6B;
+    }
+    if (!CcFindStairs(gActionData.xMove, gActionData.yMove, &x, &y))
+        return MENU_ACT_SND6B;
+
+    gActionData.xMove = x;
+    gActionData.yMove = y;
+    gActionData.unitActionType = UNIT_ACTION_WAIT;
+    gActiveUnit->xPos = x;
+    gActiveUnit->yPos = y;
+    sCcStairsTurn[(u8)gActiveUnit->index] = CC_TURN_STAMP;
+    CallEvent(GBA_GET(const u16 *, 0x08B3D910u), 0);
+    return CC_MENU_DONE;
+}
+
+/* ---- Promote (0x080F8665 / 0x080F8719) ---- */
+u8 CcPromoteCommandUsability(const struct MenuItemDef *def, int number)
+{
+    const u8 *branches;
+    const u8 *row;
+    u8 result = MENU_NOTSHOWN;
+    int classId;
+
+    (void)def; (void)number;
+    if (!gActiveUnit || !gActiveUnit->pClassData)
+        return MENU_NOTSHOWN;
+
+    classId = gActiveUnit->pClassData->number;
+    branches = GBA_GET(const u8 *, GBA_GET(const u32 *, 0x080CC7D0u)[0]);
+    if (!CcRead16(branches + 2 * classId))
+        return MENU_NOTSHOWN;
+
+    for (row = GBA_GET(const u8 *, 0x09B9E200u);
+         CcRead32(row) != 0xFFFFFFFFu || CcRead32(row + 4) != 0xFFFFFFFFu; row += 8) {
+        if (row[0] && row[0] != gActiveUnit->pCharacterData->number)
+            continue;
+        if (row[1] && row[1] != classId)
+            continue;
+        if (row[2] && row[2] > gActiveUnit->level)
+            continue;
+        if (row[3] != 0xFF && (gPlaySt.chapterIndex < row[3] || gPlaySt.chapterIndex > row[4]))
+            continue;
+        if (CcRead16(row + 6) && !CheckFlag(CcRead16(row + 6)))
+            continue;
+        result = (row[5] & 1) ? MENU_NOTSHOWN : MENU_ENABLED;
+    }
+    return result;
+}
+
+u8 CcPromoteCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)
+{
+    (void)menu; (void)menuItem;
+    /* The event's first ASMC sets the unit action. */
+    CallEvent(GBA_GET(const u16 *, 0x080F864Cu), 1);
+    return CC_MENU_DONE;
+}
+
+/* ---- Item menu entry 0x0505 (0x0815D7D5 / 0x0815D721 / 0x0815D609):
+ * 12-byte rows {item, char, class, hp%, u16 flag, u16 name, u32 event}. ---- */
+static const u8 *CcFindItemEvent(struct Unit *unit)
+{
+    int item = unit->items[gActionData.itemSlotIndex] & 0xFF;
+    const u8 *row = GBA_GET(const u8 *, 0x09F0B010u);
+
+    for (; CcRead32(row) || CcRead32(row + 4) || CcRead32(row + 8); row += 12) {
+        u16 flag = CcRead16(row + 4);
+
+        if (row[0] != item || (flag && !CheckFlag(flag)))
+            continue;
+        if (row[1] && row[1] != unit->pCharacterData->number)
+            continue;
+        if (row[2] && row[2] != unit->pClassData->number)
+            continue;
+        if (row[3]) {
+            int left = unit->curHP * 100;
+            int percent = 0;
+
+            do {
+                percent++;
+                left -= unit->maxHP;
+            } while (left > unit->maxHP);
+            if (percent - 1 > row[3])
+                continue;
+        }
+        return row;
+    }
+    return NULL;
+}
+
+u8 CcItemEventUsability(const struct MenuItemDef *def, int number)
+{
+    (void)def; (void)number;
+    return CcFindItemEvent(gActiveUnit) ? MENU_ENABLED : MENU_NOTSHOWN;
+}
+
+int CcItemEventDraw(struct MenuProc *menu, struct MenuItemProc *menuItem)
+{
+    const u8 *row = CcFindItemEvent(gActiveUnit);
+    int msg = row && CcRead16(row + 6) ? CcRead16(row + 6) : menuItem->def->nameMsgId;
+
+    Text_SetColor(&menuItem->text, menuItem->availability == MENU_DISABLED
+        ? TEXT_COLOR_SYSTEM_GRAY : menuItem->def->color);
+    Text_DrawString(&menuItem->text, GetStringFromIndex(msg));
+    PutText(&menuItem->text,
+        BG_GetMapBuffer(menu->frontBg) + TILEMAP_INDEX(menuItem->xTile, menuItem->yTile));
+    return 0;
+}
+
+u8 CcItemEventEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)
+{
+    const u8 *row = CcFindItemEvent(gActiveUnit);
+    int slot = gActionData.itemSlotIndex;
+
+    (void)menu; (void)menuItem;
+    if (!row)
+        return MENU_ACT_SND6B;
+
+    ClearBg0Bg1();
+    SetTextFont(NULL);
+    ResetTextFont();
+    CallEvent(GBA_GET(const u16 *, CcRead32(row + 8)), 1);
+    gActiveUnit->items[slot] = GetItemAfterUse(gActiveUnit->items[slot]);
+    UnitRemoveInvalidItems(gActiveUnit);
+    gActionData.unitActionType = UNIT_ACTION_TRADED;
+    EndAllMenus();
+    return CC_MENU_DONE | MENU_ACT_ENDFACE;
+}
+
+/* ---- AoE (0x0812BD81 / 0x0812BDA9). Spells are 16-byte rows at 0x0812C6F8:
+ * char, class, level, item, u16 flag, two ASM predicates (unused), HP cost,
+ * flags, min/max power, min/max range, template, index.
+ * Flags: 1 heal, 2 friendly fire, 4 flat power, 8 magic, 0x10 vs Res,
+ * 0x20 uses the item, 0x40 before moving only, 0x80 non-lethal.
+ * The shipped rows all require character 0xFF, so CC never shows the command. */
+#define CC_ADDR_AOE_SPELLS    0x0812C6F8u
+#define CC_ADDR_AOE_TEMPLATES 0x0812B800u
+#define CC_AOE_SPELL_COUNT    10
+
+EWRAM_DATA static u8 sCcAoeSpell = 0;
+EWRAM_DATA static s8 sCcAoeCursorX = 0;
+EWRAM_DATA static s8 sCcAoeCursorY = 0;
+
+static const u8 *CcAoeSpell(int index)
+{
+    return GBA_GET(const u8 *, CC_ADDR_AOE_SPELLS + 16 * index);
+}
+
+static bool CcAoeSpellUsable(const u8 *spell)
+{
+    int i;
+
+    if ((spell[9] & 0x40) && gActionData.moveCount)
+        return false;
+    if (spell[0] && spell[0] != gActiveUnit->pCharacterData->number)
+        return false;
+    if (spell[1] && spell[1] != gActiveUnit->pClassData->number)
+        return false;
+    if (spell[2] && spell[2] > gActiveUnit->level)
+        return false;
+    if (CcRead16(spell + 4) && !CheckFlag(CcRead16(spell + 4)))
+        return false;
+    if (spell[3]) {
+        for (i = 0; i < UNIT_ITEM_COUNT; i++) {
+            if ((gActiveUnit->items[i] & 0xFF) == spell[3])
+                break;
+        }
+        if (i == UNIT_ITEM_COUNT)
+            return false;
+    }
+    return !spell[8] || gActiveUnit->curHP > spell[8];
+}
+
+u8 CcAoeCommandUsability(const struct MenuItemDef *def, int number)
+{
+    int i;
+
+    (void)def; (void)number;
+    for (i = 0; i < CC_AOE_SPELL_COUNT; i++) {
+        if (CcAoeSpellUsable(CcAoeSpell(i)))
+            return MENU_ENABLED;
+    }
+    return MENU_NOTSHOWN;
+}
+
+/* Template: width, height, centre x, centre y, then width*height cells. */
+static bool CcAoeCovers(const u8 *spell, int cx, int cy, int x, int y)
+{
+    const u32 *templates = GBA_GET(const u32 *, CC_ADDR_AOE_TEMPLATES);
+    const u8 *shape = GBA_GET(const u8 *, templates[spell[14] * 4]);
+    int dx = x - cx + shape[2];
+    int dy = y - cy + shape[3];
+
+    return dx >= 0 && dy >= 0 && dx < shape[0] && dy < shape[1] && shape[4 + dy * shape[0] + dx];
+}
+
+static void CcAoeShowArea(const u8 *spell)
+{
+    int x, y;
+
+    BmMapFill(gBmMapMovement, -1);
+    for (y = 0; y < gBmMapSize.y; y++) {
+        for (x = 0; x < gBmMapSize.x; x++) {
+            if (CcAoeCovers(spell, sCcAoeCursorX, sCcAoeCursorY, x, y))
+                gBmMapMovement[y][x] = 1;
+        }
+    }
+    HideMoveRangeGraphics();
+    DisplayMoveRangeGraphics(3);
+}
+
+static void CcAoeExecute(const u8 *spell)
+{
+    int id, i;
+    bool heal = spell[9] & 1;
+
+    if (spell[8])
+        gActiveUnit->curHP -= spell[8];
+
+    if (spell[3] && (spell[9] & 0x20)) {
+        for (i = 0; i < UNIT_ITEM_COUNT; i++) {
+            if ((gActiveUnit->items[i] & 0xFF) == spell[3]) {
+                gActiveUnit->items[i] = GetItemAfterUse(gActiveUnit->items[i]);
+                UnitRemoveInvalidItems(gActiveUnit);
+                break;
+            }
+        }
+    }
+
+    for (id = 1; id < 0xC0; id++) {
+        struct Unit *target = GetUnit(id);
+        bool allied;
+        int power;
+
+        if (!UNIT_IS_VALID(target) || (target->state & (US_UNAVAILABLE | US_RESCUED | US_HIDDEN)) ||
+            !CcAoeCovers(spell, sCcAoeCursorX, sCcAoeCursorY, target->xPos, target->yPos))
+            continue;
+
+        /* Heals reach allies and damage reaches foes, unless flag 2 allows both. */
+        allied = AreUnitsAllied(gActiveUnit->index, target->index);
+        if (!(spell[9] & 2) && allied != heal)
+            continue;
+
+        power = spell[10] + ((spell[11] - spell[10]) * NextRN_100() + 50) / 100;
+        if (!(spell[9] & 4))
+            power += (spell[9] & 8) ? CcGetUnitMagicBase(gActiveUnit) : gActiveUnit->pow;
+
+        if (heal) {
+            int hp = target->curHP + power;
+            target->curHP = hp > target->maxHP ? target->maxHP : hp;
+            continue;
+        }
+
+        if (!(spell[9] & 4)) {
+            power -= (spell[9] & 0x10) ? target->res : target->def;
+            if (power < 1)
+                power = 1;
+        }
+
+        if (target->curHP > power) {
+            target->curHP -= power;
+        } else if (spell[9] & 0x80) {
+            target->curHP = 1;
+        } else {
+            target->curHP = 0;
+            UnitKill(target);
+        }
+    }
+
+    gActionData.unitActionType = UNIT_ACTION_WAIT;
+    RefreshEntityBmMaps();
+    RenderBmMap();
+    RefreshUnitSprites();
+}
+
+static void CcAoeSelect_Init(ProcPtr proc)
+{
+    const u8 *spell = CcAoeSpell(sCcAoeSpell);
+
+    (void)proc;
+    BmMapFill(gBmMapRange, 0);
+    MapAddInRange(gActiveUnit->xPos, gActiveUnit->yPos, spell[13], 1);
+    MapAddInRange(gActiveUnit->xPos, gActiveUnit->yPos, spell[12] - 1, -1);
+    sCcAoeCursorX = gActiveUnit->xPos;
+    sCcAoeCursorY = gActiveUnit->yPos;
+    CcAoeShowArea(spell);
+}
+
+static void CcAoeSelect_Loop(ProcPtr proc)
+{
+    const u8 *spell = CcAoeSpell(sCcAoeSpell);
+
+    HandlePlayerCursorMovement();
+
+    if (sCcAoeCursorX != gBmSt.playerCursor.x || sCcAoeCursorY != gBmSt.playerCursor.y) {
+        sCcAoeCursorX = gBmSt.playerCursor.x;
+        sCcAoeCursorY = gBmSt.playerCursor.y;
+        CcAoeShowArea(spell);
+    }
+
+    if (gKeyStatusPtr->newKeys & A_BUTTON) {
+        if (gBmMapRange[sCcAoeCursorY][sCcAoeCursorX]) {
+            HideMoveRangeGraphics();
+            PlaySoundEffect(SONG_SE_SYS_WINDOW_SELECT1);
+            CcAoeExecute(spell);
+            Proc_Break(proc);
+            return;
+        }
+        PlaySoundEffect(SONG_6C);
+    }
+
+    if (gKeyStatusPtr->newKeys & B_BUTTON) {
+        HideMoveRangeGraphics();
+        PlaySoundEffect(SONG_SE_SYS_WINDOW_CANSEL1);
+        SetCursorMapPosition(gActiveUnit->xPos, gActiveUnit->yPos);
+        Proc_Start(gProcScr_BackToUnitMenu, PROC_TREE_3);
+        Proc_Break(proc);
+        return;
+    }
+
+    PutMapCursor(gBmSt.playerCursorDisplay.x, gBmSt.playerCursorDisplay.y, 1);
+}
+
+static struct ProcCmd CONST_DATA sProcScr_CcAoeSelect[] = {
+    PROC_CALL(LockGame),
+    PROC_CALL(CcAoeSelect_Init),
+    PROC_SLEEP(1),
+    PROC_REPEAT(CcAoeSelect_Loop),
+    PROC_CALL(UnlockGame),
+    PROC_END,
+};
+
+static u8 CcAoeSpellUsability(const struct MenuItemDef *def, int number)
+{
+    (void)def;
+    return CcAoeSpellUsable(CcAoeSpell(number)) ? MENU_ENABLED : MENU_NOTSHOWN;
+}
+
+static u8 CcAoeSpellSelected(struct MenuProc *menu, struct MenuItemProc *menuItem)
+{
+    (void)menu;
+    sCcAoeSpell = menuItem->itemNumber;
+    ClearBg0Bg1();
+    Proc_Start(sProcScr_CcAoeSelect, PROC_TREE_3);
+    return CC_MENU_DONE;
+}
+
+#define CC_AOE_ITEM(i) \
+    {"", 0x0F8D + (i), 0x0F8A, 0, 0x4E, CcAoeSpellUsability, 0, CcAoeSpellSelected, 0, 0, 0}
+
+static CONST_DATA struct MenuItemDef sCcAoeMenuItems[] = {
+    CC_AOE_ITEM(0), CC_AOE_ITEM(1), CC_AOE_ITEM(2), CC_AOE_ITEM(3), CC_AOE_ITEM(4),
+    CC_AOE_ITEM(5), CC_AOE_ITEM(6), CC_AOE_ITEM(7), CC_AOE_ITEM(8), CC_AOE_ITEM(9),
+    MenuItemsEnd
+};
+
+static CONST_DATA struct MenuDef sCcAoeMenuDef = {
+    {1, 3, 8, 0}, 0, sCcAoeMenuItems, 0, 0, 0, MenuCancelSelect, MenuAutoHelpBoxSelect, MenuStdHelpBox
+};
+
+u8 CcAoeCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)
+{
+    (void)menu; (void)menuItem;
+    StartOrphanMenu(&sCcAoeMenuDef);
+    return MENU_ACT_SKIPCURSOR | MENU_ACT_END | MENU_ACT_SND6A;
+}
+
 #endif /* FE8_GAME_CERULEAN */

@@ -1,4 +1,7 @@
 #include "global.h"
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+#endif
 
 #include "constants/classes.h"
 #include "constants/items.h"
@@ -701,7 +704,14 @@ int ApplyStatBoostItem(struct Unit* unit, int itemIdx) {
     UnitCheckStatCaps(unit);
     UnitUpdateUsedItem(unit, itemIdx);
 
+#ifdef FE8_GAME_CERULEAN
+    switch (CcDispatchItem(CC_ADDR_STAT_BOOSTER_DISPATCH, GetItemIndex(item))) {
+        case CC_ITEM_MAGIC_BOOSTER:
+            messageId = MSG_014;
+            break;
+#else
     switch (GetItemIndex(item)) {
+#endif
         case ITEM_BOOSTER_SKL:
             messageId = MSG_015;
             break;
@@ -727,7 +737,11 @@ int ApplyStatBoostItem(struct Unit* unit, int itemIdx) {
             messageId = MSG_01B;
             break;
         case ITEM_BOOSTER_POW:
+#ifdef FE8_GAME_CERULEAN
+            messageId = MSG_013;
+#else
             messageId = UnitHasMagicRank(unit) ? MSG_014 : MSG_013;
+#endif
             break;
     }
 
@@ -947,7 +961,11 @@ void ActionStaffDoorChestUseItem(ProcPtr proc) {
 
     gBattleActor.hasItemEffectTarget = 0;
 
+#ifdef FE8_GAME_CERULEAN
+    switch (CcDispatchItem(CC_ADDR_ITEM_EFFECT_DISPATCH, itemId)) {
+#else
     switch (itemId) {
+#endif
         case ITEM_STAFF_HEAL:
         case ITEM_STAFF_MEND:
         case ITEM_STAFF_RECOVER:

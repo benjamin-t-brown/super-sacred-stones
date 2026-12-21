@@ -1,5 +1,8 @@
 
 #include "global.h"
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+#endif
 
 #include "m4a.h"
 #include "soundwrapper.h"
@@ -92,45 +95,56 @@ PROC_LABEL(100),
 
 // clang-format on
 
+#ifdef FE8_GAME_CERULEAN
+#define CC_STAFF(vanilla, cc) cc
+#else
+#define CC_STAFF(vanilla, cc) vanilla
+#endif
+
 s8 CanUnitUseItem(struct Unit* unit, int item)
 {
     if ((GetItemAttributes(item) & IA_STAFF) && !CanUnitUseStaff(unit, item))
         return FALSE;
 
+#ifdef FE8_GAME_CERULEAN
+    CcSetStaffItem(item);
+    switch (CcDispatchItem(CC_ADDR_ITEM_USABILITY_DISPATCH, GetItemIndex(item)))
+#else
     switch (GetItemIndex(item))
+#endif
     {
 
     case ITEM_STAFF_HEAL:
     case ITEM_STAFF_MEND:
     case ITEM_STAFF_RECOVER:
-        return HasSelectTarget(unit, MakeTargetListForAdjacentHeal);
+        return HasSelectTarget(unit, CC_STAFF(MakeTargetListForAdjacentHeal, CcMakeStaffHealList));
 
     case ITEM_STAFF_PHYSIC:
-        return HasSelectTarget(unit, MakeTargetListForRangedHeal);
+        return HasSelectTarget(unit, CC_STAFF(MakeTargetListForRangedHeal, CcMakeStaffHealList));
 
     case ITEM_STAFF_FORTIFY:
-        return HasSelectTarget(unit, MakeTargetListForRangedHeal);
+        return HasSelectTarget(unit, CC_STAFF(MakeTargetListForRangedHeal, CcMakeStaffHealList));
 
     case ITEM_STAFF_RESTORE:
-        return HasSelectTarget(unit, MakeTargetListForRestore);
+        return HasSelectTarget(unit, CC_STAFF(MakeTargetListForRestore, CcMakeStaffRestoreList));
 
     case ITEM_STAFF_RESCUE:
-        return HasSelectTarget(unit, MakeTargetListForRescueStaff);
+        return HasSelectTarget(unit, CC_STAFF(MakeTargetListForRescueStaff, CcMakeStaffRescueList));
 
     case ITEM_STAFF_BARRIER:
         return HasSelectTarget(unit, MakeTargetListForBarrier);
 
     case ITEM_STAFF_SILENCE:
-        return HasSelectTarget(unit, MakeTargetListForSilence);
+        return HasSelectTarget(unit, CC_STAFF(MakeTargetListForSilence, CcMakeStaffSilenceList));
 
     case ITEM_STAFF_SLEEP:
-        return HasSelectTarget(unit, MakeTargetListForSleep);
+        return HasSelectTarget(unit, CC_STAFF(MakeTargetListForSleep, CcMakeStaffSleepList));
 
     case ITEM_STAFF_BERSERK:
-        return HasSelectTarget(unit, MakeTargetListForBerserk);
+        return HasSelectTarget(unit, CC_STAFF(MakeTargetListForBerserk, CcMakeStaffBerserkList));
 
     case ITEM_STAFF_WARP:
-        return HasSelectTarget(unit, MakeTargetListForWarp);
+        return HasSelectTarget(unit, CC_STAFF(MakeTargetListForWarp, CcMakeStaffWarpList));
 
     case ITEM_STAFF_REPAIR:
         return HasSelectTarget(unit, MakeTargetListForHammerne);
@@ -294,37 +308,42 @@ void DoItemUse(struct Unit* unit, int item)
     ClearBg0Bg1();
     EndFaceById(0);
 
+#ifdef FE8_GAME_CERULEAN
+    CcSetStaffItem(item);
+    switch (CcDispatchItem(CC_ADDR_STAFF_TARGET_DISPATCH, GetItemIndex(item)))
+#else
     switch (GetItemIndex(item))
+#endif
     {
 
     case ITEM_STAFF_HEAL:
     case ITEM_STAFF_MEND:
     case ITEM_STAFF_RECOVER:
-        DoUseHealStaff(unit, MakeTargetListForAdjacentHeal);
+        DoUseHealStaff(unit, CC_STAFF(MakeTargetListForAdjacentHeal, CcMakeStaffHealList));
         break;
 
     case ITEM_STAFF_PHYSIC:
-        DoUseHealStaff(unit, MakeTargetListForRangedHeal);
+        DoUseHealStaff(unit, CC_STAFF(MakeTargetListForRangedHeal, CcMakeStaffHealList));
         break;
 
     case ITEM_STAFF_RESCUE:
-        DoUseRescueStaff(unit, MakeTargetListForRescueStaff);
+        DoUseRescueStaff(unit, CC_STAFF(MakeTargetListForRescueStaff, CcMakeStaffRescueList));
         break;
 
     case ITEM_STAFF_RESTORE:
-        DoUseRestoreStaff(unit, MakeTargetListForRestore);
+        DoUseRestoreStaff(unit, CC_STAFF(MakeTargetListForRestore, CcMakeStaffRestoreList));
         break;
 
     case ITEM_STAFF_SILENCE:
-        DoUseAttackStaff(unit, MakeTargetListForSilence);
+        DoUseAttackStaff(unit, CC_STAFF(MakeTargetListForSilence, CcMakeStaffSilenceList));
         break;
 
     case ITEM_STAFF_SLEEP:
-        DoUseAttackStaff(unit, MakeTargetListForSleep);
+        DoUseAttackStaff(unit, CC_STAFF(MakeTargetListForSleep, CcMakeStaffSleepList));
         break;
 
     case ITEM_STAFF_BERSERK:
-        DoUseAttackStaff(unit, MakeTargetListForBerserk);
+        DoUseAttackStaff(unit, CC_STAFF(MakeTargetListForBerserk, CcMakeStaffBerserkList));
         break;
 
     case ITEM_STAFF_BARRIER:

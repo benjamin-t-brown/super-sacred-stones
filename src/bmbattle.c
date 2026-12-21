@@ -865,18 +865,6 @@ void BattleGetBattleUnitOrder(struct BattleUnit** outAttacker, struct BattleUnit
 }
 
 s8 BattleGetFollowUpOrder(struct BattleUnit** outAttacker, struct BattleUnit** outDefender) {
-#ifdef FE8_GAME_CERULEAN
-    if (CcHasQuickRainActive(&gBattleActor)) {
-        *outAttacker = &gBattleActor;
-        *outDefender = &gBattleTarget;
-        return TRUE;
-    }
-    if (CcHasQuickRainActive(&gBattleTarget)) {
-        *outAttacker = &gBattleTarget;
-        *outDefender = &gBattleActor;
-        return TRUE;
-    }
-#endif
     if (gBattleTarget.battleSpeed > 250)
         return FALSE;
 
@@ -1232,6 +1220,11 @@ void BattleGenerateHitEffects(struct BattleUnit* attacker, struct BattleUnit* de
             if (gBattleStats.damage > defender->unit.curHP)
                 gBattleStats.damage = defender->unit.curHP;
 
+#ifdef FE8_GAME_CERULEAN
+            /* 0x08B5214C: a Stun attack is never lethal. */
+            if (gCcCombatArt == CC_ART_STUN && prevHp > 0 && gBattleStats.damage >= prevHp)
+                gBattleStats.damage = prevHp - 1;
+#endif
             defender->unit.curHP -= gBattleStats.damage;
 
             if (defender->unit.curHP < 0)

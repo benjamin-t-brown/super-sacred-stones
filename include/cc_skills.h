@@ -23,6 +23,7 @@
 #define CC_SKILL_PASS              0x02
 #define CC_SKILL_CANTO_PLUS        0x03
 #define CC_SKILL_CANTO             0x0B
+#define CC_SKILL_STUN              0x08
 #define CC_SKILL_MIRACLE           0x25 /* Survive lethal hit with 1 HP if HP > 1 */
 #define CC_SKILL_SWARP             0x27 /* Swap spots with an ally in Mag/2 range (text 0x0E47) */
 #define CC_SKILL_INNER_POWER       0x28 /* +50 Hit/Crit for 3 turns and full heal (text 0x0E48) */
@@ -72,7 +73,6 @@ void CcApplyBattleStatModifiers(struct BattleUnit *unit, struct BattleUnit *oppo
 void CcApplyWeaponTriangleSkills(struct BattleUnit *attacker, struct BattleUnit *defender);
 void CcApplyCanCounterSkills(struct BattleUnit *attacker, struct BattleUnit *defender);
 void CcApplyMiracle(struct BattleUnit *defender, int prevHp);
-bool CcHasQuickRainActive(struct BattleUnit *bu);
 void CcApplyPostCombatSkills(struct Unit *actor, struct Unit *target);
 void CcOnTurnStart(int faction);
 void CcGetUnitRangeBonus(struct Unit *unit, int item, int *minRange, int *maxRange);
@@ -85,6 +85,53 @@ int CcGetLeadershipStars(struct Unit *unit); /* 0xFF if the unit has none */
 int CcGetTalkPartner(struct Unit *unit);     /* character id, 0 if none */
 
 #define CC_ICON_LEADERSHIP_STAR 0xCA
+
+/* Combat art of the pending attack (ROM byte 0x0203F101). */
+enum { CC_ART_NONE = 0, CC_ART_LUNGE = 3, CC_ART_STUN = 4, CC_ART_QUICK_RAIN = 5 };
+extern u8 gCcCombatArt;
+
+/* Repointed item/staff dispatch tables: handler pointers indexed by item id. */
+#define CC_ADDR_ITEM_USABILITY_DISPATCH 0x098231D0u
+#define CC_ADDR_ITEM_EFFECT_DISPATCH    0x098235D0u
+#define CC_ADDR_STAT_BOOSTER_DISPATCH   0x098239D0u
+#define CC_ADDR_STAFF_TARGET_DISPATCH   0x099C7920u
+#define CC_ADDR_STAFF_ANIM_DISPATCH     0x099D66BCu
+#define CC_ITEM_MAGIC_BOOSTER           0xBF
+int CcDispatchItem(u32 table, int itemId);
+
+/* Item-range driven staff target lists (ROM 0x08B3E849..0x08B3E8A9). */
+void CcSetStaffItem(int item);
+void CcMakeStaffHealList(struct Unit *unit);
+void CcMakeStaffRestoreList(struct Unit *unit);
+void CcMakeStaffRescueList(struct Unit *unit);
+void CcMakeStaffSilenceList(struct Unit *unit);
+void CcMakeStaffSleepList(struct Unit *unit);
+void CcMakeStaffBerserkList(struct Unit *unit);
+void CcMakeStaffWarpList(struct Unit *unit);
+void CcMakeTargetListForCapture(struct Unit *unit);
+
+bool CcTryCapture(struct Unit *actor, struct Unit *target);
+void CcResetAttackState(void);
+u8 CcAttackCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
+u8 CcLungeCommandUsability(const struct MenuItemDef *def, int number);
+u8 CcLungeCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
+u8 CcStunCommandUsability(const struct MenuItemDef *def, int number);
+u8 CcStunCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
+u8 CcQuickRainCommandUsability(const struct MenuItemDef *def, int number);
+u8 CcQuickRainCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
+u8 CcCaptureCommandUsability(const struct MenuItemDef *def, int number);
+u8 CcCaptureCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
+u8 CcLeylineCommandUsability(const struct MenuItemDef *def, int number);
+u8 CcLeylineCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
+u8 CcStairsCommandUsability(const struct MenuItemDef *def, int number);
+u8 CcStairsCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
+u8 CcPromoteCommandUsability(const struct MenuItemDef *def, int number);
+u8 CcPromoteCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
+u8 CcAoeCommandUsability(const struct MenuItemDef *def, int number);
+u8 CcAoeCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
+u8 CcItemEventUsability(const struct MenuItemDef *def, int number);
+int CcItemEventDraw(struct MenuProc *menu, struct MenuItemProc *menuItem);
+u8 CcItemEventEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
 
 bool CcUnitHasCantoPlus(struct Unit *unit);
 bool CcUnitHasCanto(struct Unit *unit);

@@ -104,6 +104,9 @@ CONST_DATA struct MenuItemDef gItemSubMenuItems[] = {
     {"装備", MSG_ID(0x697), MSG_ID(0x6DA), 4, 0x35, ItemSubMenu_IsEquipAvailable, 0, ItemSubMenu_EquipItem, 0, 0, 0}, // Equip >
     {"交換", MSG_ID(0x698), MSG_ID(0x6D4), 4, 0x36, ItemSubMenu_IsTradeAvailable, 0, ItemSubMenu_TradeItem, 0, 0, 0}, // Trade >
     {"捨てる", MSG_ID(0x699), MSG_ID(0x6DC), 4, 0x37, ItemSubMenu_IsDiscardAvailable, 0, ItemSubMenu_DiscardItem, 0, 0, 0}, // Discard >
+#ifdef FE8_GAME_CERULEAN
+    {"", MSG_ID(0x0505), 0, 2, 0x38, CcItemEventUsability, CcItemEventDraw, CcItemEventEffect, 0, 0, 0}, // ROM item event
+#endif
     MenuItemsEnd
 };
 
@@ -149,10 +152,25 @@ CONST_DATA struct MenuItemDef gWeaponSelectMenuItems[] = {
     MenuItemsEnd
 };
 
+#ifdef FE8_GAME_CERULEAN
+#define CC_ATTACK_EFFECT CcAttackCommandEffect
+#define CC_ART_ENTRY(label, name, usable, effect) \
+    {label, MSG_ID(name), MSG_ID(name + 1), 2, 0x4E, usable, 0, effect, 0, \
+     DisplayUnitStandingAttackRange, HideMoveRangeGraphicsWrapper}
+#else
+#define CC_ATTACK_EFFECT UnitActionMenu_Attack
+#endif
+
 CONST_DATA struct MenuItemDef gUnitActionMenuItems[] = {
     {"　制圧", MSG_ID(0x67A), MSG_ID(0x6CC), 0, 0x4E, UnitActionMenu_CanSeize, 0, UnitActionMenu_Seize, 0, 0, 0}, // Seize
-    {"　攻撃", MSG_ID(0x67B), MSG_ID(0x6C0), 0, 0x4F, AttackCommandUsability, 0, UnitActionMenu_Attack, 0, DisplayUnitStandingAttackRange, HideMoveRangeGraphicsWrapper}, // Attack >
-    {"　攻撃", MSG_ID(0x67B), MSG_ID(0x6C0), 0, 0x50, AttackBallistaCommandUsability, 0, UnitActionMenu_Attack, 0, DisplayUnitStandingAttackRange, HideMoveRangeGraphicsWrapper}, // Attack w/Ballista >
+    {"　攻撃", MSG_ID(0x67B), MSG_ID(0x6C0), 0, 0x4F, AttackCommandUsability, 0, CC_ATTACK_EFFECT, 0, DisplayUnitStandingAttackRange, HideMoveRangeGraphicsWrapper}, // Attack >
+    {"　攻撃", MSG_ID(0x67B), MSG_ID(0x6C0), 0, 0x50, AttackBallistaCommandUsability, 0, CC_ATTACK_EFFECT, 0, DisplayUnitStandingAttackRange, HideMoveRangeGraphicsWrapper}, // Attack w/Ballista >
+#ifdef FE8_GAME_CERULEAN
+    CC_ART_ENTRY("Lunge", 0x0E0B, CcLungeCommandUsability, CcLungeCommandEffect),
+    CC_ART_ENTRY("Stun", 0x0E0D, CcStunCommandUsability, CcStunCommandEffect),
+    CC_ART_ENTRY("Quick Rain", 0x0E0F, CcQuickRainCommandUsability, CcQuickRainCommandEffect),
+    CC_ART_ENTRY("Capture", 0x0EDA, CcCaptureCommandUsability, CcCaptureCommandEffect),
+#endif
     {"　杖", MSG_ID(0x67C), MSG_ID(0x6C1), 0, 0x51, StaffCommandUsability, 0, StaffCommandEffect, 0, StaffCommandRange, HideMoveRangeGraphicsWrapper2}, // Staff
     {"　乗る", MSG_ID(0x691), MSG_ID(0x6D6), 4, 0x52, RideCommandUsability, 0, RideCommandEffect, 0, 0, 0}, // Ride (Ballista) >
     {"　降りる", MSG_ID(0x692), MSG_ID(0x6D7), 4, 0x53, ExitCommandUsability, 0, ExitCommandEffect, 0, 0, 0}, // Exit (Ballista) >
@@ -189,6 +207,10 @@ CONST_DATA struct MenuItemDef gUnitActionMenuItems[] = {
     {"Escape", MSG_ID(0x0F06), MSG_ID(0x0F07), 2, 0x4E, CcEscapeCommandUsability, 0, CcEscapeCommandEffect, 0, 0, 0}, // Escape
     {"Arrive", MSG_ID(0x0F08), MSG_ID(0x0F09), 2, 0x4E, CcArriveCommandUsability, 0, CcArriveCommandEffect, 0, 0, 0}, // Arrive
     {"Special", MSG_ID(0x0F74), MSG_ID(0x0F75), 2, 0x4E, CcSpecialCommandUsability, CcSpecialCommandDraw, CcSpecialCommandEffect, 0, 0, 0}, // Special
+    {"Leyline", MSG_ID(0x0E11), MSG_ID(0x0E12), 4, 0x4E, CcLeylineCommandUsability, 0, CcLeylineCommandEffect, 0, 0, 0}, // Leyline
+    {"Stairs", MSG_ID(0x0EDF), MSG_ID(0x0EE0), 4, 0x4E, CcStairsCommandUsability, 0, CcStairsCommandEffect, 0, 0, 0}, // Stairs
+    {"Promote", MSG_ID(0x0FB6), MSG_ID(0x0FB7), 3, 0x4E, CcPromoteCommandUsability, 0, CcPromoteCommandEffect, 0, 0, 0}, // Promote
+    {"AoE", MSG_ID(0x0F89), MSG_ID(0x0F8A), 0, 0x4E, CcAoeCommandUsability, 0, CcAoeCommandEffect, 0, 0, 0}, // AoE
 #endif
     {"　待機", MSG_ID(0x695), MSG_ID(0x6BF), 0, 0x6B, MenuAlwaysEnabled, 0, EffectWait, 0, 0, 0}, // Wait > 
     MenuItemsEnd

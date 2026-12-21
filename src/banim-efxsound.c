@@ -1,4 +1,7 @@
 #include "global.h"
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+#endif
 #include "proc.h"
 #include "anime.h"
 #include "ekrbattle.h"
@@ -855,7 +858,11 @@ int EfxCheckStaffType(int weapon)
     if (!weapon)
         return 0;
 
+#ifdef FE8_GAME_CERULEAN
+    switch (CcDispatchItem(CC_ADDR_STAFF_ANIM_DISPATCH, GetItemIndex(weapon))) {
+#else
     switch (GetItemIndex(weapon)) {
+#endif
     case ITEM_STAFF_HEAL:
     case ITEM_STAFF_MEND:
     case ITEM_STAFF_RECOVER:

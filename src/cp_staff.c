@@ -27,6 +27,22 @@ void AiStaffSleepBerserk(int itemIdx, s8 (*isEnemy)(struct Unit* unit));
 void AiStaffBarrier(int itemIdx, s8 (*isEnemy)(struct Unit* unit));
 
 const struct AiStaffLutEntry sAiStaffFuncLut[] = {
+#ifdef FE8_GAME_CERULEAN
+    /* The repointed ROM table at 0x09B2A970. */
+    { ITEM_STAFF_HEAL, AiStaffHealMendRecover },
+    { ITEM_STAFF_MEND, AiStaffHealMendRecover },
+    { ITEM_STAFF_RECOVER, AiStaffHealMendRecover },
+    { ITEM_STAFF_PHYSIC, AiStaffPhysicRescue },
+    { 0x57, AiStaffPhysicRescue },
+    { ITEM_STAFF_WARP, AiStaffWarp },
+    { ITEM_STAFF_RESCUE, AiStaffPhysicRescue },
+    { ITEM_STAFF_RESTORE, AiStaffPhysicRescue },
+    { ITEM_STAFF_SILENCE, AiStaffSilence },
+    { ITEM_STAFF_SLEEP, AiStaffSleepBerserk },
+    { ITEM_STAFF_BERSERK, AiStaffSleepBerserk },
+    { ITEM_STAFF_BARRIER, AiStaffBarrier },
+    { 0xF3, AiStaffPhysicRescue },
+#else
     { ITEM_STAFF_HEAL,    AiStaffHealMendRecover },
     { ITEM_STAFF_MEND,    AiStaffHealMendRecover },
     { ITEM_STAFF_RECOVER, AiStaffHealMendRecover },
@@ -39,6 +55,7 @@ const struct AiStaffLutEntry sAiStaffFuncLut[] = {
     { ITEM_STAFF_SLEEP,   AiStaffSleepBerserk },
     { ITEM_STAFF_BERSERK, AiStaffSleepBerserk },
     { ITEM_STAFF_BARRIER, AiStaffBarrier },
+#endif
     { 0x0, 0x0 },
 };
 
