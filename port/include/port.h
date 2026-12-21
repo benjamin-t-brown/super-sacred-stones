@@ -139,6 +139,9 @@ void Port_MapBattleSetEnabled(int enabled);
 struct PortS2Forecast;
 bool Port_MapBattleCard(struct PortS2Forecast* card, unsigned char* windowColor);
 bool Port_MapBattleDraw(uint32_t* frame, int pitch, int origin);
+void Port_UnitPanelDrawHorizontalBar(uint32_t* px, int width, int height, int windowColor, bool isTop);
+int Port_WideSideLevel(void);
+int Port_WideSideColor(void);
 
 // One GBA frame: VBlank IRQ, scanline render with HBlank/VCount IRQs,
 // present, input, pacing. Called from the game's Halt/VBlankIntrWait.

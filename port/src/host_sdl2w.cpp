@@ -218,6 +218,9 @@ uint64_t sSyncLogNs, sSyncLogFrames;
 SDL_Texture* sMask;
 SDL_Texture* sEffectTarget;
 int sMaskW, sMaskH, sMaskFilter;
+SDL_Texture* sTopBevelTex;
+SDL_Texture* sBotBevelTex;
+int sBevelW, sBevelH, sBevelColor = -1;
 
 // ---- audio ----------------------------------------------------------------
 // Port_HostQueueAudio resamples each frame's 48 kHz stereo sound to the mixer's
@@ -842,6 +845,58 @@ void EndEffect(SDL_Texture* target, const SDL_FRect* dst)
     SDL_RenderCopyF(sRenderer, target, nullptr, dst);
 }
 
+void DrawLetterboxBevels(const SDL_FRect& dst)
+{
+#ifdef FE8_TEST_HARNESS
+    if (Harness_Active())
+        return;
+#endif
+    if (dst.y <= 0.5f || sConfig.widescreen == PORT_WIDE_OFF || sFrameW <= 0)
+        return;
+    const int level = Port_WideSideLevel();
+    if (level <= 0)
+        return;
+    const float scale = dst.h / (float)GBA_SCREEN_HEIGHT;
+    if (scale <= 0.0f)
+        return;
+    const int barH = (int)std::ceil(dst.y / scale);
+    const int barW = sFrameW;
+    const int color = Port_WideSideColor();
+    if (!sTopBevelTex || !sBotBevelTex || sBevelW != barW || sBevelH != barH || sBevelColor != color) {
+        if (sTopBevelTex)
+            SDL_DestroyTexture(sTopBevelTex);
+        if (sBotBevelTex)
+            SDL_DestroyTexture(sBotBevelTex);
+        sTopBevelTex = SDL_CreateTexture(sRenderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, barW, barH);
+        sBotBevelTex = SDL_CreateTexture(sRenderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, barW, barH);
+        if (sTopBevelTex && sBotBevelTex) {
+            std::vector<uint32_t> px((size_t)barW * barH);
+            Port_UnitPanelDrawHorizontalBar(px.data(), barW, barH, color, true);
+            SDL_UpdateTexture(sTopBevelTex, nullptr, px.data(), barW * 4);
+            SDL_SetTextureScaleMode(sTopBevelTex, SDL_ScaleModeNearest);
+            SDL_SetTextureBlendMode(sTopBevelTex, SDL_BLENDMODE_NONE);
+
+            Port_UnitPanelDrawHorizontalBar(px.data(), barW, barH, color, false);
+            SDL_UpdateTexture(sBotBevelTex, nullptr, px.data(), barW * 4);
+            SDL_SetTextureScaleMode(sBotBevelTex, SDL_ScaleModeNearest);
+            SDL_SetTextureBlendMode(sBotBevelTex, SDL_BLENDMODE_NONE);
+            sBevelW = barW;
+            sBevelH = barH;
+            sBevelColor = color;
+        }
+    }
+    if (!sTopBevelTex || !sBotBevelTex)
+        return;
+    const Uint8 mod = (Uint8)level;
+    SDL_SetTextureColorMod(sTopBevelTex, mod, mod, mod);
+    SDL_SetTextureColorMod(sBotBevelTex, mod, mod, mod);
+    const float hPx = barH * scale;
+    const SDL_FRect topDst = { dst.x, dst.y - hPx, dst.w, hPx };
+    const SDL_FRect botDst = { dst.x, dst.y + dst.h, dst.w, hPx };
+    SDL_RenderCopyF(sRenderer, sTopBevelTex, nullptr, &topDst);
+    SDL_RenderCopyF(sRenderer, sBotBevelTex, nullptr, &botDst);
+}
+
 // Game screen (+ effect). The caller presents. `blend` < 1 mixes in the
 // previous game frame (frame blending).
 void DrawScene(float blend, bool touchPad = true)
@@ -856,6 +911,7 @@ void DrawScene(float blend, bool touchPad = true)
 #endif
     SDL_SetRenderDrawColor(sRenderer, 0, 0, 0, 255);
     SDL_RenderClear(sRenderer);
+    DrawLetterboxBevels(dst);
     SDL_FRect game;
     SDL_Texture* effect = BeginEffect(&dst, &game);
     SDL_Texture* picture = gpu::Target();
@@ -2694,6 +2750,14 @@ void Port_HostShutdown(void)
     if (sMenuReady) {
         PortMenu_Shutdown();
         sMenuReady = false;
+    }
+    if (sTopBevelTex) {
+        SDL_DestroyTexture(sTopBevelTex);
+        sTopBevelTex = nullptr;
+    }
+    if (sBotBevelTex) {
+        SDL_DestroyTexture(sBotBevelTex);
+        sBotBevelTex = nullptr;
     }
     for (SDL_Texture*& t : sThumbs) {
         if (t)
