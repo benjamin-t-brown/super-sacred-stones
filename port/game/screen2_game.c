@@ -320,7 +320,8 @@ static struct Unit *CollectDetails(struct PortS2State *s, struct SnapshotText *t
         }
     } else if (x >= 0 && x < gBmMapSize.x && y >= 0 && y < gBmMapSize.y) {
         const int id = gBmMapUnit[y][x];
-        const bool8 acting = !id && Proc_Find(gProcScr_PlayerPhase) && !IdlePlayerPhase();
+        const bool8 acting = !id && Proc_Find(gProcScr_PlayerPhase) && !IdlePlayerPhase() &&
+            gActiveUnit && (gActiveUnit->state & US_HIDDEN);
         unit = id ? GetUnit(id) : acting ? gActiveUnit : NULL;
 
         if (unit && SidebarUnitVisible(unit, acting))
