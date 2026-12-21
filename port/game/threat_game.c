@@ -16,6 +16,9 @@
 #include "uimenu.h"
 #include "bmtrade.h"
 #include "bksel.h"
+#include "cgtext.h"
+#include "helpbox.h"
+#include "popup.h"
 #include "uiconfig.h"
 #include "statscreen.h"
 #include "constants/items.h"
@@ -265,6 +268,10 @@ int Port_SupportHeartGameCamera(int *camX, int *camY, int *mapW, int *mapH, int 
 }
 
 extern struct ProcCmd CONST_DATA ProcScr_GameOverScreen[];
+extern struct ProcCmd gProcScr_TalkWaitForInput[];
+extern struct ProcCmd gProcScr_TalkChoice[];
+extern struct ProcCmd gProcScr_YesNoChoice[];
+extern struct ProcCmd ProcScr_Popup2[];
 
 int Port_CountDeadBlueUnits(void)
 {
@@ -298,12 +305,23 @@ static int BlueUnitDyingInBattle(void)
     return 0;
 }
 
+static int SkipBlockingPromptActive(void)
+{
+    return EventEngineExists() || BattleEventEngineExists() ||
+           Proc_Find(gProcScr_TalkOpen) || IsTalkActive() ||
+           Proc_Find(gProcScr_TalkWaitForInput) || CgTextExists() ||
+           Proc_Find(gProcScr_BoxDialogue) || Proc_Find(ProcScr_BrownTextBox) ||
+           Proc_Find(gProcScr_YesNoChoice) || Proc_Find(gProcScr_TalkChoice) ||
+           Proc_Find(ProcScr_Popup) || Proc_Find(ProcScr_Popup2) ||
+           Port_UiMenuActive();
+}
+
 // Returns 1 for Enemy/NPC phase skip, 2 for battle animation skip, 0 if not skippable.
 int Port_SkipCanStart(void)
 {
     if (!Proc_Find(gProc_BMapMain) || Proc_Find(ProcScr_GameOverScreen))
         return 0;
-    if (EventEngineExists() || BattleEventEngineExists() || Proc_Find(gProcScr_TalkOpen))
+    if (SkipBlockingPromptActive())
         return 0;
     if (BlueUnitDyingInBattle())
         return 0;
@@ -318,7 +336,7 @@ int Port_SkipStillActive(int mode, int deadBlueBaseline)
 {
     if (!Proc_Find(gProc_BMapMain) || Proc_Find(ProcScr_GameOverScreen))
         return 0;
-    if (EventEngineExists() || BattleEventEngineExists() || Proc_Find(gProcScr_TalkOpen))
+    if (SkipBlockingPromptActive())
         return 0;
     if (Port_CountDeadBlueUnits() > deadBlueBaseline || BlueUnitDyingInBattle())
         return 0;
