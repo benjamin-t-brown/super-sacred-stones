@@ -493,6 +493,52 @@ void Port_UnitPanelDrawPillar(uint32_t* px, int pitch, int width, int windowColo
     }
 }
 
+void Port_UnitPanelDrawHorizontalBar(uint32_t* px, int width, int height, int windowColor, bool isTop)
+{
+    if (width <= 0 || height <= 0)
+        return;
+    const uint32_t matte = Port_UnitPanelMatte(windowColor);
+    const uint32_t hiTex = ShiftRgb(matte, 7);
+    const uint32_t loTex = ShiftRgb(matte, -5);
+    const uint32_t topHi = ScaleRgb(matte, 118, 100);
+    const uint32_t botLo = ScaleRgb(matte, 76, 100);
+
+    for (int y = 0; y < height; y++) {
+        uint32_t* row = px + (size_t)y * width;
+        // Distance from the edge touching the game picture (0 = flush with game).
+        const int d = isTop ? (height - 1 - y) : y;
+        if (d == 0) {
+            for (int x = 0; x < width; x++)
+                row[x] = kDark;
+            continue;
+        }
+        if (d == 1 || d == 3) {
+            for (int x = 0; x < width; x++)
+                row[x] = kBrown;
+            continue;
+        }
+        if (d == 2) {
+            for (int x = 0; x < width; x++)
+                row[x] = kCream;
+            continue;
+        }
+        for (int x = 0; x < width; x++) {
+            uint32_t col;
+            if (x == 0 || x == width - 1)
+                col = kDark;
+            else if (x == 1)
+                col = kHighlight;
+            else if (x == width - 2)
+                col = kShade;
+            else if (d == 4)
+                col = isTop ? botLo : topHi;
+            else
+                col = BevelTexel(x, y, matte, hiTex, loTex);
+            row[x] = col;
+        }
+    }
+}
+
 enum PortPanelMode Port_UnitPanelDraw(uint32_t* px, int pitch, int width, const struct PortS2State* state)
 {
     const bool full = width >= 64;

@@ -575,6 +575,18 @@ static bool MapDockDebounced(bool want)
 // Advances the dock state for a frame whose pixels are not rendered (enemy-phase
 // skip or Vita harness skip), so the debounce and dock decisions on the next
 // rendered frame match a fully rendered run.
+int Port_WideSideLevel(void)
+{
+    if (sLevel <= 0)
+        return 0;
+    return sLevel >= LEVEL_FULL ? 255 : sLevel;
+}
+
+int Port_WideSideColor(void)
+{
+    return Port_UnitPanelWindowColor();
+}
+
 void Port_WideSkipFrame(void)
 {
     if (sWidth == GBA_SCREEN_WIDTH)
