@@ -458,6 +458,23 @@ static void Dispatch(Step *step)
     step->state = RUNNING;
     StepRecord(step, "start");
     switch (step->op) {
+#ifdef FE8_GAME_CERULEAN
+    case CC_HOVER: {
+        int unit = Harness_CcHover(step->event.faction);
+        if (!unit) {
+            Harness_Fail(3, "step \"%s\" found no visible unit of the selected faction", step->id);
+            break;
+        }
+        Trace("cc_hover");
+        fprintf(sRun.trace, ",\"unit_id\":%d,\"faction\":%d", unit, step->event.faction);
+        RecordEnd();
+        break;
+    }
+    case CC_CHECK_STAT_SCREEN:
+        if (!Harness_CcStatScreenOpen())
+            Harness_Fail(3, "step \"%s\" expected an open stat screen", step->id);
+        break;
+#endif
     case EDIT:
         Harness_GameEdit(step->units, step->count);
         break;
@@ -626,6 +643,9 @@ void Harness_Boundary(void)
             continue;
         bool needs_idle = step->op == EDIT || step->op == MAP_EVENT || step->op == WIN ||
                           step->op == SUSPEND;
+#ifdef FE8_GAME_CERULEAN
+        needs_idle = needs_idle || step->op == CC_HOVER;
+#endif
         if (step->at.frame < 0 && milestone_blocked)
             continue;
         if (Busy() || (needs_idle && !idle)) {
@@ -636,7 +656,11 @@ void Harness_Boundary(void)
             continue;
         }
         Dispatch(step);
-        if (step->op == WIN || step->op == MAP_EVENT)
+        if (step->op == WIN || step->op == MAP_EVENT
+#ifdef FE8_GAME_CERULEAN
+            || step->op == CC_HOVER
+#endif
+        )
             idle = false;
     }
     for (int i = 0; i < config->observation_count && !sRun.status; ++i) {

@@ -38,6 +38,7 @@
 #include "constants/worldmap.h"
 #ifdef FE8_GAME_CERULEAN
 #include "cc_skills.h"
+#include "statscreen.h"
 #endif
 #ifdef REGION_EU
 #include "port/eu.h"
@@ -103,10 +104,15 @@ static _Bool RomPointer(const void *ptr)
 
 static _Bool Playable(int chapter)
 {
+#ifdef FE8_GAME_CERULEAN
+    if (chapter < 0 || chapter > CHAPTER_4E)
+        return false;
+#else
     // The rows after the two chapter 11 maps are cutscene maps. Frelia
     // itself is entered through the story and has no controllable battle.
     if (chapter < 0 || chapter > CHAPTER_I_11 || chapter == CHAPTER_CASTLE_FRELIA)
         return false;
+#endif
 
     const struct ROMChapterData *data = GetROMChapterStruct(chapter);
     if (!data->map.mainLayerId || !RomPointer(GetChapterMapPointer(chapter)) || !data->mapEventDataId)
@@ -219,6 +225,39 @@ static _Bool SeedWarp(int chapter)
     return true;
 }
 
+#ifdef FE8_GAME_CERULEAN
+static _Bool SeedCcWarp(int chapter)
+{
+    // Sightseeing sends a fresh file to First Blood until its opening flag
+    // is set. Run the rest of the requested map's opening normally.
+    if (chapter == 0)
+        SetFlag(0x78);
+    gPlaySt.config.textSpeed = 3;
+    gPlaySt.config.gameSpeed = 1;
+
+    const struct UnitDefinition *units = GetChapterAllyUnitDataPointer();
+    if (units && !SeedUnits(units, chapter))
+        return false;
+
+    // First Blood loads its own party. On later jumps the phase camera
+    // expects the route leader to exist even on maps that leave them benched.
+    if (chapter != 57) {
+        int leader = GetPlayerLeaderPid();
+        if (!FindPid(leader, FACTION_BLUE)) {
+            const struct UnitDefinition reserve = {
+                .charIndex = leader,
+                .level = GetCharacterData(leader)->baseLevel,
+            };
+            if (!InitReserve(&reserve)) {
+                Harness_Fail(3, "chapter %d could not seed leader PID %d", chapter, leader);
+                return false;
+            }
+        }
+    }
+    return true;
+}
+#endif
+
 void Harness_GameBoot(struct GameCtrlProc *proc)
 {
     const HarnessStart *start = Harness_Options();
@@ -322,8 +361,14 @@ void Harness_GameBoot(struct GameCtrlProc *proc)
         if (node >= 0)
             gGMData.nodes[node].state |= GM_NODE_STATE_CLEARED;
         sWarpPending = true;
-        if (!start->from_file && !SeedWarp(chapter))
-            return;
+        if (!start->from_file) {
+#ifdef FE8_GAME_CERULEAN
+            if (start->cc_chapter_jump ? !SeedCcWarp(chapter) : !SeedWarp(chapter))
+#else
+            if (!SeedWarp(chapter))
+#endif
+                return;
+        }
     }
     Proc_Goto(proc, LGAMECTRL_EXEC_BM);
 }
@@ -587,6 +632,30 @@ _Bool Harness_GameIdle(void)
 #endif
     return idle;
 }
+
+#ifdef FE8_GAME_CERULEAN
+int Harness_CcHover(int faction)
+{
+    int base = faction << 6;
+    for (int id = base + 1; id < base + 0x40; ++id) {
+        struct Unit *unit = GetUnit(id);
+        if (!UNIT_IS_VALID(unit) || (unit->state & (US_HIDDEN | US_DEAD | US_NOT_DEPLOYED)) ||
+            unit->xPos < 0 || unit->xPos >= gBmMapSize.x ||
+            unit->yPos < 0 || unit->yPos >= gBmMapSize.y ||
+            gBmMapUnit[unit->yPos][unit->xPos] != id)
+            continue;
+        SetCursorMapPosition(unit->xPos, unit->yPos);
+        EnsureCameraOntoPosition(NULL, unit->xPos, unit->yPos);
+        return id;
+    }
+    return 0;
+}
+
+_Bool Harness_CcStatScreenOpen(void)
+{
+    return Proc_Find(gProcScr_StatScreen) != NULL;
+}
+#endif
 
 uint16_t Harness_GamePromptKeys(void)
 {

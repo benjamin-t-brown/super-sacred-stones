@@ -58,6 +58,9 @@ typedef struct {
     int slot, chapter, difficulty, route, gold, turn, animations, language;
     int seed, sweep_route;
     _Bool from_file, sweep, resume_suspend, title;
+#ifdef FE8_GAME_CERULEAN
+    _Bool cc_chapter_jump;
+#endif
 } HarnessStart;
 
 // Host entry points.
@@ -112,6 +115,10 @@ void Harness_GameEnter(int chapter);
 void Harness_GameMapChanged(void);
 _Bool Harness_GameValidate(const HarnessStart *start);
 _Bool Harness_GameIdle(void);
+#ifdef FE8_GAME_CERULEAN
+int Harness_CcHover(int faction);
+_Bool Harness_CcStatScreenOpen(void);
+#endif
 void Harness_GameTurn(int turn);
 int Harness_GamePhase(void);
 int Harness_GameRoute(void);

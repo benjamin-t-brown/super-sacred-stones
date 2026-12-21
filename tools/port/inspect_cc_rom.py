@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """Audit a local Cerulean Crescent GBA image against verified clean FE8 US.
 
 The default report is JSON on stdout. --output writes the same report to a
@@ -738,45 +738,52 @@ def chapter_events(data, clean, targets, symbols):
                     roots.add(script)
         group_word = int(entries[hexnum(0x74)]["address"], 16)
         group = rom_offset(data, group_word, 0x50)
-        if group is None or group % 4:
-            continue
-        for field in (0x48, 0x4C):
-            scene = u32(data, group + field)
-            entry["begin_scene" if field == 0x48 else "end_scene"] = hexnum(scene)
-            script = rom_offset(data, scene, 4)
-            if script is not None and script % 2 == 0:
-                roots.add(script)
-        tutorial = rom_offset(data, u32(data, group + 0x1C), 4)
-        if tutorial is not None:
-            for site in range(tutorial, min(tutorial + 4 * 256, len(data) - 3), 4):
-                script = rom_offset(data, u32(data, site), 4)
-                if script is None or script % 2:
-                    break
-                roots.add(script)
-        for field in range(0, 0x1C, 4):
-            listing = rom_offset(data, u32(data, group + field), 4)
-            if listing is None or listing % 4:
-                continue
-            for _ in range(256):
-                opcode = u16(data, listing)
-                if not 0 < opcode < len(EVENT_LIST_LENGTHS):
-                    break
-                size = EVENT_LIST_LENGTHS[opcode] * 4
-                if listing + size > len(data):
-                    break
-                script = rom_offset(data, u32(data, listing + 4), 4)
-                if script is not None and script % 2 == 0 and opcode != 0x0A:
-                    roots.add(script)
-                if opcode in (4, 0x0E):
-                    site = listing + (12 if opcode == 4 else 8)
-                    target = callback(data, clean, u32(data, site), symbols)
-                    if target is not None:
-                        predicates[site] = {"offset": hexnum(site), "opcode": opcode,
-                                            "callback": target}
-                listing += size
-                if listing + 4 > len(data):
-                    break
+        if group is not None and group % 4 == 0:
+            roots.update(chapter_group_events(data, group, entry, clean, symbols, predicates))
     return chapters, roots, [predicates[site] for site in sorted(predicates)]
+
+
+def chapter_group_events(data, group, entry=None, clean=None, symbols=None, predicates=None):
+    """Collect the event entry points belonging to one chapter event group."""
+    roots = set()
+    for field in (0x48, 0x4C):
+        scene = u32(data, group + field)
+        if entry is not None:
+            entry["begin_scene" if field == 0x48 else "end_scene"] = hexnum(scene)
+        script = rom_offset(data, scene, 4)
+        if script is not None and script % 2 == 0:
+            roots.add(script)
+    tutorial = rom_offset(data, u32(data, group + 0x1C), 4)
+    if tutorial is not None:
+        for site in range(tutorial, min(tutorial + 4 * 256, len(data) - 3), 4):
+            script = rom_offset(data, u32(data, site), 4)
+            if script is None or script % 2:
+                break
+            roots.add(script)
+    for field in range(0, 0x1C, 4):
+        listing = rom_offset(data, u32(data, group + field), 4)
+        if listing is None or listing % 4:
+            continue
+        for _ in range(256):
+            opcode = u16(data, listing)
+            if not 0 < opcode < len(EVENT_LIST_LENGTHS):
+                break
+            size = EVENT_LIST_LENGTHS[opcode] * 4
+            if listing + size > len(data):
+                break
+            script = rom_offset(data, u32(data, listing + 4), 4)
+            if script is not None and script % 2 == 0 and opcode != 0x0A:
+                roots.add(script)
+            if predicates is not None and opcode in (4, 0x0E):
+                site = listing + (12 if opcode == 4 else 8)
+                target = callback(data, clean, u32(data, site), symbols)
+                if target is not None:
+                    predicates[site] = {"offset": hexnum(site), "opcode": opcode,
+                                        "callback": target}
+            listing += size
+            if listing + 4 > len(data):
+                break
+    return roots
 
 
 def event_command(data, site):
@@ -805,9 +812,9 @@ def event_labels(data, root, wanted, cache):
     return labels.get(wanted)
 
 
-def event_asm(data, clean, roots, symbols):
-    """Find rooted ASMCs and separately report unrooted instruction signatures."""
-    visited, rooted, dynamic_calls = set(), set(), set()
+def walk_event_scripts(data, roots):
+    """Yield reachable command sites, following calls and both branch paths."""
+    visited = set()
     label_cache = {}
     pending = deque((start, start) for start in sorted(roots))
     while pending:
@@ -820,15 +827,12 @@ def event_asm(data, clean, roots, symbols):
             visited.add((root, start))
             if opcode == 0x01:
                 break
-            if opcode == 0x0D and length == 8:
-                rooted.add(start)
+            yield start, opcode, length
             if opcode in (0x0A, 0x0B) and length == 8:
                 word = u32(data, start + 4)
                 callee = rom_offset(data, word, 4)
                 if callee is not None and callee % 2 == 0:
                     pending.append((callee, callee))
-                elif word & 0x80000000:
-                    dynamic_calls.add(start)
             if opcode in (0x09, 0x0C):
                 label = event_labels(data, root, u16(data, start + 2), label_cache)
                 if label is not None:
@@ -836,6 +840,16 @@ def event_asm(data, clean, roots, symbols):
                 if opcode == 0x09:
                     break
             start += length
+
+
+def event_asm(data, clean, roots, symbols):
+    """Find rooted ASMCs and separately report unrooted instruction signatures."""
+    rooted, dynamic_calls = set(), set()
+    for site, opcode, length in walk_event_scripts(data, roots):
+        if opcode == 0x0D and length == 8:
+            rooted.add(site)
+        if opcode in (0x0A, 0x0B) and length == 8 and u32(data, site + 4) & 0x80000000:
+            dynamic_calls.add(site)
 
     # Canonical ASMC/ASMC2 with zero first argument, aligned instruction and
     # an in-image callback word. Unrooted matches can be data collisions.

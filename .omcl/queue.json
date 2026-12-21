@@ -16711,10 +16711,117 @@
         "rationale": "Needs accurate FE8 event script disassembly/walking for ASMC/UNIT opcodes and clean integration with the existing harness."
       },
       "max_attempts": 2,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "blocked_reason": null,
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-21T20:20:35Z",
+          "finished_at": "2026-12-21T20:32:27Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC3-02\\attempt_1",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 628.68,
+            "status": "DONE",
+            "summary": "Generated a 79-map Cerulean Crescent audit covering native ASMC dispatch status, skills, classes, inventory items, custom spell IDs, and map dimensions. The runtime now logs the exact address of each unhandled ASMC. The default jump sweep passed all three maps in 1.95–3.06 seconds per map with 100% GPU frames. The audit flags slot-based references it cannot resolve statically. A wider sweep also surfaced maps without visible enemies and an existing event-command rejection on map 5.",
+            "files_changed": [
+              "docs/CC-CHAPTER-AUDIT.md",
+              "port/game/harness_game.c",
+              "port/include/port_harness.h",
+              "port/src/harness.c",
+              "port/src/harness_config.c",
+              "port/src/harness_config.h",
+              "src/eventscr.c",
+              "tools/port/cc_chapter_audit.py",
+              "tools/port/cc_chapter_smoke.py",
+              "tools/port/inspect_cc_rom.py"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-cc-windows",
+                "passed": true,
+                "notes": "Built successfully with zero warnings emitted."
+              },
+              {
+                "command": "cmake --build build-cc-windows-harness",
+                "passed": true,
+                "notes": "Built successfully with zero warnings emitted."
+              },
+              {
+                "command": "cmake --build build-cc-vita",
+                "passed": true,
+                "notes": "Built and packaged successfully with zero warnings emitted."
+              },
+              {
+                "command": "python tools/port/cc_chapter_audit.py",
+                "passed": true,
+                "notes": "Generated the 79-map Markdown report in 0.19 seconds. JSON output also verified."
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-smoke.json",
+                "passed": true,
+                "notes": "Scenario passed with 6,787 of 6,787 frames rendered on the GPU."
+              },
+              {
+                "command": "python tools/port/cc_chapter_smoke.py",
+                "passed": true,
+                "notes": "Maps 57, 0, and 1 reached map-ready, hovered both factions, and opened the stat screen. Every runtime ASMC warning matched an unhandled entry in the audit."
+              },
+              {
+                "command": "python tools/port/cc_chapter_smoke.py 45",
+                "passed": true,
+                "notes": "Map 45 passed in 2.12 seconds after seeding its required reserve leader."
+              },
+              {
+                "command": "git diff --check",
+                "passed": true,
+                "notes": "No whitespace errors. No game, Vita3K, or debugger processes remained."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 83.24,
+            "verdict": "APPROVE",
+            "summary": "Independent review verified all CC3-02 deliverables: tools/port/cc_chapter_audit.py runs in 0.166s and generates docs/CC-CHAPTER-AUDIT.md (79 maps) and JSON output; src/eventscr.c logs unhandled ROM ASMCs with exact 0x08xxxxxx addresses via Port_Log under #ifdef FE8_GAME_CERULEAN; tools/port/cc_chapter_smoke.py sweeps chapters 57, 0, and 1 in 2.23-3.43s each via the shared harness with 100% GPU frames and accurate unhandled-ASMC summaries; all three CC builds (Windows, harness, Vita) succeed with 0 warnings; and cc-ch1-smoke.json passes. All runtime/harness changes are cleanly guarded under #ifdef FE8_GAME_CERULEAN with no parity regressions.",
+            "acceptance_checks": [
+              {
+                "criterion": "tools/port/cc_chapter_audit.py runs in <5s against CeruleanCrescent.gba and generates docs/CC-CHAPTER-AUDIT.md listing per-chapter custom ASMCs (with handled vs unhandled status), skills, items, classes, and custom spell IDs.",
+                "evidence": "Ran `python tools/port/cc_chapter_audit.py` (completed in 0.166s, rc=0), generating docs/CC-CHAPTER-AUDIT.md covering 79 chapter maps with ASMCs (handled/UNHANDLED + native symbol + vanilla/custom), personal/class skills, classes, items, custom spell IDs, and unresolved dynamic command counts. Also verified `--format json` (rc=0, 19,222 chars).",
+                "passed": true
+              },
+              {
+                "criterion": "Under #ifdef FE8_GAME_CERULEAN, invoking an unmapped ROM ASMC logs a clear warning with the exact 0x08xxxxxx address via Port_Log.",
+                "evidence": "Verified src/eventscr.c (Event0D_AsmCall) logs `Port_Log(\"WARNING: UNHANDLED ASMC 0x%08X (chapter %d)\", (unsigned)address, gPlaySt.chapterIndex)` strictly under `#ifdef FE8_GAME_CERULEAN`. Confirmed in runtime log `build-eu/cc-chapter-smoke/sweep-g1wby1ht/cc-jump-57-z_vmazu3/run.log`: `WARNING: UNHANDLED ASMC 0x08B8D1A5 (chapter 57)`.",
+                "passed": true
+              },
+              {
+                "criterion": "tools/port/cc_chapter_smoke.py runs a fast (~2-3s/chapter) boot-to-map_ready smoke sweep across the first playable chapters and reports pass/fail, unhandled ASMCs, and GPU frame counts.",
+                "evidence": "Ran `python tools/port/cc_chapter_smoke.py` (rc=0): PASS chapter 57 in 2.23s | GPU 1224/1224 (100.0%) | unhandled ASMCs 0x08B8D1A5 (3); PASS chapter 0 in 3.36s | GPU 3892/3892 (100.0%) | 9 distinct unhandled ASMCs; PASS chapter 1 in 3.43s | GPU 4068/4068 (100.0%) | 10 distinct unhandled ASMCs. Verified each chapter hovers blue/red units and confirms stat screen open via shared harness.",
+                "passed": true
+              },
+              {
+                "criterion": "build-cc-windows, build-cc-windows-harness, and build-cc-vita all build with 0 warnings, and cc-ch1-smoke.json still passes.",
+                "evidence": "Ran `cmake --build build-cc-windows`, `cmake --build build-cc-windows-harness`, and `cmake --build build-cc-vita` (all exited 0 with 0 warnings). Ran `python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-smoke.json`: PASS in 4.89s with 6787/6787 GPU frames (100.0%). All C/header changes are strictly guarded under `#ifdef FE8_GAME_CERULEAN`, `git diff --check` passed, and no unintended files are tracked.",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 712.17
     }
   ]
 }

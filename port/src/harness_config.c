@@ -10,7 +10,10 @@ const char *const HarnessRoutes[] = {"common","eirika","ephraim"};
 const char *const HarnessFactions[] = {"blue","green","red"};
 const char *const HarnessOperations[] = {
     "edit_units","map_event","press","win","dump_ppm","stop","save_state","load_state","suspend",
-    "dump_screen"
+    "dump_screen",
+#ifdef FE8_GAME_CERULEAN
+    "cc_hover", "cc_check_stat_screen",
+#endif
 };
 static const char *const sRecruit[] = {"natural","auto"};
 static const char *sPath;
@@ -247,7 +250,11 @@ static void Steps(Scenario *config, const Json *array)
     }
     static const char *const fields[] = {"id at op units","id at op trigger expect_join","id at op keys frames",
                                         "id at op recruitment","id at op name","id at op","id at op","id at op",
-                                        "id at op","id at op name"};
+                                        "id at op","id at op name",
+#ifdef FE8_GAME_CERULEAN
+                                        "id at op faction", "id at op",
+#endif
+    };
     char path[100];
     int i = 0;
     for (const Json *v = array->child; v && !Harness_Status(); v = v->next, ++i) {
@@ -266,6 +273,11 @@ static void Steps(Scenario *config, const Json *array)
                 Invalid("id", JsonGet(v, "id"), "duplicate step id");
         step->at = At(JsonGet(v, "at"), config->frames);
         switch (step->op) {
+#ifdef FE8_GAME_CERULEAN
+        case CC_HOVER:
+            step->event.faction = CHOICE(v, "faction", HarnessFactions, -2);
+            break;
+#endif
         case EDIT: {
             const Json *units = Field(v, "units", JSON_ARRAY, true);
             step->count = JsonCount(units);
@@ -528,11 +540,20 @@ void Harness_Parse(Scenario *config, const Json *v, const char *path)
 
     const Json *start = JsonGet(v, "start");
     sPath = "$.start";
-    Object(start, "chapter_id difficulty route gold turn animations language resume_suspend title");
+    Object(start, "chapter_id difficulty route gold turn animations language resume_suspend title"
+#ifdef FE8_GAME_CERULEAN
+                  " cc_chapter_jump"
+#endif
+    );
     opts->resume_suspend = Flag(start, "resume_suspend", 0);
     // title: boot the game normally (startup prompts, title, class reel, ...) instead of
     // warping into a chapter; steps are then driven by exact frames.
     opts->title = Flag(start, "title", 0);
+#ifdef FE8_GAME_CERULEAN
+    opts->cc_chapter_jump = Flag(start, "cc_chapter_jump", 0);
+    if (opts->cc_chapter_jump && (opts->title || opts->from_file || opts->resume_suspend || opts->sweep))
+        Invalid("cc_chapter_jump", JsonGet(start, "cc_chapter_jump"), "requires a fresh chapter start");
+#endif
     if (opts->title && (opts->from_file || opts->resume_suspend || opts->sweep))
         Invalid("title", JsonGet(start, "title"), "cannot be combined with a save file, resume_suspend or sweep");
     bool loaded = opts->from_file || opts->resume_suspend || opts->title;
