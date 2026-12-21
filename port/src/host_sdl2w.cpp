@@ -183,7 +183,8 @@ bool sFastForwardOn;        // toggle mode
 bool sFastForwardAxisHeld;  // the fast-forward stick direction was past the dead zone
 bool sMenuRequested;        // opened at the next frame boundary
 bool sInputLatch;           // ignore the game's input until everything is released
-bool sSkipEnemyPhase;       // Start-button fast-step skip during Enemy/NPC Phase
+int sSkipPhase;             // 0=off, 1=fading out, 2=skipping burst, 3=fading in
+float sSkipFade;            // 0..1 black overlay opacity during enemy-phase skip
 bool sSkipFrame;            // true while stepping a non-rendered skip burst frame
 int sSkipDeadBlueBaseline;  // blue unit death count when skip began
 bool sPrevMenuCombo, sPrevSaveCombo, sPrevLoadCombo;
@@ -520,6 +521,28 @@ void DrawToast()
     DrawText(12 * scale, 12 * scale, scale, sToast);
 }
 
+void DrawSkipOverlay()
+{
+    if (sSkipFade <= 0.0f)
+        return;
+    int w, h;
+    OutputSize(&w, &h);
+    const Uint8 a = (Uint8)std::clamp((int)std::lround(sSkipFade * 255.0f), 0, 255);
+    SDL_SetRenderDrawBlendMode(sRenderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(sRenderer, 0, 0, 0, a);
+    const SDL_FRect full{ 0, 0, (float)w, (float)h };
+    SDL_RenderFillRectF(sRenderer, &full);
+    if (sSkipPhase == 1 || sSkipPhase == 2) {
+        const char* msg = "Skipping enemy phase...";
+        const float scale = std::max(1.0f, std::floor(h / 240.0f));
+        const float tw = (float)strlen(msg) * 8 * scale;
+        const float tx = std::floor(((float)w - tw) * 0.5f);
+        const float ty = std::floor(((float)h - 8 * scale) * 0.5f);
+        SDL_SetRenderDrawColor(sRenderer, 255, 255, 255, a);
+        DrawText(tx, ty, scale, msg);
+    }
+}
+
 // ---- touch pad ------------------------------------------------------------------------
 
 void TouchButtonCircle(int i, float* x, float* y, float* r)
@@ -847,6 +870,7 @@ void DrawScene(float blend, bool touchPad = true)
     if (touchPad && sTouchVisible)
         DrawTouchPad(TouchKeys(), -2);
     DrawToast();
+    DrawSkipOverlay();
 }
 
 // ---- save states -----------------------------------------------------------------
@@ -1094,7 +1118,8 @@ void FinishMenuSession()
     sInputLatch = true;
     sFastForwardHeld = false;
     sFastForwardAxisHeld = false;
-    sSkipEnemyPhase = false;
+    sSkipPhase = 0;
+    sSkipFade = 0.0f;
     sPrevValid = false;
     sAudioQueued = 0;
     sLastPresentNs = 0;
@@ -1335,16 +1360,16 @@ void HandleEvent(const SDL_Event& e)
             const Uint8* kb = SDL_GetKeyboardState(nullptr);
             const SDL_Scancode selSc = sConfig.bindings[PORT_INPUT_SELECT].key;
             const bool selHeld = selSc != SDL_SCANCODE_UNKNOWN && kb[selSc];
-            if (sSkipEnemyPhase && (isStart || isB)) {
-                sSkipEnemyPhase = false;
+            if ((sSkipPhase == 1 || sSkipPhase == 2) && (isStart || isB)) {
+                sSkipPhase = 3;
                 ClearAudio();
                 sInputLatch = true;
-            } else if (!sSkipEnemyPhase && isStart && !selHeld && Port_EnemyPhaseCanSkip()) {
-                sSkipEnemyPhase = true;
+            } else if (sSkipPhase == 0 && isStart && !selHeld && Port_EnemyPhaseCanSkip()) {
+                sSkipPhase = 1;
+                sSkipFade = 0.0f;
                 sSkipDeadBlueBaseline = Port_CountDeadBlueUnits();
                 ClearAudio();
                 sInputLatch = true;
-                Toast("Skipping enemy phase...");
             }
         }
         break;
@@ -1387,16 +1412,16 @@ void HandleEvent(const SDL_Event& e)
             const bool isB = button == sConfig.bindings[PORT_INPUT_B].button;
             const bool selHeld = PadButton(sConfig.bindings[PORT_INPUT_SELECT].button) ||
                                  PadButton(SDL_GAMEPAD_BUTTON_BACK);
-            if (sSkipEnemyPhase && (isStart || isB)) {
-                sSkipEnemyPhase = false;
+            if ((sSkipPhase == 1 || sSkipPhase == 2) && (isStart || isB)) {
+                sSkipPhase = 3;
                 ClearAudio();
                 sInputLatch = true;
-            } else if (!sSkipEnemyPhase && isStart && !selHeld && Port_EnemyPhaseCanSkip()) {
-                sSkipEnemyPhase = true;
+            } else if (sSkipPhase == 0 && isStart && !selHeld && Port_EnemyPhaseCanSkip()) {
+                sSkipPhase = 1;
+                sSkipFade = 0.0f;
                 sSkipDeadBlueBaseline = Port_CountDeadBlueUnits();
                 ClearAudio();
                 sInputLatch = true;
-                Toast("Skipping enemy phase...");
             }
         }
         break;
@@ -2139,29 +2164,44 @@ bool LoopStep()
     const uint64_t frameBefore = Port_FrameCount();
 #endif
     const bool menuPause = PortMenu_IsOpen() && !sHarness;
-    if (sSkipEnemyPhase && !menuPause && !sHarness) {
+    if (sSkipPhase == 1 && !menuPause && !sHarness) {
+        sSkipFade = std::min(1.0f, sSkipFade + 1.0f / 8.0f);
+        if (sSkipFade >= 1.0f)
+            sSkipPhase = 2;
+        if (sPresented > 0)
+            DrawScene(1.0f, true);
+        PaceStep();
+        return true;
+    }
+    if (sSkipPhase == 2 && !menuPause && !sHarness) {
         const uint64_t skipStart = NowNs();
         for (int i = 0; i < 96; i++) {
             sSkipFrame = true;
             const bool ok = Port_GameStep();
             sSkipFrame = false;
             if (!ok || Port_QuitRequested()) {
-                sSkipEnemyPhase = false;
+                sSkipPhase = 0;
+                sSkipFade = 0.0f;
                 return false;
             }
             if (!Port_EnemyPhaseStillSkipping(sSkipDeadBlueBaseline)) {
-                sSkipEnemyPhase = false;
+                sSkipPhase = 3;
                 ClearAudio();
                 break;
             }
             if (NowNs() - skipStart >= 10000000ULL)
                 break;
         }
-        if (sSkipEnemyPhase) {
+        if (sSkipPhase == 2) {
             if (sPresented > 0)
                 DrawScene(1.0f, true);
             return true;
         }
+    }
+    if (sSkipPhase == 3 && !menuPause && !sHarness) {
+        sSkipFade = std::max(0.0f, sSkipFade - 1.0f / 8.0f);
+        if (sSkipFade <= 0.0f)
+            sSkipPhase = 0;
     }
     const bool running = (menuPause || Port_GameStep()) && !Port_QuitRequested();
     if (!running

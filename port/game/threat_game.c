@@ -10,6 +10,7 @@
 #include "ekrbattle.h"
 #include "event.h"
 #include "mapanim.h"
+#include "scene.h"
 #include "cp_common.h"
 #include "playerphase.h"
 #include "constants/items.h"
@@ -273,9 +274,9 @@ int Port_EnemyPhaseCanSkip(void)
 {
     if (!Proc_Find(gProc_BMapMain) || Proc_Find(ProcScr_GameOverScreen))
         return 0;
-    if (gPlaySt.faction == FACTION_BLUE)
+    if (gPlaySt.faction == FACTION_BLUE || !Proc_Find(gProcScr_CpPhase))
         return 0;
-    if (EventEngineExists() || BattleEventEngineExists())
+    if (EventEngineExists() || BattleEventEngineExists() || Proc_Find(gProcScr_TalkOpen))
         return 0;
     return 1;
 }
@@ -298,9 +299,9 @@ int Port_EnemyPhaseStillSkipping(int deadBlueBaseline)
 {
     if (!Proc_Find(gProc_BMapMain) || Proc_Find(ProcScr_GameOverScreen))
         return 0;
-    if (gPlaySt.faction == FACTION_BLUE)
+    if (gPlaySt.faction == FACTION_BLUE || !Proc_Find(gProcScr_CpPhase))
         return 0;
-    if (EventEngineExists() || BattleEventEngineExists())
+    if (EventEngineExists() || BattleEventEngineExists() || Proc_Find(gProcScr_TalkOpen))
         return 0;
     if (Port_CountDeadBlueUnits() > deadBlueBaseline)
         return 0;
