@@ -431,13 +431,21 @@ static void DecodeBattleSprite(struct Art *art)
         BANIM_MODE_STANDING, BANIM_MODE_RANGED_STANDING, BANIM_MODE_STANDING2,
         BANIM_MODE_NORMAL_ATK, BANIM_MODE_RANGED_ATK,
     };
+#ifdef FE8_GAME_CERULEAN
+    const struct BattleAnim *anim = &CcGetBanimData()[art->id - 1];
+#else
     const struct BattleAnim *anim = &banim_data[art->id - 1];
+#endif
     const size_t scriptSize = DecodeLz(anim->script, sScript, sizeof(sScript));
     const size_t oamSize = DecodeLz(anim->oam_r, sOam, sizeof(sOam));
 
     size_t palSize = 0;
     if (art->uniquePal >= 0 && (unsigned)art->uniquePal < banim_pal_head.number)
+#ifdef FE8_GAME_CERULEAN
+        palSize = DecodeLz(CcGetBanimCharaPalTable()[art->uniquePal].pal, sPalette, sizeof(sPalette));
+#else
         palSize = DecodeLz(character_battle_animation_palette_table[art->uniquePal].pal, sPalette, sizeof(sPalette));
+#endif
     if (palSize < 32)
         palSize = DecodeLz(anim->pal, sPalette, sizeof(sPalette));
     if (palSize < 32 || !oamSize || !scriptSize || RomRemaining(anim->modes) < 12 * sizeof(u32))

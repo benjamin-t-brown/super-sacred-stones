@@ -27,7 +27,11 @@ void NewEkrDragonManakete(struct Anim *anim)
 
 void EkrMyr_PrepareBanimfx(struct ProcEkrDragon * proc)
 {
+#ifdef FE8_GAME_CERULEAN
+    struct BattleAnim * banim = CcGetBanimData();
+#else
     struct BattleAnim * banim = banim_data;
+#endif
     struct Anim * anim = proc->anim;
     proc->timer = 0;
 
@@ -80,7 +84,11 @@ void EkrMyr_InBattleIdle(struct ProcEkrDragon * proc)
 void EkrMyr_ReturnToLoli(struct ProcEkrDragon * proc)
 {
     struct Anim * anim = proc->anim;
+#ifdef FE8_GAME_CERULEAN
+    struct BattleAnim * banim = CcGetBanimData();
+#else
     struct BattleAnim * banim = banim_data;
+#endif
 
     if (GetEfxHp(2 * gEfxHpLutOff[GetAnimPosition(anim)] + GetAnimPosition(anim)) <= 0) {
 

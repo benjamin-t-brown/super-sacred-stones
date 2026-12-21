@@ -962,9 +962,19 @@ u8* sub_8005F6C(int fid) {
         gUnknown_08599D34,
     };
 
+#ifdef FE8_GAME_CERULEAN
+    extern const u8 cc_table_generic_minimugs[];
+    int idx = (fid - FID_FACTION_CHIBI) & 0xFF;
+    const u8 *entry = cc_table_generic_minimugs + idx * 8;
+    u32 gfx = CcReadU32(entry);
+    if (gfx >= 0x08000000u && gfx < 0x0A000000u)
+        return GBA_GET(u8 *, gfx);
+    return gUnknown_08599D34;
+#else
     fid = fid - FID_FACTION_CHIBI;
 
     return gUnknown_080D77BC[fid];
+#endif
 }
 
 //! FE8U = 0x08005F9C
@@ -982,9 +992,20 @@ void sub_8005F9C(int fid, int pal) {
         gUnknown_08599F34,
     };
 
+#ifdef FE8_GAME_CERULEAN
+    extern const u8 cc_table_generic_minimugs[];
+    int idx = (fid - FID_FACTION_CHIBI) & 0xFF;
+    const u8 *entry = cc_table_generic_minimugs + idx * 8;
+    u32 palAddr = CcReadU32(entry + 4);
+    if (palAddr >= 0x08000000u && palAddr < 0x0A000000u)
+        ApplyPalette(GBA_GET(const u16 *, palAddr), pal);
+    else
+        ApplyPalette(gUnknown_08599F34, pal);
+#else
     fid = fid - FID_FACTION_CHIBI;
 
     ApplyPalette(gUnknown_080D77DC[fid], pal);
+#endif
 
     return;
 }

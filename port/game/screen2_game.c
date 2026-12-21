@@ -31,7 +31,31 @@
 #pragma clang section bss = "" data = ""
 
 extern struct ProcCmd gProc_BMapMain[];
+#ifdef FE8_GAME_CERULEAN
+extern const u8 cc_table_standing_map_sprites[];
+static UnitIconWait sCcSmsCache[0x80];
+static u8 sCcSmsCacheReady[0x80];
+
+static const UnitIconWait *GetSmsInfo(int sms)
+{
+    int idx = sms & 0x7F;
+    if (!sCcSmsCacheReady[idx]) {
+        const u8 *rom = cc_table_standing_map_sprites + idx * 8;
+        u32 sheet = (u32)rom[4] | ((u32)rom[5] << 8) | ((u32)rom[6] << 16) | ((u32)rom[7] << 24);
+        sCcSmsCache[idx].pattern = (u16)(rom[0] | (rom[1] << 8));
+        sCcSmsCache[idx].size = (u16)(rom[2] | (rom[3] << 8));
+        sCcSmsCache[idx].sheet = (sheet >= 0x08000000u && sheet < 0x0A000000u) ? GBA_GET(char *, sheet) : NULL;
+        sCcSmsCacheReady[idx] = TRUE;
+    }
+    return &sCcSmsCache[idx];
+}
+#else
 extern UnitIconWait unit_icon_wait_table[];
+static const UnitIconWait *GetSmsInfo(int sms)
+{
+    return &unit_icon_wait_table[sms];
+}
+#endif
 extern u16 gPal_MapSprite[];
 
 const u16 *Port_BmTilesetConfig(void);
@@ -109,7 +133,7 @@ const unsigned int *Port_S2Sprite(int sms, int palette, int frame, int *w, int *
 
     if (sms <= 0 || sms >= SMS_COUNT || palette < 0 || palette >= SMS_PALETTES || frame < 0 || frame > 2)
         return NULL;
-    info = &unit_icon_wait_table[sms];
+    info = GetSmsInfo(sms);
     size = info->size;
     if (size > 2 || !info->sheet)
         return NULL;
@@ -510,7 +534,7 @@ static bool FighterSpriteBounds(const struct MapAnimActorState *a, struct PortMa
         return true; // PutMu/PutMuSMS cull it completely
     if (mu->facing == MU_FACING_STANDING) {
         int found = 0;
-        const int size = unit_icon_wait_table[GetClassSMSId(mu->jid) & 0x7F].size;
+        const int size = GetSmsInfo(GetClassSMSId(mu->jid) & 0x7F)->size;
         if (size == UNIT_ICON_SIZE_32x32)
             AddFighterBounds(mb, i, pos.x - 16, pos.y - 32, 32, 32, &found);
         else

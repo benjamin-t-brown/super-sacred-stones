@@ -47,6 +47,9 @@ CC_TABLE_OVERRIDES = [
 # (outside the 64 FEBuilder table slots in port/data/rom_symbols_cc.txt).
 CC_EXTRA_OVERRIDES = [
     ("gGfx_SubtitlePressStart", 0x09DEAE80),
+    ("cc_table_generic_minimugs", 0x098F3AFC),
+    ("cc_table_glyphs_system", 0x0858C7EC),
+    ("cc_table_glyphs_talk", 0x0858F6F4),
 ]
 
 # (storage symbol, section name, bus base, size, alignment)

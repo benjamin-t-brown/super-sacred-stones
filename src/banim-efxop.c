@@ -1767,7 +1767,11 @@ void StartClassReelSpellAnimMyrrh(struct Anim * anim)
 //! FE8U = 0x0806F668
 void efxopMyrrh_Loop_Main(ProcPtr proc)
 {
+#ifdef FE8_GAME_CERULEAN
+    struct BattleAnim * banim = CcGetBanimData();
+#else
     struct BattleAnim * banim = banim_data;
+#endif
     LZ77UnCompWram(banim[197 - 1].pal, gPal_Banim);
 
     CpuFastCopy(gPal_Banim + 0x10, gPaletteBuffer + 0x120, PLTT_SIZE_4BPP);

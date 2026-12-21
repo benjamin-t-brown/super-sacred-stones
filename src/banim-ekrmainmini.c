@@ -202,7 +202,11 @@ void sub_805A580(struct Anim * anim)
 void sub_805A5A8(struct Anim * anim)
 {
     struct AnimBuffer * pAnimBuffer = anim->pUnk44;
+#ifdef FE8_GAME_CERULEAN
+    struct BattleAnim * banim = CcGetBanimData();
+#else
     struct BattleAnim * banim = banim_data;
+#endif
     void * pool;
 
     if (GetAISLayerId(anim) == 0)
@@ -261,7 +265,11 @@ void InitMainMiniAnim(struct AnimBuffer * pAnimBuf)
     int * modes;
     int mode;
 
+#ifdef FE8_GAME_CERULEAN
+    ba = CcGetBanimData();
+#else
     ba = banim_data;
+#endif
 
     modeA = BanimDefaultModeConfig[pAnimBuf->roundType * 4];
     configA = BanimDefaultModeConfig[pAnimBuf->roundType * 4 + 1];
@@ -347,7 +355,11 @@ void InitMainMiniAnim(struct AnimBuffer * pAnimBuf)
 
     if (pAnimBuf->charPalId != -1)
     {
+#ifdef FE8_GAME_CERULEAN
+        struct BattleAnimCharaPal * cbap = &CcGetBanimCharaPalTable()[pAnimBuf->charPalId];
+#else
         struct BattleAnimCharaPal * cbap = &character_battle_animation_palette_table[pAnimBuf->charPalId];
+#endif
         LZ77UnCompWram(cbap->pal, pAnimBuf->unk_20);
     }
 
@@ -361,7 +373,11 @@ void InitMainMiniAnim(struct AnimBuffer * pAnimBuf)
 //! FE8U = 0x0805A7B4
 void sub_805A7B4(struct AnimBuffer * pAnimBuf)
 {
+#ifdef FE8_GAME_CERULEAN
+    struct BattleAnimCharaPal * cbapt = CcGetBanimCharaPalTable();
+#else
     struct BattleAnimCharaPal * cbapt = character_battle_animation_palette_table;
+#endif
     u32 modeA;
     u32 configA;
     u32 modeB;
@@ -377,7 +393,11 @@ void sub_805A7B4(struct AnimBuffer * pAnimBuf)
     int * modes;
     int mode;
 
+#ifdef FE8_GAME_CERULEAN
+    ba = CcGetBanimData();
+#else
     ba = banim_data;
+#endif
 
     modeA = BanimDefaultModeConfig[pAnimBuf->roundType * 4];
     modeB = BanimDefaultModeConfig[pAnimBuf->roundType * 4 + 2];

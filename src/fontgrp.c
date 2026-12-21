@@ -370,6 +370,53 @@ void InitTextFont(struct Font *font, void *vramDest, int chr, int palid)
     InitSystemTextFont();
 }
 
+#ifdef FE8_GAME_CERULEAN
+extern const u32 cc_table_glyphs_system[0x100];
+extern const u32 cc_table_glyphs_talk[0x100];
+
+struct CcRomGlyph {
+    u32 sjisNext;
+    u8 sjisByte1;
+    u8 width;
+    u16 pad;
+    u32 bitmap[16];
+};
+
+#pragma clang section bss = "" data = ""
+static struct Glyph *sCcGlyphTables[2][0x100];
+static struct Glyph sCcGlyphStorage[2][0x100];
+static u8 sCcGlyphReady[2];
+#ifdef _WIN32
+FE8_GAME_SECTIONS
+#else
+#pragma clang section bss = "fe8_bss" data = "fe8_data"
+#endif
+
+static struct Glyph **CcGetGlyphTable(int glyphset)
+{
+    int idx = (glyphset == TEXT_GLYPHS_SYSTEM) ? 0 : 1;
+    if (!sCcGlyphReady[idx]) {
+        const u32 *romTable = idx == 0 ? cc_table_glyphs_system : cc_table_glyphs_talk;
+        for (int j = 0; j < 0x100; j++) {
+            u32 raw = romTable[j];
+            if (raw >= 0x08000000u && raw < 0x0A000000u) {
+                const struct CcRomGlyph *src = GBA_GET(const struct CcRomGlyph *, raw);
+                struct Glyph *dst = &sCcGlyphStorage[idx][j];
+                dst->sjisNext = NULL;
+                dst->sjisByte1 = src->sjisByte1;
+                dst->width = src->width;
+                memcpy(dst->bitmap, src->bitmap, sizeof(dst->bitmap));
+                sCcGlyphTables[idx][j] = dst;
+            } else {
+                sCcGlyphTables[idx][j] = NULL;
+            }
+        }
+        sCcGlyphReady[idx] = TRUE;
+    }
+    return sCcGlyphTables[idx];
+}
+#endif
+
 void SetTextFontGlyphs(int glyphset)
 {
 #ifdef REGION_EU
@@ -378,6 +425,8 @@ void SetTextFontGlyphs(int glyphset)
         gActiveFont->glyphs = EuGetGlyphTable(gEuTextGlyphs_System, 0x100);
     else
         gActiveFont->glyphs = EuGetGlyphTable(gEuTextGlyphs_Talk, 0x100);
+#elif defined(FE8_GAME_CERULEAN)
+    gActiveFont->glyphs = CcGetGlyphTable(glyphset);
 #else
     if (glyphset == TEXT_GLYPHS_SYSTEM)
         gActiveFont->glyphs = TextGlyphs_System;

@@ -203,12 +203,83 @@ int GetBanimPalette(int banim_id, enum ekr_battle_unit_position pos)
     }
 }
 
+#ifdef FE8_GAME_CERULEAN
+extern const u8 cc_table_battle_animations[];
+extern const u8 cc_table_battle_animation_palettes[];
+#define CC_BANIM_COUNT 0x200
+#define CC_BANIM_PAL_COUNT 0x100
+#pragma clang section bss = "" data = ""
+static struct BattleAnim sCcBanimData[CC_BANIM_COUNT];
+static struct BattleAnimCharaPal sCcBanimCharaPals[CC_BANIM_PAL_COUNT];
+static u8 sCcBanimReady;
+static u8 sCcBanimPalReady;
+#ifdef _WIN32
+FE8_GAME_SECTIONS
+#else
+#pragma clang section bss = "fe8_bss" data = "fe8_data"
+#endif
+
+static inline u32 CcBanimReadU32(const u8 *p)
+{
+    return (u32)p[0] | ((u32)p[1] << 8) | ((u32)p[2] << 16) | ((u32)p[3] << 24);
+}
+
+static inline void *CcBanimPtr(const u8 *p)
+{
+    u32 raw = CcBanimReadU32(p);
+    return (raw >= 0x08000000u && raw < 0x0A000000u) ? GBA_GET(void *, raw) : NULL;
+}
+
+struct BattleAnim *CcGetBanimData(void)
+{
+    if (!sCcBanimReady) {
+        for (int i = 0; i < CC_BANIM_COUNT; i++) {
+            const u8 *rom = cc_table_battle_animations + i * 0x20;
+            struct BattleAnim *dst = &sCcBanimData[i];
+            memcpy(dst->abbr, rom, 12);
+            dst->modes = (int *)CcBanimPtr(rom + 0x0C);
+            dst->script = (char *)CcBanimPtr(rom + 0x10);
+            dst->oam_r = (char *)CcBanimPtr(rom + 0x14);
+            dst->oam_l = (char *)CcBanimPtr(rom + 0x18);
+            dst->pal = (char *)CcBanimPtr(rom + 0x1C);
+        }
+        sCcBanimReady = TRUE;
+    }
+    return sCcBanimData;
+}
+
+struct BattleAnimCharaPal *CcGetBanimCharaPalTable(void)
+{
+    if (!sCcBanimPalReady) {
+        for (int i = 0; i < CC_BANIM_PAL_COUNT; i++) {
+            const u8 *rom = cc_table_battle_animation_palettes + i * 0x10;
+            struct BattleAnimCharaPal *dst = &sCcBanimCharaPals[i];
+            memcpy(dst->abbr, rom, 12);
+            dst->pal = (char *)CcBanimPtr(rom + 0x0C);
+        }
+        sCcBanimPalReady = TRUE;
+    }
+    return sCcBanimCharaPals;
+}
+#endif
+
 void UpdateBanimFrame(void)
 {
     int val1;
     int bid, bid_pal, chara_pal;
-    struct BattleAnimCharaPal * cbapt = character_battle_animation_palette_table;
-    struct BattleAnim * banim = banim_data;
+
+    struct BattleAnimCharaPal * cbapt =
+#ifdef FE8_GAME_CERULEAN
+        CcGetBanimCharaPalTable();
+#else
+        character_battle_animation_palette_table;
+#endif
+    struct BattleAnim * banim =
+#ifdef FE8_GAME_CERULEAN
+        CcGetBanimData();
+#else
+        banim_data;
+#endif
 
     ++banim; --banim;
     gpImgSheet[1] = NULL;
