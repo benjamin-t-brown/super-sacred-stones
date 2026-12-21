@@ -3176,6 +3176,8 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
                 for (int x = 0; !complex && x < nvis; x++)
                     for (int y = x + 1; !complex && y < nvis; y++) {
                         const Obj &p = sObj[vis[x]], &q = sObj[vis[y]];
+                        if (!fx.objFirst && !p.semi && !q.semi)
+                            continue;
                         if (p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h)
                             complex = true;
                     }
