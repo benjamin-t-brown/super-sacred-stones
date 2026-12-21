@@ -26,6 +26,7 @@
 
 extern long long banim_number;
 extern DataBlockHead banim_pal_head;
+extern struct ProcCmd CONST_DATA ProcScr_GameOverScreen[];
 
 #define ART_WIDTH 192
 #define ART_HEIGHT 192
@@ -92,12 +93,14 @@ unsigned char Port_WidePanelMapDockable(void)
 {
     return Proc_Find(gProc_BMapMain) != NULL &&
         !Proc_Find(gProcScr_StatScreen) && !Proc_Find(ProcScr_PrepMenu) &&
-        !Proc_Find(ProcScr_WorldMapMain);
+        !Proc_Find(ProcScr_WorldMapMain) && !Proc_Find(ProcScr_GameOverScreen);
 }
 
 unsigned char Port_WideChapterIntroActive(void)
 {
-    return Proc_Find(gProcScr_ChapterIntro) != NULL || Proc_Find(gProcScr_ChapterIntroTitleOnly) != NULL;
+    return Proc_Find(gProcScr_ChapterIntro) != NULL ||
+        Proc_Find(gProcScr_ChapterIntroTitleOnly) != NULL ||
+        Proc_Find(ProcScr_GameOverScreen) != NULL;
 }
 
 unsigned char Port_UnitPanelWindowColor(void)
