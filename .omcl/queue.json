@@ -17754,10 +17754,52 @@
         "rationale": "End-to-end early-campaign validation and visual contact-sheet parity pass."
       },
       "max_attempts": 2,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 2,
       "blocked_reason": null,
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-21T22:23:34Z",
+          "finished_at": "2026-12-21T22:29:16Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC4-03\\attempt_1",
+          "implementor": {
+            "runner": "agy",
+            "model": "gemini-helium-medium",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 341.5,
+            "status": "ERROR",
+            "summary": "",
+            "files_changed": [],
+            "checks_run": [],
+            "blocked_reason": null,
+            "error": "Could not extract structured JSON result from implementor output (see C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC4-03\\attempt_1\\implementor_stdout.log)."
+          },
+          "reviewer": null
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-21T22:29:16Z",
+          "finished_at": "2026-12-21T22:32:51Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC4-03\\attempt_2",
+          "implementor": {
+            "runner": "agy",
+            "model": "gemini-helium-medium",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 215.07,
+            "status": "ERROR",
+            "summary": "",
+            "files_changed": [],
+            "checks_run": [],
+            "blocked_reason": null,
+            "error": "Could not extract structured JSON result from implementor output (see C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC4-03\\attempt_2\\implementor_stdout.log)."
+          },
+          "reviewer": null
+        }
+      ],
+      "total_duration_sec": 556.64
     }
   ]
 }

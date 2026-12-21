@@ -24,22 +24,28 @@ def scenario(chapter):
     def step(name, op, **fields):
         return {"id": name, "at": at, "op": op, **fields}
 
+    steps = []
+    if chapter == 0:
+        # Ch0's opening event presents the mode-selection choice menu ("Begin Journey!").
+        steps.append({"id": "accept-ch0-mode", "at": {"frame": 700}, "op": "press", "keys": "A", "frames": 3})
+    steps.extend([
+        step("hover-player", "cc_hover", faction="blue"),
+        step("render-player", "press", frames=24),
+        step("hover-enemy", "cc_hover", faction="red"),
+        step("render-enemy", "press", frames=24),
+        step("open-stat-screen", "press", keys="r", frames=3),  # R shoulder
+        step("render-stat-screen", "press", frames=40),
+        step("check-stat-screen", "cc_check_stat_screen"),
+        step("stop", "stop"),
+    ])
+
     return {
         "version": 1, "mode": "scenario",
         "save": {"source": "new", "slot": 0},
         "start": {"chapter_id": chapter, "cc_chapter_jump": True},
         "display": {"widescreen": True, "unit_panel": True, "threat_indicators": True},
         "limits": {"frames": FRAMES, "wall_seconds": WALL_SECONDS},
-        "steps": [
-            step("hover-player", "cc_hover", faction="blue"),
-            step("render-player", "press", frames=24),
-            step("hover-enemy", "cc_hover", faction="red"),
-            step("render-enemy", "press", frames=24),
-            step("open-stat-screen", "press", keys="r", frames=3),  # R shoulder
-            step("render-stat-screen", "press", frames=40),
-            step("check-stat-screen", "cc_check_stat_screen"),
-            step("stop", "stop"),
-        ],
+        "steps": steps,
         "assertions": [
             {"id": "map-ready", "kind": "reach_chapter", "chapter_id": chapter, "by_frame": FRAMES}
         ],

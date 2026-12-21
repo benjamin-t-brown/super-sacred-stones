@@ -1441,6 +1441,171 @@ static void CcAsmc_CallGameOverEvent(struct EventEngineProc *proc)
     CallGameOverEvent();
 }
 
+/* 0x080FB1C5: Count units matching event slot filters and store count in sC. */
+static void CcAsmc_CountUnits(struct EventEngineProc *proc)
+{
+    u32 charId = gEventSlots[1];
+    u32 classId = gEventSlots[2];
+    u32 itemId = gEventSlots[3];
+    u32 allegiance = gEventSlots[4];
+    u8 x1 = (u8)(gEventSlots[5] & 0xFF);
+    u8 y1 = (u8)((gEventSlots[5] >> 16) & 0xFF);
+    u32 s6 = gEventSlots[6];
+    u8 x2 = (u8)(s6 & 0xFF);
+    u8 y2 = (u8)((s6 >> 16) & 0xFF);
+    u32 stateMask = gEventSlots[7];
+    int count = 0;
+    int id;
+
+    (void)proc;
+    for (id = 1; id < 0xC0; id++) {
+        struct Unit *unit = GetUnit(id);
+        if (!UNIT_IS_VALID(unit))
+            continue;
+        if (stateMask && ((unit->state & stateMask) != stateMask))
+            continue;
+        if (charId && (!unit->pCharacterData || unit->pCharacterData->number != charId))
+            continue;
+        if (classId && (!unit->pClassData || unit->pClassData->number != classId))
+            continue;
+        if (itemId) {
+            int slot;
+            bool found = false;
+            for (slot = 0; slot < UNIT_ITEM_COUNT; slot++) {
+                if ((u8)(unit->items[slot] & 0xFF) == itemId) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found)
+                continue;
+        }
+        if (allegiance != 0xFF) {
+            u8 idx = (u8)unit->index;
+            if (allegiance == 1) {
+                if (idx < 0x40 || idx >= 0x80)
+                    continue;
+            } else if (allegiance == 2) {
+                if (idx < 0x80)
+                    continue;
+            } else {
+                if (idx >= 0x40)
+                    continue;
+            }
+        }
+        if (s6) {
+            if (unit->xPos < x1 || unit->yPos < y1 || unit->xPos > x2 || unit->yPos > y2)
+                continue;
+        }
+        count++;
+    }
+
+    gEventSlots[0xC] = (u32)count;
+}
+
+static struct MenuItemDef sCcChoiceMenuItems[16];
+static struct MenuDef sCcChoiceMenuDef;
+
+static u8 CcEventChoiceMenu_OnSelected(struct MenuProc *menu, struct MenuItemProc *menuItem)
+{
+    (void)menu;
+    gEventSlots[0xC] = (u32)menuItem->itemNumber;
+    return MENU_ACT_SKIPCURSOR | MENU_ACT_END | MENU_ACT_SND6A | MENU_ACT_CLEAR;
+}
+
+/* 0x08B88D61: Present a choice menu from ROM MenuDef in event slot 2; selected index -> sC. */
+static void CcAsmc_CallChoiceMenu(struct EventEngineProc *proc)
+{
+    const u8 *rawDef = GBA_GET(const u8 *, gEventSlots[2]);
+    const u8 *rawItems;
+    int i;
+
+    ClearBg0Bg1();
+    SetDispEnable(1, 1, 1, 1, 1);
+    SetTextFont(NULL);
+    InitSystemTextFont();
+    LoadUiFrameGraphics();
+
+    if (!rawDef)
+        return;
+
+    rawItems = GBA_GET(const u8 *, *(const u32 *)(rawDef + 0x08));
+    if (!rawItems)
+        return;
+
+    memset(&sCcChoiceMenuDef, 0, sizeof(sCcChoiceMenuDef));
+    memset(sCcChoiceMenuItems, 0, sizeof(sCcChoiceMenuItems));
+
+    sCcChoiceMenuDef.rect.x = (s8)rawDef[0];
+    sCcChoiceMenuDef.rect.y = (s8)rawDef[1];
+    sCcChoiceMenuDef.rect.w = (s8)rawDef[2];
+    sCcChoiceMenuDef.rect.h = (s8)rawDef[3];
+    sCcChoiceMenuDef.style = rawDef[4];
+    sCcChoiceMenuDef.menuItems = sCcChoiceMenuItems;
+
+    for (i = 0; i < (int)ARRAY_COUNT(sCcChoiceMenuItems) - 1; i++) {
+        const u8 *it = rawItems + i * 0x24;
+        u32 avail = *(const u32 *)(it + 0x0C);
+        if (!avail)
+            break;
+        sCcChoiceMenuItems[i].name = GBA_GET(const char *, *(const u32 *)(it + 0x00));
+        sCcChoiceMenuItems[i].nameMsgId = *(const u16 *)(it + 0x04);
+        sCcChoiceMenuItems[i].helpMsgId = *(const u16 *)(it + 0x06);
+        sCcChoiceMenuItems[i].color = it[0x08];
+        sCcChoiceMenuItems[i].overrideId = it[0x09];
+        sCcChoiceMenuItems[i].isAvailable = MenuAlwaysEnabled;
+        sCcChoiceMenuItems[i].onSelected = CcEventChoiceMenu_OnSelected;
+    }
+
+    StartMenu(&sCcChoiceMenuDef, proc);
+}
+
+/* 0x08B88EE5: Set unit status byte at offset 0x30 (default duration 3 if nonzero status & 0 duration). */
+static void CcAsmc_SetUnitStatusByte(struct EventEngineProc *proc)
+{
+    const u8 *cmd = (const u8 *)proc->pEventCurrent;
+    u8 flags = cmd[0] & 0x0F;
+    struct Unit *unit;
+    u8 val;
+
+    if (flags == 0x01)
+        unit = GetUnitStructFromEventParameter(-1);
+    else if (flags == 0x0B)
+        unit = GetUnitStructFromEventParameter(-2);
+    else
+        unit = GetUnitStructFromEventParameter(cmd[2]);
+
+    if (unit) {
+        val = cmd[3];
+        if ((val & 0x0F) != 0 && (val & 0xF0) == 0)
+            val |= 0x30;
+        unit->statusIndex = val & 0x0F;
+        unit->statusDuration = (val >> 4) & 0x0F;
+        RefreshEntityBmMaps();
+        RefreshUnitSprites();
+    }
+}
+
+/* 0x08B89481: Play a map AP sprite effect from table 0x08B8AC5C (cmd[3] = index). */
+static void CcAsmc_PlayMapEffect(struct EventEngineProc *proc)
+{
+    const u8 *cmd = (const u8 *)proc->pEventCurrent;
+    const u8 *table = GBA_GET(const u8 *, 0x08B8AC5Cu);
+    const u8 *entry;
+    u16 sfxId;
+
+    (void)proc;
+    if (!table)
+        return;
+
+    entry = table + ((u32)cmd[3] << 4);
+    if (!gPlaySt.config.disableSoundEffects) {
+        sfxId = *(const u16 *)(entry + 0x0C);
+        if (sfxId)
+            PlaySoundEffect(sfxId);
+    }
+}
+
 static const struct { u32 addr; void (*func)(struct EventEngineProc *); } sCcAsmcTable[] = {
     { 0x0800D390u, CcAsmc_CallGameOverEvent },
     { 0x08022738u, CcAsmc_SetActionWait },
@@ -1448,11 +1613,15 @@ static const struct { u32 addr; void (*func)(struct EventEngineProc *); } sCcAsm
     { 0x080F8514u, CcAsmc_ModifyGold },
     { 0x080FAE90u, CcAsmc_WriteMemory },
     { 0x080FAEC8u, CcAsmc_ReadMemory },
+    { 0x080FB1C4u, CcAsmc_CountUnits },
     { 0x08103300u, CcAsmc_GetUnitStatus },
     { 0x08B5CAACu, CcAsmc_LearnSkill },
     { 0x08B5CAD8u, CcAsmc_HasSkill },
     { 0x08B5CB04u, CcAsmc_ForgetSkill },
+    { 0x08B88D60u, CcAsmc_CallChoiceMenu },
+    { 0x08B88EE4u, CcAsmc_SetUnitStatusByte },
     { 0x08B89348u, CcAsmc_RemoveItemAll },
+    { 0x08B89480u, CcAsmc_PlayMapEffect },
     { 0x08B8D1A4u, CcAsmc_SetUnitStatus },
     { 0x08B8DD24u, CcAsmc_SilentGiveItem },
     { 0x08CD93B0u, CcAsmc_ConditionalClassChange },

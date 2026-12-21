@@ -251,6 +251,15 @@
       "frames": 45
     },
     {
+      "id": "snap-stat-screen-skills",
+      "at": {
+        "chapter_id": 0,
+        "milestone": "map_ready"
+      },
+      "op": "dump_screen",
+      "name": "stat_screen_skills"
+    },
+    {
       "id": "ally-stat-p2",
       "at": {
         "chapter_id": 0,

@@ -288,6 +288,11 @@ def build_cc_ch1_mgba_script() -> tuple[list[tuple[int, int, int]], list[tuple[i
     tap(S, 3, 297)
     dump("ally_hover")
 
+    # Open Ellerie's stat screen (R shoulder) to capture page 0 skills
+    tap(GBA_KEYS["r"], 3, 45)
+    dump("stat_screen_skills")
+    tap(B, 3, 30)
+
     # Hover nearby Pirate (Bolgo's Boys) at (+5, -1) from Ellerie
     for _ in range(5):
         tap(R, 2, 10)
