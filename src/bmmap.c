@@ -543,6 +543,9 @@ void RefreshUnitsOnBmMap(void) {
         if (unit->state & US_HIDDEN)
             continue;
 
+        if (unit->xPos < 0 || unit->yPos < 0 || unit->xPos >= gBmMapSize.x || unit->yPos >= gBmMapSize.y)
+            continue;
+
         // Put unit on unit map
         gBmMapUnit[unit->yPos][unit->xPos] = i;
 
@@ -563,6 +566,9 @@ void RefreshUnitsOnBmMap(void) {
                 continue;
 
             if (unit->state & US_HIDDEN)
+                continue;
+
+            if (unit->xPos < 0 || unit->yPos < 0 || unit->xPos >= gBmMapSize.x || unit->yPos >= gBmMapSize.y)
                 continue;
 
             // If unit is magic seal, set fog in range 0-10.
