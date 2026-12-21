@@ -184,7 +184,8 @@ bool sFastForwardAxisHeld;  // the fast-forward stick direction was past the dea
 bool sMenuRequested;        // opened at the next frame boundary
 bool sInputLatch;           // ignore the game's input until everything is released
 int sSkipPhase;             // 0=off, 1=fading out, 2=skipping burst, 3=fading in
-float sSkipFade;            // 0..1 black overlay opacity during enemy-phase skip
+int sSkipMode;              // 1=enemy phase, 2=battle animation
+float sSkipFade;            // 0..1 black overlay opacity during skip
 bool sSkipFrame;            // true while stepping a non-rendered skip burst frame
 int sSkipDeadBlueBaseline;  // blue unit death count when skip began
 bool sPrevMenuCombo, sPrevSaveCombo, sPrevLoadCombo;
@@ -533,7 +534,7 @@ void DrawSkipOverlay()
     const SDL_FRect full{ 0, 0, (float)w, (float)h };
     SDL_RenderFillRectF(sRenderer, &full);
     if (sSkipPhase == 1 || sSkipPhase == 2) {
-        const char* msg = "Skipping enemy phase...";
+        const char* msg = sSkipMode == 2 ? "Skipping battle..." : "Skipping enemy phase...";
         const float scale = std::max(1.0f, std::floor(h / 240.0f));
         const float tw = (float)strlen(msg) * 8 * scale;
         const float tx = std::floor(((float)w - tw) * 0.5f);
@@ -1119,6 +1120,7 @@ void FinishMenuSession()
     sFastForwardHeld = false;
     sFastForwardAxisHeld = false;
     sSkipPhase = 0;
+    sSkipMode = 0;
     sSkipFade = 0.0f;
     sPrevValid = false;
     sAudioQueued = 0;
@@ -1364,12 +1366,16 @@ void HandleEvent(const SDL_Event& e)
                 sSkipPhase = 3;
                 ClearAudio();
                 sInputLatch = true;
-            } else if (sSkipPhase == 0 && isStart && !selHeld && Port_EnemyPhaseCanSkip()) {
-                sSkipPhase = 1;
-                sSkipFade = 0.0f;
-                sSkipDeadBlueBaseline = Port_CountDeadBlueUnits();
-                ClearAudio();
-                sInputLatch = true;
+            } else if (sSkipPhase == 0 && isStart && !selHeld) {
+                const int mode = Port_SkipCanStart();
+                if (mode) {
+                    sSkipMode = mode;
+                    sSkipPhase = 1;
+                    sSkipFade = 0.0f;
+                    sSkipDeadBlueBaseline = Port_CountDeadBlueUnits();
+                    ClearAudio();
+                    sInputLatch = true;
+                }
             }
         }
         break;
@@ -1416,12 +1422,16 @@ void HandleEvent(const SDL_Event& e)
                 sSkipPhase = 3;
                 ClearAudio();
                 sInputLatch = true;
-            } else if (sSkipPhase == 0 && isStart && !selHeld && Port_EnemyPhaseCanSkip()) {
-                sSkipPhase = 1;
-                sSkipFade = 0.0f;
-                sSkipDeadBlueBaseline = Port_CountDeadBlueUnits();
-                ClearAudio();
-                sInputLatch = true;
+            } else if (sSkipPhase == 0 && isStart && !selHeld) {
+                const int mode = Port_SkipCanStart();
+                if (mode) {
+                    sSkipMode = mode;
+                    sSkipPhase = 1;
+                    sSkipFade = 0.0f;
+                    sSkipDeadBlueBaseline = Port_CountDeadBlueUnits();
+                    ClearAudio();
+                    sInputLatch = true;
+                }
             }
         }
         break;
@@ -2184,7 +2194,7 @@ bool LoopStep()
                 sSkipFade = 0.0f;
                 return false;
             }
-            if (!Port_EnemyPhaseStillSkipping(sSkipDeadBlueBaseline)) {
+            if (!Port_SkipStillActive(sSkipMode, sSkipDeadBlueBaseline)) {
                 sSkipPhase = 3;
                 ClearAudio();
                 break;

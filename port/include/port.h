@@ -115,8 +115,8 @@ const uint32_t* Port_WideRenderFrame(int* width, bool reference);
 bool Port_HostNeedsSoftwareFrame(void);
 bool Port_HostSkippingFrame(void);
 int Port_CountDeadBlueUnits(void);
-int Port_EnemyPhaseCanSkip(void);
-int Port_EnemyPhaseStillSkipping(int deadBlueBaseline);
+int Port_SkipCanStart(void);
+int Port_SkipStillActive(int mode, int deadBlueBaseline);
 #endif
 // What the CPU composed around and over the GBA picture this frame, as a frame-wide
 // x 160 ABGR image with alpha 0 where the GPU picture shows through: the 240 picture

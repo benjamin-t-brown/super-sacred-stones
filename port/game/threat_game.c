@@ -270,21 +270,15 @@ int Port_CountDeadBlueUnits(void)
     return dead;
 }
 
-int Port_EnemyPhaseCanSkip(void)
+static int InBattle(void)
 {
-    if (!Proc_Find(gProc_BMapMain) || Proc_Find(ProcScr_GameOverScreen))
-        return 0;
-    if (gPlaySt.faction == FACTION_BLUE || !Proc_Find(gProcScr_CpPhase))
-        return 0;
-    if (EventEngineExists() || BattleEventEngineExists() || Proc_Find(gProcScr_TalkOpen))
-        return 0;
-    return 1;
+    return Proc_Find(gProc_ekrBattle) || Proc_Find(gProc_ekrBattleDeamon) ||
+           Proc_Find(ProcScr_MapAnimBattle) || Proc_Find(ProcScr_MapAnimEventBattle);
 }
 
 static int BlueUnitDyingInBattle(void)
 {
-    if (!Proc_Find(gProc_ekrBattle) && !Proc_Find(gProc_ekrBattleDeamon) &&
-        !Proc_Find(ProcScr_MapAnimBattle) && !Proc_Find(ProcScr_MapAnimEventBattle))
+    if (!InBattle())
         return 0;
     if (gBattleActor.unit.pCharacterData && UNIT_FACTION(&gBattleActor.unit) == FACTION_BLUE &&
         gBattleActor.hpInitial > 0 && gBattleActor.unit.curHP <= 0)
@@ -295,17 +289,33 @@ static int BlueUnitDyingInBattle(void)
     return 0;
 }
 
-int Port_EnemyPhaseStillSkipping(int deadBlueBaseline)
+// Returns 1 for Enemy/NPC phase skip, 2 for battle animation skip, 0 if not skippable.
+int Port_SkipCanStart(void)
 {
     if (!Proc_Find(gProc_BMapMain) || Proc_Find(ProcScr_GameOverScreen))
         return 0;
-    if (gPlaySt.faction == FACTION_BLUE || !Proc_Find(gProcScr_CpPhase))
-        return 0;
     if (EventEngineExists() || BattleEventEngineExists() || Proc_Find(gProcScr_TalkOpen))
-        return 0;
-    if (Port_CountDeadBlueUnits() > deadBlueBaseline)
         return 0;
     if (BlueUnitDyingInBattle())
         return 0;
-    return 1;
+    if (gPlaySt.faction != FACTION_BLUE && Proc_Find(gProcScr_CpPhase))
+        return 1;
+    if (InBattle())
+        return 2;
+    return 0;
+}
+
+int Port_SkipStillActive(int mode, int deadBlueBaseline)
+{
+    if (!Proc_Find(gProc_BMapMain) || Proc_Find(ProcScr_GameOverScreen))
+        return 0;
+    if (EventEngineExists() || BattleEventEngineExists() || Proc_Find(gProcScr_TalkOpen))
+        return 0;
+    if (Port_CountDeadBlueUnits() > deadBlueBaseline || BlueUnitDyingInBattle())
+        return 0;
+    if (mode == 1)
+        return gPlaySt.faction != FACTION_BLUE && Proc_Find(gProcScr_CpPhase) != NULL;
+    if (mode == 2)
+        return InBattle();
+    return 0;
 }
