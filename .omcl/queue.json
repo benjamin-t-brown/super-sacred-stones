@@ -15336,7 +15336,7 @@
       "depends_on": [],
       "model_recommendations": {
         "implementor": "competent",
-        "reviewer": "competent",
+        "reviewer": "smart",
         "rationale": "Sol 6.2 implements (codex runner); Neon Medium reviews (agy runner)."
       },
       "title": "Cerulean Crescent branding, Ellerie icon/LiveArea art, and separate Vita Title ID (FECCUS001)",
@@ -15471,15 +15471,15 @@
     {
       "id": "CC1-02",
       "phase": "Phase CC1: Cerulean Crescent foundation (branch cerulean-crescent)",
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "max_attempts": 2,
       "depends_on": [
         "CC1-01"
       ],
       "model_recommendations": {
         "implementor": "competent",
-        "reviewer": "competent",
+        "reviewer": "smart",
         "rationale": "Sol 6.2 implements (codex runner); Neon Medium reviews (agy runner)."
       },
       "title": "Cerulean Crescent ROM/UPS inspector and repointed table / ASM hook audit",
@@ -15497,7 +15497,124 @@
         "docs/DESIGN-CERULEAN-CRESCENT.md",
         "port/data/rom_symbols_cc.txt"
       ],
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-21T08:03:05Z",
+          "finished_at": "2026-12-21T08:14:53Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC1-02\\attempt_1",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 1,
+            "duration_sec": 708.27,
+            "status": "ERROR",
+            "summary": "",
+            "files_changed": [],
+            "checks_run": [],
+            "blocked_reason": null,
+            "error": "codex exited with code 1 and no valid JSON result (see C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC1-02\\attempt_1\\implementor_stderr.log)."
+          },
+          "reviewer": null
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-21T08:14:53Z",
+          "finished_at": "2026-12-21T08:14:57Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC1-02\\attempt_2",
+          "implementor": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "competent",
+            "exit_code": 1,
+            "duration_sec": 3.64,
+            "status": "ERROR",
+            "summary": "",
+            "files_changed": [],
+            "checks_run": [],
+            "blocked_reason": null,
+            "error": "codex exited with code 1 and no valid JSON result (see C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC1-02\\attempt_2\\implementor_stderr.log)."
+          },
+          "reviewer": null
+        },
+        {
+          "event": "facilitator_unblock",
+          "timestamp": "2026-12-21T08:15:24Z",
+          "note": "Previous attempt (Sol 6.2) hit Codex usage limit after 11m48s; keep and inspect tools/port/inspect_cc_rom.py already in the working tree, finish generating port/data/rom_symbols_cc.txt and docs/DESIGN-CERULEAN-CRESCENT.md against C:/progs/msys2/tmp/opencode/rom/CeruleanCrescent.gba, and complete all CC1-02 acceptance criteria.",
+          "reset_attempts": true
+        },
+        {
+          "attempt": 1,
+          "started_at": "2026-12-21T08:15:25Z",
+          "finished_at": "2026-12-21T08:18:13Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC1-02\\attempt_1",
+          "implementor": {
+            "runner": "agy",
+            "model": "gemini-helium-medium",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 109.8,
+            "status": "DONE",
+            "summary": "Completed CC1-02 Cerulean Crescent v2.12 ROM/UPS audit. Verified tools/port/inspect_cc_rom.py against CeruleanCrescent.gba and Cerulean Crescent 2.12.ups, generated port/data/rom_symbols_cc.txt (733 sorted, deduplicated ROM symbols), and authored docs/DESIGN-CERULEAN-CRESCENT.md documenting ROM/UPS identity, all 51 repointed and 13 retained tables, custom dispatch chains, menu/UI extensions, vanilla .text hook audit, event ASMC audit, and a phased native C porting plan (CC1-CC5).",
+            "files_changed": [
+              "tools/port/inspect_cc_rom.py",
+              "port/data/rom_symbols_cc.txt",
+              "docs/DESIGN-CERULEAN-CRESCENT.md"
+            ],
+            "checks_run": [
+              {
+                "command": "python tools/port/inspect_cc_rom.py C:/progs/msys2/tmp/opencode/rom/CeruleanCrescent.gba",
+                "notes": "Exited with code 0 and produced a complete JSON table/hook/dispatch/ASMC audit report.",
+                "passed": true
+              },
+              {
+                "command": "python tools/port/inspect_cc_rom.py C:/progs/msys2/tmp/opencode/rom/CeruleanCrescent.gba --ups \"C:/progs/msys2/tmp/opencode/rom/Cerulean Crescent 2.12.ups\"",
+                "notes": "Exited with code 0; UPS1 CRCs, sizes, and XOR replay matched both clean FE8 US and CeruleanCrescent.gba (1,145,481 XOR runs).",
+                "passed": true
+              },
+              {
+                "command": "git status -s && line count check on port/data/rom_symbols_cc.txt",
+                "notes": "Confirmed 733 symbols written to port/data/rom_symbols_cc.txt and only expected files added (.omcl/queue.json untouched).",
+                "passed": true
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 57.73,
+            "verdict": "APPROVE",
+            "summary": "Independent review verified CC1-02 against CeruleanCrescent.gba and Cerulean Crescent 2.12.ups. tools/port/inspect_cc_rom.py runs cleanly and produces a complete JSON audit of ROM/UPS identity, 65 table records, 1,116 vanilla .text change regions, custom SkillSystem/combat dispatch chains, menu hooks, and event ASMC calls. Every figure in docs/DESIGN-CERULEAN-CRESCENT.md matches the live script output, port/data/rom_symbols_cc.txt cleanly exports 733 sorted symbols in the repository's standard format, and no existing platform paths or unintended files were touched.",
+            "acceptance_checks": [
+              {
+                "criterion": "tools/port/inspect_cc_rom.py runs cleanly against CeruleanCrescent.gba and outputs a complete table and hook report",
+                "evidence": "Independently ran `python tools/port/inspect_cc_rom.py C:/progs/msys2/tmp/opencode/rom/CeruleanCrescent.gba` (exit 0, valid JSON on stdout with schema_version=1, 65 table records, 1,116 vanilla .text changed regions, custom dispatch chains, menu items, and 2,539 event ASMC calls) and verified `--ups \"C:/progs/msys2/tmp/opencode/rom/Cerulean Crescent 2.12.ups\"` (exit 0, all 3 CRCs and 1,145,481 XOR runs matched).",
+                "passed": true
+              },
+              {
+                "criterion": "docs/DESIGN-CERULEAN-CRESCENT.md documents the ROM SHA-1, size, all major repointed tables, and every hooked ASM subsystem with a phased native C porting plan",
+                "evidence": "Cross-checked docs/DESIGN-CERULEAN-CRESCENT.md against the live JSON report from inspect_cc_rom.py: ROM SHA-1 (557a16735eaabbf86df553dcb3186f4c5cb3c9f3), size (32,800,556 bytes), UPS hashes/CRCs, all 51 repointed and 13 retained tables + Huffman root, battle_stat_chain (109), battle_hit_proc_chain (40), 5 unit_stat_chains, custom_spell_animation_assets (36), menu extensions (unit/map/item), 448 transfer candidates / 315 unique external targets, 63 external rooted ASMCs, and the phased CC1-CC5 native C porting plan all match exactly.",
+                "passed": true
+              },
+              {
+                "criterion": "port/data/rom_symbols_cc.txt (or manifest) captures the discovered ROM symbol offsets cleanly",
+                "evidence": "Verified port/data/rom_symbols_cc.txt contains 733 entries matching the repository's `<name> <8-hex-lowercase-address>` format (same as port/data/rom_symbols_us.txt), 0 malformed lines, 733 unique names, sorted in ascending address order from 0x0800d390 to 0x09f1c3b0, covering all discovered tables, custom dispatch chains, menu callbacks, hook targets, and rooted ASMCs.",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "blocked_reason": null,
+      "total_duration_sec": 879.76
     },
     {
       "id": "CC1-03",
@@ -15510,7 +15627,7 @@
       ],
       "model_recommendations": {
         "implementor": "competent",
-        "reviewer": "competent",
+        "reviewer": "smart",
         "rationale": "Sol 6.2 implements (codex runner); Neon Medium reviews (agy runner)."
       },
       "title": "Cerulean Crescent ROM acceptance, 32 MiB mapping, and repointed table loader (boot to title)",
@@ -15542,7 +15659,7 @@
       ],
       "model_recommendations": {
         "implementor": "competent",
-        "reviewer": "competent",
+        "reviewer": "smart",
         "rationale": "Sol 6.2 implements (codex runner); Neon Medium reviews (agy runner)."
       },
       "title": "Boot Cerulean Crescent Prologue / Chapter 1 natively to playable map_ready",
@@ -15573,7 +15690,7 @@
       ],
       "model_recommendations": {
         "implementor": "competent",
-        "reviewer": "competent",
+        "reviewer": "smart",
         "rationale": "Sol 6.2 implements (codex runner); Neon Medium reviews (agy runner)."
       },
       "title": "Core Cerulean Crescent native C mechanics (Phase 1: SkillSystem table hook, Shove, Canto+)",
