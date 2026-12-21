@@ -298,10 +298,10 @@ int Port_SkipCanStart(void)
         return 0;
     if (BlueUnitDyingInBattle())
         return 0;
-    if (gPlaySt.faction != FACTION_BLUE && Proc_Find(gProcScr_CpPhase))
-        return 1;
     if (InBattle())
         return 2;
+    if (gPlaySt.faction != FACTION_BLUE && Proc_Find(gProcScr_CpPhase))
+        return 1;
     return 0;
 }
 
