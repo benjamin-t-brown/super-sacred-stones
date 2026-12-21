@@ -175,6 +175,16 @@ u32 ApplyUnitAction(ProcPtr proc) {
 #ifdef FE8_GAME_CERULEAN
         case UNIT_ACTION_SHOVE:
             return CcActionShove(proc);
+        case UNIT_ACTION_SMITE:
+            return CcActionSmite(proc);
+        case UNIT_ACTION_PIVOT:
+            return CcActionPivot(proc);
+        case UNIT_ACTION_REPOSITION:
+            return CcActionReposition(proc);
+        case UNIT_ACTION_SWAP:
+            return CcActionSwap(proc);
+        case UNIT_ACTION_SWARP:
+            return CcActionSwarp(proc);
 #endif
 
         default:
@@ -628,7 +638,7 @@ void BATTLE_HandleCombatDeaths(struct CombatActionProc* proc) {
     DropRescueOnDeath(proc, unitB);
 
 #ifdef FE8_GAME_CERULEAN
-    CcApplyLeadByExample(unitA, unitB);
+    CcApplyPostCombatSkills(unitA, unitB);
 #endif
     KillUnitOnCombatDeath(unitA, unitB);
     KillUnitOnCombatDeath(unitB, unitA);

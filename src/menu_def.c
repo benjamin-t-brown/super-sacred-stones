@@ -180,6 +180,15 @@ CONST_DATA struct MenuItemDef gUnitActionMenuItems[] = {
     {"　輸送隊", MSG_ID(0x68F), MSG_ID(0x6D5), 4, 0x69, SupplyUsability, 0, SupplyCommandEffect, 0, 0, 0}, // Supply > 
 #ifdef FE8_GAME_CERULEAN
     {"Shove", MSG_ID(0x0E13), MSG_ID(0x0E14), 2, 0x4E, CcShoveCommandUsability, 0, CcShoveCommandEffect, 0, 0, 0}, // Shove
+    {"Smite", MSG_ID(0x0E15), MSG_ID(0x0E16), 2, 0x4E, CcSmiteCommandUsability, 0, CcSmiteCommandEffect, 0, 0, 0}, // Smite
+    {"Pivot", MSG_ID(0x0E17), MSG_ID(0x0E18), 2, 0x4E, CcPivotCommandUsability, 0, CcPivotCommandEffect, 0, 0, 0}, // Pivot
+    {"Reposition", MSG_ID(0x0E19), MSG_ID(0x0E1A), 2, 0x4E, CcRepositionCommandUsability, 0, CcRepositionCommandEffect, 0, 0, 0}, // Reposition
+    {"Swap", MSG_ID(0x0E1B), MSG_ID(0x0E1C), 2, 0x4E, CcSwapCommandUsability, 0, CcSwapCommandEffect, 0, 0, 0}, // Swap
+    {"Swarp", MSG_ID(0x0F76), MSG_ID(0x0F77), 2, 0x4E, CcSwarpCommandUsability, 0, CcSwarpCommandEffect, 0, 0, 0}, // Swarp
+    {"Rally", MSG_ID(0x0E09), MSG_ID(0x0E0A), 2, 0x4E, CcRallyCommandUsability, 0, CcRallyCommandEffect, 0, 0, 0}, // Rally
+    {"Escape", MSG_ID(0x0F06), MSG_ID(0x0F07), 2, 0x4E, CcEscapeCommandUsability, 0, CcEscapeCommandEffect, 0, 0, 0}, // Escape
+    {"Arrive", MSG_ID(0x0F08), MSG_ID(0x0F09), 2, 0x4E, CcArriveCommandUsability, 0, CcArriveCommandEffect, 0, 0, 0}, // Arrive
+    {"Special", MSG_ID(0x0F74), MSG_ID(0x0F75), 2, 0x4E, CcSpecialCommandUsability, CcSpecialCommandDraw, CcSpecialCommandEffect, 0, 0, 0}, // Special
 #endif
     {"　待機", MSG_ID(0x695), MSG_ID(0x6BF), 0, 0x6B, MenuAlwaysEnabled, 0, EffectWait, 0, 0, 0}, // Wait > 
     MenuItemsEnd
@@ -193,6 +202,9 @@ CONST_DATA struct MenuItemDef gMapMenuItems[] = {
     {"　設定", MSG_ID(0x69B), MSG_ID(0x6E1), 0, 0x71, MenuAlwaysEnabled, 0, MapMenu_OptionsCommand, 0, 0, 0}, // Options
     {"　退却", MSG_ID(0x69D), MSG_ID(0x6E2), 0, 0x72, MapMenu_IsRetreatCommandAvailable, 0, MapMenu_RetreatCommand, 0, 0, 0}, // Retreat
     {"　中断", MSG_ID(0x69F), MSG_ID(0x6E4), 0, 0x73, MapMenu_IsSuspendCommandAvailable, 0, MapMenu_SuspendCommand, 0, 0, 0}, // Suspend
+#ifdef FE8_GAME_CERULEAN
+    {"T. Turns", MSG_ID(0x0EDD), MSG_ID(0x0EDE), 0, 0x77, MenuAlwaysEnabled, 0, CcMapMenuTTurnsCommandEffect, 0, 0, 0}, // T. Turns
+#endif
     {"　終了", MSG_ID(0x6A0), MSG_ID(0x6E6), 0, 0x78, MenuAlwaysEnabled, 0, CommandEffectEndPlayerPhase, 0, 0, 0}, // End Phase
     MenuItemsEnd
 };

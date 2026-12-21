@@ -501,7 +501,12 @@ void UnitRemoveItem(struct Unit* unit, int slot);
 #define UNIT_MOV_BASE(aUnit) ((aUnit)->pClassData->baseMov)
 
 #define UNIT_CON(aUnit) (UNIT_CON_BASE(aUnit) + (aUnit)->conBonus)
+#ifdef FE8_GAME_CERULEAN
+extern int CcGetUnitMoveBonus(struct Unit *unit);
+#define UNIT_MOV(aUnit) ((aUnit)->movBonus + UNIT_MOV_BASE(aUnit) + CcGetUnitMoveBonus(aUnit))
+#else
 #define UNIT_MOV(aUnit) ((aUnit)->movBonus + UNIT_MOV_BASE(aUnit))
+#endif
 
 #define UNIT_IS_GORGON_EGG(aUnit) (((aUnit)->pClassData->number == CLASS_GORGONEGG) || ((aUnit)->pClassData->number == CLASS_GORGONEGG2))
 #define UNIT_IS_PHANTOM(aUnit) ((aUnit)->pClassData->number == CLASS_PHANTOM)

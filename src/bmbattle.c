@@ -479,10 +479,22 @@ void SetBattleUnitWeapon(struct BattleUnit* bu, int itemSlot) {
             } // switch (GetItemIndex(bu->weapon))
         } // if (bu->weaponAttributes & IA_MAGICDAMAGE)
 
+#ifdef FE8_GAME_CERULEAN
+        {
+            int minRange = GetItemMinRange(bu->weapon);
+            int maxRange = GetItemMaxRange(bu->weapon);
+            CcGetUnitRangeBonus(&bu->unit, bu->weapon, &minRange, &maxRange);
+            if (gBattleStats.range < minRange || gBattleStats.range > maxRange || bu->weaponSlotIndex == 0xFF) {
+                bu->weapon = 0;
+                bu->canCounter = FALSE;
+            }
+        }
+#else
         if (!IsItemCoveringRange(bu->weapon, gBattleStats.range) || bu->weaponSlotIndex == 0xFF) {
             bu->weapon = 0;
             bu->canCounter = FALSE;
         }
+#endif
 
         switch (bu->unit.statusIndex) {
 
@@ -496,6 +508,10 @@ void SetBattleUnitWeapon(struct BattleUnit* bu, int itemSlot) {
 
         } // switch (bu->unit.statusIndex)
     }
+#ifdef FE8_GAME_CERULEAN
+    if (bu == &gBattleTarget)
+        CcApplyCanCounterSkills(&gBattleActor, &gBattleTarget);
+#endif
 }
 
 void SetBattleUnitWeaponBallista(struct BattleUnit* bu) {
@@ -849,6 +865,18 @@ void BattleGetBattleUnitOrder(struct BattleUnit** outAttacker, struct BattleUnit
 }
 
 s8 BattleGetFollowUpOrder(struct BattleUnit** outAttacker, struct BattleUnit** outDefender) {
+#ifdef FE8_GAME_CERULEAN
+    if (CcHasQuickRainActive(&gBattleActor)) {
+        *outAttacker = &gBattleActor;
+        *outDefender = &gBattleTarget;
+        return TRUE;
+    }
+    if (CcHasQuickRainActive(&gBattleTarget)) {
+        *outAttacker = &gBattleTarget;
+        *outDefender = &gBattleActor;
+        return TRUE;
+    }
+#endif
     if (gBattleTarget.battleSpeed > 250)
         return FALSE;
 
@@ -1200,6 +1228,7 @@ void BattleGenerateHitEffects(struct BattleUnit* attacker, struct BattleUnit* de
             if (attacker->unit.curHP < 0)
                 attacker->unit.curHP = 0;
         } else {
+            int prevHp = defender->unit.curHP;
             if (gBattleStats.damage > defender->unit.curHP)
                 gBattleStats.damage = defender->unit.curHP;
 
@@ -1207,6 +1236,12 @@ void BattleGenerateHitEffects(struct BattleUnit* attacker, struct BattleUnit* de
 
             if (defender->unit.curHP < 0)
                 defender->unit.curHP = 0;
+
+#ifdef FE8_GAME_CERULEAN
+            CcApplyMiracle(defender, prevHp);
+#else
+            (void)prevHp;
+#endif
         }
 
         if (GetItemWeaponEffect(attacker->weapon) == WPN_EFFECT_HPDRAIN) {
@@ -2024,6 +2059,7 @@ void BattleApplyWeaponTriangleEffect(struct BattleUnit* attacker, struct BattleU
         defender->wTriangleHitBonus *= 2;
         defender->wTriangleDmgBonus *= 2;
     }
+    CcApplyWeaponTriangleSkills(attacker, defender);
 #else
     if (attacker->weaponAttributes & IA_REVERTTRIANGLE)
         BattleApplyReaverEffect(attacker, defender);

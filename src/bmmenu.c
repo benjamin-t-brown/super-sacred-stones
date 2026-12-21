@@ -40,6 +40,9 @@
 #include "menu_def.h"
 #include "worldmap.h"
 #include "savemenu.h"
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+#endif
 #include "prepscreen.h"
 #include "bmguide.h"
 #include "menuitempanel.h"
@@ -1641,6 +1644,12 @@ bool IsAdjacentForSupply(u8 pid)
 u8 SupplyUsability(const struct MenuItemDef * def, int number)
 {
     int pid;
+
+#ifdef FE8_GAME_CERULEAN
+    /* 0x08B4F40D: the Supply skill (0x8F) opens the convoy anywhere. */
+    if (CcSkillTester(gActiveUnit, CC_SKILL_SUPPLY))
+        return MENU_ENABLED;
+#endif
 
     if (!HasConvoyAccess())
     {

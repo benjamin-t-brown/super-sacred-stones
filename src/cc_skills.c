@@ -20,6 +20,7 @@
 #include "bmtarget.h"
 #include "bb.h"
 #include "fontgrp.h"
+#include "hardware.h"
 #include "soundwrapper.h"
 #include "uiutils.h"
 #include "m4a.h"
@@ -190,15 +191,36 @@ static bool CcIsNearBattleSkill(struct BattleUnit *unit, u8 skill, bool allies, 
     return false;
 }
 
+static void CcApplyRallyBonuses(struct BattleUnit *unit, struct BattleUnit *opponent);
+
+/* Per-unit skill state tables (always indexed by (u8)unit->index, stamped by chapter/turn).
+ * Inner Power (0x28), Quick Rain (0x6C), and Alter Ego (0x71) state is read/reset here;
+ * their dedicated unit-menu / combat-art activation commands are deferred to a follow-up task.
+ * Blade Dance (0xD0) and Afterimage (0xF4) state will be added with their menu commands. */
+#define CC_TURN_STAMP    ((u16)((gPlaySt.chapterIndex << 8) | (gPlaySt.chapterTurnNumber & 0xFF)))
+#define CC_CHAPTER_STAMP ((u16)(gPlaySt.chapterIndex & 0xFFFF))
+
+EWRAM_DATA static u16 sCcInnerPowerEndTurn[0x100] = {0};
+EWRAM_DATA static u16 sCcInnerPowerChapter[0x100] = {0};
+EWRAM_DATA static u16 sCcDevourDefTurn[0x100] = {0};
+EWRAM_DATA static u8  sCcDevourMoveBonus[0x100] = {0};
+EWRAM_DATA static u16 sCcDevourChapter[0x100] = {0};
+EWRAM_DATA static u16 sCcGaleforceTurn[0x100] = {0};
+EWRAM_DATA static u16 sCcQuickRainTurn[0x100] = {0};
+EWRAM_DATA static u16 sCcAlterEgoChapter[0x100] = {0};
+EWRAM_DATA static u8  sCcAlterEgoUsed[0x100] = {0};
+
+EWRAM_DATA static u16 sCcRallyMask[0x100] = {0};
+EWRAM_DATA static u16 sCcRallyTurn[0x100] = {0};
+
 void CcApplyBattleStatModifiers(struct BattleUnit *unit, struct BattleUnit *opponent)
 {
     enum {
         CC_SKILL_FENGYAN = 0x7E,
-        CC_SKILL_SPEED_AURA = 0x54,
-        CC_SKILL_DEFENSE_AURA = 0x9A,
     };
     bool duel = gBattleStats.config != BATTLE_CONFIG_BIT2 && opponent->unit.pClassData;
     int faction = UNIT_FACTION(&unit->unit);
+    u8 idx = (u8)unit->unit.index;
 
     /* 0x08B50868: temporary player army bonus. */
     if (faction == FACTION_BLUE && CheckFlag(0x8A)) {
@@ -216,10 +238,36 @@ void CcApplyBattleStatModifiers(struct BattleUnit *unit, struct BattleUnit *oppo
             unit->battleAvoidRate += 3 * stars;
         }
 
-        if (CcIsNearBattleSkill(unit, CC_SKILL_SPEED_AURA, true, 1))
+        CcApplyRallyBonuses(unit, opponent);
+
+        /* 0x54 Will to Live: adjacent enemies have AS reduced to 0. */
+        if (CcIsNearBattleSkill(unit, CC_SKILL_WILL_TO_LIVE, false, 1))
             unit->battleSpeed = 0;
-        if (CcIsNearBattleSkill(unit, CC_SKILL_DEFENSE_AURA, false, 3))
+
+        /* 0x9A Malediction: enemies in 3 tiles have halved Def/Res. */
+        if (CcIsNearBattleSkill(unit, CC_SKILL_MALEDICTION, false, 3))
             unit->battleDefense >>= 1;
+
+        /* 0x9C Dimensions Ahead: can't be countered, but speed is 0. */
+        if (CcHasBattleSkill(unit, CC_SKILL_DIMENSIONS_AHEAD))
+            unit->battleSpeed = 0;
+
+        /* 0x28 Inner Power: +50 Hit/Crit while active (3 turns after activation). */
+        if (sCcInnerPowerChapter[idx] == CC_CHAPTER_STAMP &&
+            gPlaySt.chapterTurnNumber < sCcInnerPowerEndTurn[idx]) {
+            unit->battleHitRate += 50;
+            unit->battleCritRate += 50;
+        }
+
+        /* 0x2F Devour: 1 turn of +5 Def/Res after a kill. */
+        if (sCcDevourDefTurn[idx] == CC_TURN_STAMP &&
+            sCcDevourChapter[idx] == CC_CHAPTER_STAMP) {
+            unit->battleDefense += 5;
+        }
+
+        /* 0x6C Quick Rain: when active, guarantee doubling but set hit to 70. */
+        if (CcHasQuickRainActive(unit))
+            unit->battleHitRate = 70;
     }
 
     /* 0x08B512B0: Fengyan's adjacent, initiating attack. */
@@ -239,6 +287,206 @@ void CcApplyBattleStatModifiers(struct BattleUnit *unit, struct BattleUnit *oppo
         if (*fixedMight == GetItemIndex(unit->weaponBefore)) {
             unit->battleAttack = GetItemMight(unit->weaponBefore);
             break;
+        }
+    }
+}
+
+/* 0xBA Decay: adjacent foes have weapon triangle disadvantage regardless of weapon used. */
+void CcApplyWeaponTriangleSkills(struct BattleUnit *attacker, struct BattleUnit *defender)
+{
+    bool atkDecay, defDecay;
+
+    if (!attacker || !defender || gBattleStats.range != 1)
+        return;
+
+    atkDecay = CcHasBattleSkill(attacker, CC_SKILL_DECAY);
+    defDecay = CcHasBattleSkill(defender, CC_SKILL_DECAY);
+
+    if (atkDecay && !defDecay) {
+        attacker->wTriangleHitBonus = 15;
+        attacker->wTriangleDmgBonus = 1;
+        defender->wTriangleHitBonus = -15;
+        defender->wTriangleDmgBonus = -1;
+    } else if (defDecay && !atkDecay) {
+        defender->wTriangleHitBonus = 15;
+        defender->wTriangleDmgBonus = 1;
+        attacker->wTriangleHitBonus = -15;
+        attacker->wTriangleDmgBonus = -1;
+    }
+}
+
+/* 0x9C Dimensions Ahead: opponent cannot counterattack. */
+void CcApplyCanCounterSkills(struct BattleUnit *attacker, struct BattleUnit *defender)
+{
+    if (!attacker || !defender)
+        return;
+
+    if (CcHasBattleSkill(attacker, CC_SKILL_DIMENSIONS_AHEAD))
+        defender->canCounter = FALSE;
+}
+
+/* 0x25 Miracle: survive a lethal attack with 1 HP if HP was > 1 before the hit. */
+void CcApplyMiracle(struct BattleUnit *defender, int prevHp)
+{
+    if (!defender)
+        return;
+
+    if (prevHp > 1 && defender->unit.curHP <= 0 &&
+        CcHasBattleSkill(defender, CC_SKILL_MIRACLE)) {
+        defender->unit.curHP = 1;
+        gBattleStats.damage = prevHp - 1;
+    }
+}
+
+/* 0x6C Quick Rain: returns true when the unit has Quick Rain active this turn. */
+bool CcHasQuickRainActive(struct BattleUnit *bu)
+{
+    if (!bu)
+        return false;
+
+    return sCcQuickRainTurn[(u8)bu->unit.index] == CC_TURN_STAMP &&
+           CcHasBattleSkill(bu, CC_SKILL_QUICK_RAIN);
+}
+
+/* 0xF3 Blade Beam: maximum range of swords is increased by 3. */
+void CcGetUnitRangeBonus(struct Unit *unit, int item, int *minRange, int *maxRange)
+{
+    (void)minRange;
+
+    if (!unit || !item || !maxRange)
+        return;
+
+    if (GetItemType(item) == ITYPE_SWORD && CcSkillTester(unit, CC_SKILL_BLADE_BEAM))
+        *maxRange += 3;
+}
+
+/* Move bonuses from Devour (0x2F), Rally Mov (0x4B), and Landboat (0x80). */
+int CcGetUnitMoveBonus(struct Unit *unit)
+{
+    u8 idx;
+    int bonus = 0;
+
+    if (!UNIT_IS_VALID(unit))
+        return 0;
+
+    idx = (u8)unit->index;
+
+    /* 0x2F Devour: +1 move per kill for the chapter, up to +10. */
+    if (sCcDevourChapter[idx] == CC_CHAPTER_STAMP)
+        bonus += sCcDevourMoveBonus[idx];
+
+    /* 0x4B Rally Movement (bit 6): +2 move for 1 turn. */
+    if (sCcRallyTurn[idx] == CC_TURN_STAMP && (sCcRallyMask[idx] & (1u << 6)))
+        bonus += 2;
+
+    /* 0x80 Landboat: +1 move bonus when active. */
+    if (CcSkillTester(unit, CC_SKILL_LANDBOAT))
+        bonus += 1;
+
+    return bonus;
+}
+
+/* Start-of-turn skill processing: Renewal (0x31) restores 30% max HP. */
+void CcOnTurnStart(int faction)
+{
+    int id;
+
+    for (id = faction + 1; id < faction + 0x40; id++) {
+        struct Unit *unit = GetUnit(id);
+
+        if (!UNIT_IS_VALID(unit) || (unit->state & (US_DEAD | US_UNAVAILABLE | US_RESCUED)))
+            continue;
+
+        if (unit->curHP > 0 && unit->curHP < unit->maxHP &&
+            CcSkillTester(unit, CC_SKILL_RENEWAL)) {
+            int heal = (unit->maxHP * 30) / 100;
+            if (heal < 1)
+                heal = 1;
+            unit->curHP = (s8)((unit->curHP + heal > unit->maxHP)
+                               ? unit->maxHP
+                               : unit->curHP + heal);
+        }
+
+        /* Reset per-chapter Alter Ego (0x71) stamp when entering a new chapter. */
+        if (sCcAlterEgoChapter[(u8)unit->index] != CC_CHAPTER_STAMP) {
+            sCcAlterEgoChapter[(u8)unit->index] = CC_CHAPTER_STAMP;
+            sCcAlterEgoUsed[(u8)unit->index] = 0;
+        }
+    }
+}
+
+/* Post-combat skill effects: Lead by Example (0x87), Devour (0x2F),
+ * Galeforce (0x30), Lunge (0x53), and Breath of Life (0x8B). */
+void CcApplyPostCombatSkills(struct Unit *actor, struct Unit *target)
+{
+    bool killed;
+    u8 idx;
+
+    if (!UNIT_IS_VALID(actor) || !UNIT_IS_VALID(target))
+        return;
+
+    idx = (u8)actor->index;
+    killed = (actor->curHP > 0 && target->curHP == 0 &&
+              !AreUnitsAllied(actor->index, target->index));
+
+    /* 0x87 Lead by Example */
+    CcApplyLeadByExample(actor, target);
+
+    /* 0x2F Devour: on a kill, +5 Def/Res for 1 turn and +1 Mov (cap +10) for the chapter. */
+    if (killed && CcSkillTester(actor, CC_SKILL_DEVOUR)) {
+        if (sCcDevourChapter[idx] != CC_CHAPTER_STAMP) {
+            sCcDevourChapter[idx] = CC_CHAPTER_STAMP;
+            sCcDevourMoveBonus[idx] = 0;
+        }
+        sCcDevourDefTurn[idx] = CC_TURN_STAMP;
+        if (sCcDevourMoveBonus[idx] < 10)
+            sCcDevourMoveBonus[idx]++;
+    }
+
+    /* 0x30 Galeforce: second action upon defeating an enemy (once per turn). */
+    if (killed && gPlaySt.faction == FACTION_BLUE &&
+        UNIT_FACTION(actor) == FACTION_BLUE &&
+        sCcGaleforceTurn[idx] != CC_TURN_STAMP &&
+        CcSkillTester(actor, CC_SKILL_GALEFORCE)) {
+        actor->state &= ~(US_UNSELECTABLE | US_HAS_MOVED | US_HAS_MOVED_AI);
+        sCcGaleforceTurn[idx] = CC_TURN_STAMP;
+    }
+
+    /* 0x53 Lunge: swap places with opponent after combat if both survive and can cross terrain. */
+    if (actor->curHP > 0 && target->curHP > 0 &&
+        !AreUnitsAllied(actor->index, target->index) &&
+        CcSkillTester(actor, CC_SKILL_LUNGE) &&
+        CanUnitCrossTerrain(actor, gBmMapTerrain[target->yPos][target->xPos]) &&
+        CanUnitCrossTerrain(target, gBmMapTerrain[actor->yPos][actor->xPos])) {
+        s8 ax = actor->xPos, ay = actor->yPos;
+        actor->xPos = target->xPos;
+        actor->yPos = target->yPos;
+        target->xPos = ax;
+        target->yPos = ay;
+        RefreshEntityBmMaps();
+        RenderBmMap();
+        RefreshUnitSprites();
+    }
+
+    /* 0x8B Breath of Life: after attacking, allies in 3 tiles heal 33% max HP. */
+    if (actor->curHP > 0 && CcSkillTester(actor, CC_SKILL_BREATH_OF_LIFE)) {
+        int base = UNIT_FACTION(actor);
+        int id;
+        for (id = base + 1; id < base + 0x40; id++) {
+            struct Unit *ally = GetUnit(id);
+            int heal;
+            if (!UNIT_IS_VALID(ally) || ally == actor || ally->curHP <= 0 ||
+                ally->curHP >= ally->maxHP ||
+                (ally->state & (US_UNAVAILABLE | US_RESCUED | US_HIDDEN)))
+                continue;
+            if (RECT_DISTANCE(actor->xPos, actor->yPos, ally->xPos, ally->yPos) > 3)
+                continue;
+            heal = (ally->maxHP * 33) / 100;
+            if (heal < 1)
+                heal = 1;
+            ally->curHP = (s8)((ally->curHP + heal > ally->maxHP)
+                               ? ally->maxHP
+                               : ally->curHP + heal);
         }
     }
 }
@@ -443,6 +691,239 @@ struct SelectInfo CONST_DATA gSelectInfo_CcShove = {
     .onSelect = CcShoveSelection_OnSelect,
     .onCancel = GenericSelection_BackToUM,
 };
+
+/* ============================================================================
+ * Smite / Pivot / Reposition / Swap unit-menu commands (SkillSystem ports)
+ * ============================================================================ */
+
+enum { CC_MOVE_SMITE, CC_MOVE_PIVOT, CC_MOVE_REPOSITION, CC_MOVE_SWAP, CC_MOVE_COUNT };
+
+static const u8 sCcMoveSkill[CC_MOVE_COUNT] = {
+    CC_SKILL_SMITE, CC_SKILL_PIVOT, CC_SKILL_REPOSITION, CC_SKILL_SWAP
+};
+static const u16 sCcMoveAction[CC_MOVE_COUNT] = {
+    UNIT_ACTION_SMITE, UNIT_ACTION_PIVOT, UNIT_ACTION_REPOSITION, UNIT_ACTION_SWAP
+};
+static const u16 sCcMoveHelpText[CC_MOVE_COUNT] = { 0x0E16, 0x0E18, 0x0E1A, 0x0E1C };
+
+static bool CcMoveTileFree(struct Unit *mover, int x, int y)
+{
+    if (x < 0 || y < 0 || x >= gBmMapSize.x || y >= gBmMapSize.y)
+        return false;
+    if (gBmMapUnit[y][x] != 0)
+        return false;
+    if (gBmMapHidden[y][x] & HIDDEN_BIT_UNIT)
+        return false;
+    return CanUnitCrossTerrain(mover, gBmMapTerrain[y][x]) != 0;
+}
+
+/* Computes the destination tiles. Returns false if the command can't be used. */
+static bool CcMoveResolve(int kind, struct Unit *actor, struct Unit *target,
+                          int *actorX, int *actorY, int *targetX, int *targetY)
+{
+    int dx, dy;
+    bool ally;
+
+    if (!actor || !target || !target->pCharacterData || actor == target)
+        return false;
+    if (target->state & (US_DEAD | US_RESCUED | US_HIDDEN | US_BIT16))
+        return false;
+
+    dx = target->xPos - actor->xPos;
+    dy = target->yPos - actor->yPos;
+    if ((dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy) != 1)
+        return false;
+
+    ally = UNIT_FACTION(actor) == UNIT_FACTION(target);
+    *actorX = actor->xPos;
+    *actorY = actor->yPos;
+    *targetX = target->xPos;
+    *targetY = target->yPos;
+
+    switch (kind) {
+    case CC_MOVE_SMITE: {
+        /* Push the target up to two tiles directly away. */
+        int x1 = target->xPos + dx, y1 = target->yPos + dy;
+
+        if (UNIT_CON(actor) + 2 < UNIT_CON(target))
+            return false;
+        if (!CcMoveTileFree(target, x1, y1))
+            return false;
+        *targetX = x1;
+        *targetY = y1;
+        if (CcMoveTileFree(target, x1 + dx, y1 + dy)) {
+            *targetX = x1 + dx;
+            *targetY = y1 + dy;
+        }
+        return true;
+    }
+    case CC_MOVE_PIVOT:
+        /* Actor jumps to the far side of the (allied) target. */
+        if (!ally)
+            return false;
+        if (!CcMoveTileFree(actor, target->xPos + dx, target->yPos + dy))
+            return false;
+        *actorX = target->xPos + dx;
+        *actorY = target->yPos + dy;
+        return true;
+    case CC_MOVE_REPOSITION:
+        /* Pull the ally to the tile behind the actor. */
+        if (!ally)
+            return false;
+        if (UNIT_CON(actor) + 2 < UNIT_CON(target))
+            return false;
+        if (!CcMoveTileFree(target, actor->xPos - dx, actor->yPos - dy))
+            return false;
+        *targetX = actor->xPos - dx;
+        *targetY = actor->yPos - dy;
+        return true;
+    case CC_MOVE_SWAP:
+        if (!ally)
+            return false;
+        if (!CanUnitCrossTerrain(actor, gBmMapTerrain[target->yPos][target->xPos]) ||
+            !CanUnitCrossTerrain(target, gBmMapTerrain[actor->yPos][actor->xPos]))
+            return false;
+        *actorX = target->xPos;
+        *actorY = target->yPos;
+        *targetX = actor->xPos;
+        *targetY = actor->yPos;
+        return true;
+    }
+    return false;
+}
+
+static void CcMakeTargetListForMove(int kind, struct Unit *unit)
+{
+    static const s8 kDirs[4][2] = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };
+    int i;
+
+    InitTargets(unit->xPos, unit->yPos);
+
+    for (i = 0; i < 4; i++) {
+        int tx = unit->xPos + kDirs[i][0];
+        int ty = unit->yPos + kDirs[i][1];
+        struct Unit *target;
+        int a, b, c, d;
+
+        if (tx < 0 || ty < 0 || tx >= gBmMapSize.x || ty >= gBmMapSize.y)
+            continue;
+        if (gBmMapUnit[ty][tx] == 0)
+            continue;
+
+        target = GetUnit(gBmMapUnit[ty][tx]);
+        if (CcMoveResolve(kind, unit, target, &a, &b, &c, &d))
+            AddTarget(target->xPos, target->yPos, target->index, 0);
+    }
+}
+
+static u8 CcMoveCommandUsability(int kind)
+{
+    if (!gActiveUnit)
+        return MENU_NOTSHOWN;
+    if (gActiveUnit->state & (US_HAS_MOVED | US_IN_BALLISTA | US_CANTOING))
+        return MENU_NOTSHOWN;
+    if (!CcSkillTester(gActiveUnit, sCcMoveSkill[kind]))
+        return MENU_NOTSHOWN;
+
+    CcMakeTargetListForMove(kind, gActiveUnit);
+    return GetSelectTargetCount() == 0 ? MENU_NOTSHOWN : MENU_ENABLED;
+}
+
+static u8 CcMoveSelect(int kind, struct SelectTarget *target)
+{
+    gActionData.targetIndex = target->uid;
+    gActionData.unitActionType = sCcMoveAction[kind];
+    return MENU_ACT_SKIPCURSOR | MENU_ACT_END | MENU_ACT_SND6A | MENU_ACT_CLEAR;
+}
+
+static s8 CcMoveAction(int kind)
+{
+    struct Unit *subject = GetUnit(gActionData.subjectIndex);
+    struct Unit *target = GetUnit(gActionData.targetIndex);
+    int ax, ay, tx, ty;
+
+    if (!CcMoveResolve(kind, subject, target, &ax, &ay, &tx, &ty))
+        return 1;
+
+    subject->xPos = ax;
+    subject->yPos = ay;
+    target->xPos = tx;
+    target->yPos = ty;
+    gActionData.xMove = ax;
+    gActionData.yMove = ay;
+
+    RefreshEntityBmMaps();
+    RenderBmMap();
+    RefreshUnitSprites();
+    ForceSyncUnitSpriteSheet();
+    PlaySoundEffect(SONG_SE_SYS_WINDOW_SELECT1);
+    return 1;
+}
+
+#define CC_DEFINE_MOVE_COMMAND(NAME, KIND)                                                      \
+    u8 Cc##NAME##CommandUsability(const struct MenuItemDef *def, int number)                    \
+    {                                                                                           \
+        (void)def; (void)number;                                                                \
+        return CcMoveCommandUsability(KIND);                                                    \
+    }                                                                                           \
+    static u8 Cc##NAME##Selection_OnSelect(ProcPtr proc, struct SelectTarget *target)           \
+    {                                                                                           \
+        (void)proc;                                                                             \
+        return CcMoveSelect(KIND, target);                                                      \
+    }                                                                                           \
+    static void Cc##NAME##Selection_OnInit(ProcPtr proc)                                        \
+    {                                                                                           \
+        StartSubtitleHelp(proc, GetStringFromIndex(sCcMoveHelpText[KIND]));                     \
+    }                                                                                           \
+    static struct SelectInfo CONST_DATA sSelectInfo_Cc##NAME = {                                \
+        .onInit = Cc##NAME##Selection_OnInit,                                                   \
+        .onEnd = MISMATCHED_SIGNATURE(ClearBg0Bg1),                                             \
+        .onSelect = Cc##NAME##Selection_OnSelect,                                               \
+        .onCancel = GenericSelection_BackToUM,                                                  \
+    };                                                                                          \
+    u8 Cc##NAME##CommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)            \
+    {                                                                                           \
+        (void)menu; (void)menuItem;                                                             \
+        CcMakeTargetListForMove(KIND, gActiveUnit);                                             \
+        NewTargetSelection(&sSelectInfo_Cc##NAME);                                              \
+        return MENU_ACT_SKIPCURSOR | MENU_ACT_END | MENU_ACT_SND6A;                             \
+    }                                                                                           \
+    s8 CcAction##NAME(ProcPtr proc)                                                             \
+    {                                                                                           \
+        (void)proc;                                                                             \
+        return CcMoveAction(KIND);                                                              \
+    }
+
+CC_DEFINE_MOVE_COMMAND(Smite, CC_MOVE_SMITE)
+CC_DEFINE_MOVE_COMMAND(Pivot, CC_MOVE_PIVOT)
+CC_DEFINE_MOVE_COMMAND(Reposition, CC_MOVE_REPOSITION)
+CC_DEFINE_MOVE_COMMAND(Swap, CC_MOVE_SWAP)
+
+/* ============================================================================
+ * Map menu "T. Turns" (select hook 0x08103E59): SetFlag(0x26), then run the
+ * per-chapter event list from the table at 0x08104D60 via CallEvent(list, 1).
+ * ============================================================================ */
+
+#define CC_ADDR_TTURNS_EVENT_TABLE 0x08104D60u
+#define CC_FLAG_TTURNS             0x26
+
+u8 CcMapMenuTTurnsCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)
+{
+    const u32 *tbl;
+    u32 events;
+
+    (void)menu;
+    (void)menuItem;
+
+    SetFlag(CC_FLAG_TTURNS);
+
+    tbl = GBA_GET(const u32 *, CC_ADDR_TTURNS_EVENT_TABLE);
+    events = tbl ? tbl[gPlaySt.chapterIndex] : 0;
+    if (events)
+        CallEvent(GBA_GET(const u16 *, events), 1);
+
+    return MENU_ACT_SKIPCURSOR | MENU_ACT_END | MENU_ACT_SND6A | MENU_ACT_CLEAR;
+}
 
 /* ============================================================================
  * Shared Cerulean Crescent & vanilla event ASMCs (disassembled from ROM)
@@ -989,4 +1470,395 @@ void *CcLookupAsmc(u32 addr)
     return NULL;
 }
 
+
+/* ============================================================================
+ * Escape / Arrive / Rally / Swarp / Special unit-menu commands
+ * (ROM callbacks 0x08B3D925/0x08B3D95D, 0x08B3D97D/0x08B3D9C5,
+ *  0x08B5AF85/0x08B5AFB1, 0x08B4E1A9/0x08B4E1ED, 0x08B8D95D/0x08B8D9E9).
+ * ============================================================================ */
+
+#define CC_TILE_COMMAND_ESCAPE 0x13 /* GetAvailableTileEventCommand result checked by 0x08B3D925 */
+#define CC_TILE_COMMAND_ARRIVE 0x19 /* ... and by 0x08B3D97D */
+#define CC_ADDR_ARRIVE_TABLE   0x09E3700Cu /* 8-byte rows: char, class, chapter, mode, u16 flag */
+#define CC_ADDR_SPECIAL_TABLE  0x0947556Cu /* 12-byte rows: char, class, u16 flag, item, flags, event* @+8 */
+#define CC_FLAG_ARRIVED        0x03
+
+/* Escape: usable on an Escape tile (tile command 0x13); the selection waits and fires the tile event. */
+u8 CcEscapeCommandUsability(const struct MenuItemDef *def, int number)
+{
+    (void)def; (void)number;
+
+    if (!gActiveUnit || (gActiveUnit->state & US_HAS_MOVED))
+        return MENU_NOTSHOWN;
+
+    return GetAvailableTileEventCommand(gActiveUnit->xPos, gActiveUnit->yPos) == CC_TILE_COMMAND_ESCAPE
+        ? MENU_ENABLED : MENU_NOTSHOWN;
+}
+
+u8 CcEscapeCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)
+{
+    (void)menu; (void)menuItem;
+
+    gActionData.unitActionType = UNIT_ACTION_WAIT;
+    StartAvailableTileEvent(gActiveUnit->xPos, gActiveUnit->yPos);
+    return MENU_ACT_SKIPCURSOR | MENU_ACT_END | MENU_ACT_SND6A | MENU_ACT_CLEAR;
+}
+
+/* 0x080FAADD: the Arrive table gates which units may arrive (0xFF = wildcard). */
+static bool CcUnitMayArrive(struct Unit *unit)
+{
+    const u8 *row = GBA_GET(const u8 *, CC_ADDR_ARRIVE_TABLE);
+
+    if (!row || !unit->pCharacterData || !unit->pClassData)
+        return false;
+
+    for (; row[0] || row[1] || row[2] || row[3]; row += 8) {
+        u16 flag = (u16)row[4] | (u16)(row[5] << 8);
+
+        if (row[0] != 0xFF && row[0] != unit->pCharacterData->number)
+            continue;
+        if (row[1] != 0xFF && row[1] != unit->pClassData->number)
+            continue;
+        if (row[2] != 0xFF && row[2] != gPlaySt.chapterIndex)
+            continue;
+        if (row[3] != 0xFF && row[3] != gPlaySt.chapterModeIndex)
+            continue;
+        if (flag && !CheckFlag(flag))
+            continue;
+        return true;
+    }
+
+    return false;
+}
+
+u8 CcArriveCommandUsability(const struct MenuItemDef *def, int number)
+{
+    (void)def; (void)number;
+
+    if (!gActiveUnit || (gActiveUnit->state & US_HAS_MOVED))
+        return MENU_NOTSHOWN;
+    if (!CcUnitMayArrive(gActiveUnit))
+        return MENU_NOTSHOWN;
+
+    return GetAvailableTileEventCommand(gActiveUnit->xPos, gActiveUnit->yPos) == CC_TILE_COMMAND_ARRIVE
+        ? MENU_ENABLED : MENU_NOTSHOWN;
+}
+
+u8 CcArriveCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)
+{
+    (void)menu; (void)menuItem;
+
+    gActionData.unitActionType = UNIT_ACTION_WAIT;
+    SetFlag(CC_FLAG_ARRIVED);
+    return MENU_ACT_SKIPCURSOR | MENU_ACT_END | MENU_ACT_SND6A | MENU_ACT_CLEAR;
+}
+
+/* ---- Rally: 0x08B5B290 lists the rally skills, one bit each:
+ *   bit 0 = 0x44 Rally Str (+4 Str)
+ *   bit 1 = 0x46 Rally Skl (+4 Skl -> +8 Hit, +2 Crit)
+ *   bit 2 = 0x47 Rally Spd (+4 Spd -> +4 AS)
+ *   bit 3 = 0x49 Rally Def (+4 Def vs physical)
+ *   bit 4 = 0x4A Rally Res (+4 Res vs magic)
+ *   bit 5 = 0x48 Rally Lck (+4 Lck -> +2 Hit, +4 Avo, +4 Dodge)
+ *   bit 6 = 0x4B Rally Mov (+2 Mov, applied via CcGetUnitMoveBonus)
+ *   bit 7 = 0x4C Rally Spectrum (+2 all stats)
+ *   bit 8 = 0x45 Rally Mag (+4 Mag when using magic)
+ * ---- */
+static const u8 sCcRallySkills[] = { 0x44, 0x46, 0x47, 0x49, 0x4A, 0x48, 0x4B, 0x4C, 0x45 };
+#define CC_RALLY_RANGE 2
+#define CC_RALLY_STAMP CC_TURN_STAMP
+
+static u16 CcGetRallyMask(struct Unit *unit)
+{
+    int i;
+    u16 mask = 0;
+
+    for (i = 0; i < (int)(sizeof(sCcRallySkills) / sizeof(sCcRallySkills[0])); i++) {
+        if (CcSkillTester(unit, sCcRallySkills[i]))
+            mask |= (u16)(1 << i);
+    }
+    return mask;
+}
+
+static int CcRallyAllyCount(struct Unit *unit)
+{
+    int id, count = 0;
+    int base = UNIT_FACTION(unit);
+
+    for (id = base + 1; id < base + 0x40; id++) {
+        struct Unit *ally = GetUnit(id);
+
+        if (!UNIT_IS_VALID(ally) || ally == unit || ally->curHP <= 0 ||
+            (ally->state & (US_UNAVAILABLE | US_RESCUED | US_HIDDEN)))
+            continue;
+        if (RECT_DISTANCE(unit->xPos, unit->yPos, ally->xPos, ally->yPos) <= CC_RALLY_RANGE)
+            count++;
+    }
+    return count;
+}
+
+u8 CcRallyCommandUsability(const struct MenuItemDef *def, int number)
+{
+    (void)def; (void)number;
+
+    if (!gActiveUnit || (gActiveUnit->state & US_HAS_MOVED))
+        return MENU_NOTSHOWN;
+    if (CcGetRallyMask(gActiveUnit) == 0 || CcRallyAllyCount(gActiveUnit) == 0)
+        return MENU_NOTSHOWN;
+    return MENU_ENABLED;
+}
+
+u8 CcRallyCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)
+{
+    int id;
+    int base = UNIT_FACTION(gActiveUnit);
+    u16 mask = CcGetRallyMask(gActiveUnit);
+
+    (void)menu; (void)menuItem;
+
+    for (id = base + 1; id < base + 0x40; id++) {
+        struct Unit *ally = GetUnit(id);
+
+        if (!UNIT_IS_VALID(ally) || ally == gActiveUnit || ally->curHP <= 0 ||
+            (ally->state & (US_UNAVAILABLE | US_RESCUED | US_HIDDEN)))
+            continue;
+        if (RECT_DISTANCE(gActiveUnit->xPos, gActiveUnit->yPos, ally->xPos, ally->yPos) > CC_RALLY_RANGE)
+            continue;
+
+        if (sCcRallyTurn[(u8)ally->index] != CC_RALLY_STAMP)
+            sCcRallyMask[(u8)ally->index] = 0;
+        sCcRallyMask[(u8)ally->index] |= mask;
+        sCcRallyTurn[(u8)ally->index] = CC_RALLY_STAMP;
+    }
+
+    gActionData.unitActionType = UNIT_ACTION_WAIT;
+    return MENU_ACT_SKIPCURSOR | MENU_ACT_END | MENU_ACT_SND6A | MENU_ACT_CLEAR;
+}
+
+/* Applies the exact verified Rally buffs received this turn to a battle unit. */
+static void CcApplyRallyBonuses(struct BattleUnit *unit, struct BattleUnit *opponent)
+{
+    u16 mask;
+    bool usingMagic;
+    bool incomingMagic;
+
+    if (sCcRallyTurn[(u8)unit->unit.index] != CC_RALLY_STAMP)
+        return;
+
+    mask = sCcRallyMask[(u8)unit->unit.index];
+    usingMagic = (unit->weaponAttributes & (IA_MAGIC | IA_MAGICDAMAGE)) != 0;
+    incomingMagic = (opponent && (opponent->weaponAttributes & (IA_MAGIC | IA_MAGICDAMAGE)) != 0);
+
+    if ((mask & (1u << 0)) && !usingMagic) unit->battleAttack += 4;       /* Rally Str */
+    if ((mask & (1u << 8)) &&  usingMagic) unit->battleAttack += 4;       /* Rally Mag */
+    if (mask & (1u << 1)) { unit->battleHitRate += 8; unit->battleCritRate += 2; } /* Rally Skl */
+    if (mask & (1u << 2)) { unit->battleSpeed += 4; unit->battleAvoidRate += 8; }  /* Rally Spd */
+    if ((mask & (1u << 3)) && !incomingMagic) unit->battleDefense += 4;   /* Rally Def */
+    if ((mask & (1u << 4)) &&  incomingMagic) unit->battleDefense += 4;   /* Rally Res */
+    if (mask & (1u << 5)) {                                               /* Rally Lck */
+        unit->battleHitRate += 2;
+        unit->battleAvoidRate += 4;
+        unit->battleDodgeRate += 4;
+    }
+    if (mask & (1u << 7)) {                                               /* Rally Spectrum (+2 all) */
+        unit->battleAttack += 2;
+        unit->battleDefense += 2;
+        unit->battleSpeed += 2;
+        unit->battleHitRate += 5;
+        unit->battleAvoidRate += 6;
+        unit->battleCritRate += 1;
+        unit->battleDodgeRate += 2;
+    }
+    /* bit 6 (Rally Mov +2) is applied via CcGetUnitMoveBonus(). */
+}
+
+/* ---- Swarp (0x27): swap places with an allied unit within Mag/2 range (min 1). ---- */
+static bool CcSwarpResolve(struct Unit *actor, struct Unit *target)
+{
+    int range;
+
+    if (!actor || !target || actor == target || !target->pCharacterData)
+        return false;
+    if (target->state & (US_DEAD | US_RESCUED | US_HIDDEN | US_BIT16 | US_UNAVAILABLE))
+        return false;
+    if (!AreUnitsAllied(actor->index, target->index))
+        return false;
+
+    range = CcGetBattleMagic(actor) / 2;
+    if (range < 1)
+        range = 1;
+    if (RECT_DISTANCE(actor->xPos, actor->yPos, target->xPos, target->yPos) > range)
+        return false;
+
+    return CanUnitCrossTerrain(actor, gBmMapTerrain[target->yPos][target->xPos]) &&
+           CanUnitCrossTerrain(target, gBmMapTerrain[actor->yPos][actor->xPos]);
+}
+
+static void CcMakeTargetListForSwarp(struct Unit *unit)
+{
+    int id;
+    int base = UNIT_FACTION(unit);
+
+    InitTargets(unit->xPos, unit->yPos);
+    for (id = base + 1; id < base + 0x40; id++) {
+        struct Unit *ally = GetUnit(id);
+
+        if (UNIT_IS_VALID(ally) && CcSwarpResolve(unit, ally))
+            AddTarget(ally->xPos, ally->yPos, ally->index, 0);
+    }
+}
+
+u8 CcSwarpCommandUsability(const struct MenuItemDef *def, int number)
+{
+    (void)def; (void)number;
+
+    if (!gActiveUnit || (gActiveUnit->state & (US_HAS_MOVED | US_IN_BALLISTA)))
+        return MENU_NOTSHOWN;
+    if (!CcSkillTester(gActiveUnit, CC_SKILL_SWARP))
+        return MENU_NOTSHOWN;
+
+    CcMakeTargetListForSwarp(gActiveUnit);
+    return GetSelectTargetCount() == 0 ? MENU_NOTSHOWN : MENU_ENABLED;
+}
+
+static u8 CcSwarpSelection_OnSelect(ProcPtr proc, struct SelectTarget *target)
+{
+    (void)proc;
+    gActionData.targetIndex = target->uid;
+    gActionData.unitActionType = UNIT_ACTION_SWARP;
+    return MENU_ACT_SKIPCURSOR | MENU_ACT_END | MENU_ACT_SND6A | MENU_ACT_CLEAR;
+}
+
+static void CcSwarpSelection_OnInit(ProcPtr proc)
+{
+    StartSubtitleHelp(proc, GetStringFromIndex(0x0F77));
+}
+
+static struct SelectInfo CONST_DATA sSelectInfo_CcSwarp = {
+    .onInit = CcSwarpSelection_OnInit,
+    .onEnd = MISMATCHED_SIGNATURE(ClearBg0Bg1),
+    .onSelect = CcSwarpSelection_OnSelect,
+    .onCancel = GenericSelection_BackToUM,
+};
+
+u8 CcSwarpCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)
+{
+    (void)menu; (void)menuItem;
+
+    CcMakeTargetListForSwarp(gActiveUnit);
+    NewTargetSelection(&sSelectInfo_CcSwarp);
+    return MENU_ACT_SKIPCURSOR | MENU_ACT_END | MENU_ACT_SND6A;
+}
+
+s8 CcActionSwarp(ProcPtr proc)
+{
+    struct Unit *subject = GetUnit(gActionData.subjectIndex);
+    struct Unit *target = GetUnit(gActionData.targetIndex);
+    int sx, sy;
+
+    (void)proc;
+
+    if (!CcSwarpResolve(subject, target))
+        return 1;
+
+    sx = subject->xPos;
+    sy = subject->yPos;
+    subject->xPos = target->xPos;
+    subject->yPos = target->yPos;
+    target->xPos = sx;
+    target->yPos = sy;
+    gActionData.xMove = subject->xPos;
+    gActionData.yMove = subject->yPos;
+
+    RefreshEntityBmMaps();
+    RenderBmMap();
+    RefreshUnitSprites();
+    ForceSyncUnitSpriteSheet();
+    PlaySoundEffect(SONG_SE_SYS_WINDOW_SELECT1);
+    return 1;
+}
+
+/* ---- Special: 0x0947556C is a table of (char, class, flag, item, flags, event*) rows. ---- */
+static const u8 *CcFindSpecialEntry(struct Unit *unit, bool checkMoved)
+{
+    const u8 *row = GBA_GET(const u8 *, CC_ADDR_SPECIAL_TABLE);
+
+    if (!row || !unit->pCharacterData || !unit->pClassData)
+        return NULL;
+
+    for (; *(const u32 *)row || *(const u32 *)(row + 8); row += 12) {
+        u16 flag = (u16)row[2] | (u16)(row[3] << 8);
+        u32 event = (u32)row[8] | ((u32)row[9] << 8) | ((u32)row[10] << 16) | ((u32)row[11] << 24);
+        int slot;
+
+        if (row[0] && row[0] != unit->pCharacterData->number)
+            continue;
+        if (row[1] && row[1] != unit->pClassData->number)
+            continue;
+        if (flag && !CheckFlag(flag))
+            continue;
+
+        if (row[4]) {
+            for (slot = 0; slot < UNIT_ITEM_COUNT; slot++) {
+                if ((unit->items[slot] & 0xFF) == row[4])
+                    break;
+            }
+            if (slot == UNIT_ITEM_COUNT)
+                continue;
+        } else if (checkMoved && (row[5] & 1) && (unit->state & US_HAS_MOVED)) {
+            continue;
+        }
+
+        if (event <= 1)
+            continue;
+        return row;
+    }
+
+    return NULL;
+}
+
+u8 CcSpecialCommandUsability(const struct MenuItemDef *def, int number)
+{
+    (void)def; (void)number;
+
+    if (!gActiveUnit)
+        return MENU_NOTSHOWN;
+    return CcFindSpecialEntry(gActiveUnit, true) ? MENU_ENABLED : MENU_NOTSHOWN;
+}
+
+/* 0x08B8DA6D: Draw hook for the Special unit menu item. */
+int CcSpecialCommandDraw(struct MenuProc *menu, struct MenuItemProc *menuItem)
+{
+    int color = TEXT_COLOR_SYSTEM_WHITE;
+
+    (void)menu;
+    if (!menuItem || !menuItem->def)
+        return 0;
+
+    if (menuItem->availability == MENU_DISABLED)
+        color = TEXT_COLOR_SYSTEM_GRAY;
+    else if (menuItem->def->color)
+        color = menuItem->def->color;
+
+    Text_SetColor(&menuItem->text, color);
+    Text_DrawString(&menuItem->text, GetStringFromIndex(menuItem->def->nameMsgId));
+    PutText(&menuItem->text, BG_GetMapBuffer(0) + TILEMAP_INDEX(menuItem->xTile, menuItem->yTile));
+    return 0;
+}
+
+u8 CcSpecialCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)
+{
+    const u8 *row = CcFindSpecialEntry(gActiveUnit, false);
+    u32 event;
+
+    (void)menu; (void)menuItem;
+
+    if (row) {
+        event = (u32)row[8] | ((u32)row[9] << 8) | ((u32)row[10] << 16) | ((u32)row[11] << 24);
+        CallEvent(GBA_GET(const u16 *, event), 1);
+    }
+
+    gActionData.unitActionType = UNIT_ACTION_WAIT;
+    return MENU_ACT_SKIPCURSOR | MENU_ACT_END | MENU_ACT_SND6A | MENU_ACT_CLEAR;
+}
 #endif /* FE8_GAME_CERULEAN */

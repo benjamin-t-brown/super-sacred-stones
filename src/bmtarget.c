@@ -12,6 +12,9 @@
 #include "rng.h"
 #include "bmsave.h"
 #include "eventinfo.h"
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+#endif
 
 #include "constants/classes.h"
 #include "constants/terrains.h"
@@ -192,7 +195,12 @@ void MakeTargetListForWeapon(struct Unit* unit, int item) {
 
     BmMapFill(gBmMapRange, 0);
 
-    MapAddInBoundedRange(x, y, GetItemMinRange(item), GetItemMaxRange(item));
+    int minRange = GetItemMinRange(item);
+    int maxRange = GetItemMaxRange(item);
+#ifdef FE8_GAME_CERULEAN
+    CcGetUnitRangeBonus(unit, item, &minRange, &maxRange);
+#endif
+    MapAddInBoundedRange(x, y, minRange, maxRange);
 
     ForEachUnitInRange(AddUnitToTargetListIfNotAllied);
 

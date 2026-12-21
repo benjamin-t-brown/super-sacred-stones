@@ -23,6 +23,9 @@
 #include "bmsave.h"
 #include "muctrl.h"
 #include "bmmind.h"
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+#endif
 #include "eventcall.h"
 
 EWRAM_DATA u8 gActiveUnitId = 0;
@@ -1153,6 +1156,9 @@ void TickActiveFactionTurn(void) {
     int i, displayMapChange = FALSE;
 
     InitTargets(0, 0);
+#ifdef FE8_GAME_CERULEAN
+    CcOnTurnStart(gPlaySt.faction);
+#endif
 
     for (i = gPlaySt.faction + 1; i < gPlaySt.faction + 0x40; ++i) {
         struct Unit* unit = GetUnit(i);

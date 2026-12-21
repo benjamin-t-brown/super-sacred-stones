@@ -18,18 +18,38 @@
 #define CC_BWL_MAX_CHAR_ID           0x46
 
 /* Verified Cerulean Crescent skill IDs (from SkillDescTable at 0x08B418B4). */
-#define CC_SKILL_NONE        0x00
-#define CC_SKILL_ACROBAT     0x01
-#define CC_SKILL_PASS        0x02
-#define CC_SKILL_CANTO_PLUS  0x03
-#define CC_SKILL_CANTO       0x0B
-#define CC_SKILL_SHOVE       0x7A
-#define CC_SKILL_SMITE       0x7B
-#define CC_SKILL_LEAD_BY_EXAMPLE 0x87
-#define CC_SKILL_PIVOT       0x88
-#define CC_SKILL_REPOSITION  0x89
-#define CC_SKILL_SWAP        0x8A
-#define CC_SKILL_ANY         0xFF
+#define CC_SKILL_NONE              0x00
+#define CC_SKILL_ACROBAT           0x01
+#define CC_SKILL_PASS              0x02
+#define CC_SKILL_CANTO_PLUS        0x03
+#define CC_SKILL_CANTO             0x0B
+#define CC_SKILL_MIRACLE           0x25 /* Survive lethal hit with 1 HP if HP > 1 */
+#define CC_SKILL_SWARP             0x27 /* Swap spots with an ally in Mag/2 range (text 0x0E47) */
+#define CC_SKILL_INNER_POWER       0x28 /* +50 Hit/Crit for 3 turns and full heal (text 0x0E48) */
+#define CC_SKILL_DEVOUR            0x2F /* On kill: +5 Def/Res (1 turn) and +1 Mov (cap +10) */
+#define CC_SKILL_GALEFORCE         0x30 /* Second action upon defeating any enemy */
+#define CC_SKILL_RENEWAL           0x31 /* Restore 30% max HP at start of turn */
+#define CC_SKILL_LUNGE             0x53 /* Swap places with opponent after combat */
+#define CC_SKILL_WILL_TO_LIVE      0x54 /* Adjacent enemies have attack speed reduced to 0 */
+#define CC_SKILL_QUICK_RAIN        0x6C /* Guarantee doubling but set hit to 70 */
+#define CC_SKILL_ALTER_EGO         0x71 /* 2 forms, free switch, revive per chapter */
+#define CC_SKILL_SHOVE             0x7A
+#define CC_SKILL_SMITE             0x7B
+#define CC_SKILL_LANDBOAT          0x80 /* Ride cannon, increased move, Drop Attack */
+#define CC_SKILL_LEAD_BY_EXAMPLE   0x87 /* On kill: refresh adjacent allies once/turn */
+#define CC_SKILL_PIVOT             0x88
+#define CC_SKILL_REPOSITION        0x89
+#define CC_SKILL_SWAP              0x8A
+#define CC_SKILL_BREATH_OF_LIFE    0x8B /* After attacking, allies in 3 tiles heal 33% max HP */
+#define CC_SKILL_SUPPLY            0x8F /* Access convoy anywhere (0x08B4F40D) */
+#define CC_SKILL_MALEDICTION       0x9A /* Enemies in 3 tiles have halved Def/Res */
+#define CC_SKILL_DIMENSIONS_AHEAD  0x9C /* Cannot be countered, but speed is 0 */
+#define CC_SKILL_DECAY             0xBA /* Adjacent foes have weapon triangle disadvantage */
+#define CC_SKILL_BLADE_DANCE       0xD0 /* Refresh an allied unit and self once per turn */
+#define CC_SKILL_BLADE_BEAM        0xF3 /* Maximum range of swords increased by 3 */
+#define CC_SKILL_AFTERIMAGE        0xF4 /* Costs 4 move; action/death returns to origin tile */
+/* Rally skills 0x44..0x4C (bit order in the ROM list at 0x08B5B290). */
+#define CC_SKILL_ANY               0xFF
 
 struct BattleUnit;
 struct MenuItemDef;
@@ -49,6 +69,14 @@ void *CcLookupAsmc(u32 addr);
 bool CcSkillTester(struct Unit *unit, u8 skillId);
 
 void CcApplyBattleStatModifiers(struct BattleUnit *unit, struct BattleUnit *opponent);
+void CcApplyWeaponTriangleSkills(struct BattleUnit *attacker, struct BattleUnit *defender);
+void CcApplyCanCounterSkills(struct BattleUnit *attacker, struct BattleUnit *defender);
+void CcApplyMiracle(struct BattleUnit *defender, int prevHp);
+bool CcHasQuickRainActive(struct BattleUnit *bu);
+void CcApplyPostCombatSkills(struct Unit *actor, struct Unit *target);
+void CcOnTurnStart(int faction);
+void CcGetUnitRangeBonus(struct Unit *unit, int item, int *minRange, int *maxRange);
+int CcGetUnitMoveBonus(struct Unit *unit);
 void CcApplyLeadByExample(struct Unit *actor, const struct Unit *target);
 int CcGetBattleMagic(struct Unit *unit);
 
@@ -63,6 +91,32 @@ u8 CcShoveSelection_OnSelect(ProcPtr proc, struct SelectTarget *target);
 s8 CcActionShove(ProcPtr proc);
 
 extern struct SelectInfo CONST_DATA gSelectInfo_CcShove;
+
+u8 CcSmiteCommandUsability(const struct MenuItemDef *def, int number);
+u8 CcSmiteCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
+s8 CcActionSmite(ProcPtr proc);
+u8 CcPivotCommandUsability(const struct MenuItemDef *def, int number);
+u8 CcPivotCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
+s8 CcActionPivot(ProcPtr proc);
+u8 CcRepositionCommandUsability(const struct MenuItemDef *def, int number);
+u8 CcRepositionCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
+s8 CcActionReposition(ProcPtr proc);
+u8 CcSwapCommandUsability(const struct MenuItemDef *def, int number);
+u8 CcSwapCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
+s8 CcActionSwap(ProcPtr proc);
+u8 CcEscapeCommandUsability(const struct MenuItemDef *def, int number);
+u8 CcEscapeCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
+u8 CcArriveCommandUsability(const struct MenuItemDef *def, int number);
+u8 CcArriveCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
+u8 CcRallyCommandUsability(const struct MenuItemDef *def, int number);
+u8 CcRallyCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
+u8 CcSwarpCommandUsability(const struct MenuItemDef *def, int number);
+u8 CcSwarpCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
+s8 CcActionSwarp(ProcPtr proc);
+u8 CcSpecialCommandUsability(const struct MenuItemDef *def, int number);
+int CcSpecialCommandDraw(struct MenuProc *menu, struct MenuItemProc *menuItem);
+u8 CcSpecialCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
+u8 CcMapMenuTTurnsCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
 
 #endif /* FE8_GAME_CERULEAN */
 

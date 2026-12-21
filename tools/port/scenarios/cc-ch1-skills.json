@@ -5,16 +5,30 @@
   "start": {"chapter_id": 0, "difficulty": "normal"},
   "settings": {"game": {"skip_intro": false}},
   "display": {"widescreen": false, "width": 240, "unit_panel": false},
-  "limits": {"frames": 2200, "step_frames": 2100, "wall_seconds": 60},
+  "limits": {"frames": 2500, "step_frames": 2400, "wall_seconds": 60},
   "steps": [
     {"id": "skip-ch0-intro", "at": {"frame": 500}, "op": "press", "keys": "S", "frames": 3},
     {"id": "skip-ch57-intro", "at": {"frame": 1000}, "op": "press", "keys": "S", "frames": 3},
     {"id": "snap-map", "at": {"frame": 1900}, "op": "dump_ppm", "name": "skills_map_ready"},
-    {"id": "stop", "at": {"frame": 2000}, "op": "stop"}
+    {"id": "open-map-menu", "at": {"frame": 1920}, "op": "press", "keys": "A", "frames": 3},
+    {"id": "snap-menu", "at": {"frame": 1960}, "op": "dump_ppm", "name": "skills_map_menu"},
+    {"id": "close-map-menu", "at": {"frame": 1980}, "op": "press", "keys": "B", "frames": 3},
+    {"id": "select-unit", "at": {"frame": 2000}, "op": "press", "keys": "A", "frames": 3},
+    {"id": "confirm-tile", "at": {"frame": 2040}, "op": "press", "keys": "A", "frames": 3},
+    {"id": "snap-unit-menu", "at": {"frame": 2090}, "op": "dump_ppm", "name": "skills_unit_menu"},
+    {"id": "close-unit-menu", "at": {"frame": 2110}, "op": "press", "keys": "B", "frames": 3},
+    {"id": "cancel-move", "at": {"frame": 2140}, "op": "press", "keys": "B", "frames": 3},
+    {"id": "reopen-map-menu", "at": {"frame": 2170}, "op": "press", "keys": "A", "frames": 3},
+    {"id": "snap-map-menu-2", "at": {"frame": 2210}, "op": "dump_ppm", "name": "skills_map_menu_2"},
+    {"id": "nav-up-1", "at": {"frame": 2225}, "op": "press", "keys": "U", "frames": 2},
+    {"id": "nav-up-2", "at": {"frame": 2245}, "op": "press", "keys": "U", "frames": 2},
+    {"id": "select-tturns", "at": {"frame": 2265}, "op": "press", "keys": "A", "frames": 3},
+    {"id": "snap-tturns", "at": {"frame": 2300}, "op": "dump_ppm", "name": "skills_tturns"},
+    {"id": "stop", "at": {"frame": 2340}, "op": "stop"}
   ],
   "assertions": [
     {"id": "reach-first-blood", "kind": "reach_chapter", "chapter_id": 57, "by_frame": 1800},
     {"id": "ellerie-on-map", "kind": "unit", "at": {"chapter_id": 57, "milestone": "map_ready"}, "select": {"charId": 1, "faction": "blue"}},
-    {"id": "survive-ch1-skills", "kind": "survive_frames", "frames": 2000}
+    {"id": "survive-ch1-skills", "kind": "survive_frames", "frames": 2340}
   ]
 }
