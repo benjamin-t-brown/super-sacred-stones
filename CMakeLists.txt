@@ -149,6 +149,9 @@ add_library(fe8_game STATIC ${FE8_GAME_SOURCES} ${FE8_PORT_GAME_SOURCES} "${FE8_
 target_include_directories(fe8_game PRIVATE
     "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/port/generated" "${CMAKE_SOURCE_DIR}")
 target_compile_definitions(fe8_game PRIVATE PLATFORM_PC NONMATCHING=1 REGION_${FE8_REGION_UPPER})
+if(FE8_GAME STREQUAL "cerulean")
+    target_compile_definitions(fe8_game PRIVATE FE8_GAME_CERULEAN=1)
+endif()
 if(VITA OR FE8_HOST STREQUAL "vita")
     target_compile_definitions(fe8_game PRIVATE FE8_VITA=1)
 endif()

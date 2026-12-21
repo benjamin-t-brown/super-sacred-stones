@@ -435,6 +435,10 @@ int GetChapterAllyUnitCount(void)
 
     int count = 0;
 
+#ifdef FE8_GAME_CERULEAN
+    if (!uDef)
+        return 0;
+#endif
     for (; uDef->charIndex != 0; uDef++)
     {
         count++;
@@ -451,6 +455,10 @@ void InitPlayerUnitPositionsForPrepScreen(void)
 
     const struct UnitDefinition * uDef = GetChapterAllyUnitDataPointer();
 
+#ifdef FE8_GAME_CERULEAN
+    if (!uDef)
+        return;
+#endif
     for (i = FACTION_BLUE + 1; i < FACTION_GREEN; i++)
     {
         struct Unit * unit = GetUnit(i);

@@ -43,10 +43,45 @@ static const struct ROMChapterData* EuChapter(unsigned chIndex) {
 }
 #endif
 
+#ifdef FE8_GAME_CERULEAN
+// Read chapter metadata directly from the Cerulean Crescent ROM table
+// (cc_table_chapters = 0x088B0890, stride 0x94) so map/event IDs, titles,
+// objectives, and BGM match the hack rather than the compiled US table.
+// Note: struct ROMChapterData has a native pointer at offset 0 on 64-bit hosts,
+// while the ROM stores a 32-bit GBA pointer, so copy from offset 0x04 onward.
+extern const u8 cc_table_chapters[];
+#define CC_CHAPTER_DATA_SIZE 0x94
+#pragma clang section bss = "" data = ""
+static struct ROMChapterData sCcChapters[0x80];
+static u8 sCcChapterReady[0x80];
+#ifdef _WIN32
+FE8_GAME_SECTIONS
+#else
+#pragma clang section bss = "fe8_bss" data = "fe8_data"
+#endif
+
+static const struct ROMChapterData* CcChapter(unsigned chIndex) {
+    struct ROMChapterData* ch = &sCcChapters[chIndex];
+    const u8* rom = cc_table_chapters + chIndex * CC_CHAPTER_DATA_SIZE;
+
+    if (!sCcChapterReady[chIndex]) {
+        u32 nameAddr = (u32)rom[0] | ((u32)rom[1] << 8) | ((u32)rom[2] << 16) | ((u32)rom[3] << 24);
+        ch->internalName = GBA_GET(const char *, nameAddr);
+        memcpy(&ch->map, rom + 0x04, CC_CHAPTER_DATA_SIZE - 0x04);
+        sCcChapterReady[chIndex] = TRUE;
+    }
+    return ch;
+}
+#endif
+
 const struct ROMChapterData* GetROMChapterStruct(unsigned chIndex) {
     if (chIndex == 0x7F)
         return gExtraMapInfo->chapter_info;
 
+#ifdef FE8_GAME_CERULEAN
+    if (chIndex < 0x80)
+        return CcChapter(chIndex);
+#endif
 #ifdef REGION_EU
     if (chIndex < 0x80)
         return EuChapter(chIndex);
@@ -56,7 +91,7 @@ const struct ROMChapterData* GetROMChapterStruct(unsigned chIndex) {
 
 const void* GetChapterMapPointer(unsigned chIndex) {
     if (chIndex != 0x7F)
-        return CHAPTER_ASSET(GetROMChapterStruct(chIndex)->map.mainLayerId);
+        return CHAPTER_MAP_ASSET(GetROMChapterStruct(chIndex)->map.mainLayerId);
 
     ReadSramFast(GetExtraMapMapReadAddr(), gGenericBuffer, GetExtraMapMapSize());
     return gGenericBuffer;
@@ -64,14 +99,14 @@ const void* GetChapterMapPointer(unsigned chIndex) {
 
 const void* GetChapterMapChangesPointer(unsigned chIndex) {
     if (chIndex != 0x7F)
-        return CHAPTER_ASSET(GetROMChapterStruct(chIndex)->map.changeLayerId);
+        return CHAPTER_MAP_CHANGE_ASSET(GetROMChapterStruct(chIndex)->map.changeLayerId);
 
     return gExtraMapInfo->map_change_info;
 }
 
 const struct ChapterEventGroup* GetChapterEventDataPointer(unsigned chIndex) {
     if (chIndex != 0x7F)
-        return CHAPTER_ASSET(GetROMChapterStruct(chIndex)->mapEventDataId);
+        return CHAPTER_EVENT_ASSET(GetROMChapterStruct(chIndex)->mapEventDataId);
 
     return gExtraMapInfo->event_info;
 }

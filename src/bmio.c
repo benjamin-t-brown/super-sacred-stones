@@ -278,10 +278,10 @@ void BMapVSync_InitMapAnimations(struct BMVSyncProc* proc) {
     proc->tilePalAnimClock = 0;
 
     proc->tileGfxAnimStart = proc->tileGfxAnimCurrent =
-        CHAPTER_ASSET(GetROMChapterStruct(gPlaySt.chapterIndex)->map.objAnimId);
+        CHAPTER_TILE_ANIM_ASSET(GetROMChapterStruct(gPlaySt.chapterIndex)->map.objAnimId);
 
     proc->tilePalAnimStart = proc->tilePalAnimCurrent =
-        CHAPTER_ASSET(GetROMChapterStruct(gPlaySt.chapterIndex)->map.paletteAnimId);
+        CHAPTER_TILE_ANIM_ASSET(GetROMChapterStruct(gPlaySt.chapterIndex)->map.paletteAnimId);
 }
 
 void BMapVSync_OnEnd(struct BMVSyncProc* proc) {
@@ -921,7 +921,7 @@ void ResetMapPaletteAnimations(void) {
 
     if (proc)
         proc->tilePalAnimStart = proc->tilePalAnimCurrent =
-            CHAPTER_ASSET(GetROMChapterStruct(gPlaySt.chapterIndex)->map.paletteAnimId);
+            CHAPTER_TILE_ANIM_ASSET(GetROMChapterStruct(gPlaySt.chapterIndex)->map.paletteAnimId);
 }
 
 void SetWeather(unsigned weatherId) {

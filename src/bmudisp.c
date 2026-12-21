@@ -346,7 +346,34 @@ u16 CONST_DATA sSprite_32x32_Window[] = {
     0x0800, 0x8000, 0x0000,
 };
 
+#ifdef FE8_GAME_CERULEAN
+extern const u8 cc_table_standing_map_sprites[];
+#pragma clang section bss = "" data = ""
+static UnitIconWait sCcSms[0x100];
+static u8 sCcSmsReady[0x100];
+#ifdef _WIN32
+FE8_GAME_SECTIONS
+#else
+#pragma clang section bss = "fe8_bss" data = "fe8_data"
+#endif
+
+static UnitIconWait CcGetSms(int id)
+{
+    int idx = id & 0x7F;
+    if (!sCcSmsReady[idx]) {
+        const u8 *rom = cc_table_standing_map_sprites + idx * 8;
+        u32 sheet = (u32)rom[4] | ((u32)rom[5] << 8) | ((u32)rom[6] << 16) | ((u32)rom[7] << 24);
+        sCcSms[idx].pattern = (u16)(rom[0] | (rom[1] << 8));
+        sCcSms[idx].size = (u16)(rom[2] | (rom[3] << 8));
+        sCcSms[idx].sheet = GBA_GET(char *, sheet);
+        sCcSmsReady[idx] = TRUE;
+    }
+    return sCcSms[idx];
+}
+#define GetInfo(id) CcGetSms(id)
+#else
 #define GetInfo(id) (unit_icon_wait_table[(id) & ((1<<7)-1)])
+#endif
 
 void sub_8026618(void)
 {
@@ -847,6 +874,12 @@ void RefreshUnitSprites(void)
         if (unit->state & (US_HIDDEN | US_BIT9))
             continue;
 
+#ifdef FE8_GAME_CERULEAN
+        if (unit->yPos < 0 || unit->yPos >= gBmMapSize.y ||
+            unit->xPos < 0 || unit->xPos >= gBmMapSize.x ||
+            !gBmMapUnit || !gBmMapUnit[unit->yPos])
+            continue;
+#endif
         if (gBmMapUnit[unit->yPos][unit->xPos] == 0)
             continue;
 

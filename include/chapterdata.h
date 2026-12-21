@@ -175,8 +175,29 @@ struct MapChangeInfo
 };
 
 extern struct ROMChapterData CONST_DATA gChapterDataTable[];
+#ifdef FE8_GAME_CERULEAN
+extern const GBA_PTR(void *) cc_table_map_tilesets_and_palettes[];
+extern const GBA_PTR(void *) cc_table_map_tile_configuration[];
+extern const GBA_PTR(void *) cc_table_map_layouts[];
+extern const GBA_PTR(void *) cc_table_map_changes[];
+extern const GBA_PTR(void *) cc_table_map_tile_animation[];
+extern const GBA_PTR(void *) cc_table_chapter_event_groups[];
+#define CHAPTER_TILESET_ASSET(id) GBA_GET(const void *, cc_table_map_tilesets_and_palettes[id])
+#define CHAPTER_TILE_CONFIG_ASSET(id) GBA_GET(const void *, cc_table_map_tile_configuration[id])
+#define CHAPTER_MAP_ASSET(id) GBA_GET(const void *, cc_table_map_layouts[id])
+#define CHAPTER_MAP_CHANGE_ASSET(id) GBA_GET(const void *, cc_table_map_changes[id])
+#define CHAPTER_TILE_ANIM_ASSET(id) GBA_GET(const void *, cc_table_map_tile_animation[id])
+#define CHAPTER_EVENT_ASSET(id) GBA_GET(const void *, cc_table_chapter_event_groups[id])
+#else
 extern const GBA_PTR(void *) gChapterDataAssetTable[];
 #define CHAPTER_ASSET(id) GBA_GET(const void *, gChapterDataAssetTable[id])
+#define CHAPTER_TILESET_ASSET(id) CHAPTER_ASSET(id)
+#define CHAPTER_TILE_CONFIG_ASSET(id) CHAPTER_ASSET(id)
+#define CHAPTER_MAP_ASSET(id) CHAPTER_ASSET(id)
+#define CHAPTER_MAP_CHANGE_ASSET(id) CHAPTER_ASSET(id)
+#define CHAPTER_TILE_ANIM_ASSET(id) CHAPTER_ASSET(id)
+#define CHAPTER_EVENT_ASSET(id) CHAPTER_ASSET(id)
+#endif
 
 const struct ROMChapterData* GetROMChapterStruct(unsigned chIndex);
 const void* GetChapterMapPointer(unsigned chIndex);

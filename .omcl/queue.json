@@ -15732,8 +15732,8 @@
     {
       "id": "CC1-04",
       "phase": "Phase CC1: Cerulean Crescent foundation (branch cerulean-crescent)",
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 2,
       "max_attempts": 2,
       "depends_on": [
         "CC1-03"
@@ -15758,7 +15758,166 @@
         "tools/port/scenarios/cc-ch1-boot.json",
         "docs/DESIGN-CERULEAN-CRESCENT.md"
       ],
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-21T08:25:05Z",
+          "finished_at": "2026-12-21T08:45:06Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC1-04\\attempt_1",
+          "implementor": {
+            "runner": "agy",
+            "model": "gemini-helium-medium",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 1025.07,
+            "status": "DONE",
+            "summary": "Implemented Cerulean Crescent Chapter 1 (Prologue/First Blood) native boot support behind FE8_GAME_CERULEAN guards: propagated FE8_GAME_CERULEAN=1 to fe8_game in CMakeLists.txt, wired the 6 split FEBuilder chapter asset tables and cc_table_chapters ROM reader, added anti-Huffman (bit-31) text decoding in src/msg.c, loaded repointed portraits (512 entries), conversation backgrounds, standing map sprites, and moving map sprites with 32-bit GBA pointer translation, matched CC's GetBattleMapKind() story-map patch at 0x080BD070, and added defensive event/ASMC/map-bounds guards required by CC's opening scripts (ch0 -> ch57 'First Blood'). Added tools/port/scenarios/cc-ch1-boot.json verifying reach_chapter(57), map_ready, Ellerie on the map (charId 1, blue), and 100.0% GPU frames (2000/2000). Both build-cc-windows-harness and build-cc-vita (fe8.vpk) build cleanly.",
+            "files_changed": [
+              "CMakeLists.txt",
+              "include/chapterdata.h",
+              "src/bmio.c",
+              "src/bmmap.c",
+              "src/bmtarget.c",
+              "src/bmtrick.c",
+              "src/bmudisp.c",
+              "src/chapterdata.c",
+              "src/eventscr.c",
+              "src/eventscr2.c",
+              "src/eventscr3.c",
+              "src/face.c",
+              "src/msg.c",
+              "src/mu.c",
+              "src/muctrl.c",
+              "src/worldmap_gmapunit.c",
+              "src/worldmap_path.c",
+              "tools/port/scenarios/cc-ch1-boot.json"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-cc-windows-harness",
+                "notes": "Clean build of fe8.exe with FE8_GAME_CERULEAN=1 on fe8_game.",
+                "passed": true
+              },
+              {
+                "command": "cmake --build build-cc-vita",
+                "notes": "Clean build of fe8_vita and fe8.vpk with 0 errors.",
+                "passed": true
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --rom C:/progs/msys2/tmp/opencode/rom/CeruleanCrescent.gba --exe build-cc-windows-harness/fe8.exe --jobs 1 --scenario tools/port/scenarios/cc-ch1-boot.json --out build-cc-windows-harness/test-cc-ch1-boot",
+                "notes": "PASS (2.78s): 2000/2000 GPU frames (100.0%), max 131 bands, 0 oracle mismatches, gpu checkpoints 1480:gpu 1900:gpu, reach-first-blood (chapter 57), ellerie-on-map (charId 1 blue at map_ready), and survive-ch1-boot all passed. Visually verified Ellerie portrait, name, goal text ('Save Children / Last Turn'), tileset, and units.",
+                "passed": true
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --rom C:/progs/msys2/tmp/opencode/rom/CeruleanCrescent.gba --exe build-cc-windows-harness/fe8.exe --jobs 1 --scenario tools/port/scenarios/cc-boot-title.json --out build-cc-windows-harness/test-boot-title",
+                "notes": "PASS (2.62s): regression check passed with 1260/1260 GPU frames (100.0%).",
+                "passed": true
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 176.25,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "Cerulean Crescent Chapter 1 boots cleanly to map_ready on cc-windows-harness with 100% GPU frames (2000/2000), custom portraits/text/tileset/units visually verified, both cc-windows-harness and cc-vita build cleanly, and non-CC/POSIX paths are preserved. Requesting one targeted fix in src/bmtrick.c where ApplyMapChangesById checks the post-GBA_GET host pointer against hardcoded GBA ROM bus addresses 0x08000000..0x0A000000, which breaks all map changes on Vita.",
+            "acceptance_checks": [
+              {
+                "criterion": "Cerulean Crescent boots through New Game and opening events to Chapter 1 map_ready with 0 crashes",
+                "evidence": "Ran tools/port/test_harness.py with cc-ch1-boot.json on build-cc-windows-harness/fe8.exe: PASS (2.84s, exit_status 0), transitioned ch0 -> ch57 ('First Blood') and reached map_ready at frame 1760 with 0 crashes through frame 2000. Regression scenario cc-boot-title.json also passed (2.65s, 1260/1260 GPU frames).",
+                "passed": true
+              },
+              {
+                "criterion": "Custom portraits, dialogue text, map tileset, and starting units (including Ellerie) render cleanly with 100% GPU frames",
+                "evidence": "Harness reported 2000/2000 GPU frames (100.0%, max 131 bands, 0 oracle mismatches, checkpoints 1480:gpu and 1900:gpu). Trace confirmed unit assertion ellerie-on-map matched charId=1 faction=blue at map_ready. Visually inspected dumped map_ready.png: Ellerie's custom portrait, name ('Ellerie'), HP 29/29, goal text ('Save Children / Last Turn'), terrain box ('Plains'), map tileset, and map sprites render cleanly.",
+                "passed": true
+              },
+              {
+                "criterion": "tools/port/scenarios/cc-ch1-boot.json passes on cc-windows-harness and cc-vita builds cleanly",
+                "evidence": "Both `cmake --build build-cc-windows-harness` and `cmake --build build-cc-vita` (producing fe8_vita.velf, fe8_vita.self, fe8.vpk) succeeded with exit code 0, and cc-ch1-boot.json passed on build-cc-windows-harness/fe8.exe. However, src/bmtrick.c has a Vita address-translation bug in ApplyMapChangesById that silently disables all map changes on Vita (see issues).",
+                "passed": true
+              }
+            ],
+            "issues": [
+              {
+                "description": "In ApplyMapChangesById, the FE8_GAME_CERULEAN ROM address range check `(uintptr_t)tileDataIt < 0x08000000 || (uintptr_t)tileDataIt >= 0x0A000000` is performed on the translated host pointer returned by `GBA_GET(const u16 *, mapChange->data)`. On Vita (`FE8_VITA`), `GBA_GET` translates GBA ROM addresses via `Port_GbaTranslate` into Vita heap addresses outside `0x08000000..0x0A000000`, so this check always triggers and silently skips every valid map change on Vita, violating the Vita ROM address translation design (`vita_design`).",
+                "file": "src/bmtrick.c",
+                "required_fix": "Validate the raw 32-bit GBA address `mapChange->data` (which is `GBA_PTR(const void *)`, i.e. `u32` on `PLATFORM_PC`) against `[0x08000000u, 0x0A000000u)` BEFORE calling `GBA_GET`, and then only check `!tileDataIt` after `GBA_GET`. For example: `if (!mapChange || (u32)(uintptr_t)mapChange->data < 0x08000000u || (u32)(uintptr_t)mapChange->data >= 0x0A000000u) return;` followed by `tileDataIt = GBA_GET(const u16 *, mapChange->data); if (!tileDataIt) return;`.",
+                "severity": "major"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-21T08:45:06Z",
+          "finished_at": "2026-12-21T08:46:52Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC1-04\\attempt_2",
+          "implementor": {
+            "runner": "agy",
+            "model": "gemini-helium-medium",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 44.73,
+            "status": "DONE",
+            "summary": "Fixed the FE8_GAME_CERULEAN ROM address bounds check in ApplyMapChangesById (src/bmtrick.c) to validate the raw 32-bit GBA address mapChange->data against [0x08000000u, 0x0A000000u) before calling GBA_GET, and check only !tileDataIt afterward so Vita address translation works properly. Verified both build-cc-windows-harness and build-cc-vita compile cleanly with zero errors, and tools/port/scenarios/cc-ch1-boot.json passes on cc-windows-harness with 2000/2000 (100.0%) GPU frames.",
+            "files_changed": [
+              "src/bmtrick.c"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-cc-windows-harness; if ($LASTEXITCODE -eq 0) { cmake --build build-cc-vita }",
+                "notes": "Both build-cc-windows-harness (fe8.exe) and build-cc-vita (fe8.vpk) rebuilt cleanly after editing src/bmtrick.c.",
+                "passed": true
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --rom C:/progs/msys2/tmp/opencode/rom/CeruleanCrescent.gba --exe build-cc-windows-harness/fe8.exe --jobs 1 --scenario tools/port/scenarios/cc-ch1-boot.json --out build-cc-windows-harness/test-cc-ch1-boot",
+                "notes": "PASS (2.87s), gpu: 2000/2000 frames (100.0 %), max 131 bands, oracle 0 frames 0 mismatches.",
+                "passed": true
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 60.58,
+            "verdict": "APPROVE",
+            "summary": "Independently reviewed all 18 modified files and tools/port/scenarios/cc-ch1-boot.json, verified both build-cc-windows-harness and build-cc-vita build cleanly, ran the cc-ch1-boot scenario harness (PASS, 2000/2000 GPU frames, 100.0%), and visually inspected the rendered frames. All Cerulean Crescent table loaders, anti-Huffman text handling, and event/map guards are cleanly isolated under FE8_GAME_CERULEAN, preserve existing non-CC and POSIX/Vita parity, and the Attempt 2 fix in src/bmtrick.c correctly checks the raw 32-bit GBA address before GBA_GET.",
+            "acceptance_checks": [
+              {
+                "criterion": "Cerulean Crescent boots through New Game and opening events to Chapter 1 map_ready with 0 crashes",
+                "evidence": "Ran `python tools/port/test_harness.py --target sdl --rom C:/progs/msys2/tmp/opencode/rom/CeruleanCrescent.gba --exe build-cc-windows-harness/fe8.exe --jobs 1 --scenario tools/port/scenarios/cc-ch1-boot.json`. Exited 0 (PASS in 2.72s); trace.jsonl confirms chapter_entry 0 -> chapter_entry 57 (frame 730) -> map_ready (frame 1760, turn 1, cursor 2,5) -> run_end at frame 2000 with status 0 and 0 failures.",
+                "passed": true
+              },
+              {
+                "criterion": "Custom portraits, dialogue text, map tileset, and starting units (including Ellerie) render cleanly with 100% GPU frames",
+                "evidence": "Harness reported 2000/2000 GPU frames (100.0%, 0 fallback frames, max 131 bands, checkpoints 1480:gpu 1900:gpu). trace.jsonl confirmed unit assertion `ellerie-on-map` matched charId=1, faction=blue, HP 29/29 at (2,5). Visually inspected dumped opening.ppm and map_ready.ppm: Ellerie's custom portrait, custom HUD text (\"Ellerie\", \"Save Children\", \"Last Turn\"), custom map tileset, and starting units render cleanly.",
+                "passed": true
+              },
+              {
+                "criterion": "tools/port/scenarios/cc-ch1-boot.json passes on cc-windows-harness and cc-vita builds cleanly",
+                "evidence": "Rebuilt both `build-cc-windows-harness` and `build-cc-vita` (`fe8_vita.velf`, `fe8_vita.self`, `fe8.vpk`) with exit code 0, and `tools/port/scenarios/cc-ch1-boot.json` passed on `build-cc-windows-harness/fe8.exe`. Verified `src/bmtrick.c` validates raw 32-bit GBA ROM address `mapChange->data` against [0x08000000u, 0x0A000000u) before `GBA_GET` for Vita address-translation compatibility.",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "blocked_reason": null,
+      "total_duration_sec": 1307.18
     },
     {
       "id": "CC1-05",

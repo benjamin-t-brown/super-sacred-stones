@@ -493,6 +493,11 @@ void AdjustNewUnitPosition(struct Unit * unit, struct Vec2 * pos, u16 flags)
 {
     struct Vec2 buf[8];
 
+#ifdef FE8_GAME_CERULEAN
+    if (!gBmMapUnit || !gBmMapTerrain || pos->x < 0 || pos->y < 0 ||
+        pos->x >= gBmMapSize.x || pos->y >= gBmMapSize.y)
+        return;
+#endif
     if ((flags & 2) != 0)
     {
         s8 ix;

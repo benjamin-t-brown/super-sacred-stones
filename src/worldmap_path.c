@@ -1918,6 +1918,11 @@ u32 GetNextUnclearedChapter(void)
 //! FE8U = 0x080BD068
 u32 GetBattleMapKind(void)
 {
+#ifdef FE8_GAME_CERULEAN
+    // Cerulean Crescent patches 0x080BD070 -> 0x080BD1E4 (mov r0, #0),
+    // treating every chapter (including 0x39 "First Blood") as a story map.
+    return BATTLEMAP_KIND_STORY;
+#endif
     int i;
     u32 chapterId = gPlaySt.chapterIndex;
 

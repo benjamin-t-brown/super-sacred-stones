@@ -1114,14 +1114,29 @@ void* GetMuImgBufById(int slot)
     return gMUGfxBuffer + (sMuImgBufOffLut[slot] * MU_GFX_MAX_SIZE);
 }
 
+#ifdef FE8_GAME_CERULEAN
+extern const u8 cc_table_moving_map_sprites[];
+static inline u32 CcMuU32(const u8 *p) {
+    return (u32)p[0] | ((u32)p[1] << 8) | ((u32)p[2] << 16) | ((u32)p[3] << 24);
+}
+#endif
+
 const void * GetMuImg(struct MuProc * proc)
 {
+#ifdef FE8_GAME_CERULEAN
+    return GBA_GET(const void *, CcMuU32(cc_table_moving_map_sprites + (proc->jid - 1) * 8));
+#else
     return gMuInfoTable[proc->jid - 1].img;
+#endif
 }
 
 const void * GetMuAnimForJid(u16 jid)
 {
+#ifdef FE8_GAME_CERULEAN
+    return GBA_GET(const void *, CcMuU32(cc_table_moving_map_sprites + (jid - 1) * 8 + 4));
+#else
     return gMuInfoTable[jid - 1].anim;
+#endif
 }
 
 void MU_StartDeathFade(struct MuProc * mu)

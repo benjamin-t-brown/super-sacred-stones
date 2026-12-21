@@ -280,8 +280,49 @@ struct ProcCmd CONST_DATA gProcScr_08591304[] =
     PROC_END,
 };
 
+#ifdef FE8_GAME_CERULEAN
+// Read portrait records from Cerulean Crescent's repointed table
+// (cc_table_portraits = 0x0901ABD4, stride 0x1C). struct FaceData uses
+// native pointers on 64-bit hosts, so translate each 32-bit ROM pointer.
+extern const u8 cc_table_portraits[];
+#define CC_FACE_DATA_SIZE 0x1C
+#define CC_FACE_COUNT 0x200
+#pragma clang section bss = "" data = ""
+static struct FaceData sCcFaces[CC_FACE_COUNT];
+static u8 sCcFaceReady[CC_FACE_COUNT];
+#ifdef _WIN32
+FE8_GAME_SECTIONS
+#else
+#pragma clang section bss = "fe8_bss" data = "fe8_data"
+#endif
+
+static inline u32 CcReadU32(const u8 *p) {
+    return (u32)p[0] | ((u32)p[1] << 8) | ((u32)p[2] << 16) | ((u32)p[3] << 24);
+}
+#endif
+
 //! FE8U = 0x08005514
 const struct FaceData* GetPortraitData(int fid) {
+#ifdef FE8_GAME_CERULEAN
+    if (fid >= 0 && fid < CC_FACE_COUNT) {
+        if (!sCcFaceReady[fid]) {
+            const u8 *rom = cc_table_portraits + fid * CC_FACE_DATA_SIZE;
+            struct FaceData *f = &sCcFaces[fid];
+            f->img = GBA_GET(const u8 *, CcReadU32(rom + 0x00));
+            f->imgChibi = GBA_GET(const u8 *, CcReadU32(rom + 0x04));
+            f->pal = GBA_GET(const u16 *, CcReadU32(rom + 0x08));
+            f->imgMouth = GBA_GET(const u8 *, CcReadU32(rom + 0x0C));
+            f->imgCard = GBA_GET(const u8 *, CcReadU32(rom + 0x10));
+            f->xMouth = rom[0x14];
+            f->yMouth = rom[0x15];
+            f->xEyes = rom[0x16];
+            f->yEyes = rom[0x17];
+            f->blinkKind = rom[0x18];
+            sCcFaceReady[fid] = TRUE;
+        }
+        return &sCcFaces[fid];
+    }
+#endif
     return portrait_data + fid - 1;
 }
 

@@ -13,6 +13,35 @@
 #include "ekrbattle.h"
 
 
+#ifdef FE8_GAME_CERULEAN
+extern const u8 cc_table_conversation_backgrounds[];
+#pragma clang section bss = "" data = ""
+static struct gfx_set sCcConvoBgs[0x80];
+static u8 sCcConvoBgReady[0x80];
+#ifdef _WIN32
+FE8_GAME_SECTIONS
+#else
+#pragma clang section bss = "fe8_bss" data = "fe8_data"
+#endif
+
+const struct gfx_set *CcGetConvoBg(int index)
+{
+    if (index < 0 || index >= 0x80)
+        index = 0;
+    if (!sCcConvoBgReady[index]) {
+        const u8 *rom = cc_table_conversation_backgrounds + index * 12;
+        u32 gfx = (u32)rom[0] | ((u32)rom[1] << 8) | ((u32)rom[2] << 16) | ((u32)rom[3] << 24);
+        u32 tsa = (u32)rom[4] | ((u32)rom[5] << 8) | ((u32)rom[6] << 16) | ((u32)rom[7] << 24);
+        u32 pal = (u32)rom[8] | ((u32)rom[9] << 8) | ((u32)rom[10] << 16) | ((u32)rom[11] << 24);
+        sCcConvoBgs[index].gfx = GBA_GET(void *, gfx);
+        sCcConvoBgs[index].tsa = GBA_GET(void *, tsa);
+        sCcConvoBgs[index].pal = GBA_GET(void *, pal);
+        sCcConvoBgReady[index] = TRUE;
+    }
+    return &sCcConvoBgs[index];
+}
+#endif
+
 void ReputConvoBg_unused(int index)
 {
     ResetDialogueScreen();
@@ -22,12 +51,21 @@ void ReputConvoBg_unused(int index)
     BG_SetPosition(2, 0, 0);
     BG_SetPosition(3, 0, 0);
 
+#ifdef FE8_GAME_CERULEAN
+    {
+        const struct gfx_set *bg = CcGetConvoBg(index);
+        Decompress(bg->gfx, (void*)(GetBackgroundTileDataOffset(3) + BG_VRAM));
+        CallARM_FillTileRect(gBG3TilemapBuffer, bg->tsa, 0x8000);
+        ApplyPalettes(bg->pal, 0x8, 0x8);
+    }
+#else
     Decompress(
         gConvoBackgroundData[index].gfx,
         (void*)(GetBackgroundTileDataOffset(3) + BG_VRAM));
 
     CallARM_FillTileRect(gBG3TilemapBuffer, gConvoBackgroundData[index].tsa, 0x8000);
     ApplyPalettes(gConvoBackgroundData[index].pal, 0x8, 0x8);
+#endif
     BG_EnableSyncByMask(BG3_SYNC_BIT);
     gPaletteBuffer[PAL_BACKDROP_OFFSET] = 0;
 }

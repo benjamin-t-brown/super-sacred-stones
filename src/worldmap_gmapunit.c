@@ -14,16 +14,31 @@
 // TODO: bmudisp.h - implicit declaration
 void SMS_DisplayOne(int class, int layer, int x, int y, int oam2, int isBlend);
 
+#ifdef FE8_GAME_CERULEAN
+extern const u8 cc_table_moving_map_sprites[];
+static inline u32 CcMmsU32(const u8 *p) {
+    return (u32)p[0] | ((u32)p[1] << 8) | ((u32)p[2] << 16) | ((u32)p[3] << 24);
+}
+#endif
+
 //! FE8U = 0x080BAC1C
 const void * MMS_GetGfx(u16 idx)
 {
+#ifdef FE8_GAME_CERULEAN
+    return GBA_GET(const void *, CcMmsU32(cc_table_moving_map_sprites + (idx - 1) * 8));
+#else
     return gMuInfoTable[idx - 1].img;
+#endif
 }
 
 //! FE8U = 0x080BAC30
 const void * MMS_GetROMTCS2(u16 idx)
 {
+#ifdef FE8_GAME_CERULEAN
+    return GBA_GET(const void *, CcMmsU32(cc_table_moving_map_sprites + (idx - 1) * 8 + 4));
+#else
     return gMuInfoTable[idx - 1].anim;
+#endif
 }
 
 //! FE8U = 0x080BAC44

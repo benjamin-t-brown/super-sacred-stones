@@ -602,6 +602,13 @@ void MakeTerrainHealTargetList(int faction) {
             continue;
         }
 
+#ifdef FE8_GAME_CERULEAN
+        if (unit->yPos < 0 || unit->yPos >= gBmMapSize.y ||
+            unit->xPos < 0 || unit->xPos >= gBmMapSize.x ||
+            !gBmMapTerrain || !gBmMapTerrain[unit->yPos]) {
+            continue;
+        }
+#endif
         terrainId = gBmMapTerrain[unit->yPos][unit->xPos];
 
         if (GetTerrainHealAmount(terrainId) != 0 && (GetUnitCurrentHp(unit) != GetUnitMaxHp(unit))) {

@@ -426,6 +426,10 @@ u8 Event0D_AsmCall(struct EventEngineProc * proc)
     if ((_cmd_mask &= _cmd) == 0x1 && EVENT_IS_SKIPPING(proc))
         return EVC_ADVANCE_CONTINUE;
 
+#ifdef FE8_GAME_CERULEAN
+    if (!func)
+        return EVC_ADVANCE_CONTINUE;
+#endif
     func(proc);
     return EVC_ADVANCE_YIELD;
 }
@@ -1347,7 +1351,15 @@ u8 EventShowTextBgDirect(u8 mode, u16 bgIndex)
                 bgIndex = NextRN_N(BG_BLANK);
 
             // Loading Background Tile Graphics
-
+#ifdef FE8_GAME_CERULEAN
+            {
+                extern const struct gfx_set *CcGetConvoBg(int index);
+                const struct gfx_set *bg = CcGetConvoBg(bgIndex);
+                Decompress(bg->gfx, (void *)(VRAM + GetBackgroundTileDataOffset(3)));
+                CallARM_FillTileRect(gBG3TilemapBuffer, bg->tsa, 0x8000);
+                ApplyPalettes(bg->pal, 8, 8);
+            }
+#else
             Decompress(gConvoBackgroundData[bgIndex].gfx, (void *)(VRAM + GetBackgroundTileDataOffset(3)));
 
             // Loading Background Tile Arrangement
@@ -1360,6 +1372,7 @@ u8 EventShowTextBgDirect(u8 mode, u16 bgIndex)
             // Loading Background Palettes
 
             ApplyPalettes(gConvoBackgroundData[bgIndex].pal, 8, 8);
+#endif
 
             BG_EnableSyncByMask(BG3_SYNC_BIT);
             EnablePaletteSync();
@@ -1596,7 +1609,15 @@ void sub_800EC50(struct ConvoBackgroundFadeProc * proc)
                 proc->bgIndex = NextRN_N(BG_BLANK);
 
             // Loading Background Tile Graphics
-
+#ifdef FE8_GAME_CERULEAN
+            {
+                extern const struct gfx_set *CcGetConvoBg(int index);
+                const struct gfx_set *bg = CcGetConvoBg(proc->bgIndex);
+                Decompress(bg->gfx, (void *)(VRAM + GetBackgroundTileDataOffset(BG_2)));
+                CallARM_FillTileRect(gBG2TilemapBuffer, bg->tsa, 0);
+                ApplyPalettes(bg->pal, 0, 6);
+            }
+#else
             Decompress(
                 gConvoBackgroundData[proc->bgIndex].gfx, (void *)(VRAM + GetBackgroundTileDataOffset(BG_2)));
 
@@ -1610,6 +1631,7 @@ void sub_800EC50(struct ConvoBackgroundFadeProc * proc)
             // Loading Background Palettes
 
             ApplyPalettes(gConvoBackgroundData[proc->bgIndex].pal, 0, 6);
+#endif
 
             BG_EnableSyncByMask(BG2_SYNC_BIT);
             EnablePaletteSync();
@@ -1648,7 +1670,15 @@ void sub_800ED50(struct ConvoBackgroundFadeProc * proc)
                 proc->bgIndex = NextRN_N(BG_BLANK);
 
             // Loading Background Tile Graphics
-
+#ifdef FE8_GAME_CERULEAN
+            {
+                extern const struct gfx_set *CcGetConvoBg(int index);
+                const struct gfx_set *bg = CcGetConvoBg(proc->bgIndex);
+                Decompress(bg->gfx, (void *)(VRAM + GetBackgroundTileDataOffset(BG_3)));
+                CallARM_FillTileRect(gBG3TilemapBuffer, bg->tsa, 0x8000);
+                ApplyPalettes(bg->pal, 8, 6);
+            }
+#else
             Decompress(
                 gConvoBackgroundData[proc->bgIndex].gfx, (void *)(VRAM + GetBackgroundTileDataOffset(BG_3)));
 
@@ -1662,6 +1692,7 @@ void sub_800ED50(struct ConvoBackgroundFadeProc * proc)
             // Loading Background Palettes
 
             ApplyPalettes(gConvoBackgroundData[proc->bgIndex].pal, 8, 6);
+#endif
 
             BG_EnableSyncByMask(BG3_SYNC_BIT);
             EnablePaletteSync();
@@ -2205,8 +2236,15 @@ s8 ShouldUNITBeLoaded(const struct UnitDefinition * unitDefinition, u8 unk)
 
     if (!unitDefinition->sumFlag && !unitDefinition->redaCount)
     {
+#ifdef FE8_GAME_CERULEAN
+        if (unitDefinition->yPosition < gBmMapSize.y && unitDefinition->xPosition < gBmMapSize.x &&
+            gBmMapUnit && gBmMapUnit[unitDefinition->yPosition] &&
+            gBmMapUnit[unitDefinition->yPosition][unitDefinition->xPosition])
+            return FALSE;
+#else
         if (gBmMapUnit[unitDefinition->yPosition][unitDefinition->xPosition])
             return FALSE;
+#endif
     }
 
     if (IsUnitSlotAvailable(0x80))
@@ -2996,7 +3034,14 @@ u8 Event33_CheckUnitVarious(struct EventEngineProc * proc)
 
     case EVSUBCMD_CHECK_CLASS:
         if (!unit)
+        {
+#ifdef FE8_GAME_CERULEAN
+            gEventSlots[0xC] = 0;
+            break;
+#else
             return EVC_ERROR;
+#endif
+        }
 
         gEventSlots[0xC] = unit->pClassData->number;
 
@@ -3045,7 +3090,11 @@ u8 Event34_MessWithUnitState(struct EventEngineProc * proc)
 
     default:
         if (!unit)
+#ifdef FE8_GAME_CERULEAN
+            return EVC_ADVANCE_CONTINUE;
+#else
             return EVC_ERROR;
+#endif
 
         break;
     }

@@ -315,7 +315,19 @@ void ApplyMapChangesById(int id)
     int ix = 0, iy = 0;
 
     const struct MapChange* mapChange = GetMapChange(id);
-    const u16* tileDataIt = GBA_GET(const u16 *, mapChange->data);
+    const u16* tileDataIt;
+
+#ifdef FE8_GAME_CERULEAN
+    if (!mapChange ||
+        (u32)(uintptr_t)mapChange->data < 0x08000000u ||
+        (u32)(uintptr_t)mapChange->data >= 0x0A000000u)
+        return;
+#endif
+    tileDataIt = GBA_GET(const u16 *, mapChange->data);
+#ifdef FE8_GAME_CERULEAN
+    if (!tileDataIt)
+        return;
+#endif
 
     for (iy = 0; iy < mapChange->ySize; ++iy)
     {
@@ -364,6 +376,12 @@ s8 IsMapChangeEnabled(int id)
 
 void UnitHideIfUnderRoof(struct Unit* unit)
 {
+#ifdef FE8_GAME_CERULEAN
+    if (unit->yPos < 0 || unit->yPos >= gBmMapSize.y ||
+        unit->xPos < 0 || unit->xPos >= gBmMapSize.x ||
+        !gBmMapTerrain || !gBmMapTerrain[unit->yPos])
+        return;
+#endif
     if (gBmMapTerrain[unit->yPos][unit->xPos] == TERRAIN_ROOF)
     {
         unit->state |= (US_HIDDEN | US_UNDER_A_ROOF);

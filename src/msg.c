@@ -88,6 +88,23 @@ void SetMsgTerminator(signed char * str)
     }
 }
 
+static void DecompMsgEntry(u32 raw, char *dst)
+{
+#ifdef FE8_GAME_CERULEAN
+    // FEBuilder / anti-Huffman convention: bit 31 flags an uncompressed
+    // null-terminated string rather than Huffman-coded data.
+    if (raw & 0x80000000u) {
+        const char *src = GBA_GET(const char *, raw & 0x7FFFFFFFu);
+        if (src)
+            CopyString(dst, src);
+        else
+            dst[0] = '\0';
+        return;
+    }
+#endif
+    CallARM_DecompText(GBA_GET(const u8 *, raw), dst);
+}
+
 char * GetStringFromIndex(int index)
 {
 #ifdef PLATFORM_PC
@@ -95,7 +112,7 @@ char * GetStringFromIndex(int index)
 #endif
     if (index == sActiveMsg)
         return sMsgString.buffer1;
-    CallARM_DecompText(GBA_GET(const u8 *, gMsgTable[index]), sMsgString.buffer1);
+    DecompMsgEntry(gMsgTable[index], sMsgString.buffer1);
     SetMsgTerminator(sMsgString.buffer1);
     sActiveMsg = index;
     return sMsgString.buffer1;
@@ -106,7 +123,7 @@ char * GetStringFromIndexInBuffer(int index, char *buffer)
 #ifdef PLATFORM_PC
     index = Port_LocalizeMsg(index);
 #endif
-    CallARM_DecompText(GBA_GET(const u8 *, gMsgTable[index]), buffer);
+    DecompMsgEntry(gMsgTable[index], buffer);
     SetMsgTerminator(buffer);
     return buffer;
 }
