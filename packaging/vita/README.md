@@ -664,3 +664,49 @@ dropped blocks, and 54,525,952 bytes free user memory (`vita-perf-save`
 committed 13 real SRAM writes). Cutscene blend parity (`vita-cutscene-blend`)
 and all four `vita-display-*` scenarios passed 5/5 against the desktop
 reference (`build-vita-test-eu/v1104-parity-final/`).
+
+#### V11-05 threat overlays and audio continuity
+
+On live GPU frames, the side-column PPU records the winning tracked OBJ
+pixels within the native picture while the GPU draws its backgrounds. The threat
+outline goes into the overlay with its original alpha, and the danger badge
+uses the tracked sprite pixels to find the unit's head. `dump_screen` reads
+the composited GPU picture with the same path as live play. Raw `dump_ppm`
+captures and the desktop oracle still request the complete software picture.
+
+Hardware timing and audio counters separated the audible interruptions from
+PCM saturation. The APU peak stayed within the signed 16-bit output range.
+Rendering spikes during fades and battle transitions drained the mixer ring.
+Closing the host menu also stalled a frame for over 400 ms while writing
+`settings.ini` to the card. Vita now queues menu settings on the save writer.
+
+Profiling the level-up transition on hardware attributed 6.86 ms of one frame
+to background preparation and 4.32 ms to texture uploads. Text layers now
+track dirty tiles by row and upload the visible rectangles. Offscreen tiles
+stay pending until a scroll exposes them. The renderer also batches BG2
+scroll bands, merges exact-path uploads, reuses decoded tiles, and uploads
+sprite textures when the GPU layer path draws them.
+
+The mixer starts and resumes with an 85 ms Vita ring target, compensates for
+device-clock drift, and ramps to or from silence at pauses and underruns.
+
+Physical Vita runs with `--vita-realtime` are in
+`build-vita-test-eu/v1105-r5-audio/`. Each averaged 16.743 ms per frame at
+the GBA clock and recorded zero frames over 20 ms after startup, zero audio
+underruns, zero dropped blocks, and zero clipped APU samples.
+
+| Scenario | Frames after startup | Worst frame after startup |
+| --- | ---: | ---: |
+| Title and save menu | 1,540 | 18.16 ms |
+| Level-up | 5,240 | 17.81 ms |
+| In-game menu open, settings change and close | 4,320 | 17.07 ms |
+| Ending | 6,690 | 16.95 ms |
+
+All five physical display scenarios passed against desktop on the
+non-reference GPU path (`build-vita-test-eu/v1105-r5-display/`). Both threat
+captures and the danger badge matched every tested feature pixel.
+
+The paced map, animated battle, map battle, and SRAM save regressions also
+passed. The worst measured frame was 16.81 ms in those intervals. The save
+scenario confirmed 13 real SRAM writes, and the suspend scenario passed
+(`build-vita-test-eu/v1105-r5-perf/`).

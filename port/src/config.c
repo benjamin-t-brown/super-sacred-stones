@@ -25,6 +25,7 @@
 //   a = right 0.205 0.620 0.085 a ; anchor, x, y, radius (window heights), input
 #include "port_config.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -425,81 +426,138 @@ bool PortConfig_Load(PortConfig* cfg, const char* path)
     return true;
 }
 
-bool PortConfig_Save(const PortConfig* cfg, const char* path)
+typedef struct {
+    char* data;
+    size_t len;
+    size_t cap;
+    bool overflow;
+} ConfigBuf;
+
+static void ConfigBufPrintf(ConfigBuf* b, const char* fmt, ...)
+{
+    va_list args;
+    va_start(args, fmt);
+    if (!b->data || b->len >= b->cap) {
+        va_list copy;
+        va_copy(copy, args);
+        const int n = vsnprintf(NULL, 0, fmt, copy);
+        va_end(copy);
+        if (n > 0)
+            b->len += (size_t)n;
+        b->overflow = true;
+        va_end(args);
+        return;
+    }
+    const size_t avail = b->cap - b->len;
+    const int n = vsnprintf(b->data + b->len, avail, fmt, args);
+    va_end(args);
+    if (n < 0)
+        return;
+    if ((size_t)n >= avail) {
+        b->len += (size_t)n;
+        b->overflow = true;
+    } else {
+        b->len += (size_t)n;
+    }
+}
+
+size_t PortConfig_Format(const PortConfig* cfg, char* buf, size_t cap)
 {
     static const char* const touchNames[] = { "auto", "on", "off" };
-    FILE* f = fopen(path, "w");
+    ConfigBuf b = { buf, 0, cap, false };
 
-    if (!f)
-        return false;
-
-    fprintf(f, "; Fire Emblem: The Sacred Stones (fire-emblem-ss-recomp) settings\n\n");
-    fprintf(f, "[video]\n");
-    fprintf(f, "window_scale = %d\n", cfg->windowScale);
-    fprintf(f, "fullscreen = %s\n", cfg->fullscreen ? "true" : "false");
-    fprintf(f, "vsync = %s\n", cfg->vsync ? "true" : "false");
-    fprintf(f, "integer_scaling = %s\n", cfg->integerScaling ? "true" : "false");
-    fprintf(f, "smooth_scaling = %s\n", cfg->smoothScaling ? "true" : "false");
-    fprintf(f, "filter = %s ; none | lcd | crt\n", sFilterNames[cfg->filter]);
-    fprintf(f, "sync_to_display = %s ; game speed locked to 60/120 Hz screens (+0.46 %%)\n",
-            cfg->syncToDisplay ? "true" : "false");
-    fprintf(f, "frame_blend = %s ; mix frames on 90/144 Hz screens\n", cfg->frameBlend ? "true" : "false");
-    fprintf(f, "widescreen = %s ; off | auto | 16:10 | 16:9 | 2:1\n", sWideNames[cfg->widescreen]);
-    fprintf(f, "widescreen_unit_panel = %s\n", cfg->widescreenUnitPanel ? "true" : "false");
-    fprintf(f, "engage_indicators = %s\n", cfg->engageIndicators ? "true" : "false");
-    fprintf(f, "map_battle_stats = %s ; HP/Hit/Mt/Crt during map-only battles\n", cfg->mapBattleStats ? "true" : "false");
-    fprintf(f, "\n");
+    ConfigBufPrintf(&b, "; Fire Emblem: The Sacred Stones (fire-emblem-ss-recomp) settings\n\n");
+    ConfigBufPrintf(&b, "[video]\n");
+    ConfigBufPrintf(&b, "window_scale = %d\n", cfg->windowScale);
+    ConfigBufPrintf(&b, "fullscreen = %s\n", cfg->fullscreen ? "true" : "false");
+    ConfigBufPrintf(&b, "vsync = %s\n", cfg->vsync ? "true" : "false");
+    ConfigBufPrintf(&b, "integer_scaling = %s\n", cfg->integerScaling ? "true" : "false");
+    ConfigBufPrintf(&b, "smooth_scaling = %s\n", cfg->smoothScaling ? "true" : "false");
+    ConfigBufPrintf(&b, "filter = %s ; none | lcd | crt\n", sFilterNames[cfg->filter]);
+    ConfigBufPrintf(&b, "sync_to_display = %s ; game speed locked to 60/120 Hz screens (+0.46 %%)\n",
+                    cfg->syncToDisplay ? "true" : "false");
+    ConfigBufPrintf(&b, "frame_blend = %s ; mix frames on 90/144 Hz screens\n", cfg->frameBlend ? "true" : "false");
+    ConfigBufPrintf(&b, "widescreen = %s ; off | auto | 16:10 | 16:9 | 2:1\n", sWideNames[cfg->widescreen]);
+    ConfigBufPrintf(&b, "widescreen_unit_panel = %s\n", cfg->widescreenUnitPanel ? "true" : "false");
+    ConfigBufPrintf(&b, "engage_indicators = %s\n", cfg->engageIndicators ? "true" : "false");
+    ConfigBufPrintf(&b, "map_battle_stats = %s ; HP/Hit/Mt/Crt during map-only battles\n",
+                    cfg->mapBattleStats ? "true" : "false");
+    ConfigBufPrintf(&b, "\n");
 
 #if defined(_WIN32) || defined(FE8_VITA) || defined(__vita__)
-    fprintf(f, "[game]\n");
-    fprintf(f, "skip_intro = %s\n\n", cfg->skipIntro ? "true" : "false");
+    ConfigBufPrintf(&b, "[game]\n");
+    ConfigBufPrintf(&b, "skip_intro = %s\n\n", cfg->skipIntro ? "true" : "false");
 #endif
-    fprintf(f, "[rumble]\n");
-    fprintf(f, "gamepad = %s\n", cfg->rumbleGamepad ? "true" : "false");
-    fprintf(f, "strength = %d ; percent\n\n", cfg->rumbleStrength);
+    ConfigBufPrintf(&b, "[rumble]\n");
+    ConfigBufPrintf(&b, "gamepad = %s\n", cfg->rumbleGamepad ? "true" : "false");
+    ConfigBufPrintf(&b, "strength = %d ; percent\n\n", cfg->rumbleStrength);
 
-    fprintf(f, "[audio]\n");
-    fprintf(f, "volume = %d ; percent, 0 = muted\n\n", cfg->volume);
+    ConfigBufPrintf(&b, "[audio]\n");
+    ConfigBufPrintf(&b, "volume = %d ; percent, 0 = muted\n\n", cfg->volume);
 
-    fprintf(f, "[input]\n");
-    fprintf(f, "touch_controls = %s ; auto | on | off\n", touchNames[cfg->touchControls]);
-    fprintf(f, "touch_opacity = %d\n", cfg->touchOpacity);
-    fprintf(f, "stick_deadzone = %d\n", cfg->stickDeadzone);
-    fprintf(f, "fast_forward_speed = %d\n", cfg->fastForwardSpeed);
-    fprintf(f, "fast_forward_toggle = %s\n\n", cfg->fastForwardToggle ? "true" : "false");
+    ConfigBufPrintf(&b, "[input]\n");
+    ConfigBufPrintf(&b, "touch_controls = %s ; auto | on | off\n", touchNames[cfg->touchControls]);
+    ConfigBufPrintf(&b, "touch_opacity = %d\n", cfg->touchOpacity);
+    ConfigBufPrintf(&b, "stick_deadzone = %d\n", cfg->stickDeadzone);
+    ConfigBufPrintf(&b, "fast_forward_speed = %d\n", cfg->fastForwardSpeed);
+    ConfigBufPrintf(&b, "fast_forward_toggle = %s\n\n", cfg->fastForwardToggle ? "true" : "false");
 
-    fprintf(f, "[keyboard]\n");
+    ConfigBufPrintf(&b, "[keyboard]\n");
     for (int i = 0; i < PORT_INPUT_COUNT; i++) {
         const char* name = SDL_GetScancodeName(cfg->bindings[i].key);
-        fprintf(f, "%s = %s\n", sInputNames[i], (name && *name) ? name : "none");
+        ConfigBufPrintf(&b, "%s = %s\n", sInputNames[i], (name && *name) ? name : "none");
     }
 
-    fprintf(f, "\n[gamepad]\n");
+    ConfigBufPrintf(&b, "\n[gamepad]\n");
     for (int i = 0; i < PORT_INPUT_COUNT; i++) {
-        const PortBinding* b = &cfg->bindings[i];
-        const char* button = b->button != SDL_GAMEPAD_BUTTON_INVALID ? SDL_GetGamepadStringForButton(b->button)
-                             : b->keptButton[0]                     ? b->keptButton
-                                                                    : NULL;
-        const char* axis = b->axis != SDL_GAMEPAD_AXIS_INVALID ? SDL_GetGamepadStringForAxis(b->axis) : NULL;
-        fprintf(f, "%s = ", sInputNames[i]);
+        const PortBinding* bind = &cfg->bindings[i];
+        const char* button = bind->button != SDL_GAMEPAD_BUTTON_INVALID ? SDL_GetGamepadStringForButton(bind->button)
+                             : bind->keptButton[0]                      ? bind->keptButton
+                                                                        : NULL;
+        const char* axis = bind->axis != SDL_GAMEPAD_AXIS_INVALID ? SDL_GetGamepadStringForAxis(bind->axis) : NULL;
+        ConfigBufPrintf(&b, "%s = ", sInputNames[i]);
         if (button)
-            fprintf(f, "%s", button);
+            ConfigBufPrintf(&b, "%s", button);
         if (axis)
-            fprintf(f, "%s%s%c", button ? ", " : "", axis, b->axisSign < 0 ? '-' : '+');
+            ConfigBufPrintf(&b, "%s%s%c", button ? ", " : "", axis, bind->axisSign < 0 ? '-' : '+');
         if (!button && !axis)
-            fprintf(f, "none");
-        fputc('\n', f);
+            ConfigBufPrintf(&b, "none");
+        ConfigBufPrintf(&b, "\n");
     }
 
-    fprintf(f, "\n[touch]\n");
+    ConfigBufPrintf(&b, "\n[touch]\n");
     for (int i = 0; i < PORT_TOUCH_BUTTON_COUNT; i++) {
-        const PortTouchButton* b = &cfg->touch[i];
-        fprintf(f, "%s = %s %.3f %.3f %.3f", sTouchNames[i], sAnchorNames[b->anchor], b->x, b->y, b->r);
-        if (b->input >= 0)
-            fprintf(f, " %s", sInputNames[b->input]);
-        fputc('\n', f);
+        const PortTouchButton* tb = &cfg->touch[i];
+        ConfigBufPrintf(&b, "%s = %s %.3f %.3f %.3f", sTouchNames[i], sAnchorNames[tb->anchor], tb->x, tb->y, tb->r);
+        if (tb->input >= 0)
+            ConfigBufPrintf(&b, " %s", sInputNames[tb->input]);
+        ConfigBufPrintf(&b, "\n");
     }
 
-    const bool written = !ferror(f);
+    return b.len;
+}
+
+bool PortConfig_Save(const PortConfig* cfg, const char* path)
+{
+    char stackBuf[4096];
+    const size_t need = PortConfig_Format(cfg, stackBuf, sizeof(stackBuf));
+    char* buf = stackBuf;
+    if (need >= sizeof(stackBuf)) {
+        buf = (char*)malloc(need + 1);
+        if (!buf)
+            return false;
+        PortConfig_Format(cfg, buf, need + 1);
+    }
+
+    FILE* f = fopen(path, "w");
+    if (!f) {
+        if (buf != stackBuf)
+            free(buf);
+        return false;
+    }
+
+    const bool written = fwrite(buf, 1, need, f) == need && !ferror(f);
+    if (buf != stackBuf)
+        free(buf);
     return fclose(f) == 0 && written;
 }

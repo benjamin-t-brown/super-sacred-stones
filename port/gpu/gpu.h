@@ -106,6 +106,7 @@ typedef struct {
     // frame; it is a hit when no tile had to be converted again.
     uint64_t bgLayerChecks, bgLayerHits;
     uint64_t bgCells, bgCellsConverted; // map cells checked / converted again
+    uint64_t bg2ScrollBatchedFrames;
     uint64_t bgUploads;                 // SDL_UpdateTexture calls for layer textures
 } GpuStats;
 
@@ -154,6 +155,8 @@ void Gpu_CompareFramesMasked(const uint32_t *software, const uint32_t *gpu, int 
 void Gpu_StatsFrame(const GpuPlan *plan, bool gpuRendered, int drawReason);
 void Gpu_StatsOracle(bool mismatch);
 void Gpu_StatsBgLayer(int cells, int converted, int uploads);
+void Gpu_StatsBgUploads(int uploads);
+void Gpu_StatsBg2ScrollBatch(void);
 const GpuStats *Gpu_Stats(void);
 
 #ifdef __cplusplus

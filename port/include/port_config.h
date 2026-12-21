@@ -157,6 +157,7 @@ typedef struct PortConfig {
 
 void PortConfig_Defaults(PortConfig* cfg);
 bool PortConfig_Load(PortConfig* cfg, const char* path);
+size_t PortConfig_Format(const PortConfig* cfg, char* buf, size_t cap);
 bool PortConfig_Save(const PortConfig* cfg, const char* path);
 const char* PortConfig_InputName(int input);
 void PortConfig_DefaultBindings(PortConfig* cfg);

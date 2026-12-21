@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {"source": "new", "slot": 0},
+  "start": {"chapter_id": 22, "route": "eirika", "animations": false},
+  "limits": {"frames": 6800, "step_frames": 6800, "wall_seconds": 180},
+  "steps": [
+    {"id": "assemble-epilogue-roster", "at": {"chapter_id": 22, "milestone": "map_ready"}, "op": "edit_units", "units": [
+      {"op": "recruit", "charId": 25, "deployment": "reserve"},
+      {"op": "recruit", "charId": 29, "deployment": "reserve"},
+      {"op": "recruit", "charId": 11, "deployment": "reserve"},
+      {"op": "recruit", "charId": 34, "deployment": "reserve"},
+      {"op": "recruit", "charId": 30, "deployment": "reserve"}
+    ]},
+    {"id": "defeat-demon-king", "at": {"chapter_id": 22, "milestone": "map_ready"}, "op": "win"},
+    {"id": "skip-ending-dialogue", "at": {"frame": 6600}, "op": "press", "keys": "S", "frames": 3},
+    {"id": "stop-during-ending", "at": {"frame": 6750}, "op": "stop"}
+  ],
+  "assertions": [
+    {"id": "measured-ending", "kind": "survive_frames", "frames": 6750}
+  ]
+}

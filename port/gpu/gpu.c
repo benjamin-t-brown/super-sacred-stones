@@ -500,6 +500,16 @@ void Gpu_StatsOracle(bool mismatch)
         sStats.oracleMismatches++;
 }
 
+void Gpu_StatsBg2ScrollBatch(void)
+{
+    ++sStats.bg2ScrollBatchedFrames;
+}
+
+void Gpu_StatsBgUploads(int uploads)
+{
+    sStats.bgUploads += (uint64_t)uploads;
+}
+
 void Gpu_StatsBgLayer(int cells, int converted, int uploads)
 {
     sStats.bgLayerChecks++;

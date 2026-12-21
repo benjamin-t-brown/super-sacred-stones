@@ -24,6 +24,9 @@
 
 #include <stdlib.h>
 #include <string.h>
+#ifdef __vita__
+#include <arm_neon.h>
+#endif
 
 #include "../gpu/gpu.h"
 #include "unit_panel.h"
@@ -136,8 +139,15 @@ static void CapturePicture(uint32_t* frame, int pitch, int origin)
         return;
     for (int y = 0; y < GBA_SCREEN_HEIGHT; y++) {
         uint32_t* row = frame + (size_t)y * pitch + origin;
+#ifdef __vita__
+        const uint32x4_t mask = vdupq_n_u32(0x00FFFFFFu);
+        const uint32x4_t marker = vdupq_n_u32(PICTURE_UNTOUCHED);
+        for (int x = 0; x < GBA_SCREEN_WIDTH; x += 4)
+            vst1q_u32(row + x, vorrq_u32(vandq_u32(vld1q_u32(row + x), mask), marker));
+#else
         for (int x = 0; x < GBA_SCREEN_WIDTH; x++)
             row[x] = (row[x] & 0x00FFFFFFu) | PICTURE_UNTOUCHED;
+#endif
     }
     sPictureValid = true;
     if (virtuappu_mode1_ws_active)
@@ -148,26 +158,45 @@ static void CapturePicture(uint32_t* frame, int pitch, int origin)
 
 // Builds the overlay from the finished frame and restores the picture
 // columns' alpha: columns outside the picture are all CPU-composed (opaque);
-// inside it only the pixels the CPU drawers wrote.
+// inside it only the pixels the CPU drawers wrote, with their original alpha.
 static void BuildOverlay(uint32_t* frame, int pitch, int origin)
 {
     sOverlayValid = sOverlayHas = false;
     if (!sPictureValid || origin < 0 || origin + GBA_SCREEN_WIDTH > pitch)
         return;
+    const int end = origin + GBA_SCREEN_WIDTH;
+#ifdef __vita__
+    const uint32x4_t alpha = vdupq_n_u32(0xFF000000u);
+    const uint32x4_t marker = vdupq_n_u32(PICTURE_UNTOUCHED);
+    uint32x4_t anyDrawn = vdupq_n_u32(0);
+#endif
     for (int y = 0; y < GBA_SCREEN_HEIGHT; y++) {
         uint32_t* row = frame + (size_t)y * pitch;
         uint32_t* out = sOverlay + (size_t)y * pitch;
-        for (int x = 0; x < pitch; x++) {
-            if (x >= origin && x < origin + GBA_SCREEN_WIDTH) {
-                const bool drawn = (row[x] >> 24) == 0xFFu;
-                row[x] |= 0xFF000000u;
-                out[x] = drawn ? row[x] : 0u;
-                sOverlayHas |= drawn;
-            } else {
-                out[x] = row[x];
-            }
+        memcpy(out, row, (size_t)origin * sizeof(*out));
+        memcpy(out + end, row + end, (size_t)(pitch - end) * sizeof(*out));
+#ifdef __vita__
+        for (int x = origin; x < end; x += 4) {
+            const uint32x4_t pixels = vld1q_u32(row + x);
+            const uint32x4_t untouched = vceqq_u32(vandq_u32(pixels, alpha), marker);
+            const uint32x4_t drawn = vbicq_u32(pixels, untouched);
+            vst1q_u32(out + x, drawn);
+            vst1q_u32(row + x, vorrq_u32(pixels, alpha));
+            anyDrawn = vorrq_u32(anyDrawn, vmvnq_u32(untouched));
         }
+#else
+        for (int x = origin; x < end; x++) {
+            const bool drawn = (row[x] & 0xFF000000u) != PICTURE_UNTOUCHED;
+            out[x] = drawn ? row[x] : 0u;
+            row[x] |= 0xFF000000u;
+            sOverlayHas |= drawn;
+        }
+#endif
     }
+#ifdef __vita__
+    const uint32x2_t drawn = vorr_u32(vget_low_u32(anyDrawn), vget_high_u32(anyDrawn));
+    sOverlayHas = vget_lane_u32(drawn, 0) || vget_lane_u32(drawn, 1);
+#endif
     sOverlayValid = true;
     sOverlayWide = pitch > GBA_SCREEN_WIDTH;
 }
@@ -250,7 +279,7 @@ static const uint32_t* RenderWide(int w, bool overlay)
                 row[x] = 0xFF000000u;
         }
     }
-    Port_ThreatDraw(frame, w, origin);
+    Port_ThreatDraw(frame, w, origin, sReference);
     if (overlay)
         sOverlayDrawn |= Port_MapBattleDraw(frame, w, origin);
     return frame;
@@ -261,7 +290,7 @@ static const uint32_t* RenderNative(bool overlay)
     Port_ThreatPrepare();
     uint32_t* frame = (uint32_t*)Port_PpuRenderFrame(GBA_SCREEN_WIDTH, sReference ? -1 : 0);
     CapturePicture(frame, GBA_SCREEN_WIDTH, 0);
-    Port_ThreatDraw(frame, GBA_SCREEN_WIDTH, 0);
+    Port_ThreatDraw(frame, GBA_SCREEN_WIDTH, 0, sReference);
     if (overlay)
         sOverlayDrawn |= Port_MapBattleDraw(frame, GBA_SCREEN_WIDTH, 0);
     return frame;
@@ -469,7 +498,22 @@ static void ShadeSides(uint32_t* px, int pitch, int x0, int x1)
         return;
     for (int row = 0; row < GBA_SCREEN_HEIGHT; row++) {
         uint32_t* p = px + (size_t)row * pitch;
-        for (int x = x0; x < x1; x++) {
+        int x = x0;
+#ifdef __vita__
+        // LEVEL_FULL is 256. Both fixed-point multiplies fit in 16 bits.
+        const uint16x8_t max = vdupq_n_u16(255);
+        const uint32x4_t alpha = vdupq_n_u32(0xFF000000u);
+        for (; x + 4 <= x1; x += 4) {
+            const uint8x16_t c = vreinterpretq_u8_u32(vld1q_u32(p + x));
+            uint16x8_t lo = vshrq_n_u16(vmulq_n_u16(vmovl_u8(vget_low_u8(c)), sLevel), 8);
+            uint16x8_t hi = vshrq_n_u16(vmulq_n_u16(vmovl_u8(vget_high_u8(c)), sLevel), 8);
+            lo = vaddq_u16(lo, vshrq_n_u16(vmulq_n_u16(vsubq_u16(max, lo), sWhite), 4));
+            hi = vaddq_u16(hi, vshrq_n_u16(vmulq_n_u16(vsubq_u16(max, hi), sWhite), 4));
+            const uint32x4_t shaded = vreinterpretq_u32_u8(vcombine_u8(vmovn_u16(lo), vmovn_u16(hi)));
+            vst1q_u32(p + x, vorrq_u32(shaded, alpha));
+        }
+#endif
+        for (; x < x1; x++) {
             const uint32_t c = p[x];
             uint32_t out = 0xFF000000u;
             for (int sh = 0; sh < 24; sh += 8) {
@@ -481,6 +525,28 @@ static void ShadeSides(uint32_t* px, int pitch, int x0, int x1)
         }
     }
 }
+
+#ifdef __vita__
+static void DrawCachedPillars(uint32_t* frame, int pitch, int left, int color)
+{
+    const int sides = pitch - GBA_SCREEN_WIDTH;
+    const int right = sides - left;
+    static uint32_t pixels[(PORT_MAX_SCREEN_WIDTH - GBA_SCREEN_WIDTH) * GBA_SCREEN_HEIGHT];
+    static int cachedWidth, cachedColor;
+    if (sides != cachedWidth || color != cachedColor) {
+        Port_UnitPanelDrawPillar(pixels, sides, left, color, true);
+        Port_UnitPanelDrawPillar(pixels + left, sides, right, color, false);
+        cachedWidth = sides;
+        cachedColor = color;
+    }
+    for (int y = 0; y < GBA_SCREEN_HEIGHT; y++) {
+        uint32_t* row = frame + (size_t)y * pitch;
+        const uint32_t* src = pixels + (size_t)y * sides;
+        memcpy(row, src, (size_t)left * sizeof(*row));
+        memcpy(row + left + GBA_SCREEN_WIDTH, src + left, (size_t)right * sizeof(*row));
+    }
+}
+#endif
 
 // Scene transitions can briefly restore the map while the picture is black.
 // Wait for consecutive map frames if the bars are still visible, since
@@ -716,8 +782,12 @@ static const uint32_t* RenderLayout(int* width)
     // case: the side bar level follows a fade down and holds across a cut.
     UpdateSideLevel(PictureMean(gba, GBA_SCREEN_WIDTH, 0, GBA_SCREEN_WIDTH));
     const int winColor = Port_UnitPanelWindowColor();
+#ifdef __vita__
+    DrawCachedPillars(sWide, sWidth, extra, winColor);
+#else
     Port_UnitPanelDrawPillar(sWide, sWidth, extra, winColor, true);
     Port_UnitPanelDrawPillar(sWide + extra + GBA_SCREEN_WIDTH, sWidth, sWidth - extra - GBA_SCREEN_WIDTH, winColor, false);
+#endif
     ShadeSides(sWide, sWidth, 0, extra);
     ShadeSides(sWide, sWidth, extra + GBA_SCREEN_WIDTH, sWidth);
     for (int y = 0; y < GBA_SCREEN_HEIGHT; y++) {

@@ -79,6 +79,9 @@ void Port_DmaOnVBlank(void); // run VBlank-timed channels
 #define PORT_AUDIO_RATE 48000
 void Port_ApuReset(void);
 void Port_ApuRunFrame(void);
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+void Port_ApuOutputStats(unsigned *clips, float *peak);
+#endif
 
 void Port_PpuInit(void);
 // ABGR8888, width x 160, pitch = width. 240 = the GBA screen.
@@ -126,7 +129,7 @@ void Port_WideSkipFrame(void);
 // Movement-selection overlay. The buffer covers the map viewport only.
 void Port_ThreatSetEnabled(bool enabled);
 void Port_ThreatPrepare(void);
-void Port_ThreatDraw(uint32_t* frame, int width, int origin);
+void Port_ThreatDraw(uint32_t* frame, int width, int origin, bool reference);
 
 // Map battle readout (map_battle_stats.c). The card is the docked sidebar's
 // live matchup; the draw is the box on the GBA screen at column `origin`.

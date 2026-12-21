@@ -17,6 +17,8 @@
 #include "port.h"
 #include "port_game.h"
 
+#include <math.h>
+
 #define CYCLES_PER_FRAME 280896.0
 #define FRAME_RATE (16777216.0 / CYCLES_PER_FRAME) // 59.7275 Hz
 #define MAX_PCM_PER_FRAME 2048
@@ -86,6 +88,17 @@ typedef struct Apu {
 } Apu;
 
 static Apu sApu PORT_STATE;
+
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+static unsigned sOutputClips;
+static float sOutputPeak;
+
+void Port_ApuOutputStats(unsigned *clips, float *peak)
+{
+    *clips = sOutputClips;
+    *peak = sOutputPeak;
+}
+#endif
 
 void Port_ApuReset(void)
 {
@@ -436,6 +449,16 @@ void Port_ApuRunFrame(void)
         // Gain chosen to match the loudness of mGBA's output for this game.
         left *= 94;
         right *= 94;
+#if defined(__vita__) && defined(FE8_VITA_TEST)
+        if (left < -32768 || left > 32767)
+            ++sOutputClips;
+        if (right < -32768 || right > 32767)
+            ++sOutputClips;
+        if (fabsf(left) > sOutputPeak)
+            sOutputPeak = fabsf(left);
+        if (fabsf(right) > sOutputPeak)
+            sOutputPeak = fabsf(right);
+#endif
         sOut[i * 2] = (int16_t)(left > 32767 ? 32767 : left < -32768 ? -32768 : left);
         sOut[i * 2 + 1] = (int16_t)(right > 32767 ? 32767 : right < -32768 ? -32768 : right);
     }

@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {"source": "new", "slot": 0},
+  "start": {"chapter_id": 2, "animations": false},
+  "display": {"widescreen": true, "width": 284, "unit_panel": true},
+  "settings": {
+    "video": {"widescreen": "16:9", "widescreen_unit_panel": true},
+    "input": {"touch_controls": "auto"}
+  },
+  "limits": {"frames": 4450, "step_frames": 4250, "wall_seconds": 150},
+  "steps": [
+    {"id": "open-menu", "at": {"frame": 3900}, "op": "press", "keys": "lrs", "frames": 5},
+    {"id": "down-1", "at": {"frame": 3930}, "op": "press", "keys": "D", "frames": 5},
+    {"id": "down-2", "at": {"frame": 3950}, "op": "press", "keys": "D", "frames": 5},
+    {"id": "down-3", "at": {"frame": 3970}, "op": "press", "keys": "D", "frames": 5},
+    {"id": "down-4", "at": {"frame": 3990}, "op": "press", "keys": "D", "frames": 5},
+    {"id": "down-5", "at": {"frame": 4010}, "op": "press", "keys": "D", "frames": 5},
+    {"id": "select-touch", "at": {"frame": 4030}, "op": "press", "keys": "A", "frames": 5},
+    {"id": "open-show", "at": {"frame": 4050}, "op": "press", "keys": "A", "frames": 5},
+    {"id": "combo-down", "at": {"frame": 4070}, "op": "press", "keys": "D", "frames": 5},
+    {"id": "pick-show", "at": {"frame": 4090}, "op": "press", "keys": "A", "frames": 5},
+    {"id": "close-menu", "at": {"frame": 4160}, "op": "press", "keys": "S", "frames": 5},
+    {"id": "finish", "at": {"frame": 4380}, "op": "stop"}
+  ],
+  "assertions": [
+    {"id": "touch-controls-changed", "kind": "settings", "section": "input", "key": "touch_controls", "initial": "auto", "value": "on"}
+  ]
+}

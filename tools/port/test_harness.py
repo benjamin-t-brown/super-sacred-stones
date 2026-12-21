@@ -934,6 +934,7 @@ def trace_has_run_end(data):
 VITA_PERF_DRY = re.compile(r"perf dry frame: index=(\d+) count=(\d+)")
 VITA_PERF_DRY_COUNTS = re.compile(r"perf dry counts: start=(\d+) counts=(\d+(?:,\d+)*)$")
 VITA_PERF_MEMORY = re.compile(r"perf free memory: user=(\d+) cdram=(\d+) phycont=(\d+)")
+VITA_PERF_AUDIO_OUTPUT = re.compile(r"perf audio output: clipped_samples=(\d+) peak=([0-9.]+)")
 VITA_PERF_STAGES = ("game", "render", "ppu", "apu", "present", "input", "wait")
 VITA_PERF_STAGE_TOTALS = re.compile(
     r"perf stage totals: start=(\d+)" + "".join(rf" {stage}=([0-9.]+)" for stage in VITA_PERF_STAGES))
@@ -1028,6 +1029,10 @@ def vita_perf_windows(directory, baselines=None, strict=False, meta=None):
             memory = VITA_PERF_MEMORY.search(line)
             if memory and meta is not None:
                 meta["free_memory_bytes"] = dict(zip(("user", "cdram", "phycont"), map(int, memory.groups())))
+                continue
+            audio = VITA_PERF_AUDIO_OUTPUT.search(line)
+            if audio and meta is not None:
+                meta["audio_output"] = {"clipped_samples": int(audio.group(1)), "peak": float(audio.group(2))}
                 continue
             dry = VITA_PERF_DRY.search(line)
             if dry:
@@ -1133,7 +1138,6 @@ VITA_PERF_MAP_SECONDS = 60.0
 # Real-time targets for a paced hardware run (60 fps with clean audio).
 VITA_PERF_AVG_MS = (16.0, 17.5)
 VITA_PERF_SLOW_MS = 20.0       # frames longer than this are "slow" (logged by the Vita)
-VITA_PERF_SLOW_FRACTION = 0.01
 VITA_PERF_WARMUP_FRAMES = 60   # audio underruns are tolerated during the first second
 
 
@@ -1164,12 +1168,14 @@ def perf_segment_failures(label, seg):
     low, high = VITA_PERF_AVG_MS
     if not low <= seg["avg_frame_ms"] <= high:
         failures.append(f"perf: {label} averages {seg['avg_frame_ms']:.2f} ms per frame, need {low}-{high} ms")
-    if seg["slow_frames"] > seg["frames"] * VITA_PERF_SLOW_FRACTION:
+    if seg["slow_frames"]:
         failures.append(f"perf: {label} has {seg['slow_frames']} of {seg['frames']} frames over "
-                        f"{VITA_PERF_SLOW_MS:.0f} ms, at most {VITA_PERF_SLOW_FRACTION:.0%} allowed")
+                        f"{VITA_PERF_SLOW_MS:.0f} ms, none allowed")
     if seg["audio_dry_after_first_second"]:
         failures.append(f"perf: {label} had {seg['audio_dry_after_first_second']} audio underruns "
                         f"after the first second")
+    if seg["audio_dropped"]:
+        failures.append(f"perf: {label} dropped {seg['audio_dropped']} audio blocks")
     return failures
 
 
@@ -1185,15 +1191,39 @@ def vita_perf_report(directory, name, trace, windows, error=None, meta=None):
     report = {"name": name, "windows": len(windows), "map": None, "battles": []}
     if meta and "free_memory_bytes" in meta:
         report["free_memory_bytes"] = meta["free_memory_bytes"]
+    if meta and "audio_output" in meta:
+        report["audio_output"] = meta["audio_output"]
+        clipped = meta["audio_output"]["clipped_samples"]
+        if clipped:
+            failures.append(f"perf: APU digital output clipped {clipped} samples")
     ready = next((r["frame"] for r in trace if r["type"] == "map_ready"), None)
     end = next((r["frame"] for r in trace if r["type"] == "run_end"), None)
     starts = [r for r in trace if r["type"] == "battle_start"]
     ends = [r for r in trace if r["type"] == "battle_end"]
+    ending = next((r["frame"] for r in trace if r["type"] == "ending_start"), None)
+    if name == "vita-perf-ending" and ending is None:
+        failures.append("perf: ending never started")
     if error:
         failures.append(f"perf: {error}")
         windows = []
     if not windows:
         failures.append("perf: no frame-time windows in the Vita log (not a paced FE8_VITA_TEST run?)")
+    if windows and end is not None and name in {
+        "vita-perf-title", "vita-perf-level-up", "vita-perf-menu", "vita-perf-ending",
+    }:
+        first = next((w["start"] for w in windows if w["start"] >= VITA_PERF_WARMUP_FRAMES), end)
+        segment, why = perf_segment(windows, first, end)
+        if segment is None:
+            failures.append(f"perf: frames after startup not fully covered: {why}")
+        else:
+            report["after_startup"] = segment
+            failures.extend(perf_segment_failures("run after startup", segment))
+        if ending is not None:
+            segment, why = perf_segment(windows, ending, end)
+            if segment is None:
+                failures.append(f"perf: ending frames not fully covered: {why}")
+            else:
+                report["ending"] = segment
     used_ends = set()
     battles = []
     for index, begin in enumerate(starts):
@@ -1619,6 +1649,16 @@ def compare_with_reference(args, config, directory, dependency):
                 return [error]
             features[feature] = off
     failures, report_rows = [], {}
+    raw_names = {step["name"] for step in config.get("steps", []) if step.get("op") == "dump_ppm"}
+    for label, run in (("Vita", directory), ("desktop", reference)):
+        trace = read_trace(run / "trace.jsonl")
+        raw_frames = {row["frame"] for row in trace if row["type"] == "ppm" and row["name"] in raw_names}
+        native_gpu = {row["frame"] for row in trace
+                      if row["type"] == "gpu_frame" and row["gpu"] and row.get("software_reference") is False}
+        for row in trace:
+            if (row["type"] == "ppm" and row["name"] in names
+                    and row["frame"] not in raw_frames and row["frame"] not in native_gpu):
+                failures.append(f"{row['name']}: {label} capture did not use the non-reference GPU path")
     for capture in names:
         mine, theirs = directory / f"{capture}.frame.ppm", reference / f"{capture}.frame.ppm"
         if not mine.is_file() or not theirs.is_file():

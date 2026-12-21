@@ -98,9 +98,9 @@ static void Trace(const char *type)
     sTraceFinal = !strcmp(type, "run_end");
 #if defined(__vita__) && defined(FE8_VITA_TEST)
     // Frame-time windows end exactly on the trace events that delimit
-    // map play and battles, so no window straddles a boundary.
+    // map play, battles and the ending, so no window straddles a boundary.
     if (!strcmp(type, "map_ready") || !strcmp(type, "battle_start") ||
-        !strcmp(type, "battle_end")) {
+        !strcmp(type, "battle_end") || !strcmp(type, "ending_start")) {
         if (!strcmp(type, "map_ready"))
             Port_HostPerfSaveBaseline();
         Port_HostPerfBoundary(Frame());
@@ -664,8 +664,11 @@ void Harness_Boundary(void)
             Harness_Fail(4, "sweep reached its frame limit");
         sRun.stop = true;
     }
+    // In a focused scenario, the ending can be the scene being sampled.
+    // Victory has already completed when that scene starts.
+    const bool endingScene = sRun.ending && !config->start.sweep;
     if ((sRun.stop && !Harness_CapturePending() && !Busy() && !Harness_GameVictoryQueued() &&
-         (!sRun.won || !Harness_GameEventActive())) || sRun.status)
+         (!sRun.won || endingScene || !Harness_GameEventActive())) || sRun.status)
         Port_ExitToMain();
 }
 
@@ -742,12 +745,13 @@ bool Harness_Present(const uint32_t *pixels, const uint32_t *screen_frame, int w
     return !sRun.status;
 }
 
-void Harness_GpuCheckpoint(bool gpu, const char *reason)
+void Harness_GpuCheckpoint(bool gpu, const char *reason, bool software_reference)
 {
     if (!sRun.trace || sRun.status || sRun.complete)
         return;
     Trace("gpu_frame");
-    fprintf(sRun.trace, ",\"gpu\":%s,\"reason\":\"%s\"", gpu ? "true" : "false", reason);
+    fprintf(sRun.trace, ",\"gpu\":%s,\"reason\":\"%s\",\"software_reference\":%s",
+            gpu ? "true" : "false", reason, software_reference ? "true" : "false");
     RecordEnd();
 }
 
@@ -985,14 +989,15 @@ void Harness_Close(void)
                     "\"bands\":%llu,\"max_bands\":%d,\"multi_band_frames\":%llu,"
                     "\"oracle_frames\":%llu,\"oracle_fallback_frames\":%llu,\"oracle_mismatches\":%llu,"
                     "\"bg_layer_checks\":%llu,\"bg_layer_hits\":%llu,\"bg_cells\":%llu,"
-                    "\"bg_cells_converted\":%llu,\"bg_uploads\":%llu",
+                    "\"bg_cells_converted\":%llu,\"bg_uploads\":%llu,\"bg2_scroll_batched_frames\":%llu",
                     (unsigned long long)gpu->frames, (unsigned long long)gpu->gpuFrames,
                     (unsigned long long)gpu->fallbackFrames, gpu->frames ? 100.0 * (double)gpu->gpuFrames / (double)gpu->frames : 0.0,
                     (unsigned long long)gpu->bands, gpu->maxBands, (unsigned long long)gpu->multiBandFrames,
                     (unsigned long long)gpu->oracleFrames, (unsigned long long)gpu->oracleFallbackFrames,
                     (unsigned long long)gpu->oracleMismatches, (unsigned long long)gpu->bgLayerChecks,
                     (unsigned long long)gpu->bgLayerHits, (unsigned long long)gpu->bgCells,
-                    (unsigned long long)gpu->bgCellsConverted, (unsigned long long)gpu->bgUploads);
+                    (unsigned long long)gpu->bgCellsConverted, (unsigned long long)gpu->bgUploads,
+                    (unsigned long long)gpu->bg2ScrollBatchedFrames);
             fputs(",\"fallback_reasons\":{", sRun.trace);
             for (int r = 1, first = 1; r < GPU_FB_COUNT; r++) {
                 if (!gpu->fallbackReason[r])

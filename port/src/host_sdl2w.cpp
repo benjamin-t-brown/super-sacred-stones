@@ -93,11 +93,14 @@ unsigned sPerfSaveBaseline, sPerfRealSaves;
 
 constexpr size_t kPerfWindowFrames = 15;
 struct PerfWindow {
-    uint64_t start, end, ns, worst, stageNs[PORT_PERF_INPUT + 1], ppuNs, waitNs;
+    uint64_t start, end, ns, worst, stageNs[PORT_PERF_INPUT + 1], ppuNs, gpuNs, waitNs;
     unsigned slow, dry, dropped, dryCounts[kPerfWindowFrames];
+    int maxBands;
 };
 struct PerfSlowFrame {
-    uint64_t frame, ns, stageNs[PORT_PERF_INPUT + 1], waitNs;
+    uint64_t frame, ns, stageNs[PORT_PERF_INPUT + 1], gpuNs, waitNs;
+    int bands;
+    uint16_t dispcnt, bldcnt, alpha;
 };
 constexpr size_t kPerfWindows = 512;
 constexpr size_t kPerfSlowFrames = 256;
@@ -109,6 +112,9 @@ size_t sPerfWindowCount, sPerfSlowCount;
 unsigned sPerfWindowsLost, sPerfSlowLost, sPerfLastDropped;
 uint64_t sPerfTick, sPerfStageBegin, sPerfFrameBegin;
 uint64_t sPerfFrameStages[PORT_PERF_INPUT + 1], sPerfFramePpu;
+uint64_t sPerfFrameGpu;
+int sPerfFrameBands;
+uint16_t sPerfDispcnt, sPerfBldcnt, sPerfAlpha;
 uint64_t sPerfBoundary = UINT64_MAX;
 #endif
 #endif
@@ -215,6 +221,14 @@ int sMaskW, sMaskH, sMaskFilter;
 // copies out of the ring. SDL_LockAudio() locks a legacy device that SDL_mixer
 // does not use, so the two sides share an SDL_mutex instead.
 constexpr int kRingFrames = 16384;
+#ifdef FE8_VITA
+// Keep enough queued for a 1024-frame mixer callback even during a burst of
+// expensive frames. The producer corrects drift toward the prefill level.
+constexpr int kAudioTargetMs = 85;
+constexpr int kAudioQueueLimitMs = 140;
+#else
+constexpr int kAudioQueueLimitMs = 100;
+#endif
 SDL_mutex* sAudioLock;
 int16_t sRing[kRingFrames * 2];
 int sRingRead, sRingCount;      // frames; guarded by sAudioLock
@@ -228,27 +242,54 @@ unsigned sAudioDry;             // hook ran out of data (audio thread, under loc
 unsigned sAudioDropped;         // blocks dropped because the ring was full
 unsigned sAudioDryTotal, sAudioDroppedTotal;
 int sAudioMaxQueued;
+// Keep transitions to and from silence continuous when resuming or running dry.
+constexpr int kAudioRampFrames = 64;
+int sAudioFadeIn, sAudioFadeOut;
+int16_t sAudioLast[2];
 
 void SDLCALL AudioHook(void*, Uint8* stream, int len)
 {
     const int want = len / 4;
     SDL_LockMutex(sAudioLock);
     // Silence until enough is queued (at the start, and again after running dry).
-    if (!sAudioPlaying && sRingCount >= sAudioPrefill)
+    if (!sAudioPlaying && !sAudioFadeOut && sRingCount >= std::max(sAudioPrefill, want)) {
         sAudioPlaying = true;
-    const int n = sAudioPlaying ? std::min(want, sRingCount) : 0;
-    for (int i = 0; i < n; i++) {
-        const int at = (sRingRead + i) % kRingFrames;
-        memcpy(stream + i * 4, &sRing[at * 2], 4);
+        sAudioFadeIn = kAudioRampFrames;
     }
+    const int n = sAudioPlaying ? std::min(want, sRingCount) : 0;
+    const int contiguous = std::min(n, kRingFrames - sRingRead);
+    memcpy(stream, sRing + sRingRead * 2, contiguous * 4);
+    memcpy(stream + contiguous * 4, sRing, (n - contiguous) * 4);
+    for (int i = 0; i < n && sAudioFadeIn; i++) {
+        int16_t sample[2];
+        memcpy(sample, stream + i * 4, sizeof(sample));
+        const int gain = kAudioRampFrames - --sAudioFadeIn;
+        for (int c = 0; c < 2; c++)
+            sample[c] = sample[c] * gain / kAudioRampFrames;
+        memcpy(stream + i * 4, sample, sizeof(sample));
+    }
+    if (n)
+        memcpy(sAudioLast, stream + (n - 1) * 4, sizeof(sAudioLast));
     sRingRead = (sRingRead + n) % kRingFrames;
     sRingCount -= n;
     if (n < want) {
-        memset(stream + n * 4, 0, (size_t)(want - n) * 4);
         if (sAudioPlaying) {
             sAudioDry++;
             sAudioPlaying = false;
+            sAudioFadeOut = kAudioRampFrames;
         }
+        int i = n;
+        for (; i < want && sAudioFadeOut; i++) {
+            const int gain = --sAudioFadeOut;
+            const int16_t sample[2] = {
+                (int16_t)(sAudioLast[0] * gain / kAudioRampFrames),
+                (int16_t)(sAudioLast[1] * gain / kAudioRampFrames),
+            };
+            memcpy(stream + i * 4, sample, sizeof(sample));
+        }
+        if (!sAudioFadeOut)
+            sAudioLast[0] = sAudioLast[1] = 0;
+        memset(stream + i * 4, 0, (size_t)(want - i) * 4);
     }
     SDL_UnlockMutex(sAudioLock);
 }
@@ -275,7 +316,11 @@ void OpenAudio()
     if (!sAudioLock)
         return;
     sAudioChunk = (int)((double)1024 * PORT_AUDIO_RATE / freq); // sdl2w opens the mixer with 1024-frame buffers
+#ifdef FE8_VITA
+    sAudioPrefill = sAudioRate * kAudioTargetMs / 1000;
+#else
     sAudioPrefill = sAudioRate / 20; // 50 ms
+#endif
     sAudioOn = true;
     Mix_HookMusic(AudioHook, nullptr);
     Port_Log("audio: SDL_mixer %d Hz, hook ring %d frames", freq, kRingFrames);
@@ -286,6 +331,9 @@ void CloseAudio()
     if (!sAudioOn)
         return;
     Mix_HookMusic(nullptr, nullptr);
+    // The hook is detached, so the final counters are stable.
+    sAudioDryTotal += sAudioDry;
+    sAudioDroppedTotal += sAudioDropped;
     sAudioOn = false;
     SDL_DestroyMutex(sAudioLock);
     sAudioLock = nullptr;
@@ -297,9 +345,12 @@ void ClearAudio()
         return;
     SDL_LockMutex(sAudioLock);
     sRingRead = sRingCount = 0;
+    if (sAudioPlaying)
+        sAudioFadeOut = kAudioRampFrames;
     sAudioPlaying = false;
     SDL_UnlockMutex(sAudioLock);
     sResamplePos = 0;
+    sResamplePrev[0] = sResamplePrev[1] = 0;
     sAudioQueued = 0;
 }
 
@@ -402,8 +453,12 @@ void UpdateDisplaySync()
 // 40 ms (well under the 100 ms where new sound is dropped).
 double AudioTarget()
 {
+#ifdef FE8_VITA
+    return PORT_AUDIO_RATE * kAudioTargetMs / 1000.0;
+#else
     const double frame = PORT_AUDIO_RATE / PORT_GBA_FRAME_RATE;
     return std::min(PORT_AUDIO_RATE * 0.07, std::max(PORT_AUDIO_RATE * 0.04, 2.0 * sAudioChunk + frame));
+#endif
 }
 
 void ApplyVideoConfig()
@@ -536,11 +591,22 @@ uint16_t TouchKeys()
 
 void DrawCircle(float cx, float cy, float r)
 {
-    // Filled circle from horizontal spans; cheap enough for ~10 buttons.
-    for (float dy = -r; dy <= r; dy += 1.0f) {
-        const float dx = std::sqrt(std::max(r * r - dy * dy, 0.0f));
-        SDL_RenderDrawLineF(sRenderer, cx - dx, cy + dy, cx + dx, cy + dy);
+    constexpr int kSegs = 32;
+    constexpr float kTau = 6.2831853f;
+    Uint8 cr = 255, cg = 255, cb = 255, ca = 255;
+    SDL_GetRenderDrawColor(sRenderer, &cr, &cg, &cb, &ca);
+    const SDL_Color col = { cr, cg, cb, ca };
+    SDL_Vertex verts[kSegs + 1];
+    int idx[kSegs * 3];
+    verts[0] = { { cx, cy }, col, { 0.0f, 0.0f } };
+    for (int i = 0; i < kSegs; i++) {
+        const float a = i * (kTau / kSegs);
+        verts[i + 1] = { { cx + r * std::cos(a), cy + r * std::sin(a) }, col, { 0.0f, 0.0f } };
+        idx[i * 3 + 0] = 0;
+        idx[i * 3 + 1] = i + 1;
+        idx[i * 3 + 2] = (i + 1) % kSegs + 1;
     }
+    SDL_RenderGeometry(sRenderer, nullptr, verts, kSegs + 1, idx, kSegs * 3);
 }
 
 void DrawRing(float cx, float cy, float r)
@@ -1004,10 +1070,21 @@ void BeginMenuSession()
 void FinishMenuSession()
 {
     sMenuSession = false;
+#ifdef FE8_VITA
+    char buf[4096];
+    const size_t len = PortConfig_Format(&sConfig, buf, sizeof(buf));
+    if (len < sizeof(buf)) {
+        Port_VitaWriteFileAsync(sConfigPath.c_str(), reinterpret_cast<const uint8_t*>(buf), len);
+    } else if (!PortConfig_Save(&sConfig, sConfigPath.c_str())) {
+        Port_Log("can't write settings: %s", sConfigPath.c_str());
+        Toast("Could not save settings.ini");
+    }
+#else
     if (!PortConfig_Save(&sConfig, sConfigPath.c_str())) {
         Port_Log("can't write settings: %s", sConfigPath.c_str());
         Toast("Could not save settings.ini");
     }
+#endif
     ApplyVideoConfig();
     for (Finger& f : sFingers)
         f.down = false;
@@ -1017,7 +1094,6 @@ void FinishMenuSession()
     sPrevValid = false;
     sAudioQueued = 0;
     sLastPresentNs = 0;
-    sNextFrameNs = NowNs();
 }
 
 // ---- input ------------------------------------------------------------------------
@@ -1733,6 +1809,13 @@ bool ReadVitaTexture(SDL_Texture* texture, int width, int height, std::vector<ui
     constexpr uint32_t markerMask = 0x00f0f0f0u;
     const uint32_t marker = 0x00b80808u | ((captureId & 0xf0u) << 8) | ((captureId & 0x0fu) << 4);
     const SDL_Rect tagRect{kVitaWidth - 4, kVitaHeight - 4, 4, 4};
+    const auto tagAt = [](const SceDisplayFrameBuf& fb) {
+        const auto* source = static_cast<const uint32_t*>(fb.base);
+        return source[(size_t)(kVitaHeight - 2) * fb.pitch + kVitaWidth - 2] & 0x00ffffffu;
+    };
+    const bool previousWasScratch = !scratch && previous.base && previous.width == kVitaWidth &&
+        previous.height == kVitaHeight && previous.pitch >= previous.width &&
+        (tagAt(previous) & markerMask) == (marker & markerMask);
     // The compositor can expose the marker before all tiles reach guest
     // memory. A scannable clear color detects tiles the blit hasn't replaced.
     constexpr uint32_t clear = 0x00f612dbu;
@@ -1757,11 +1840,13 @@ bool ReadVitaTexture(SDL_Texture* texture, int width, int height, std::vector<ui
             if (sceDisplayGetFrameBuf(&fb, sync) < 0 || !fb.base ||
                 fb.width != kVitaWidth || fb.height != kVitaHeight || fb.pitch < fb.width)
                 continue;
-            const auto* source = static_cast<const uint32_t*>(fb.base);
-            tag = source[(size_t)(kVitaHeight - 2) * fb.pitch + kVitaWidth - 2] & 0x00ffffffu;
+            tag = tagAt(fb);
             const bool tagged = (tag & markerMask) == (marker & markerMask);
-            if (scratch ? !tagged : (fb.base == previous.base || tagged))
+            // A reused display address is fresh if the preceding scratch tag
+            // at that address disappeared when the final output replaced it.
+            if (scratch ? !tagged : (tagged || (fb.base == previous.base && !previousWasScratch)))
                 continue;
+            const auto* source = static_cast<const uint32_t*>(fb.base);
             for (int y = 0; y < height; ++y)
                 memcpy(pixels->data() + (size_t)y * width, source + (size_t)y * fb.pitch, width * sizeof(uint32_t));
             if (std::none_of(pixels->begin(), pixels->end(), [](uint32_t pixel) {
@@ -1958,6 +2043,8 @@ void SampleVitaFrame(uint64_t frame, uint64_t waitNs)
     for (int stage = PORT_PERF_START; stage <= PORT_PERF_INPUT; ++stage)
         sPerfWindow.stageNs[stage] += sPerfFrameStages[stage];
     sPerfWindow.ppuNs += sPerfFramePpu;
+    sPerfWindow.gpuNs += sPerfFrameGpu;
+    sPerfWindow.maxBands = std::max(sPerfWindow.maxBands, sPerfFrameBands);
     sPerfWindow.waitNs += waitNs;
     if (elapsed > kSlowFrameNs) {
         sPerfWindow.slow++;
@@ -1966,6 +2053,11 @@ void SampleVitaFrame(uint64_t frame, uint64_t waitNs)
             slow.frame = frame;
             slow.ns = elapsed;
             slow.waitNs = waitNs;
+            slow.gpuNs = sPerfFrameGpu;
+            slow.bands = sPerfFrameBands;
+            slow.dispcnt = sPerfDispcnt;
+            slow.bldcnt = sPerfBldcnt;
+            slow.alpha = sPerfAlpha;
             std::copy_n(sPerfFrameStages, PORT_PERF_INPUT + 1, slow.stageNs);
         } else {
             sPerfSlowLost++;
@@ -2001,6 +2093,9 @@ bool LoopStep()
 #ifdef FE8_VITA_TEST
     sPerfFrameBegin = begin;
     sPerfFramePpu = 0;
+    sPerfFrameGpu = 0;
+    sPerfFrameBands = 0;
+    sPerfDispcnt = sPerfBldcnt = sPerfAlpha = 0;
     std::fill_n(sPerfFrameStages, PORT_PERF_INPUT + 1, 0);
     const uint64_t frameBefore = Port_FrameCount();
 #endif
@@ -2457,6 +2552,7 @@ void Port_HostRunLoop(void)
 
 void Port_HostShutdown(void)
 {
+    CloseAudio();
 #ifdef FE8_TEST_HARNESS
     if (Harness_Active())
         Harness_Close();
@@ -2464,16 +2560,6 @@ void Port_HostShutdown(void)
 #ifdef FE8_VITA
     VitaSaveShutdown();
 #endif
-    if (sAudioOn) {
-        // Counts since the last periodic sample.
-        SDL_LockMutex(sAudioLock);
-        sAudioDryTotal += sAudioDry;
-        sAudioDry = 0;
-        SDL_UnlockMutex(sAudioLock);
-        sAudioDroppedTotal += sAudioDropped;
-        sAudioDropped = 0;
-    }
-    CloseAudio();
     if (sMenuReady) {
         PortMenu_Shutdown();
         sMenuReady = false;
@@ -2556,6 +2642,8 @@ static void GpuOracleCompare(const uint32_t* abgr, const uint32_t* gpuPixels, in
 bool Port_HostNeedsSoftwareFrame(void)
 {
 #ifdef FE8_TEST_HARNESS
+    // dump_screen reads the composited GPU frame. Only dump_ppm and the
+    // explicit oracle request the software picture.
     return Harness_Active() && (sGpuOracle || Harness_RawCapturePending());
 #else
     return false;
@@ -2564,6 +2652,9 @@ bool Port_HostNeedsSoftwareFrame(void)
 
 bool Port_HostPresent(const uint32_t* abgr, int width, int height)
 {
+#ifdef FE8_VITA_TEST
+    const uint64_t gpuBegin = sPaceScenario ? NowNs() : 0;
+#endif
     const PortWideLayout layout = Port_WideLastLayout();
     const int origin = width == GBA_SCREEN_WIDTH ? 0 : layout.nativeOrigin;
     const uint32_t* overlay = Port_WideOverlay();
@@ -2579,6 +2670,18 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
     (void)height;
 #endif
     const bool drawn = planned && gpu::Draw(sRenderer, width, origin, *Gpu_Snapshot(), plan, corrupt, overlay);
+#ifdef FE8_VITA_TEST
+    if (sPaceScenario) {
+        sPerfFrameGpu = NowNs() - gpuBegin;
+        sPerfFrameBands = plan.bandCount;
+        if (plan.bandCount) {
+            const uint8_t* io = plan.band[0].regs.io;
+            sPerfDispcnt = io[0] | (io[1] << 8);
+            sPerfBldcnt = io[0x50] | (io[0x51] << 8);
+            sPerfAlpha = io[0x52] | (io[0x53] << 8);
+        }
+    }
+#endif
     const int reason = !planned ? plan.reason : drawn ? GPU_FB_NONE : gpu::DrawFallbackReason();
     Gpu_StatsFrame(&plan, drawn, reason);
     if (!drawn) {
@@ -2599,6 +2702,8 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
     if (Harness_Active()) {
         const bool capture = Harness_CapturePending();
         const bool screenCapture = Harness_ScreenCapturePending();
+        if (capture)
+            Harness_GpuCheckpoint(true, "none", Port_HostNeedsSoftwareFrame());
         std::vector<uint32_t> gpuPixels;
         if (sGpuOracle || screenCapture) {
 #ifdef FE8_VITA_TEST
@@ -2620,8 +2725,6 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
         // Raw dumps pin the software PPU. Screen dumps also save the unscaled GPU frame.
         if (!Harness_Present(abgr, screenCapture ? gpuPixels.data() : nullptr, width, height))
             return false;
-        if (capture)
-            Harness_GpuCheckpoint(true, "none");
         ++sPresented;
         // Scenario runs keep the picture width fixed, unless a test resizes the window.
         if (sConfig.widescreen == PORT_WIDE_AUTO && SDL_getenv("FE8_TEST_WINDOW"))
@@ -2712,11 +2815,13 @@ uint16_t Port_HostPollKeys(void)
 
 void Port_HostQueueAudio(const int16_t* samples, int frames)
 {
-    if (!sAudioOn || frames <= 0)
+    // Scenarios keep advancing the engine to drive menu input. The live menu
+    // pauses the engine, so keep the ring silent in either case.
+    if (!sAudioOn || frames <= 0 || sMenuSession)
         return;
-    // At most ~100 ms queued: in fast-forward (or if the device falls behind)
+    // Limit the queued latency in fast-forward (or if the device falls behind):
     // the extra sound is dropped instead of building up a delay.
-    const int maxQueued = sAudioRate / 10;
+    const int maxQueued = sAudioRate * kAudioQueueLimitMs / 1000;
     const int queuedBefore = AudioQueuedFrames();
     if (queuedBefore > sAudioMaxQueued)
         sAudioMaxQueued = queuedBefore;
@@ -2753,9 +2858,13 @@ void Port_HostQueueAudio(const int16_t* samples, int frames)
     sResamplePrev[0] = samples[(frames - 1) * 2];
     sResamplePrev[1] = samples[(frames - 1) * 2 + 1];
 
-    // Locked to the display, the game makes sound a little faster than real
-    // time: play it that much faster, nudged to keep the queue at its target.
-    if (sSyncDivisor && !FastForwarding()) {
+    bool correctDrift = sSyncDivisor != 0;
+#ifdef FE8_VITA
+    // The Vita audio device uses its own clock even at the original GBA
+    // frame rate. Use the same bounded queue correction in real-time play.
+    correctDrift = !sHarness || sPaceScenario;
+#endif
+    if (correctDrift && !FastForwarding()) {
         const double queued = AudioQueuedFrames() * (double)PORT_AUDIO_RATE / sAudioRate;
         sAudioQueued += (queued - sAudioQueued) * 0.05;
         SetAudioRatio(PortPacing_AudioRatio(sSyncSpeed, sAudioQueued, AudioTarget()));
@@ -3151,6 +3260,11 @@ void Port_HostPerfWrite(void)
     else
         snprintf(line, sizeof(line), "perf free memory: query failed 0x%x\n", (unsigned)memoryStatus);
     report += line;
+    unsigned outputClips;
+    float outputPeak;
+    Port_ApuOutputStats(&outputClips, &outputPeak);
+    snprintf(line, sizeof(line), "perf audio output: clipped_samples=%u peak=%.1f\n", outputClips, outputPeak);
+    report += line;
     for (size_t i = 0; i < sPerfWindowCount; ++i) {
         const PerfWindow& w = sPerfWindows[i];
         const uint64_t frames = w.end - w.start;
@@ -3162,11 +3276,12 @@ void Port_HostPerfWrite(void)
                  w.ns * perFrame, w.worst * 1e-6, w.slow, w.dry, w.dropped, w.ns * 1e-6);
         report += line;
         snprintf(line, sizeof(line),
-                 "perf stage totals: start=%llu game=%.3f render=%.3f ppu=%.3f apu=%.3f present=%.3f input=%.3f wait=%.3f\n",
+                 "perf stage totals: start=%llu game=%.3f render=%.3f ppu=%.3f apu=%.3f present=%.3f "
+                 "input=%.3f wait=%.3f gpu=%.3f max_bands=%d\n",
                  (unsigned long long)w.start, w.stageNs[PORT_PERF_START] * 1e-6,
                  w.stageNs[PORT_PERF_RENDERED] * 1e-6, w.ppuNs * 1e-6,
                  w.stageNs[PORT_PERF_AUDIO] * 1e-6, w.stageNs[PORT_PERF_PRESENTED] * 1e-6,
-                 w.stageNs[PORT_PERF_INPUT] * 1e-6, w.waitNs * 1e-6);
+                 w.stageNs[PORT_PERF_INPUT] * 1e-6, w.waitNs * 1e-6, w.gpuNs * 1e-6, w.maxBands);
         report += line;
         if (w.dry) {
             snprintf(line, sizeof(line), "perf dry counts: start=%llu counts=", (unsigned long long)w.start);
@@ -3182,11 +3297,13 @@ void Port_HostPerfWrite(void)
     for (size_t i = 0; i < sPerfSlowCount; ++i) {
         const PerfSlowFrame& slow = sPerfSlowFrames[i];
         snprintf(line, sizeof(line),
-                 "perf slow frame: index=%llu delta_ms=%.2f game=%.2f render=%.2f apu=%.2f present=%.2f input=%.2f wait=%.2f\n",
+                 "perf slow frame: index=%llu delta_ms=%.2f game=%.2f render=%.2f apu=%.2f present=%.2f "
+                 "input=%.2f wait=%.2f gpu=%.2f bands=%d dispcnt=%04x bldcnt=%04x alpha=%04x\n",
                  (unsigned long long)slow.frame, slow.ns * 1e-6,
                  slow.stageNs[PORT_PERF_START] * 1e-6, slow.stageNs[PORT_PERF_RENDERED] * 1e-6,
                  slow.stageNs[PORT_PERF_AUDIO] * 1e-6, slow.stageNs[PORT_PERF_PRESENTED] * 1e-6,
-                 slow.stageNs[PORT_PERF_INPUT] * 1e-6, slow.waitNs * 1e-6);
+                 slow.stageNs[PORT_PERF_INPUT] * 1e-6, slow.waitNs * 1e-6, slow.gpuNs * 1e-6, slow.bands,
+                 (unsigned)slow.dispcnt, (unsigned)slow.bldcnt, (unsigned)slow.alpha);
         report += line;
     }
     if (sPerfRealSaves) {

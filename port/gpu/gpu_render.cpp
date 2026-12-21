@@ -8,6 +8,9 @@
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
+#ifdef FE8_VITA
+#include <arm_neon.h>
+#endif
 
 namespace gpu {
 
@@ -83,9 +86,27 @@ struct Layer {
     uint64_t lastUse = 0;  // for eviction
     uint64_t pinned = 0;   // region number that still draws this layer: not evictable
     int border = 0;        // texels around the map (affine BG2: one, so quads can overlap at a seam)
+    bool dirty = false;
+    bool borderDirty = false;
+    int dirtyX0 = 0, dirtyY0 = 0, dirtyX1 = 0, dirtyY1 = 0;
+    bool lastPalValid = false;
+    uint8_t lastPal[512] = {};
+    uint32_t lastVramGen = 0;
+    uint32_t lastPalGen = 0;
+#ifdef FE8_VITA
+    // Text maps have at most 64 tiles per row. Keep uploads pending until
+    // the corresponding tiles enter the GPU viewport.
+    uint64_t pendingText[kMaxTiles] = {};
+#endif
     std::vector<uint32_t> pix;
     std::vector<Cell> cells;
 };
+
+uint8_t sPrevBgVram[0x10000];
+uint8_t sPrevBgPal[512];
+bool sPrevBgValid = false;
+uint32_t sBgVramGen = 1;
+uint32_t sBgPalGen = 1;
 
 // Layer textures are cached per configuration (tile and map base, size,
 // colour depth), not per BG number: two bands that show different maps on the
@@ -95,6 +116,7 @@ Layer sLayer[kLayerSlots];
 uint64_t sFrameNo;
 uint64_t sRegionNo; // changes per drawn region; layers prepared for it are pinned
 uint32_t sBgLut[256];  // BG palette as ABGR, this frame
+uint32_t sBgLut4[256]; // transparent entry zero in each 4bpp bank
 
 uint16_t Io16(const GpuBand& band, int offset)
 {
@@ -119,7 +141,13 @@ BgCfg AffineCfgOf(const GpuBand& band)
 
 uint64_t Fnv(uint64_t h, const uint8_t* p, size_t n)
 {
-    for (size_t i = 0; i < n; i++)
+    size_t i = 0;
+    for (; i + 8 <= n; i += 8) {
+        uint64_t w;
+        memcpy(&w, p + i, 8);
+        h = (h ^ w) * 0x100000001B3ull;
+    }
+    for (; i < n; i++)
         h = (h ^ p[i]) * 0x100000001B3ull;
     return h;
 }
@@ -141,28 +169,52 @@ void ConvertCell(Layer& l, const GpuSnapshot& snap, int cx, int cy, uint16_t ent
     const bool hflip = (entry & 0x400) != 0, vflip = (entry & 0x800) != 0;
     const uint32_t tile = entry & 0x3FF;
     const uint32_t bank = l.cfg.bpp8 ? 0u : (uint32_t)(entry >> 12) * 16u;
-    bool full = true;
+    const uint32_t* lut = l.cfg.bpp8 ? sBgLut : sBgLut4 + bank;
+    const uint32_t tileSize = l.cfg.bpp8 ? 64u : 32u;
+    const uint32_t tileAddr = (uint32_t)l.cfg.charBase + tile * tileSize;
+    uint32_t* dst0 = &l.pix[(size_t)(cy * 8 + l.border) * width + (size_t)cx * 8 + l.border];
+    if (!l.cfg.bpp8 && tileAddr + 32u <= (uint32_t)GPU_VRAM_BYTES) {
+        const uint8_t* src = snap.vram + tileAddr;
+        if (!hflip) {
+            for (int py = 0; py < 8; py++, dst0 += width) {
+                const uint8_t* row = src + (vflip ? 7 - py : py) * 4;
+                for (int i = 0; i < 4; i++) {
+                    const uint8_t b = row[i];
+                    dst0[i * 2] = lut[b & 0x0F];
+                    dst0[i * 2 + 1] = lut[b >> 4];
+                }
+            }
+        } else {
+            for (int py = 0; py < 8; py++, dst0 += width) {
+                const uint8_t* row = src + (vflip ? 7 - py : py) * 4;
+                for (int i = 0; i < 4; i++) {
+                    const uint8_t b = row[i];
+                    dst0[7 - i * 2] = lut[b & 0x0F];
+                    dst0[6 - i * 2] = lut[b >> 4];
+                }
+            }
+        }
+        return;
+    }
     for (int py = 0; py < 8; py++) {
         const int row = vflip ? 7 - py : py;
         uint8_t ci[8];
         if (l.cfg.bpp8) {
-            VramBytes(snap, (uint32_t)l.cfg.charBase + tile * 64u + (uint32_t)row * 8u, ci, 8);
+            VramBytes(snap, tileAddr + (uint32_t)row * 8u, ci, 8);
         } else {
             uint8_t packed[4];
-            VramBytes(snap, (uint32_t)l.cfg.charBase + tile * 32u + (uint32_t)row * 4u, packed, 4);
+            VramBytes(snap, tileAddr + (uint32_t)row * 4u, packed, 4);
             for (int i = 0; i < 4; i++) {
                 ci[i * 2] = packed[i] & 0x0F;
                 ci[i * 2 + 1] = packed[i] >> 4;
             }
         }
-        uint32_t* dst = &l.pix[(size_t)(cy * 8 + py + l.border) * width + (size_t)cx * 8 + l.border];
+        uint32_t* dst = dst0 + (size_t)py * width;
         for (int px = 0; px < 8; px++) {
             const uint8_t c = ci[hflip ? 7 - px : px];
-            dst[px] = c ? sBgLut[bank + c] : 0u;
-            full = full && c != 0;
+            dst[px] = lut[c];
         }
     }
-    l.cells[(size_t)cy * l.cfg.wTiles + cx].full = full;
 }
 
 // The cache slot for `cfg`: the one that holds it, else an empty slot, else
@@ -192,27 +244,49 @@ Layer& SlotFor(const BgCfg& cfg)
 Layer* PrepareLayer(SDL_Renderer* renderer, const BgCfg& cfg, const GpuSnapshot& snap)
 {
     Layer& l = SlotFor(cfg);
+#ifdef FE8_VITA
+    const bool reuseTexture = l.lastUse != sFrameNo && l.tex && l.cfg.wTiles == cfg.wTiles &&
+                              l.cfg.hTiles == cfg.hTiles && l.cfg.affine == cfg.affine;
+#endif
     l.lastUse = sFrameNo;
     l.pinned = sRegionNo;
     if (l.cfgValid && l.cfg == cfg && l.frame == sFrameNo)
         return &l;
     const int w = cfg.wTiles, h = cfg.hTiles;
-    if (!l.tex || !l.cfgValid || l.cfg.wTiles != w || l.cfg.hTiles != h) {
-        if (l.tex)
-            SDL_DestroyTexture(l.tex);
-        l.border = cfg.affine ? 1 : 0;
-        l.tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, w * 8 + 2 * l.border,
-                                  h * 8 + 2 * l.border);
-        l.cfgValid = false;
-        if (!l.tex)
-            return nullptr;
-        if (!SetTextureBlend(l.tex, SDL_BLENDMODE_BLEND)) {
-            DiscardTexture(l.tex);
-            return nullptr;
-        }
-        l.pix.assign((size_t)(w * 8 + 2 * l.border) * (h * 8 + 2 * l.border), 0u);
-        l.cells.assign((size_t)w * h, Cell{ 0, false, 0, 0 });
+    const uint32_t screenBytes = cfg.affine ? (uint32_t)(w * h) : (uint32_t)(w * h * 2);
+    const uint32_t charRange = cfg.bpp8 ? 65536u : 32768u;
+    if (l.tex && l.cfgValid && l.cfg == cfg && l.lastVramGen == sBgVramGen && l.lastPalGen == sBgPalGen &&
+        (uint32_t)cfg.screenBase + screenBytes <= 0x10000u && (uint32_t)cfg.charBase + charRange <= 0x10000u) {
+        l.frame = sFrameNo;
+        Gpu_StatsBgLayer(w * h, 0, 0);
+        return &l;
     }
+    if (!l.tex || !l.cfgValid || l.cfg.wTiles != w || l.cfg.hTiles != h) {
+        l.border = cfg.affine ? 1 : 0;
+        l.cfgValid = false;
+#ifdef FE8_VITA
+        if (!reuseTexture)
+#endif
+        {
+            if (l.tex)
+                SDL_DestroyTexture(l.tex);
+            l.tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC,
+                                      w * 8 + 2 * l.border, h * 8 + 2 * l.border);
+            if (!l.tex)
+                return nullptr;
+            if (!SetTextureBlend(l.tex, SDL_BLENDMODE_BLEND)) {
+                DiscardTexture(l.tex);
+                return nullptr;
+            }
+        }
+        l.pix.resize((size_t)(w * 8 + 2 * l.border) * (h * 8 + 2 * l.border));
+        l.cells.assign((size_t)w * h, Cell{ 0, false, 0, 0 });
+        l.dirty = l.borderDirty = l.lastPalValid = false;
+#ifdef FE8_VITA
+        std::fill_n(l.pendingText, h, 0);
+#endif
+    }
+    const bool palSame = l.lastPalValid && memcmp(l.lastPal, snap.palette, sizeof(l.lastPal)) == 0;
     l.cfg = cfg;
     l.cfgValid = true;
     l.frame = sFrameNo;
@@ -229,13 +303,37 @@ Layer* PrepareLayer(SDL_Renderer* renderer, const BgCfg& cfg, const GpuSnapshot&
     static uint32_t tileStamp[1024];
     static uint64_t palHash[16][1024];
     static uint32_t palStamp[16][1024];
+#ifdef FE8_VITA
+    // Repeated map entries share a decoded tile, including its palette and
+    // flips. During a palette fade, reuse the first converted cell in this
+    // layer instead of decoding all the copies of its tile.
+    struct DecodedCell {
+        uint32_t stamp;
+        int x, y;
+    };
+    static DecodedCell decoded[65536];
+#endif
     static uint32_t stamp;
     if (++stamp == 0) {
         memset(tileStamp, 0, sizeof(tileStamp));
         memset(palStamp, 0, sizeof(palStamp));
+#ifdef FE8_VITA
+        memset(decoded, 0, sizeof(decoded));
+#endif
         stamp = 1;
     }
     const uint64_t seed = 0xCBF29CE484222325ull ^ (cfg.bpp8 ? 0x8Bu : 0x4Bu);
+    auto fastHash = [](uint64_t h, const uint8_t* data, size_t len) -> uint64_t {
+        size_t i = 0;
+        for (; i + 8 <= len; i += 8) {
+            uint64_t w;
+            memcpy(&w, data + i, 8);
+            h = (h ^ w) * 0x100000001B3ull;
+        }
+        for (; i < len; i++)
+            h = (h ^ data[i]) * 0x100000001B3ull;
+        return h;
+    };
 
     const int blocksPerRow = w / 32;
     int rowMin[kMaxTiles], rowMax[kMaxTiles];
@@ -262,52 +360,107 @@ Layer* PrepareLayer(SDL_Renderer* renderer, const BgCfg& cfg, const GpuSnapshot&
                 const size_t n = cfg.bpp8 ? 64 : 32;
                 VramBytes(snap, (uint32_t)cfg.charBase + tile * (uint32_t)n, bytes, n);
                 TileInfo& t = tileInfo[tile];
-                t.hash = Fnv(seed, bytes, n);
-                memset(t.used, 0, sizeof(t.used));
-                for (size_t i = 0; i < n; i++) {
-                    if (cfg.bpp8) {
+                t.hash = fastHash(seed, bytes, n);
+                t.used[0] = t.used[1] = t.used[2] = t.used[3] = 0;
+                if (cfg.bpp8) {
+                    for (size_t i = 0; i < n; i++)
                         t.used[bytes[i] >> 6] |= 1ull << (bytes[i] & 63);
-                    } else {
-                        t.used[0] |= 1ull << (bytes[i] & 0x0F);
-                        t.used[0] |= 1ull << (bytes[i] >> 4);
+                } else {
+                    uint64_t u = 0;
+                    for (size_t i = 0; i < n; i++) {
+                        u |= 1ull << (bytes[i] & 0x0F);
+                        u |= 1ull << (bytes[i] >> 4);
                     }
+                    t.used[0] = u;
                 }
-                t.used[0] &= ~1ull;
             }
             const uint32_t bank = cfg.bpp8 ? 0u : (uint32_t)(entry >> 12);
+            Cell& c = l.cells[(size_t)cy * w + cx];
+            if (palSame && c.ok && c.entry == entry && c.tile == tileInfo[tile].hash)
+                continue;
             if (palStamp[bank][tile] != stamp) {
                 palStamp[bank][tile] = stamp;
-                uint64_t h = seed;
-                for (int i = 1; i < (cfg.bpp8 ? 256 : 16); i++)
-                    if (tileInfo[tile].used[i >> 6] & (1ull << (i & 63)))
-                        h = Fnv(h, snap.palette + (bank * 16 + (uint32_t)i) * 2, 2);
-                palHash[bank][tile] = h;
+                uint64_t hval = seed;
+                const uint32_t base = bank * 16;
+                const int words = cfg.bpp8 ? 4 : 1;
+                for (int wi = 0; wi < words; wi++) {
+                    uint64_t mask = tileInfo[tile].used[wi] & (wi == 0 ? ~1ull : ~0ull);
+                    while (mask) {
+                        const int bit = __builtin_ctzll(mask);
+                        mask &= mask - 1;
+                        const uint32_t idx = (uint32_t)(wi * 64 + bit);
+                        const uint8_t* p = snap.palette + (base + idx) * 2;
+                        const uint64_t cv = (uint64_t)(p[0] | ((uint32_t)p[1] << 8));
+                        hval = (hval ^ (cv | (idx << 16))) * 0x100000001B3ull;
+                    }
+                }
+                palHash[bank][tile] = hval;
             }
             const uint64_t pal = palHash[bank][tile];
-            Cell& c = l.cells[(size_t)cy * w + cx];
             if (c.ok && c.entry == entry && c.tile == tileInfo[tile].hash && c.pal == pal)
                 continue;
-            c = Cell{ entry, true, tileInfo[tile].hash, pal, false };
+            c = Cell{ entry, true, tileInfo[tile].hash, pal, !(tileInfo[tile].used[0] & 1) };
+#ifdef FE8_VITA
+            const uint16_t decodeKey = cfg.bpp8 ? entry & 0x0FFFu : entry;
+            DecodedCell& cached = decoded[decodeKey];
+            if (cached.stamp == stamp) {
+                const int pitch = w * 8 + 2 * l.border;
+                const uint32_t* src = l.pix.data() + (cached.y * 8 + l.border) * pitch + cached.x * 8 + l.border;
+                uint32_t* dst = l.pix.data() + (cy * 8 + l.border) * pitch + cx * 8 + l.border;
+                for (int row = 0; row < 8; row++) {
+                    vst1q_u32(dst + row * pitch, vld1q_u32(src + row * pitch));
+                    vst1q_u32(dst + row * pitch + 4, vld1q_u32(src + row * pitch + 4));
+                }
+            } else {
+                ConvertCell(l, snap, cx, cy, entry);
+                cached = {stamp, cx, cy};
+            }
+#else
             ConvertCell(l, snap, cx, cy, entry);
+#endif
             converted++;
-            if (rowMin[cy] < 0)
-                rowMin[cy] = cx;
-            rowMax[cy] = cx;
+#ifdef FE8_VITA
+            if (!cfg.affine)
+                l.pendingText[cy] |= UINT64_C(1) << cx;
+            else
+#endif
+            {
+                if (rowMin[cy] < 0)
+                    rowMin[cy] = cx;
+                rowMax[cy] = cx;
+            }
         }
     }
 
     int uploads = 0;
-    bool ok = true;
-    for (int cy = 0; cy < h && ok; cy++) {
-        if (rowMin[cy] < 0)
+    const int b = l.border;
+    for (int cy = 0; cy < h; ) {
+        if (rowMin[cy] < 0) {
+            cy++;
             continue;
-        const int b = l.border, stride = w * 8 + 2 * b;
-        const SDL_Rect r = { rowMin[cy] * 8 + b, cy * 8 + b, (rowMax[cy] - rowMin[cy] + 1) * 8, 8 };
-        ok = SDL_UpdateTexture(l.tex, &r, &l.pix[(size_t)(cy * 8 + b) * stride + (size_t)rowMin[cy] * 8 + b],
-                               stride * 4) == 0;
-        uploads++;
+        }
+        int endCy = cy + 1;
+        int minX = rowMin[cy], maxX = rowMax[cy];
+        while (endCy < h && rowMin[endCy] >= 0) {
+            if (rowMin[endCy] < minX) minX = rowMin[endCy];
+            if (rowMax[endCy] > maxX) maxX = rowMax[endCy];
+            endCy++;
+        }
+        if (!l.dirty) {
+            l.dirty = true;
+            l.dirtyX0 = minX;
+            l.dirtyY0 = cy;
+            l.dirtyX1 = maxX;
+            l.dirtyY1 = endCy - 1;
+        } else {
+            if (minX < l.dirtyX0) l.dirtyX0 = minX;
+            if (cy < l.dirtyY0) l.dirtyY0 = cy;
+            if (maxX > l.dirtyX1) l.dirtyX1 = maxX;
+            if (endCy - 1 > l.dirtyY1) l.dirtyY1 = endCy - 1;
+        }
+        cy = endCy;
     }
-    if (ok && l.border && converted > 0) {
+    if (l.border && converted > 0) {
         // The border repeats the opposite edge of the map (overflow wraps) or is transparent.
         const int S = w * 8, stride = S + 2;
         const auto at = [&](int x, int y) -> uint32_t& { return l.pix[(size_t)(y + 1) * stride + (size_t)(x + 1)]; };
@@ -320,6 +473,97 @@ Layer* PrepareLayer(SDL_Renderer* renderer, const BgCfg& cfg, const GpuSnapshot&
             at(-1, y) = cfg.wrap ? at(S - 1, y) : 0u;
             at(S, y) = cfg.wrap ? at(0, y) : 0u;
         }
+        l.borderDirty = true;
+    }
+    if (!palSame) {
+        memcpy(l.lastPal, snap.palette, sizeof(l.lastPal));
+        l.lastPalValid = true;
+    }
+    l.lastVramGen = sBgVramGen;
+    l.lastPalGen = sBgPalGen;
+    (void)b;
+    Gpu_StatsBgLayer(w * h, converted, uploads);
+    return &l;
+}
+
+#ifdef FE8_VITA
+uint64_t TileColumns(int first, int end)
+{
+    return (UINT64_MAX >> (64 - (end - first))) << first;
+}
+
+// Upload the dirty subset of a visible tile rectangle. Keep dirty tiles
+// outside the upload pending, so a scroll can reveal them in a later band.
+bool FlushTextCells(Layer& l, int x0, int x1, int y0, int y1)
+{
+    const uint64_t wanted = TileColumns(x0, x1);
+    uint64_t columns = 0;
+    int first = y1, end = y0;
+    for (int y = y0; y < y1; y++) {
+        const uint64_t dirty = l.pendingText[y] & wanted;
+        if (dirty) {
+            first = std::min(first, y);
+            end = y + 1;
+            columns |= dirty;
+        }
+    }
+    if (!columns)
+        return true;
+
+    const int left = __builtin_ctzll(columns), right = 64 - __builtin_clzll(columns);
+    const SDL_Rect rect = {left * 8, first * 8, (right - left) * 8, (end - first) * 8};
+    const int pitch = l.cfg.wTiles * 8;
+    if (SDL_UpdateTexture(l.tex, &rect, l.pix.data() + (size_t)rect.y * pitch + rect.x, pitch * 4) != 0) {
+        l.cfgValid = false;
+        return false;
+    }
+    const uint64_t uploaded = TileColumns(left, right);
+    for (int y = first; y < end; y++)
+        l.pendingText[y] &= ~uploaded;
+    Gpu_StatsBgUploads(1);
+    return true;
+}
+
+bool FlushVisibleTextLayer(Layer& l, const GpuBand& band, int bg)
+{
+    const int w = l.cfg.wTiles * 8, h = l.cfg.hTiles * 8;
+    const int sx = Io16(band, 0x10 + bg * 4) & (w - 1);
+    const int sy = (band.first + Io16(band, 0x12 + bg * 4)) & (h - 1);
+    for (int y = sy, remainingRows = band.count; remainingRows > 0; y = 0) {
+        const int rows = std::min(remainingRows, h - y);
+        for (int x = sx, remainingCols = kScreenWidth; remainingCols > 0; x = 0) {
+            const int cols = std::min(remainingCols, w - x);
+            if (!FlushTextCells(l, x / 8, (x + cols + 7) / 8, y / 8, (y + rows + 7) / 8))
+                return false;
+            remainingCols -= cols;
+        }
+        remainingRows -= rows;
+    }
+    return true;
+}
+#endif
+
+bool FlushLayer(Layer& l)
+{
+#ifdef FE8_VITA
+    if (!l.cfg.affine)
+        return FlushTextCells(l, 0, l.cfg.wTiles, 0, l.cfg.hTiles);
+#endif
+    if (!l.dirty && !l.borderDirty)
+        return true;
+    const int w = l.cfg.wTiles, b = l.border, stride = w * 8 + 2 * b;
+    bool ok = true;
+    int uploads = 0;
+    if (l.dirty) {
+        const SDL_Rect r = { l.dirtyX0 * 8 + b, l.dirtyY0 * 8 + b,
+                             (l.dirtyX1 - l.dirtyX0 + 1) * 8, (l.dirtyY1 - l.dirtyY0 + 1) * 8 };
+        ok = SDL_UpdateTexture(l.tex, &r, &l.pix[(size_t)(l.dirtyY0 * 8 + b) * stride + (size_t)l.dirtyX0 * 8 + b],
+                               stride * 4) == 0;
+        uploads++;
+        l.dirty = false;
+    }
+    if (ok && l.borderDirty) {
+        const int S = w * 8;
         const SDL_Rect top = { 0, 0, S + 2, 1 }, bottom = { 0, S + 1, S + 2, 1 }, left = { 0, 1, 1, S },
                        right = { S + 1, 1, 1, S };
         ok = SDL_UpdateTexture(l.tex, &top, &l.pix[0], stride * 4) == 0 &&
@@ -327,11 +571,13 @@ Layer* PrepareLayer(SDL_Renderer* renderer, const BgCfg& cfg, const GpuSnapshot&
              SDL_UpdateTexture(l.tex, &left, &l.pix[(size_t)stride], stride * 4) == 0 &&
              SDL_UpdateTexture(l.tex, &right, &l.pix[(size_t)stride + S + 1], stride * 4) == 0;
         uploads += 4;
+        l.borderDirty = false;
     }
-    Gpu_StatsBgLayer(w * h, converted, uploads);
+    if (uploads)
+        Gpu_StatsBgUploads(uploads);
     if (!ok)
         l.cfgValid = false;
-    return ok ? &l : nullptr;
+    return ok;
 }
 
 // Copies the visible part of a layer for a band: the source rectangle starts at
@@ -393,10 +639,19 @@ bool DrawLayer(SDL_Renderer* renderer, const Layer& l, int bg, const GpuBand& ba
 // visible there.
 bool WrappedCovers(const Layer& l, int sx0, int sy0, int count)
 {
-    for (int y = sy0 >> 3; y <= ((sy0 + count - 1) >> 3); y++)
-        for (int x = sx0 >> 3; x <= ((sx0 + kScreenWidth - 1) >> 3); x++)
-            if (!l.cells[(size_t)(y % l.cfg.hTiles) * l.cfg.wTiles + (x % l.cfg.wTiles)].full)
+    const int w = l.cfg.wTiles, h = l.cfg.hTiles;
+    const int first = sx0 >> 3;
+    const int end = ((sx0 + kScreenWidth - 1) >> 3) + 1;
+    const int rows = ((sy0 + count - 1) >> 3) - (sy0 >> 3) + 1;
+    for (int row = 0, y = sy0 >> 3; row < rows; row++, y = (y + 1) & (h - 1)) {
+        const Cell* cells = l.cells.data() + (size_t)y * w;
+        for (int x = first; x < std::min(end, w); x++)
+            if (!cells[x].full)
                 return false;
+        for (int x = 0; x < end - w; x++)
+            if (!cells[x].full)
+                return false;
+    }
     return true;
 }
 
@@ -497,6 +752,64 @@ Uint8 TextureAlpha(SDL_Texture* tex)
     Uint8 alpha = 255;
     SDL_GetTextureAlphaMod(tex, &alpha);
     return alpha;
+}
+
+// The title and ending wobble BG2 with a horizontal scroll update per line.
+// If that is the only raster change, the other layers share one draw order.
+bool CanBatchBg2Scroll(SDL_Renderer* renderer, const GpuPlan& plan)
+{
+    if (plan.bandCount < 2)
+        return false;
+    constexpr int scroll = 0x18;
+    const GpuBand& first = plan.band[0];
+    const uint16_t dispcnt = Io16(first, 0);
+    if ((dispcnt & 0xE087) || !(dispcnt & 0x0400) ||
+        ((Io16(first, 0x0C) & 0x40) && (Io16(first, 0x4C) & 0xFF)))
+        return false;
+    // The software renderer rounds geometry texture coordinates differently
+    // from its copy path, which changes texels in narrow wrapped strips.
+    SDL_RendererInfo info{};
+    if (SDL_GetRendererInfo(renderer, &info) != 0 || !(info.flags & SDL_RENDERER_ACCELERATED))
+        return false;
+    return std::all_of(plan.band + 1, plan.band + plan.bandCount, [&](const GpuBand& band) {
+        return first.regs.backdrop == band.regs.backdrop &&
+               memcmp(first.regs.io, band.regs.io, scroll) == 0 &&
+               memcmp(first.regs.io + scroll + 2, band.regs.io + scroll + 2, GPU_IO_BYTES - scroll - 2) == 0;
+    });
+}
+
+bool DrawBg2ScrollBands(SDL_Renderer* renderer, const Layer& layer, const GpuPlan& plan, int origin)
+{
+    // The source can wrap once on either axis within each band.
+    static SDL_Vertex vertices[GPU_MAX_BANDS * 4 * 4];
+    static int indices[GPU_MAX_BANDS * 4 * 6];
+    int nverts = 0, nindices = 0;
+    const int w = layer.cfg.wTiles * 8, h = layer.cfg.hTiles * 8;
+    const SDL_Color color{255, 255, 255, TextureAlpha(layer.tex)};
+    for (int i = 0; i < plan.bandCount; i++) {
+        const GpuBand& band = plan.band[i];
+        const int sx0 = Io16(band, 0x18) & (w - 1);
+        const int sy0 = (band.first + Io16(band, 0x1A)) & (h - 1);
+        for (int y = 0, sy = sy0; y < band.count; sy = 0) {
+            const int rows = std::min(band.count - y, h - sy);
+            for (int x = 0, sx = sx0; x < kScreenWidth; sx = 0) {
+                const int cols = std::min(kScreenWidth - x, w - sx);
+                const float left = (float)(origin + x), top = (float)(band.first + y);
+                const float u0 = (float)sx / w, v0 = (float)sy / h;
+                const float u1 = (float)(sx + cols) / w, v1 = (float)(sy + rows) / h;
+                vertices[nverts + 0] = {{left, top}, color, {u0, v0}};
+                vertices[nverts + 1] = {{left + cols, top}, color, {u1, v0}};
+                vertices[nverts + 2] = {{left, top + rows}, color, {u0, v1}};
+                vertices[nverts + 3] = {{left + cols, top + rows}, color, {u1, v1}};
+                for (int j : {0, 1, 2, 2, 1, 3})
+                    indices[nindices++] = nverts + j;
+                nverts += 4;
+                x += cols;
+            }
+            y += rows;
+        }
+    }
+    return SDL_RenderGeometry(renderer, layer.tex, vertices, nverts, indices, nindices) == 0;
 }
 
 // Draws one texel per run of equal source texels: the exact (slow) path for the matrices
@@ -731,32 +1044,68 @@ SpriteTex* PrepareSprite(SDL_Renderer* renderer, const GpuSnapshot& snap, Obj& o
 
     const int tw = o.tw / 8, th = o.th / 8;
     const size_t cellBytes = o.bpp8 ? 64 : 32;
-    static uint8_t bytes[64 * 64];  // the largest sprite: 64 cells of up to 64 bytes
-    for (int cy = 0; cy < th; cy++) {
-        for (int cx = 0; cx < tw; cx++) {
-            int ti;
-            if (obj1d)
-                ti = o.bpp8 ? o.baseTile + (cy * tw + cx) * 2 : o.baseTile + cy * tw + cx;
-            else
-                ti = o.bpp8 ? o.baseTile + cy * 32 + cx * 2 : o.baseTile + cy * 32 + cx;
-            VramBytes(snap, 0x10000u + (uint32_t)(uint16_t)ti * 32u, bytes + (size_t)(cy * tw + cx) * cellBytes,
-                      cellBytes);
+    const size_t rowBytes = (size_t)tw * cellBytes;
+    static uint8_t bytes[64 * 64];  // populated only on cache miss
+    uint64_t key = 0xCBF29CE484222325ull ^
+                   (uint64_t)(o.tw * 131 + o.th * 7 + (o.bpp8 ? 1 : 0) + (o.affine ? 1000003 : 0));
+    const uint32_t baseAddr = 0x10000u + (uint32_t)(uint16_t)o.baseTile * 32u;
+    const size_t totalBytes = (size_t)th * rowBytes;
+    if (obj1d && baseAddr + totalBytes <= (uint32_t)GPU_VRAM_BYTES) {
+        key = Fnv(key, snap.vram + baseAddr, totalBytes);
+    } else if (!obj1d && baseAddr + (size_t)(th - 1) * 1024u + rowBytes <= (uint32_t)GPU_VRAM_BYTES) {
+        for (int cy = 0; cy < th; cy++)
+            key = Fnv(key, snap.vram + baseAddr + (size_t)cy * 1024u, rowBytes);
+    } else {
+        for (int cy = 0; cy < th; cy++) {
+            for (int cx = 0; cx < tw; cx++) {
+                int ti;
+                if (obj1d)
+                    ti = o.bpp8 ? o.baseTile + (cy * tw + cx) * 2 : o.baseTile + cy * tw + cx;
+                else
+                    ti = o.bpp8 ? o.baseTile + cy * 32 + cx * 2 : o.baseTile + cy * 32 + cx;
+                uint8_t cell[64];
+                VramBytes(snap, 0x10000u + (uint32_t)(uint16_t)ti * 32u, cell, cellBytes);
+                key = Fnv(key, cell, cellBytes);
+            }
         }
     }
     const uint8_t* pal = snap.palette + 0x200 + (o.bpp8 ? 0 : o.bank * 32);
-    uint64_t key = Fnv(0xCBF29CE484222325ull ^ (uint64_t)(o.tw * 131 + o.th * 7 + (o.bpp8 ? 1 : 0) + (o.affine ? 1000003 : 0)), bytes,
-                       (size_t)(tw * th) * cellBytes);
     key = Fnv(key, pal, o.bpp8 ? 512 : 32) ^ (o.tint ? 0x7A1D5EEDull : 0) ^ (quant ? 0x51A7C0DEull : 0);
     const auto found = sSprites.find(key);
     SpriteTex* st;
-    if (found != sSprites.end() && found->second.tex && found->second.w == o.tw && found->second.h == o.th) {
+    if (found != sSprites.end() && found->second.w == o.tw && found->second.h == o.th
+#ifndef FE8_VITA
+        && found->second.tex
+#endif
+    ) {
         st = &found->second;
     } else {
+        if (obj1d && baseAddr + totalBytes <= (uint32_t)GPU_VRAM_BYTES) {
+            memcpy(bytes, snap.vram + baseAddr, totalBytes);
+        } else {
+            for (int cy = 0; cy < th; cy++) {
+                for (int cx = 0; cx < tw; cx++) {
+                    int ti;
+                    if (obj1d)
+                        ti = o.bpp8 ? o.baseTile + (cy * tw + cx) * 2 : o.baseTile + cy * tw + cx;
+                    else
+                        ti = o.bpp8 ? o.baseTile + cy * 32 + cx * 2 : o.baseTile + cy * 32 + cx;
+                    VramBytes(snap, 0x10000u + (uint32_t)(uint16_t)ti * 32u,
+                              bytes + (size_t)(cy * tw + cx) * cellBytes, cellBytes);
+                }
+            }
+        }
         SpriteTex fresh;
         fresh.w = o.tw;
         fresh.h = o.th;
-        const int pad = o.affine ? 1 : 0, pw = o.tw + 2 * pad, ph = o.th + 2 * pad;
+        const int pad = o.affine ? 1 : 0;
         fresh.pad = pad;
+        fresh.opaque.assign((size_t)o.tw * o.th, 0);
+#ifdef FE8_VITA
+        (void)renderer;
+        fresh.pix.assign((size_t)o.tw * o.th, 0u);
+#else
+        const int pw = o.tw + 2 * pad, ph = o.th + 2 * pad;
         fresh.tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, pw, ph);
         if (!fresh.tex)
             return nullptr;
@@ -765,9 +1114,6 @@ SpriteTex* PrepareSprite(SDL_Renderer* renderer, const GpuSnapshot& snap, Obj& o
             return nullptr;
         }
         std::vector<uint32_t> pix((size_t)pw * ph, 0u);
-        fresh.opaque.assign((size_t)o.tw * o.th, 0);
-#ifdef FE8_VITA
-        fresh.pix.assign((size_t)o.tw * o.th, 0u);
 #endif
         for (int y = 0; y < o.th; y++) {
             for (int x = 0; x < o.tw; x++) {
@@ -783,18 +1129,21 @@ SpriteTex* PrepareSprite(SDL_Renderer* renderer, const GpuSnapshot& snap, Obj& o
                 const size_t at = (size_t)y * o.tw + x;
                 if (ci) {
                     const uint32_t col = (o.tint ? (quant ? sObjLutTintQ : sObjLutTint) : sObjLut)[o.bpp8 ? ci : o.bank * 16 + ci];
-                    pix[(size_t)(y + pad) * pw + x + pad] = col;
 #ifdef FE8_VITA
                     fresh.pix[at] = col;
+#else
+                    pix[(size_t)(y + pad) * pw + x + pad] = col;
 #endif
                     fresh.opaque[at] = 1;
                 }
             }
         }
+#ifndef FE8_VITA
         if (SDL_UpdateTexture(fresh.tex, nullptr, pix.data(), pw * 4) != 0) {
             SDL_DestroyTexture(fresh.tex);
             return nullptr;
         }
+#endif
         SpriteTex& slot = sSprites[key];
         if (slot.tex)
             SDL_DestroyTexture(slot.tex);
@@ -806,15 +1155,53 @@ SpriteTex* PrepareSprite(SDL_Renderer* renderer, const GpuSnapshot& snap, Obj& o
     return st;
 }
 
+#ifdef FE8_VITA
+// Opacity tests and the exact compositor can use the decoded sprite without
+// creating a GXM texture. Upload only when the layer path actually draws it.
+bool EnsureSpriteTexture(SDL_Renderer* renderer, SpriteTex& sprite)
+{
+    if (sprite.tex)
+        return true;
+    const int w = sprite.w + 2 * sprite.pad, h = sprite.h + 2 * sprite.pad;
+    sprite.tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, w, h);
+    if (!sprite.tex)
+        return false;
+
+    const uint32_t* pixels = sprite.pix.data();
+    if (sprite.pad) {
+        static uint32_t padded[66 * 66];
+        std::fill_n(padded, w * h, 0);
+        for (int y = 0; y < sprite.h; y++)
+            memcpy(padded + (y + 1) * w + 1, pixels + y * sprite.w, (size_t)sprite.w * sizeof(*pixels));
+        pixels = padded;
+    }
+    if (!SetTextureBlend(sprite.tex, SDL_BLENDMODE_BLEND) ||
+        SDL_UpdateTexture(sprite.tex, nullptr, pixels, w * 4) != 0) {
+        DiscardTexture(sprite.tex);
+        return false;
+    }
+    return true;
+}
+#endif
+
 // Drops sprite textures that have not been drawn for a while.
+// On Vita GXM destroying many textures in one frame stalls the GPU pipeline,
+// so spread evictions across frames (with an emergency cap).
 void TrimSprites()
 {
     if (sSprites.size() < 1024)
         return;
-    for (auto it = sSprites.begin(); it != sSprites.end();) {
+#ifdef FE8_VITA
+    int limit = sSprites.size() >= 4096 ? (int)sSprites.size() : 4;
+#else
+    int limit = (int)sSprites.size();
+#endif
+    for (auto it = sSprites.begin(); it != sSprites.end() && limit > 0;) {
         if (it->second.lastUse + 120 < sFrameNo) {
-            SDL_DestroyTexture(it->second.tex);
+            if (it->second.tex)
+                SDL_DestroyTexture(it->second.tex);
             it = sSprites.erase(it);
+            limit--;
         } else {
             ++it;
         }
@@ -823,8 +1210,8 @@ void TrimSprites()
 
 bool ObjTexel(const Obj& o, int sx, int sy, int* tx, int* ty)
 {
-    int x = sx - (sx + o.mosaicOrigin) % o.mosaicW - o.x;
-    int y = sy - sy % o.mosaicH - o.y;
+    int x = (o.mosaicW == 1) ? (sx - o.x) : (sx - (sx + o.mosaicOrigin) % o.mosaicW - o.x);
+    int y = (o.mosaicH == 1) ? (sy - o.y) : (sy - sy % o.mosaicH - o.y);
     if (x < 0 || y < 0)
         return false;
     if (o.affine) {
@@ -1419,10 +1806,13 @@ bool SelectTarget(SDL_Renderer* renderer, SDL_Texture* target, const SDL_Rect& c
 // On PS Vita's deferred GXM renderer, switching render targets stalls for 40-60 ms
 // and updating a single mask texture per recipe within a frame corrupts earlier
 // draws (black glitchy backgrounds / silhouettes during cutscene blends). Resolve
-// exact-path bands directly from the cached layer/sprite pixels into a
-// double-buffered 240x160 streaming texture and blit once into mainTarget.
+// exact-path bands from the cached layer/sprite pixels. Upload all resolved
+// rows together, before issuing any draws that sample the staging texture.
 SDL_Texture* sExactTex[2];
 int sExactTexIdx;
+uint32_t sExactPixels[kScreenWidth * GPU_LINES];
+bool sExactRows[GPU_LINES];
+int sExactFirst, sExactEnd;
 
 void DestroyExact()
 {
@@ -1450,9 +1840,10 @@ bool EnsureExact(SDL_Renderer* renderer)
 
 bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap, const GpuPlan& plan,
                    const GpuBand& band, SDL_Texture* mainTarget, const BandWin& bw, const int* vis, int nvis,
-                   bool obj1d)
+                   bool obj1d, bool scrollBands = false)
 {
     (void)width;
+    (void)origin;
     (void)mainTarget;
     const uint16_t dispcnt = Io16(band, 0), bldcnt = Io16(band, 0x50), alpha = Io16(band, 0x52);
     const bool objOn = (dispcnt & 0x1000) != 0;
@@ -1460,9 +1851,6 @@ bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnaps
     const int eva = std::min(alpha & 0x1F, 16), evb = std::min((alpha >> 8) & 0x1F, 16),
               evy = std::min(Io16(band, 0x54) & 0x1F, 16);
     const int variant = obj1d ? 1 : 0;
-    if (!EnsureExact(renderer))
-        return false;
-
     sRegionNo++;
     Layer* layers[4] = {};
     int bgPrio[4];
@@ -1503,14 +1891,17 @@ bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnaps
     const int affPitch = hasAffBg2 ? aff.size + 2 * affBorder : 0;
 
     static int16_t winner[kScreenWidth * GPU_LINES];
+    static uint32_t winCol[kScreenWidth * GPU_LINES];
     static uint8_t rowHasObj[GPU_LINES];
     static uint8_t rowHasSemi[GPU_LINES];
+    static uint8_t rowMinObjPrio[GPU_LINES];
     static int16_t rowObjX0[GPU_LINES], rowObjX1[GPU_LINES];
     const bool useObj = objOn && nvis > 0;
     if (useObj) {
         memset(winner + band.first * kScreenWidth, 0xFF, (size_t)band.count * kScreenWidth * sizeof(int16_t));
         memset(rowHasObj + band.first, 0, (size_t)band.count);
         memset(rowHasSemi + band.first, 0, (size_t)band.count);
+        memset(rowMinObjPrio + band.first, 4, (size_t)band.count);
         for (int k = 0; k < nvis; k++) {
             const Obj& o = sObj[vis[k]];
             const SpriteTex& st = *o.tex[variant];
@@ -1518,19 +1909,60 @@ bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnaps
             const int y1 = std::min(o.y + o.h, band.first + band.count);
             const int x0 = std::max(o.x, 0);
             const int x1 = std::min(o.x + o.w, kScreenWidth);
+            if (x0 >= x1 || y0 >= y1)
+                continue;
+            const bool simpleSprite = !o.affine && o.mosaicW == 1 && o.mosaicH == 1;
+            const uint32_t* pixBase = st.pix.data();
+            const uint8_t* opqBase = st.opaque.data();
+            const int16_t objIdx = (int16_t)vis[k];
             for (int y = y0; y < y1; y++) {
                 int16_t* wrow = winner + y * kScreenWidth;
+                uint32_t* crow = winCol + y * kScreenWidth;
                 int minX = kScreenWidth, maxX = 0;
-                for (int x = x0; x < x1; x++) {
-                    if (wrow[x] < 0 && ObjOpaque(o, st, x, y)) {
-                        wrow[x] = (int16_t)vis[k];
-                        if (x < minX) minX = x;
-                        if (x + 1 > maxX) maxX = x + 1;
+                if (simpleSprite) {
+                    const int ty = o.vflip ? (o.h - 1 - (y - o.y)) : (y - o.y);
+                    const uint32_t* pr = pixBase + (size_t)ty * o.tw;
+                    const uint8_t* opr = opqBase + (size_t)ty * o.tw;
+                    if (!o.hflip) {
+                        const int tx0 = x0 - o.x;
+                        for (int x = x0, tx = tx0; x < x1; x++, tx++) {
+                            if (wrow[x] < 0 && opr[tx]) {
+                                wrow[x] = objIdx;
+                                crow[x] = pr[tx];
+                                if (x < minX) minX = x;
+                                maxX = x + 1;
+                            }
+                        }
+                    } else {
+                        const int tx0 = o.w - 1 - (x0 - o.x);
+                        for (int x = x0, tx = tx0; x < x1; x++, tx--) {
+                            if (wrow[x] < 0 && opr[tx]) {
+                                wrow[x] = objIdx;
+                                crow[x] = pr[tx];
+                                if (x < minX) minX = x;
+                                maxX = x + 1;
+                            }
+                        }
+                    }
+                } else {
+                    for (int x = x0; x < x1; x++) {
+                        int tx = 0, ty = 0;
+                        if (wrow[x] < 0 && ObjTexel(o, x, y, &tx, &ty)) {
+                            const size_t idx = (size_t)ty * o.tw + tx;
+                            if (opqBase[idx]) {
+                                wrow[x] = objIdx;
+                                crow[x] = pixBase[idx];
+                                if (x < minX) minX = x;
+                                maxX = x + 1;
+                            }
+                        }
                     }
                 }
                 if (maxX > minX) {
                     if (o.semi)
                         rowHasSemi[y] = 1;
+                    if (o.prio < rowMinObjPrio[y])
+                        rowMinObjPrio[y] = (uint8_t)o.prio;
                     if (!rowHasObj[y]) {
                         rowHasObj[y] = 1;
                         rowObjX0[y] = (int16_t)minX;
@@ -1544,7 +1976,6 @@ bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnaps
         }
     }
 
-    static uint32_t bandPixels[kScreenWidth * GPU_LINES];
     const uint32_t backdrop = Gpu_Rgb555ToAbgr(band.regs.backdrop);
     uint8_t ctrlRow[kScreenWidth];
     int lastSeg = -1;
@@ -1552,7 +1983,13 @@ bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnaps
     if (!hasWin)
         memset(ctrlRow, 0x3F, sizeof(ctrlRow));
 
+    int scrollBand = 0;
     for (int y = band.first; y < band.first + band.count; y++) {
+        if (scrollBands) {
+            if (y >= plan.band[scrollBand].first + plan.band[scrollBand].count)
+                scrollBand++;
+            bgHofs[2] = Io16(plan.band[scrollBand], 0x18);
+        }
         if (bw.objMask) {
             for (int x = 0; x < kScreenWidth; x++) {
                 const int c = CtrlAt(bw, x, y);
@@ -1597,12 +2034,295 @@ bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnaps
 
         const bool lineObj = useObj && rowHasObj[y];
         const int16_t* wrow = lineObj ? (winner + y * kScreenWidth) : nullptr;
-        uint32_t* out = &bandPixels[(y - band.first) * kScreenWidth];
+        const uint32_t* crow = lineObj ? (winCol + y * kScreenWidth) : nullptr;
+        uint32_t* out = &sExactPixels[y * kScreenWidth];
         const int32_t affY0 = hasAffBg2 ? plan.bg2RefY[y] : 0;
         const int32_t affX0 = hasAffBg2 ? plan.bg2RefX[y] : 0;
         int mxBase = 0, mxRem = mosX;
 
         if (!hasAffBg2 && mosX == 1) {
+            const bool fullCtrl = !bw.objMask && bw.n == 1 && bw.seg[0].n == 1 && bw.seg[0].span[0].ctrl == 0x3F;
+            const bool noClamp = (eva + evb <= 16);
+            if (fullCtrl && effect == 0 && !(lineObj && rowHasSemi[y] && second)) {
+                // Without an effect, all we need is the opaque BG winner and
+                // its priority. Paint back to front, then insert the OAM winner
+                // if it is in front of (or ties) that BG.
+                uint32_t priorities[kScreenWidth];
+                std::fill_n(out, kScreenWidth, backdrop);
+                if (lineObj)
+                    std::fill_n(priorities, kScreenWidth, 4u);
+                for (int oi = norder - 1; oi >= 0; oi--) {
+                    const int bg = order[oi];
+                    const int sx0 = bgHofs[bg] & bgMaskW[bg];
+                    const int firstRun = std::min(kScreenWidth, bgMapW[bg] - sx0);
+                    const uint32x4_t prio = vdupq_n_u32(bgPrio[bg]);
+                    const auto paint = [&](int x, int count, const uint32_t* pixels) {
+                        int i = 0;
+                        for (; i + 4 <= count; i += 4) {
+                            const uint32x4_t pixel = vld1q_u32(pixels + i);
+                            const uint32x4_t mask =
+                                vreinterpretq_u32_s32(vshrq_n_s32(vreinterpretq_s32_u32(pixel), 31));
+                            vst1q_u32(out + x + i, vbslq_u32(mask, pixel, vld1q_u32(out + x + i)));
+                            if (lineObj)
+                                vst1q_u32(priorities + x + i, vbslq_u32(mask, prio, vld1q_u32(priorities + x + i)));
+                        }
+                        for (; i < count; i++) {
+                            if (pixels[i] >> 24) {
+                                out[x + i] = pixels[i];
+                                if (lineObj)
+                                    priorities[x + i] = (uint32_t)bgPrio[bg];
+                            }
+                        }
+                    };
+                    paint(0, firstRun, bgRow[bg] + sx0);
+                    paint(firstRun, kScreenWidth - firstRun, bgRow[bg]);
+                }
+                if (lineObj)
+                    for (int x = rowObjX0[y]; x < rowObjX1[y]; x++)
+                        if (wrow[x] >= 0 && (uint32_t)sObj[wrow[x]].prio <= priorities[x])
+                            out[x] = crow[x];
+                continue;
+            }
+            if (fullCtrl && effect == 1 && first == 0x3F && second == 0x3F) {
+                // Single-pass register compositor for full-screen alpha blend (all layers
+                // are both first and second targets). Specializes norder, splits the sprite
+                // span [ox0, ox1), and uses a branchless 5-bit blend for the common (16, 1) case.
+                const uint32_t* const p0 = norder > 0 ? bgRow[order[0]] : nullptr;
+                const uint32_t* const p1 = norder > 1 ? bgRow[order[1]] : nullptr;
+                const uint32_t* const p2 = norder > 2 ? bgRow[order[2]] : nullptr;
+                const uint32_t* const p3 = norder > 3 ? bgRow[order[3]] : nullptr;
+                const int m0 = norder > 0 ? bgMaskW[order[0]] : 0;
+                const int m1 = norder > 1 ? bgMaskW[order[1]] : 0;
+                const int m2 = norder > 2 ? bgMaskW[order[2]] : 0;
+                const int m3 = norder > 3 ? bgMaskW[order[3]] : 0;
+                const int h0 = norder > 0 ? bgHofs[order[0]] : 0;
+                const int h1 = norder > 1 ? bgHofs[order[1]] : 0;
+                const int h2 = norder > 2 ? bgHofs[order[2]] : 0;
+                const int h3 = norder > 3 ? bgHofs[order[3]] : 0;
+                const int bp0 = norder > 0 ? bgPrio[order[0]] : 4;
+                const int bp1 = norder > 1 ? bgPrio[order[1]] : 4;
+                const int bp2 = norder > 2 ? bgPrio[order[2]] : 4;
+                const int bp3 = norder > 3 ? bgPrio[order[3]] : 4;
+                const uint32_t uEva = (uint32_t)eva, uEvb = (uint32_t)evb;
+                const bool is16_1 = (eva == 16 && evb == 1);
+                const auto blendPx = [&](uint32_t topCol, uint32_t belowCol) -> uint32_t {
+                    if (is16_1) {
+                        const uint32_t t = topCol & 0x00F8F8F8u;
+                        const uint32_t inc = (belowCol >> 4) & 0x00080808u;
+                        const uint32_t sat = ((t + 0x00080808u) >> 5) & 0x00080808u;
+                        return 0xFF000000u | (t + (inc & ~sat));
+                    }
+                    if (noClamp) {
+                        const uint32_t rb = ((((topCol >> 3) & 0x001F001Fu) * uEva +
+                                              ((belowCol >> 3) & 0x001F001Fu) * uEvb) >>
+                                             4) &
+                                            0x001F001Fu;
+                        const uint32_t gg = ((((topCol >> 11) & 0x1Fu) * uEva +
+                                              ((belowCol >> 11) & 0x1Fu) * uEvb) >>
+                                             4);
+                        return 0xFF000000u | (rb << 3) | (gg << 11);
+                    }
+                    const uint32_t r1 = (topCol & 0xFFu) >> 3, g1 = ((topCol >> 8) & 0xFFu) >> 3,
+                                   b1 = ((topCol >> 16) & 0xFFu) >> 3;
+                    const uint32_t r2 = (belowCol & 0xFFu) >> 3, g2 = ((belowCol >> 8) & 0xFFu) >> 3,
+                                   b2 = ((belowCol >> 16) & 0xFFu) >> 3;
+                    const uint32_t rr = std::min(31u, (r1 * uEva + r2 * uEvb) >> 4);
+                    const uint32_t gg = std::min(31u, (g1 * uEva + g2 * uEvb) >> 4);
+                    const uint32_t bb = std::min(31u, (b1 * uEva + b2 * uEvb) >> 4);
+                    return 0xFF000000u | (bb << 19) | (gg << 11) | (rr << 3);
+                };
+
+                const auto runBgOnly = [&](int xStart, int xEnd) {
+                    if (norder == 4) {
+                        int x = xStart;
+                        while (x < xEnd) {
+                            const int s0 = (x + h0) & m0;
+                            const int s1 = (x + h1) & m1;
+                            const int s2 = (x + h2) & m2;
+                            const int s3 = (x + h3) & m3;
+                            int len = xEnd - x;
+                            const int r0 = m0 + 1 - s0, r1 = m1 + 1 - s1, r2 = m2 + 1 - s2, r3 = m3 + 1 - s3;
+                            if (r0 < len) len = r0;
+                            if (r1 < len) len = r1;
+                            if (r2 < len) len = r2;
+                            if (r3 < len) len = r3;
+                            const uint32_t* q0 = p0 + s0;
+                            const uint32_t* q1 = p1 + s1;
+                            const uint32_t* q2 = p2 + s2;
+                            const uint32_t* q3 = p3 + s3;
+                            uint32_t* dst = out + x;
+                            if (is16_1) {
+                                // Branchless bottom-to-top compositing: each layer's alpha is
+                                // 0x00 or 0xFF, so (int32_t)v >> 31 is a full-word opacity mask.
+                                int i = 0;
+                                const uint32x4_t base = vdupq_n_u32(backdrop);
+                                const uint32x4_t rgb5 = vdupq_n_u32(0x00F8F8F8u);
+                                const uint32x4_t step = vdupq_n_u32(0x00080808u);
+                                const uint32x4_t opaque = vdupq_n_u32(0xFF000000u);
+                                for (; i + 4 <= len; i += 4) {
+                                    uint32x4_t top = base, below = base;
+                                    for (const uint32_t* row : {q3, q2, q1, q0}) {
+                                        const uint32x4_t pixel = vld1q_u32(row + i);
+                                        const uint32x4_t mask =
+                                            vreinterpretq_u32_s32(vshrq_n_s32(vreinterpretq_s32_u32(pixel), 31));
+                                        below = vbslq_u32(mask, top, below);
+                                        top = vbslq_u32(mask, pixel, top);
+                                    }
+                                    top = vandq_u32(top, rgb5);
+                                    const uint32x4_t inc = vandq_u32(vshrq_n_u32(below, 4), step);
+                                    const uint32x4_t sat = vandq_u32(vshrq_n_u32(vaddq_u32(top, step), 5), step);
+                                    vst1q_u32(dst + i, vorrq_u32(opaque, vaddq_u32(top, vbicq_u32(inc, sat))));
+                                }
+                                for (; i < len; i++) {
+                                    uint32_t top = backdrop, bel = backdrop;
+                                    uint32_t v = q3[i];
+                                    uint32_t m = (uint32_t)((int32_t)v >> 31);
+                                    bel = (bel & ~m) | (top & m);
+                                    top = (top & ~m) | (v & m);
+                                    v = q2[i];
+                                    m = (uint32_t)((int32_t)v >> 31);
+                                    bel = (bel & ~m) | (top & m);
+                                    top = (top & ~m) | (v & m);
+                                    v = q1[i];
+                                    m = (uint32_t)((int32_t)v >> 31);
+                                    bel = (bel & ~m) | (top & m);
+                                    top = (top & ~m) | (v & m);
+                                    v = q0[i];
+                                    m = (uint32_t)((int32_t)v >> 31);
+                                    bel = (bel & ~m) | (top & m);
+                                    top = (top & ~m) | (v & m);
+                                    const uint32_t t = top & 0x00F8F8F8u;
+                                    const uint32_t inc = (bel >> 4) & 0x00080808u;
+                                    const uint32_t sat = ((t + 0x00080808u) >> 5) & 0x00080808u;
+                                    dst[i] = 0xFF000000u | (t + (inc & ~sat));
+                                }
+                            } else {
+                                for (int i = 0; i < len; i++) {
+                                    uint32_t top, bel;
+                                    uint32_t c = q0[i];
+                                    if (c >> 24) {
+                                        top = c;
+                                        c = q1[i];
+                                        if (c >> 24) {
+                                            bel = c;
+                                        } else {
+                                            c = q2[i];
+                                            if (c >> 24) {
+                                                bel = c;
+                                            } else {
+                                                c = q3[i];
+                                                bel = (c >> 24) ? c : backdrop;
+                                            }
+                                        }
+                                    } else {
+                                        c = q1[i];
+                                        if (c >> 24) {
+                                            top = c;
+                                            c = q2[i];
+                                            if (c >> 24) {
+                                                bel = c;
+                                            } else {
+                                                c = q3[i];
+                                                bel = (c >> 24) ? c : backdrop;
+                                            }
+                                        } else {
+                                            c = q2[i];
+                                            if (c >> 24) {
+                                                top = c;
+                                                c = q3[i];
+                                                bel = (c >> 24) ? c : backdrop;
+                                            } else {
+                                                c = q3[i];
+                                                top = (c >> 24) ? c : backdrop;
+                                                bel = backdrop;
+                                            }
+                                        }
+                                    }
+                                    dst[i] = blendPx(top, bel);
+                                }
+                            }
+                            x += len;
+                        }
+                    } else {
+                        for (int x = xStart; x < xEnd; x++) {
+                            uint32_t top = 0, bel = 0;
+                            int found = 0;
+                            if (norder > 0) {
+                                const uint32_t c = p0[(x + h0) & m0];
+                                if (c >> 24) { top = c; found = 1; }
+                            }
+                            if (norder > 1) {
+                                const uint32_t c = p1[(x + h1) & m1];
+                                if (c >> 24) { if (found == 0) { top = c; found = 1; } else { bel = c; found = 2; } }
+                            }
+                            if (norder > 2 && found < 2) {
+                                const uint32_t c = p2[(x + h2) & m2];
+                                if (c >> 24) { if (found == 0) { top = c; found = 1; } else { bel = c; found = 2; } }
+                            }
+                            if (norder > 3 && found < 2) {
+                                const uint32_t c = p3[(x + h3) & m3];
+                                if (c >> 24) { if (found == 0) { top = c; found = 1; } else { bel = c; found = 2; } }
+                            }
+                            if (found == 0) { top = backdrop; bel = backdrop; }
+                            else if (found == 1) { bel = backdrop; }
+                            out[x] = blendPx(top, bel);
+                        }
+                    }
+                };
+
+                if (!lineObj) {
+                    runBgOnly(0, kScreenWidth);
+                } else {
+                    const int ox0 = rowObjX0[y];
+                    const int ox1 = rowObjX1[y];
+                    if (ox0 > 0)
+                        runBgOnly(0, ox0);
+                    for (int x = ox0; x < ox1;) {
+                        const int w = wrow[x];
+                        if (w < 0) {
+                            const int start = x++;
+                            while (x < ox1 && wrow[x] < 0)
+                                x++;
+                            runBgOnly(start, x);
+                            continue;
+                        }
+                        const int objP = sObj[w].prio;
+                        const uint32_t objCol = crow[x];
+                        bool objPending = true;
+                        uint32_t top = 0, bel = 0;
+                        int found = 0;
+                        auto push = [&](uint32_t c) {
+                            if (found == 0) { top = c; found = 1; }
+                            else { bel = c; found = 2; }
+                        };
+                        if (norder > 0) {
+                            if (objPending && objP <= bp0) { push(objCol); objPending = false; }
+                            if (found < 2) { const uint32_t c = p0[(x + h0) & m0]; if (c >> 24) push(c); }
+                        }
+                        if (norder > 1 && found < 2) {
+                            if (objPending && objP <= bp1) { push(objCol); objPending = false; }
+                            if (found < 2) { const uint32_t c = p1[(x + h1) & m1]; if (c >> 24) push(c); }
+                        }
+                        if (norder > 2 && found < 2) {
+                            if (objPending && objP <= bp2) { push(objCol); objPending = false; }
+                            if (found < 2) { const uint32_t c = p2[(x + h2) & m2]; if (c >> 24) push(c); }
+                        }
+                        if (norder > 3 && found < 2) {
+                            if (objPending && objP <= bp3) { push(objCol); objPending = false; }
+                            if (found < 2) { const uint32_t c = p3[(x + h3) & m3]; if (c >> 24) push(c); }
+                        }
+                        if (objPending && found < 2)
+                            push(objCol);
+                        if (found == 0) { top = backdrop; bel = backdrop; }
+                        else if (found == 1) { bel = backdrop; }
+                        out[x] = blendPx(top, bel);
+                        x++;
+                    }
+                    if (ox1 < kScreenWidth)
+                        runBgOnly(ox1, kScreenWidth);
+                }
+                continue;
+            }
             // Fast scanline path: no affine, no horizontal mosaic.
             // Streams each BG row linearly in L1 cache, early-exits as soon as a
             // pixel's top layer cannot blend (or both layers are found), and only
@@ -1618,27 +2338,22 @@ bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnaps
             const bool lineSemi = lineObj && rowHasSemi[y] && (second != 0);
             const bool needBelow = (effect == 1 && first != 0 && second != 0) || lineSemi;
             const uint8_t want = needBelow ? 2 : 1;
-            const bool noClamp = (eva + evb <= 16);
             int rem = kScreenWidth;
-
-            const bool fullCtrl = !bw.objMask && bw.n == 1 && bw.seg[0].n == 1 && bw.seg[0].span[0].ctrl == 0x3F;
             for (int oi = 0; oi < norder && rem > 0; oi++) {
                 const int bg = order[oi];
                 const int bp = bgPrio[bg];
                 const bool bgCanBlend = (effect == 1) && ((first & (1 << bg)) != 0) && (second != 0);
-                if (lineObj) {
+                if (lineObj && rowMinObjPrio[y] <= bp) {
                     for (int x = ox0; x < ox1; x++) {
                         if (objDone[x] || fnd[x] >= want)
                             continue;
                         const int w = wrow[x];
                         if (w >= 0 && (fullCtrl || (ctrlRow[x] & 0x10)) && sObj[w].prio <= bp) {
-                            const Obj& o = sObj[w];
-                            int tx = 0, ty = 0;
-                            const uint32_t col = ObjTexel(o, x, y, &tx, &ty) ? o.tex[variant]->pix[(size_t)ty * o.tw + tx] : 0u;
+                            const uint32_t col = crow[x];
                             if (fnd[x] == 0) {
                                 topL[x] = 4;
                                 topC[x] = col;
-                                const bool objNeedBelow = (o.semi && second != 0) || (effect == 1 && (first & 0x10) && second != 0);
+                                const bool objNeedBelow = (sObj[w].semi && second != 0) || (effect == 1 && (first & 0x10) && second != 0);
                                 fnd[x] = objNeedBelow ? 1 : want;
                             } else {
                                 belL[x] = 4;
@@ -1749,9 +2464,7 @@ bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnaps
                         continue;
                     const int w = wrow[x];
                     if (w >= 0 && (fullCtrl || (ctrlRow[x] & 0x10))) {
-                        const Obj& o = sObj[w];
-                        int tx = 0, ty = 0;
-                        const uint32_t col = ObjTexel(o, x, y, &tx, &ty) ? o.tex[variant]->pix[(size_t)ty * o.tw + tx] : 0u;
+                        const uint32_t col = crow[x];
                         if (fnd[x] == 0) {
                             topL[x] = 4;
                             topC[x] = col;
@@ -1780,6 +2493,8 @@ bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnaps
             }
 
             if (effect == 0 && !lineSemi) {
+                memcpy(out, topC, sizeof(topC));
+            } else if (effect == 1 && first == 0 && !lineSemi) {
                 memcpy(out, topC, sizeof(topC));
             } else if (!lineObj && effect == 1) {
                 for (int x = 0; x < kScreenWidth; x++) {
@@ -1881,9 +2596,7 @@ bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnaps
             for (int oi = 0; oi < norder && found < 2; oi++) {
                 const int bg = order[oi];
                 if (!emitted && bgPrio[bg] >= objPrio) {
-                    const Obj& o = sObj[w];
-                    int tx = 0, ty = 0;
-                    const uint32_t col = ObjTexel(o, x, y, &tx, &ty) ? o.tex[variant]->pix[(size_t)ty * o.tw + tx] : 0u;
+                    const uint32_t col = crow[x];
                     if (found == 0) {
                         top = 4;
                         topCol = col;
@@ -1924,9 +2637,7 @@ bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnaps
                 }
             }
             if (w >= 0 && !emitted && found < 2) {
-                const Obj& o = sObj[w];
-                int tx = 0, ty = 0;
-                const uint32_t col = ObjTexel(o, x, y, &tx, &ty) ? o.tex[variant]->pix[(size_t)ty * o.tw + tx] : 0u;
+                const uint32_t col = crow[x];
                 if (found == 0) {
                     top = 4;
                     topCol = col;
@@ -1984,11 +2695,34 @@ bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnaps
         }
     }
 
+    std::fill_n(sExactRows + band.first, band.count, true);
+    sExactFirst = std::min(sExactFirst, band.first);
+    sExactEnd = std::max(sExactEnd, band.first + band.count);
+    return true;
+}
+
+bool DrawExactRows(SDL_Renderer* renderer, int origin)
+{
+    if (sExactFirst >= sExactEnd)
+        return true;
+    if (!EnsureExact(renderer))
+        return false;
     SDL_Texture* tex = sExactTex[sExactTexIdx];
-    const SDL_Rect src = { 0, band.first, kScreenWidth, band.count };
-    const SDL_Rect dst = { origin, band.first, kScreenWidth, band.count };
-    return SDL_UpdateTexture(tex, &src, bandPixels, kScreenWidth * 4) == 0 &&
-           SDL_RenderSetClipRect(renderer, &dst) == 0 && SDL_RenderCopy(renderer, tex, &src, &dst) == 0;
+    const SDL_Rect upload = { 0, sExactFirst, kScreenWidth, sExactEnd - sExactFirst };
+    if (SDL_UpdateTexture(tex, &upload, sExactPixels + sExactFirst * kScreenWidth, kScreenWidth * 4) != 0 ||
+        SDL_RenderSetClipRect(renderer, nullptr) != 0)
+        return false;
+    const bool* const end = sExactRows + sExactEnd;
+    const bool* row = sExactRows + sExactFirst;
+    while (row != end) {
+        const bool* next = std::find(row, end, false);
+        const SDL_Rect src = { 0, (int)(row - sExactRows), kScreenWidth, (int)(next - row) };
+        const SDL_Rect dst = { origin, src.y, src.w, src.h };
+        if (SDL_RenderCopy(renderer, tex, &src, &dst) != 0)
+            return false;
+        row = std::find(next, end, true);
+    }
+    return true;
 }
 #else
 bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap, const GpuPlan& plan,
@@ -2013,7 +2747,7 @@ bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnaps
         if (!(dispcnt & (0x100 << bg)) || (plan.affine && bg == 3))
             continue;
         layers[bg] = PrepareLayer(renderer, plan.affine && bg == 2 ? AffineCfgOf(band) : CfgOf(band, bg), snap);
-        if (!layers[bg])
+        if (!layers[bg] || !FlushLayer(*layers[bg]))
             return false;
     }
     int order[4] = { 0, 1, 2, 3 };  // by priority, then BG number
@@ -2224,9 +2958,24 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
     sFrameNo++;
 #ifdef FE8_VITA
     sExactTexIdx ^= 1;
+    std::fill_n(sExactRows, GPU_LINES, false);
+    sExactFirst = GPU_LINES;
+    sExactEnd = 0;
 #endif
-    for (int i = 0; i < 256; i++)
-        sBgLut[i] = Gpu_Rgb555ToAbgr((uint16_t)(snapshot.palette[i * 2] | (snapshot.palette[i * 2 + 1] << 8)));
+    if (!sPrevBgValid || memcmp(sPrevBgVram, snapshot.vram, sizeof(sPrevBgVram)) != 0) {
+        memcpy(sPrevBgVram, snapshot.vram, sizeof(sPrevBgVram));
+        sBgVramGen++;
+    }
+    if (!sPrevBgValid || memcmp(sPrevBgPal, snapshot.palette, sizeof(sPrevBgPal)) != 0) {
+        memcpy(sPrevBgPal, snapshot.palette, sizeof(sPrevBgPal));
+        sBgPalGen++;
+    }
+    sPrevBgValid = true;
+    for (int i = 0; i < 256; i++) {
+        const uint32_t color = Gpu_Rgb555ToAbgr((uint16_t)(snapshot.palette[i * 2] | (snapshot.palette[i * 2 + 1] << 8)));
+        sBgLut[i] = i ? color : 0;
+        sBgLut4[i] = (i & 15) ? color : 0;
+    }
     for (int i = 0; i < 256; i++)
         sObjLut[i] = Gpu_Rgb555ToAbgr(
             (uint16_t)(snapshot.palette[0x200 + i * 2] | (snapshot.palette[0x201 + i * 2] << 8)));
@@ -2247,13 +2996,16 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
     // A band is drawn inside the clip rectangle of its lines. (Vita phase: the
     // clip rectangle and, later, SDL_RenderGeometry are the calls to check on
     // the Vita's renderer.)
-    for (int i = 0; i < plan.bandCount && ok; i++) {
-        const GpuBand& band = plan.band[i];
+    const bool mergeBg2 = !corrupt && CanBatchBg2Scroll(renderer, plan);
+    const GpuBand whole = mergeBg2 ? GpuBand{0, GPU_LINES, plan.band[0].regs} : GpuBand{};
+    for (int i = mergeBg2 ? -1 : 0; i < plan.bandCount && ok; i++) {
+        const bool mergeScroll = i < 0;
+        const GpuBand& band = mergeScroll ? whole : plan.band[i];
         const SDL_Rect clip = { origin, band.first, kScreenWidth, band.count };
         ok = SDL_RenderSetClipRect(renderer, &clip) == 0;  // Vita phase: per-band clip rectangle
 
         // Backdrop colour first; layers and sprites go over it in later tasks.
-        uint32_t c = plan.backdrop[i];
+        uint32_t c = plan.backdrop[mergeScroll ? 0 : i];
         if (corrupt)
             c ^= 0x00FF00FFu;  // test hook: visibly wrong output
         const SDL_Rect fill = { origin, band.first, kScreenWidth, band.count };
@@ -2356,6 +3108,7 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
             int gprio[128];
             for (int k = 0; k < nvis; k++)
                 gprio[vis[k]] = group[sObj[vis[k]].prio];
+            const bool fullWinCtrl = !bw.objMask && bw.n == 1 && bw.seg[0].n == 1 && bw.seg[0].span[0].ctrl == ctrl;
             for (int a = 0; objs && a < nvis && ok && !complex; a++) {
                 for (int b = a + 1; b < nvis && ok && !complex; b++) {
                     const Obj &lo = sObj[vis[a]], &hi = sObj[vis[b]];
@@ -2367,7 +3120,7 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
                               y1 = std::min(std::min(lo.y + lo.h, hi.y + hi.h), band.first + band.count);
                     for (int y = y0; y < y1 && !complex; y++)
                         for (int x = x0; x < x1; x++)
-                            if (CtrlAt(bw, x, y) == ctrl && ObjOpaque(lo, *lo.tex[variant], x, y) &&
+                            if ((fullWinCtrl || CtrlAt(bw, x, y) == ctrl) && ObjOpaque(lo, *lo.tex[variant], x, y) &&
                                 ObjOpaque(hi, *hi.tex[variant], x, y)) {
                                 complex = true;  // priority quirk: the lowest OAM index wins, resolved per pixel
                                 break;
@@ -2403,6 +3156,11 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
                 ok = layers[it] != nullptr;
                 covers[it] = ok && (affineBg ? AffineCovers(*layers[it], band, plan)
                                              : LayerCovers(*layers[it], items[it].bg, band));
+                if (ok && mergeScroll && items[it].bg == 2) {
+                    covers[it] = std::all_of(plan.band, plan.band + plan.bandCount, [&](const GpuBand& slice) {
+                        return LayerCovers(*layers[it], 2, slice);
+                    });
+                }
             }
             RegionFx fx;
             if (ok && !complex && (!PlanRegion(band, ctrl, items, nitems, covers, &fx) ||
@@ -2436,8 +3194,20 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
                 if (item.bg < 4) {
                     Layer& layer = *layers[it];
                     const bool affineBg = plan.affine && item.bg == 2;
-                    ok = Passes(layer.tex, fx.real[it], fx.eva, fx.evb, [&] {
+#ifdef FE8_VITA
+                    // Upload once per layer if drawing separate bands. A
+                    // later SDL_UpdateTexture could flush queued band draws.
+                    const bool wholeLayer = affineBg || (mergeScroll ? item.bg == 2 : plan.bandCount > 1);
+                    const bool uploaded = wholeLayer
+                                              ? FlushLayer(layer)
+                                              : FlushVisibleTextLayer(layer, band, item.bg);
+#else
+                    const bool uploaded = FlushLayer(layer);
+#endif
+                    ok = uploaded && Passes(layer.tex, fx.real[it], fx.eva, fx.evb, [&] {
                         return ForRegion(renderer, bw, origin, ctrl, [&] {
+                            if (mergeScroll && item.bg == 2)
+                                return DrawBg2ScrollBands(renderer, layer, plan, origin);
                             return affineBg ? DrawAffineBg(renderer, layer, band, plan, origin)
                                             : DrawLayer(renderer, layer, item.bg, band, origin);
                         });
@@ -2451,7 +3221,12 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
                             if (gprio[vis[k]] != item.prio)
                                 continue;
                             const bool blended = fx.real[it] && (o.semi || fx.objFirst);
-                            SDL_Texture*& tex = o.tex[variant]->tex;
+                            SpriteTex& sprite = *o.tex[variant];
+#ifdef FE8_VITA
+                            if (!EnsureSpriteTexture(renderer, sprite))
+                                return false;
+#endif
+                            SDL_Texture*& tex = sprite.tex;
                             if (!Passes(tex, blended, fx.eva, fx.evb, [&] { return DrawObjCopy(renderer, o, tex, origin); }) ||
                                 !ResetTexture(tex))
                                 return false;
@@ -2463,9 +3238,31 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
                     ok = DrawFade(renderer, bw, origin, ctrl, fx);
             }
         }
-        if (ok && complex)
+        if (mergeScroll) {
+            if (ok && !complex) {
+                Gpu_StatsBg2ScrollBatch();
+                break;
+            }
+#ifdef FE8_VITA
+            // The exact compositor can reuse one sprite scan and one set of
+            // layer preparations when only the BG2 horizontal scroll varies.
+            if (ok) {
+                ok = DrawBandExact(renderer, width, origin, snapshot, plan, band, sTarget[sPending],
+                                   bw, vis, nvis, obj1d, true);
+                break;
+            }
+#endif
+            // The original bands redraw the full picture if the combined
+            // blend has mixed targets or the driver rejects the geometry.
+            ok = SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE) == 0;
+        } else if (ok && complex) {
             ok = DrawBandExact(renderer, width, origin, snapshot, plan, band, sTarget[sPending], bw, vis, nvis, obj1d);
+        }
     }
+#ifdef FE8_VITA
+    if (ok)
+        ok = DrawExactRows(renderer, origin);
+#endif
     if (ok && overlay && !corrupt)
         ok = DrawOverlay(renderer, width, overlay);
     TrimSprites();
@@ -2530,13 +3327,17 @@ void Shutdown()
     DestroyAux();
 #endif
     for (auto& kv : sSprites)
-        SDL_DestroyTexture(kv.second.tex);
+        if (kv.second.tex)
+            SDL_DestroyTexture(kv.second.tex);
     sSprites.clear();
     for (Layer& l : sLayer) {
         if (l.tex)
             SDL_DestroyTexture(l.tex);
         l = Layer();
     }
+    sPrevBgValid = false;
+    sBgVramGen = 1;
+    sBgPalGen = 1;
     if (sOverlayTex)
         SDL_DestroyTexture(sOverlayTex);
     sOverlayTex = nullptr;

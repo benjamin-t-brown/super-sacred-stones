@@ -33,6 +33,8 @@ struct Overlay {
     uint32_t *frame;
     int width;
     int left, top, right, bottom;
+    int origin;
+    bool reference;
 };
 
 struct Point {
@@ -168,7 +170,11 @@ static void Highlight(const struct Overlay *o, struct Point center)
             if (Inside(o, center.x + x, center.y + y) && !sObjects.visible[center.y + y][center.x + x]) {
                 uint32_t *pixel = &o->frame[(center.y + y) * o->width + center.x + x];
                 const bool border = x == -8 || x == 7 || y == -8 || y == 7;
-                *pixel = Tint(*pixel, border ? 148 : 52);
+                const unsigned amount = border ? 148 : 52;
+                const int screenX = center.x + x;
+                const bool gpuPicture = !o->reference &&
+                    screenX >= o->origin && screenX < o->origin + GBA_SCREEN_WIDTH;
+                *pixel = gpuPicture ? (sColors[CORE] & 0x00FFFFFFu) | (amount << 24) : Tint(*pixel, amount);
             }
         }
     }
@@ -239,7 +245,7 @@ static void DrawDangerBadges(const struct Overlay *o)
     }
 }
 
-void Port_ThreatDraw(uint32_t* frame, int width, int origin)
+void Port_ThreatDraw(uint32_t* frame, int width, int origin, bool reference)
 {
     if (!virtuappu_mode1_obj_highlights)
         return;
@@ -248,6 +254,7 @@ void Port_ThreatDraw(uint32_t* frame, int width, int origin)
     const int offsetX = origin - sState.cameraX, offsetY = -sState.cameraY;
     const struct Overlay overlay = {
         .frame = frame, .width = width,
+        .origin = origin, .reference = reference,
         .left = offsetX > 0 ? offsetX : 0,
         .top = offsetY > 0 ? offsetY : 0,
         .right = offsetX + sState.mapWidth < width ? offsetX + sState.mapWidth : width,

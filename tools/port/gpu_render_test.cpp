@@ -715,6 +715,32 @@ void CheckMidFrame(SDL_Renderer* r)
           }, "mid-frame palette and DISPCNT") == 0);
 }
 
+void CheckBg2ScrollBatch(SDL_Renderer* r, bool accelerated)
+{
+    static GpuPlan plan;
+    Fill();
+    constexpr int vofs = 253;
+    const auto scroll = [](int y) { return (511 - (y / 6) * 13) & 511; };
+    const uint64_t before = Gpu_Stats()->bg2ScrollBatchedFrames;
+    for (bool mosaic : {false, true}) {
+        uint8_t io[0x400] = {};
+        Put16(io, 0, 0x0400);
+        Put16(io, 0x0C, (uint16_t)(0x4000 | (8 << 8) | (mosaic ? 0x40 : 0)));
+        Put16(io, 0x1A, vofs);
+        Put16(io, 0x4C, 0x30);  // four-row vertical mosaic
+        for (int y = 0; y < GPU_LINES; y++) {
+            Put16(io, 0x18, (uint16_t)scroll(y));
+            SnapLine(y, io, sPalette);
+        }
+        Gpu_SnapshotEnd(sVram, sPalette, sOam);
+        CHECK(Gpu_PlanFrame(Gpu_Snapshot(), false, &plan));
+        CHECK(CountDiff(r, plan, [&](int x, int y) {
+                  return Expected(x, mosaic ? y & ~3 : y, scroll(y), vofs);
+              }, mosaic ? "BG2 scroll with vertical mosaic" : "batched BG2 scroll with wrap") == 0);
+        CHECK(Gpu_Stats()->bg2ScrollBatchedFrames == before + (accelerated ? 1 : 0));
+    }
+}
+
 }  // namespace
 
 #include "../../port/gpu/test_exact.inc"
@@ -975,6 +1001,7 @@ int main()
     CheckTintAndTextureState(r);
     CheckExactEffects(r);
     CheckMidFrame(r);
+    CheckBg2ScrollBatch(r, false);
     gpu::Shutdown();
     SDL_DestroyRenderer(r);
     SDL_FreeSurface(surface);
@@ -1016,6 +1043,7 @@ int main()
     if (sPrecise) {
         printf("colour-effect tests on the %s renderer\n", info.name);
         CheckExactEffects(hw);
+        CheckBg2ScrollBatch(hw, true);
     }
     CheckMosaicAndObjWindow(hw);
     CheckAffineBg(hw);
