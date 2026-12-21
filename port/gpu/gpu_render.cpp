@@ -2043,7 +2043,7 @@ bool DrawBandExact(SDL_Renderer* renderer, int width, int origin, const GpuSnaps
         if (!hasAffBg2 && mosX == 1) {
             const bool fullCtrl = !bw.objMask && bw.n == 1 && bw.seg[0].n == 1 && bw.seg[0].span[0].ctrl == 0x3F;
             const bool noClamp = (eva + evb <= 16);
-            if (fullCtrl && effect == 0 && !(lineObj && rowHasSemi[y] && second)) {
+            if (fullCtrl && (effect == 0 || first == 0) && !(lineObj && rowHasSemi[y] && second)) {
                 // Without an effect, all we need is the opaque BG winner and
                 // its priority. Paint back to front, then insert the OAM winner
                 // if it is in front of (or ties) that BG.
