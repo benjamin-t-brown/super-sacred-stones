@@ -408,8 +408,14 @@ SDL_ScaleMode ScaleMode()
 int WantedFrameWidth()
 {
     int w = 0, h = 0;
-    if (sConfig.widescreen == PORT_WIDE_AUTO)
+    if (sConfig.widescreen == PORT_WIDE_AUTO) {
         OutputSize(&w, &h);
+        if (sConfig.integerScaling && h >= GBA_SCREEN_HEIGHT) {
+            const int scale = h / GBA_SCREEN_HEIGHT;
+            const int targetH = scale * GBA_SCREEN_HEIGHT;
+            return PortConfig_WideWidth(sConfig.widescreen, (float)w / (float)targetH);
+        }
+    }
     return PortConfig_WideWidth(sConfig.widescreen, h > 0 ? (float)w / h : 1.5f);
 }
 
