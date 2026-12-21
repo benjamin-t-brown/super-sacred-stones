@@ -961,8 +961,16 @@ void InitPlayConfig(int isDifficult, s8 unk) {
     gPlaySt.config.disableTerrainDisplay = 0;
     gPlaySt.config.unitDisplayType = 0;
     gPlaySt.config.autoCursor = 0;
-    gPlaySt.config.textSpeed = 1; // TODO: (DEFAULT?) TEXT SPEED DEFINITIONS
-    gPlaySt.config.gameSpeed = 0;
+#ifdef FE8_TEST_HARNESS
+    if (Harness_Active()) {
+        gPlaySt.config.textSpeed = 1; // vanilla default for deterministic replay scenarios
+        gPlaySt.config.gameSpeed = 0;
+    } else
+#endif
+    {
+        gPlaySt.config.textSpeed = 3; // Max (instant)
+        gPlaySt.config.gameSpeed = 1; // Fast
+    }
     gPlaySt.config.disableBgm = 0;
     gPlaySt.config.disableSoundEffects = 0;
     gPlaySt.config.windowColor = 0;
