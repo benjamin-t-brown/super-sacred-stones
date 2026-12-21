@@ -571,13 +571,19 @@ void InitBmBgLayers(void) {
 
 //! FE8U = 0x08015680
 void LoadObjUIGfx(void) {
-#ifdef REGION_EU
+#ifdef FE8_GAME_CERULEAN
+    // Cerulean Crescent @ 0x08015680 repoints gGfx_MiscUiGraphics to 0x08B2DDC0
+    // (LZ77 decompressed size 0xC00) and copies 0x18 x 4 tiles instead of 0x12 x 4.
+    Decompress((const void *)PORT_ROM_ADDR(0x08B2DDC0u), gGenericBuffer);
+    Copy2dChr(gGenericBuffer, (void*)PORT_VRAM_ADDR(0x06010000), 0x18, 4);
+#elif defined(REGION_EU)
     // EU 0x08015650: the graphics of the player's language.
     Decompress(EU_ROM_PTR(gEuImgTable_MiscUiGraphics, GetLang()), gGenericBuffer);
+    Copy2dChr(gGenericBuffer, (void*)PORT_VRAM_ADDR(0x06010000), 0x12, 4);
 #else
     Decompress(gGfx_MiscUiGraphics, gGenericBuffer);
-#endif
     Copy2dChr(gGenericBuffer, (void*)PORT_VRAM_ADDR(0x06010000), 0x12, 4);
+#endif
 
     ApplyPalettes(gPal_MiscUiGraphics, 0x10, 2);
 

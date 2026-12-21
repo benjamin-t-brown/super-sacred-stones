@@ -19,6 +19,10 @@
 #include "statscreen.h"
 #include "bmlib.h"
 #include "worldmap.h"
+#ifdef FE8_GAME_CERULEAN
+#include "bmitem.h"
+#include "bmbattle.h"
+#endif
 
 #include "player_interface.h"
 
@@ -390,22 +394,27 @@ void MMB_Loop_SlideIn(struct PlayerInterfaceProc * proc)
 {
     int tmIndex;
     int width;
-
+#ifdef FE8_GAME_CERULEAN
+    const int boxH = 9;
+    int y = sPlayerInterfaceConfigLut[proc->cursorQuadrant].yMinimug < 0 ? 0 : 11;
+#else
+    const int boxH = 6;
     int y = sPlayerInterfaceConfigLut[proc->cursorQuadrant].yMinimug < 0 ? 0 : 14;
+#endif
 
     if (sPlayerInterfaceConfigLut[proc->cursorQuadrant].xMinimug < 0)
     {
         tmIndex = TILEMAP_INDEX(0, y);
 
-        TileMap_FillRect(gBG0TilemapBuffer + tmIndex, 13, 6, 0);
-        TileMap_FillRect(gBG1TilemapBuffer + tmIndex, 13, 6, 0);
+        TileMap_FillRect(gBG0TilemapBuffer + tmIndex, 13, boxH, 0);
+        TileMap_FillRect(gBG1TilemapBuffer + tmIndex, 13, boxH, 0);
     }
     else
     {
         tmIndex = TILEMAP_INDEX(0, y);
 
-        TileMap_FillRect(gBG0TilemapBuffer + TILEMAP_INDEX(17, 0) + tmIndex, 13, 6, 0);
-        TileMap_FillRect(gBG1TilemapBuffer + TILEMAP_INDEX(17, 0) + tmIndex, 13, 6, 0);
+        TileMap_FillRect(gBG0TilemapBuffer + TILEMAP_INDEX(17, 0) + tmIndex, 13, boxH, 0);
+        TileMap_FillRect(gBG1TilemapBuffer + TILEMAP_INDEX(17, 0) + tmIndex, 13, boxH, 0);
     }
 
     tmIndex = TILEMAP_INDEX(0, y);
@@ -416,13 +425,13 @@ void MMB_Loop_SlideIn(struct PlayerInterfaceProc * proc)
 
     if (sPlayerInterfaceConfigLut[proc->cursorQuadrant].xMinimug < 0)
     {
-        TileMap_CopyRect(gUiTmScratchA + (13 - width), gBG0TilemapBuffer + tmIndex, width, 6);
-        TileMap_CopyRect(gUiTmScratchB + (13 - width), gBG1TilemapBuffer + tmIndex, width, 6);
+        TileMap_CopyRect(gUiTmScratchA + (13 - width), gBG0TilemapBuffer + tmIndex, width, boxH);
+        TileMap_CopyRect(gUiTmScratchB + (13 - width), gBG1TilemapBuffer + tmIndex, width, boxH);
     }
     else
     {
-        TileMap_CopyRect(gUiTmScratchA, gBG0TilemapBuffer + TILEMAP_INDEX(30 - width, y), width, 6);
-        TileMap_CopyRect(gUiTmScratchB, gBG1TilemapBuffer + TILEMAP_INDEX(30 - width, y), width, 6);
+        TileMap_CopyRect(gUiTmScratchA, gBG0TilemapBuffer + TILEMAP_INDEX(30 - width, y), width, boxH);
+        TileMap_CopyRect(gUiTmScratchB, gBG1TilemapBuffer + TILEMAP_INDEX(30 - width, y), width, boxH);
     }
 
     proc->showHideClock++;
@@ -445,8 +454,13 @@ void MMB_Loop_SlideOut(struct PlayerInterfaceProc * proc)
 {
     int tmIndex;
     int width;
-
+#ifdef FE8_GAME_CERULEAN
+    const int boxH = 9;
+    int y = sPlayerInterfaceConfigLut[proc->cursorQuadrant].yMinimug < 0 ? 0 : 11;
+#else
+    const int boxH = 6;
     int y = sPlayerInterfaceConfigLut[proc->cursorQuadrant].yMinimug < 0 ? 0 : 14;
+#endif
 
     proc->hideContents = true;
 
@@ -454,15 +468,15 @@ void MMB_Loop_SlideOut(struct PlayerInterfaceProc * proc)
     {
         tmIndex = TILEMAP_INDEX(0, y);
 
-        TileMap_FillRect(gBG0TilemapBuffer + tmIndex, 13, 6, 0);
-        TileMap_FillRect(gBG1TilemapBuffer + tmIndex, 13, 6, 0);
+        TileMap_FillRect(gBG0TilemapBuffer + tmIndex, 13, boxH, 0);
+        TileMap_FillRect(gBG1TilemapBuffer + tmIndex, 13, boxH, 0);
     }
     else
     {
         tmIndex = TILEMAP_INDEX(0, y);
 
-        TileMap_FillRect(gBG0TilemapBuffer + TILEMAP_INDEX(17, 0) + tmIndex, 13, 6, 0);
-        TileMap_FillRect(gBG1TilemapBuffer + TILEMAP_INDEX(17, 0) + tmIndex, 13, 6, 0);
+        TileMap_FillRect(gBG0TilemapBuffer + TILEMAP_INDEX(17, 0) + tmIndex, 13, boxH, 0);
+        TileMap_FillRect(gBG1TilemapBuffer + TILEMAP_INDEX(17, 0) + tmIndex, 13, boxH, 0);
     }
 
     tmIndex = TILEMAP_INDEX(0, y);
@@ -473,13 +487,13 @@ void MMB_Loop_SlideOut(struct PlayerInterfaceProc * proc)
 
     if (sPlayerInterfaceConfigLut[proc->cursorQuadrant].xMinimug < 0)
     {
-        TileMap_CopyRect(gUiTmScratchA + (13 - width), gBG0TilemapBuffer + tmIndex, width, 6);
-        TileMap_CopyRect(gUiTmScratchB + (13 - width), gBG1TilemapBuffer + tmIndex, width, 6);
+        TileMap_CopyRect(gUiTmScratchA + (13 - width), gBG0TilemapBuffer + tmIndex, width, boxH);
+        TileMap_CopyRect(gUiTmScratchB + (13 - width), gBG1TilemapBuffer + tmIndex, width, boxH);
     }
     else
     {
-        TileMap_CopyRect(gUiTmScratchA, gBG0TilemapBuffer + TILEMAP_INDEX(30 - width, y), width, 6);
-        TileMap_CopyRect(gUiTmScratchB, gBG1TilemapBuffer + TILEMAP_INDEX(30 - width, y), width, 6);
+        TileMap_CopyRect(gUiTmScratchA, gBG0TilemapBuffer + TILEMAP_INDEX(30 - width, y), width, boxH);
+        TileMap_CopyRect(gUiTmScratchB, gBG1TilemapBuffer + TILEMAP_INDEX(30 - width, y), width, boxH);
     }
 
     proc->showHideClock++;
@@ -616,10 +630,18 @@ void sub_808C234(struct PlayerInterfaceProc * proc)
     }
     else
     {
+#ifdef FE8_GAME_CERULEAN
+        y = 11;
+#else
         y = 14;
+#endif
     }
 
+#ifdef FE8_GAME_CERULEAN
+    TileMap_CopyRect(gUiTmScratchA, gBG0TilemapBuffer + TILEMAP_INDEX(x, y), 13, 9);
+#else
     TileMap_CopyRect(gUiTmScratchA, gBG0TilemapBuffer + TILEMAP_INDEX(x, y), 13, 6);
+#endif
     BG_EnableSyncByMask(BG0_SYNC_BIT | BG1_SYNC_BIT);
 
     return;
@@ -648,6 +670,14 @@ void sub_808C288(struct PlayerInterfaceProc * proc)
 //! FE8U = 0x0808C2CC
 void ApplyUnitMapUiFramePal(int faction, int palId)
 {
+#ifdef FE8_GAME_CERULEAN
+    // Cerulean Crescent @ 0x0808C2CC -> 0x08E5190C indexes the 4 window-color
+    // palettes (0x085B6BB4..0x085B6C14) by gPlaySt.config.windowColor instead of faction.
+    u32 theme = gPlaySt.config.windowColor & 3u;
+    const u16 * pal = (const u16 *)PORT_ROM_ADDR(0x085B6BB4u + theme * 0x20u);
+    ApplyPalette(pal, palId);
+    return;
+#else
     u16 * pal = NULL;
 
     switch (faction)
@@ -672,6 +702,7 @@ void ApplyUnitMapUiFramePal(int faction, int palId)
     ApplyPalette(pal, palId);
 
     return;
+#endif
 }
 
 //! FE8U = 0x0808C314
@@ -703,6 +734,12 @@ int sub_808C33C(void)
 //! FE8U = 0x0808C360
 void ClearUnitMapUiStatus(struct PlayerInterfaceProc * proc, u16 * buffer, struct Unit * unit)
 {
+#ifdef FE8_GAME_CERULEAN
+    // Cerulean Crescent @ 0x0808C360 -> 0x08B2EFD0 skips clearing when terrain == 0.
+    if (gBmMapTerrain && gBmMapTerrain[gBmSt.playerCursor.y] &&
+        gBmMapTerrain[gBmSt.playerCursor.y][gBmSt.playerCursor.x] == 0)
+        return;
+#endif
     buffer[0] = TILEREF(0x120, 2);
     buffer[1] = TILEREF(0x121, 2);
     buffer[2] = 0;
@@ -792,6 +829,27 @@ void PutUnitMapUiStatus(u16 * buffer, struct Unit * unit)
     return;
 }
 
+#ifdef FE8_GAME_CERULEAN
+// Cerulean Crescent MMB2018 dyn[0] (0x08B8CCD5) caches BattleGenerateUiStats per hovered unit.
+static bool sCcMmbUiStatsReady = FALSE;
+
+// Cerulean Crescent MMB2018 number helper (0x08B8CC45): walk backwards from gNumberStr[7]
+// while != ' ', stepping x -= 7 so 3-digit values like HIT=100 display properly.
+static void CcMmbDrawNumber(int x, int y, int val)
+{
+    const char * p;
+    StoreNumberStringOrDashesToSmallBuffer(val);
+    p = gNumberStr + 7;
+    while (p >= gNumberStr && *p != ' ')
+    {
+        CallARM_PushToSecondaryOAM(
+            x, y, gObject_8x8, (*p - '0') + OAM2_CHR(0x2E0) + OAM2_PAL(8));
+        x -= 7;
+        p--;
+    }
+}
+#endif
+
 //! FE8U = 0x0808C45C
 void UnitMapUiUpdate(struct PlayerInterfaceProc * proc, struct Unit * unit)
 {
@@ -875,8 +933,89 @@ void UnitMapUiUpdate(struct PlayerInterfaceProc * proc, struct Unit * unit)
         CallARM_PushToSecondaryOAM(xDigits + 48, yDigits, gObject_8x8, proc->hpMaxLo + OAM2_CHR(0x2E0) + OAM2_PAL(8));
     }
 
+#ifdef FE8_GAME_CERULEAN
+    // Cerulean Crescent MMB2018 dyn[0] (0x08B8CCD5), dyn[2] (0x08B8CB14), dyn[3] (0x08B8CB74),
+    // dyn[4] (0x08B8CDA5), dyn[5] (0x08B8CD28):
+    // LV at (64, yBase+24), EX at (89, yBase+24), combat stats (ATK/AS/DEF/RES/HIT/CRT),
+    // and up to 5 item icons at (12+i*16, yBase+56).
+    if (proc->hideContents == false && unit != NULL)
+    {
+        int i;
+        int yBase = (sPlayerInterfaceConfigLut[proc->cursorQuadrant].yMinimug < 0) ? 0 : (20 - 9) * 8;
+        int xOff = (sPlayerInterfaceConfigLut[proc->cursorQuadrant].xMinimug < 0) ? 0 : (30 - 13) * 8;
+
+        if (!sCcMmbUiStatsReady)
+        {
+            BattleGenerateUiStats(unit, GetUnitEquippedWeaponSlot(unit));
+            sCcMmbUiStatsReady = TRUE;
+        }
+
+        // LV (right-aligned at x=64, y=24)
+        CcMmbDrawNumber(xOff + 64, yBase + 24, unit->level);
+
+        // EX (right-aligned at x=89, y=24)
+        CcMmbDrawNumber(xOff + 89, yBase + 24, (unit->exp == 0xFF) ? 0xFF : unit->exp);
+
+        // MMB2018 dyn[4] @ 0x08B8CDA5 (table 0x08B8CE1C):
+        CcMmbDrawNumber(xOff + 28, yBase + 40, gBattleActor.battleAttack);
+        CcMmbDrawNumber(xOff + 28, yBase + 48, gBattleActor.battleSpeed);
+        CcMmbDrawNumber(xOff + 56, yBase + 40, GetUnitDefense(unit));
+        CcMmbDrawNumber(xOff + 56, yBase + 48, GetUnitResistance(unit));
+        CcMmbDrawNumber(xOff + 90, yBase + 40, gBattleActor.battleHitRate);
+        CcMmbDrawNumber(xOff + 90, yBase + 48, gBattleActor.battleCritRate);
+
+        for (i = 0; i < UNIT_ITEM_COUNT && unit->items[i] != 0; i++)
+        {
+            CallARM_PushToSecondaryOAM(
+                xOff + 12 + i * 16,
+                yBase + 56,
+                gObject_16x16,
+                OAM2_CHR(0x300 + i * 2) + OAM2_PAL(4));
+        }
+    }
+#endif
+
     return;
 }
+
+#ifdef FE8_GAME_CERULEAN
+// Cerulean Crescent MMB2018 draw[5] @ 0x08B8CE50: load the 8 custom label tile pairs from 0x08B8CEA8.
+struct CcMmbTileLabel {
+    u32 gfxPtr;
+    u16 tileref;
+    u16 tmInfo;
+};
+
+static void CcMmbDrawLabels(void)
+{
+    const struct CcMmbTileLabel * entry =
+        (const struct CcMmbTileLabel *)PORT_ROM_ADDR(0x08B8CEA8u);
+    while (entry->gfxPtr != 0)
+    {
+        int chr = entry->tileref & 0x3FF;
+        int count = entry->tmInfo >> 12;
+        u16 * tm = (u16 *)((u8 *)gUiTmScratchA + (entry->tmInfo & 0xFFF));
+        int i;
+        RegisterDataMove(
+            (const void *)PORT_ROM_ADDR(entry->gfxPtr),
+            (void *)(VRAM + chr * TILE_SIZE_4BPP),
+            count * TILE_SIZE_4BPP);
+        for (i = 0; i < count; i++)
+            tm[i] = entry->tileref + i;
+        entry++;
+    }
+}
+
+static void CcMmbLoadItemIcons(struct Unit * unit)
+{
+    int i;
+    ApplyPalette((const void *)PORT_ROM_ADDR(0x085996F4u), 0x14);
+    for (i = 0; i < UNIT_ITEM_COUNT && unit->items[i] != 0; i++)
+    {
+        LoadIconObjectGraphics(GetItemIconId(unit->items[i]), 0x300 + i * 2);
+    }
+}
+#endif
 
 //! FE8U = 0x0808C5D0
 void DrawUnitMapUi(struct PlayerInterfaceProc * proc, struct Unit * unit)
@@ -885,13 +1024,21 @@ void DrawUnitMapUi(struct PlayerInterfaceProc * proc, struct Unit * unit)
     int pos;
     int faceId;
 
+#ifdef FE8_GAME_CERULEAN
+    CpuFastFill(0, gUiTmScratchA, 9 * CHR_SIZE * sizeof(u16));
+#else
     CpuFastFill(0, gUiTmScratchA, 6 * CHR_SIZE * sizeof(u16));
+#endif
 
     str = GetStringFromIndex(unit->pCharacterData->nameTextId);
     pos = GetStringTextCenteredPos(56, str);
 
     ClearText(proc->texts);
+#ifdef FE8_GAME_CERULEAN
+    Text_SetParams(proc->texts, pos, TEXT_COLOR_SYSTEM_WHITE);
+#else
     Text_SetParams(proc->texts, pos, TEXT_COLOR_SYSTEM_BLACK);
+#endif
     Text_DrawString(proc->texts, str);
     PutText(proc->texts, gUiTmScratchA + TILEMAP_INDEX(5, 1));
 
@@ -904,7 +1051,11 @@ void DrawUnitMapUi(struct PlayerInterfaceProc * proc, struct Unit * unit)
 
     PutFaceChibi(faceId, gUiTmScratchA + TILEMAP_INDEX(1, 1), 0xF0, 4, 0);
 
+#ifdef FE8_GAME_CERULEAN
+    proc->statusTm = gUiTmScratchA + TILEMAP_INDEX(5, 4);
+#else
     proc->statusTm = gUiTmScratchA + TILEMAP_INDEX(5, 3);
+#endif
     proc->unitClock = 0;
 
     if (sPlayerInterfaceConfigLut[proc->cursorQuadrant].xMinimug < 0)
@@ -918,18 +1069,35 @@ void DrawUnitMapUi(struct PlayerInterfaceProc * proc, struct Unit * unit)
 
     if (sPlayerInterfaceConfigLut[proc->cursorQuadrant].yMinimug < 0)
     {
+#ifdef FE8_GAME_CERULEAN
+        proc->yHp = 4;
+#else
         proc->yHp = 3;
+#endif
     }
     else
     {
+#ifdef FE8_GAME_CERULEAN
+        proc->yHp = 15;
+#else
         proc->yHp = 17;
+#endif
     }
 
+#ifdef FE8_GAME_CERULEAN
+    sCcMmbUiStatsReady = FALSE;
+    CcMmbDrawLabels();
+    CcMmbLoadItemIcons(unit);
+    UnitMapUiUpdate(proc, unit);
+    CallARM_FillTileRect(gUiTmScratchB, (const void *)PORT_ROM_ADDR(0x08B8C098u), TILEREF(0x0, 3));
+    ApplyUnitMapUiFramePal(UNIT_FACTION(unit), 3);
+#else
     UnitMapUiUpdate(proc, unit);
     DrawHpBar(gUiTmScratchA + TILEMAP_INDEX(5, 4), unit, TILEREF(0x140, 1));
 
     CallARM_FillTileRect(gUiTmScratchB, gTSA_MinimugBox, TILEREF(0x0, 3));
     ApplyUnitMapUiFramePal(UNIT_FACTION(unit), 3);
+#endif
 
     return;
 }
