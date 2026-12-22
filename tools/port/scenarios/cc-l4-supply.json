@@ -1,0 +1,124 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {
+    "source": "new",
+    "slot": 0
+  },
+  "start": {
+    "chapter_id": 11,
+    "difficulty": "normal",
+    "animations": false,
+    "cc_chapter_jump": true,
+    "skip_opening": true
+  },
+  "display": {
+    "widescreen": true,
+    "unit_panel": true,
+    "threat_indicators": true
+  },
+  "limits": {
+    "frames": 4000,
+    "step_frames": 2500,
+    "wall_seconds": 30
+  },
+  "steps": [
+    {
+      "id": "hover-ellerie",
+      "at": {"chapter_id": 11, "milestone": "map_ready"},
+      "op": "cc_hover",
+      "faction": "blue"
+    },
+    {
+      "id": "select-ellerie",
+      "at": {"chapter_id": 11, "milestone": "map_ready"},
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "wait-move",
+      "at": {"chapter_id": 11, "milestone": "map_ready"},
+      "op": "press",
+      "frames": 20
+    },
+    {
+      "id": "open-unit-menu",
+      "at": {"chapter_id": 11, "milestone": "map_ready"},
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "wait-menu",
+      "at": {"chapter_id": 11, "milestone": "map_ready"},
+      "op": "press",
+      "frames": 20
+    },
+    {
+      "id": "wrap-to-wait",
+      "at": {"chapter_id": 11, "milestone": "map_ready"},
+      "op": "press",
+      "keys": "U",
+      "frames": 3
+    },
+    {
+      "id": "wait-up-1",
+      "at": {"chapter_id": 11, "milestone": "map_ready"},
+      "op": "press",
+      "frames": 10
+    },
+    {
+      "id": "move-to-supply",
+      "at": {"chapter_id": 11, "milestone": "map_ready"},
+      "op": "press",
+      "keys": "U",
+      "frames": 3
+    },
+    {
+      "id": "wait-up-2",
+      "at": {"chapter_id": 11, "milestone": "map_ready"},
+      "op": "press",
+      "frames": 10
+    },
+    {
+      "id": "open-supply",
+      "at": {"chapter_id": 11, "milestone": "map_ready"},
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "render-supply",
+      "at": {"chapter_id": 11, "milestone": "map_ready"},
+      "op": "press",
+      "frames": 90
+    },
+    {
+      "id": "exit-supply",
+      "at": {"chapter_id": 11, "milestone": "map_ready"},
+      "op": "press",
+      "keys": "B",
+      "frames": 3
+    },
+    {
+      "id": "render-after-supply",
+      "at": {"chapter_id": 11, "milestone": "map_ready"},
+      "op": "press",
+      "frames": 45
+    },
+    {
+      "id": "stop",
+      "at": {"chapter_id": 11, "milestone": "map_ready"},
+      "op": "stop"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "reach-ch11",
+      "kind": "reach_chapter",
+      "chapter_id": 11,
+      "by_frame": 3000
+    }
+  ]
+}

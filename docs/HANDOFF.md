@@ -2,7 +2,7 @@
 
 Written by the facilitator agent so the next session can pick up cleanly.
 - **Authoritative designs:** `docs/DESIGN-CERULEAN-CRESCENT.md`, `docs/DESIGN-SDL2W-PORT.md`, `docs/CC-CHAPTER-AUDIT.md`
-- **Task queue:** `.omcl/queue.json` (73/79 done, 0 ready, 6 parked/blocked legacy tasks; run with OMCL at `C:/progs/omcl`)
+- **Task queue:** `.omcl/queue.json` (79/85 done, 0 pending, 6 parked/blocked legacy tasks; run with OMCL at `C:/progs/omcl`)
 
 ---
 
@@ -10,10 +10,10 @@ Written by the facilitator agent so the next session can pick up cleanly.
 
 | Worktree | Branch | HEAD | Purpose |
 | --- | --- | --- | --- |
-| `C:/progs/super-sacred-stones` | `cerulean-crescent` | `7a090ee` | Primary workspace: Fire Emblem: Cerulean Crescent v2.12 native port (Windows + PS Vita) |
-| `C:/progs/super-sacred-stones-main` | `main` | `5cfeb88` | OG Fire Emblem: The Sacred Stones (EU) port deployed to physical PS Vita (`FE8GMEU01`) |
+| `C:/progs/super-sacred-stones` | `cerulean-crescent` | *(updated below)* | Primary workspace: Fire Emblem: Cerulean Crescent v2.12 native port (Windows + PS Vita) |
+| `C:/progs/super-sacred-stones-main` | `main` | `d5dd038` | OG Fire Emblem: The Sacred Stones (EU) port deployed to physical PS Vita (`FE8GMEU01`) |
 
-All recent OG Sacred Stones / Vita bug & perf fixes on `main` have been cherry-picked into `cerulean-crescent`.
+All shared `#ifdef PLATFORM_PC` crash guards and recent OG Sacred Stones / Vita bug & perf fixes are synced across both `main` and `cerulean-crescent`.
 
 ---
 
@@ -51,35 +51,32 @@ All recent OG Sacred Stones / Vita bug & perf fixes on `main` have been cherry-p
 
 ## 3. Holistic Verification Plan for Cerulean Crescent (Current Phase)
 
-Approved by the owner; executing in this order:
+Approved by the owner; Layers 1–6 are now **DONE**:
 
-1. **[DONE — BUGS TRIAGED] Layer 1 — Full 79-Chapter Smoke Sweep (`0..78`):**
-   - Ran `FE8_NO_AUDIO=1 SDL_AUDIO_DRIVER=dummy python tools/port/cc_chapter_smoke.py 0..78` — **0 unhandled ASMCs** across all 79 chapters:
-     - **33 PASS (100% GPU):** `0–9, 13, 15–16, 18–20, 22–24, 27–28, 30, 32, 38, 40–42, 45, 51–52, 57, 60, 62`.
-     - **7 town/cutscene maps (100% GPU, no enemy or no player):** `12, 17, 34, 39, 61` (no enemy); `54, 55` (no player).
-     - **13 timed out / didn't finish:** `10, 59` (wall timeout, e.g. Ch10 tactician/choice prompt); `11, 14, 29, 31, 35, 48, 56, 64, 75, 76, 78` (long intros/prep/prompts).
-     - **7 `Event38_ChangeActiveUnit` (`0x3820`) jump-save artifact:** `25, 58, 65–68, 77` — `SET_ACTIVE 0x1` returns `EVC_ERROR` because `cc_chapter_jump` starts from a blank save with no recruited lord `0x1` (not a missing opcode).
-     - **19 native crashes (`18 SIGSEGV + 1 SIGFPE`):** `21, 26, 33, 36–37, 43 (SIGFPE), 44, 46–47, 49–50, 53, 63, 69–74`.
-       - **Ch21 (`Yalunzar`):** `SIGSEGV` in `TalkLoadFace -> StartFaceAuto -> StartFace -> CopyToPaletteBuffer` (portrait table/palette pointer bug — **real bug to fix**).
-       - **Ch26 (`Hunter's Hollow`):** `SIGSEGV` in `ProcFun_ResetCursorPosition` (likely NULL leader/party unit in prep screen — verify if jump-only or real bug).
-       - **Ch43:** `SIGFPE` (divide-by-zero) in `CamMove_OnLoop` (**real bug to fix** — GBA `Div` doesn't trap on 0, native does).
-   - **Next action for Layer 1:** Fix the `StartFace`/`CopyToPaletteBuffer` portrait bug (Ch21+), `CamMove_OnLoop` div-by-zero (Ch43), and check `ProcFun_ResetCursorPosition` (Ch26+); re-run sweep.
-2. **[DONE] Layer 6 — Compiler Warning Hygiene:**
-   - Ran `clang -Wall -Wextra` on `src/cc_skills.c`: **0 warnings**.
-   - Still to do: verify vanilla FE8 (`build-windows` / `build-vita-eu`) regression stays green after any new CC changes.
-3. **[AUDITED — GAP FOUND] Layer 2 — Mid/Late-Game SkillSystem & Custom Spell Audit:**
-   - **Skills:** Across all 79 chapters in `docs/CC-CHAPTER-AUDIT.md`, there are **73 unique personal/class skills** (61 personal, 17 class). **17 / 73** are implemented/referenced in `src/cc_skills.c`, leaving **56 unimplemented chapter-used skill IDs**:
-     `0x01, 0x06, 0x07, 0x1B, 0x1E, 0x23, 0x26, 0x28, 0x2A, 0x2B, 0x38, 0x40, 0x4E, 0x51, 0x57, 0x58, 0x5B, 0x5E, 0x71, 0x74, 0x81, 0x83, 0x8C, 0x8F, 0x91, 0x94, 0x97, 0x98, 0x9B, 0x9D, 0xA6, 0xAA, 0xAE, 0xAF, 0xB1, 0xBD, 0xBF, 0xC0, 0xC4, 0xC5, 0xC8, 0xC9, 0xCA, 0xCD, 0xCE, 0xD0, 0xD1, 0xDB, 0xDC, 0xDD, 0xE2, 0xEF, 0xF4, 0xF9, 0xFA, 0xFE`.
-   - **Next action for Layer 2:** Inspect those 56 skill IDs in the ROM's skill descriptions / `battle_stat_chain` (109 entries) / `battle_hit_proc_chain` (40 entries) / `unit_stat_chains`, group them into OMCL tasks (e.g. `CC6-02`..`CC6-0N`), and implement them. Also verify none of the 29 custom spell IDs (`0x48`–`0x6B`) use non-CSA callbacks (`!= 0x0895D7ED`).
-4. **[TODO] Layer 3 — Runtime Tests for Ported Menu Commands, Combat Arts & ASMCs:**
-   - Exercise `Lunge`, `Stun`, `Quick Rain`, `Capture`, `Leyline`, `Stairs`, `Promote`, `AoE`, item `0x0505`, staff heal/range/accuracy, and key CC5-03/CC5-04 ASMCs at runtime via harness scenarios.
-5. **[TODO] Layer 4 — Multi-Chapter Progression & Save/Suspend Round-Trip:**
-   - Clear chapter -> ending cutscene -> chapter transition -> battle prep -> save -> reload -> suspend -> resume -> level-up -> promotion (also verify save-slot copy for Mag side-records).
-6. **[TODO] Layer 5 — Expanded mGBA Parity Checks:**
-   - Extend `tools/port/cc_mgba_contact_sheet.py` and forecast/combat trace comparisons beyond Ch1 (physical vs magic combat, staff math, stat screen, battle prep, Ch2–Ch5).
-7. **[TODO] Layer 7 — Physical PS Vita Deployment & Soak Test (`FECCUS001`):**
-   - Verified separate Title ID (`FECCUS001` in `CMakeLists.txt`) and separate data dir (`PORT_CC_DATA_DIR` in `port/port_branding.h`) from OG Sacred Stones (`FE8GMEU01` / `ux0:data/super-sacred-stones`).
-   - Build `build-cc-vita/fe8.vpk`, deploy to `192.168.0.148`, verify 60 fps / 0 underruns / 32-bit ROM-pointer safety and real playtesting.
+1. **[DONE — `CC6-02` (`8dac5a2`)] Layer 1 — Full 79-Chapter Smoke Sweep (`0..78`):**
+   - **0 native crashes** across all 79 chapters (all 19 previously crashing chapters fixed).
+   - Fixed 8 root causes: `sMsgString` buffer overflow (`0x4000` CC buffers), portrait bounds/NULL palettes (`src/face.c`), `CamMove_OnLoop` div-by-zero (`src/bm.c`), missing leader cursor fallback (`src/bmcamadjust.c`), `GenerateBestMovementScript` stack smash (`src/bmidoten.c`), off-map moves (`src/muctrl.c`), full-faction NULL slot (`src/bmunit.c`, `src/eventscr.c`), and song ID `0xFFFF` (`src/soundwrapper.c`).
+   - Also synced all 9 shared `#ifdef PLATFORM_PC` crash guards (including `cp_utility.c` and `ending_details.c`) across both `main` (`ca4f351`, `d5dd038`) and `cerulean-crescent` (`f55c060`).
+2. **[DONE — `CC6-03` (`cc5b623`) & `CC6-04` (`f02bf96`)] Layer 2 — Mid/Late-Game SkillSystem & Custom Spell Audit:**
+   - All **73 / 73** chapter-used personal/class skills in `docs/CC-CHAPTER-AUDIT.md` ported and verified against `CeruleanCrescent.gba` (`src/cc_skills.c` compiles with 0 `-Wall -Wextra` warnings).
+   - Verified all 29 custom spell IDs (`0x48`–`0x6B`) use the ported CSA handler (`0x0895D7ED`, 0 non-CSA callbacks).
+3. **[DONE — `CC7-01` (`53fabaa`)] Layer 3 — Fast Spin-Up Primitives & Runtime Tests for Commands, Skills & ASMCs:**
+   - Added fast spin-up harness primitives (`skills`, extended `classId`/`itemId`, `status`/`statusDuration` in `edit_units`; `skip_opening` and `flags` in `start`; reusable `tools/port/cc_scenario.py` running in ~2s/scenario without playing from Ch0).
+   - 21 new Layer 3 scenarios (`cc-l3-*`, run via `python tools/port/cc_scenario.py --run-all-l3`) all PASS at 100.0% GPU frames with 0 unhandled ASMCs.
+   - Caught & fixed 2 real runtime bugs: ROM-backed `gPromoJidLut` for CC Promote, and `SetBattleAnimFacing` NULL opponent guard for Logmancy summon.
+4. **[DONE — `CC7-02` (`25dea93`) + Supply/Prep/Shop LZ77 Fix] Layer 4 — Chapter Progression, Save/Copy & Suspend/Resume:**
+   - Fixed `UnitAutolevelPenalty` split-Mag reset; verified `CheckBattleUnitLevelUp` zero-gain check, `CopyGameSave` (`0x7800` Mag side-records), and suspend/resume round-trip.
+   - Fixed the Supply/Prep/Shop `Decompress` segfault by adding the 4 overwritten CC LZ77 graphics (`Img_PrepPopupWindow`, `Img_PrepItemUseScreen`, `gUnknown_08A1B730`, `Img_ShopGoldBox`) to `CC_EXTRA_OVERRIDES` in `tools/port/gen_abs_symbols.py`.
+   - 8 Layer 4 scenarios (`cc-l4-*`, run via `python tools/port/cc_scenario.py --run-all-l4`) all PASS at 100.0% GPU frames.
+5. **[DONE — `CC7-03` (`4a37de3`)] Layer 5 — Expanded mGBA Parity Checks:**
+   - `tools/port/cc_mgba_parity.py` passes **38/38 parity checks** vs. mGBA across Stat Screen Page 0, physical/magic combat forecasts, staff heal/range/accuracy, Battle Prep, and Chapters 2–5 (`contact_sheet_parity.png` + `parity_report.json` under `build-cc-windows-harness/`).
+   - Caught and fixed 10 real CC-vs-mGBA discrepancies (deterministic enemy autolevels, difficulty bonus threshold `0x1B`, boss level-up path, promoted level bonuses `5`/`0`, per-chapter convoy Supply table, unit menu order/width, opaque map HUD windows, stat screen header glow, 64-bit chapter title card offset, Battle Prep header).
+6. **[DONE] Layer 6 — Compiler Warning Hygiene & Vanilla FE8 Regression:**
+   - `clang -Wall -Wextra` on `src/cc_skills.c`: **0 warnings**.
+   - OG Sacred Stones `main` (`d5dd038`) verified with full 2-route `--campaign` (~590k frames), `--starter` (6/6), and all 22 playable Tower/Lagdou/extra maps at 100.0% GPU frames with 0 crashes.
+7. **[TODO — DEFERRED BY OWNER] Layer 7 — Physical PS Vita Deployment & Soak Test (`FECCUS001`):**
+   - Separate Title ID (`FECCUS001` in `CMakeLists.txt`) and separate data dir (`PORT_CC_DATA_DIR` in `port/port_branding.h`) from OG Sacred Stones (`FE8GMEU01` / `ux0:data/super-sacred-stones`).
+   - `build-cc-vita/fe8.vpk` compiles cleanly; deploy to `192.168.0.148` and run real playtesting/60fps soak test when ready.
 
 ---
 
