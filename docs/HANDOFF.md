@@ -10,8 +10,8 @@ Written by the facilitator agent so the next session can pick up cleanly.
 
 | Worktree | Branch | HEAD | Purpose |
 | --- | --- | --- | --- |
-| `C:/progs/super-sacred-stones` | `cerulean-crescent` | `fb3491f` | Primary workspace: Fire Emblem: Cerulean Crescent v2.12 native port (Windows + PS Vita) |
-| `C:/progs/super-sacred-stones-main` | `main` | `51e8057` | OG Fire Emblem: The Sacred Stones (EU) port deployed to physical PS Vita (`FE8GMEU01`) |
+| `C:/progs/super-sacred-stones` | `cerulean-crescent` | `7a090ee` | Primary workspace: Fire Emblem: Cerulean Crescent v2.12 native port (Windows + PS Vita) |
+| `C:/progs/super-sacred-stones-main` | `main` | `5cfeb88` | OG Fire Emblem: The Sacred Stones (EU) port deployed to physical PS Vita (`FE8GMEU01`) |
 
 All recent OG Sacred Stones / Vita bug & perf fixes on `main` have been cherry-picked into `cerulean-crescent`.
 
@@ -42,7 +42,10 @@ All recent OG Sacred Stones / Vita bug & perf fixes on `main` have been cherry-p
   - Updated `Port_WidePanelMapDockable()` and `Port_WidePanelEligible()` in `port/game/unit_panel_assets.c` so `PrepMenu` and `gProcScr_SALLYCURSOR` (`View Map` / `Formation`) dock the right sidebar and push the map left.
 - **`51e8057` / `fb3491f` — Map-anim level-up crash on Vita (animations OFF):**
   - Diagnosed from Vita core dump (`psp2core-1797899095`, `FE8GMEU01` ASLR base `0x8104c000`, `FindSubmittedOam` dereferencing `mu->sprite_anim = 0xff700000`, which was `ManimLevelUpProc::y_scroll_offset = -144` in a recycled `gProcArray` slot).
-  - Guarded `FighterSpriteBounds()` in `port/game/screen2_game.c` with `mu->proc_script != ProcScr_Mu`. Deployed and launched on Vita (`FE8GMEU01`).
+  - Guarded `FighterSpriteBounds()` in `port/game/screen2_game.c` with `mu->proc_script != ProcScr_Mu`.
+- **`5cfeb88` / `7a090ee` — Enemy-phase monster death crash on Vita:**
+  - Diagnosed from Vita core dump (`psp2core-1797899460`): dead monster (`pCharacterData == NULL`, `items[0] = 0xAD` with `IA_LOCK_3`) hit `HandlePostActionTraps()` -> `GetUnitCurrentHp()` -> `GetUnitMaxHp()` -> `GetUnitEquippedWeapon()` -> `CanUnitUseWeapon()` -> `UNIT_CATTRIBUTES(unit)` reading `NULL + 0x28`.
+  - Guarded `UNIT_CATTRIBUTES` and `UNIT_NAME_ID` against NULL `pCharacterData`/`pClassData` under `#ifdef PLATFORM_PC` in `include/bmunit.h`. Deployed and launched on Vita (`FE8GMEU01`).
 
 ---
 
@@ -50,9 +53,17 @@ All recent OG Sacred Stones / Vita bug & perf fixes on `main` have been cherry-p
 
 Approved by the owner; executing in this order:
 
-1. **[IN PROGRESS] Layer 1 — Full 79-Chapter Smoke Sweep (`0..78`):**
-   - Command: `FE8_NO_AUDIO=1 SDL_AUDIO_DRIVER=dummy python tools/port/cc_chapter_smoke.py 0 1 ... 78`
-   - Catches missing map assets, broken intro cutscenes, soft-locks, or runtime ASMC failures across all 79 ROM map IDs (note: cutscene/no-enemy chapters may fail the enemy-hover check and should be triaged vs real failures).
+1. **[DONE — BUGS TRIAGED] Layer 1 — Full 79-Chapter Smoke Sweep (`0..78`):**
+   - Ran `FE8_NO_AUDIO=1 SDL_AUDIO_DRIVER=dummy python tools/port/cc_chapter_smoke.py 0..78` — **0 unhandled ASMCs** across all 79 chapters:
+     - **33 PASS (100% GPU):** `0–9, 13, 15–16, 18–20, 22–24, 27–28, 30, 32, 38, 40–42, 45, 51–52, 57, 60, 62`.
+     - **7 town/cutscene maps (100% GPU, no enemy or no player):** `12, 17, 34, 39, 61` (no enemy); `54, 55` (no player).
+     - **13 timed out / didn't finish:** `10, 59` (wall timeout, e.g. Ch10 tactician/choice prompt); `11, 14, 29, 31, 35, 48, 56, 64, 75, 76, 78` (long intros/prep/prompts).
+     - **7 `Event38_ChangeActiveUnit` (`0x3820`) jump-save artifact:** `25, 58, 65–68, 77` — `SET_ACTIVE 0x1` returns `EVC_ERROR` because `cc_chapter_jump` starts from a blank save with no recruited lord `0x1` (not a missing opcode).
+     - **19 native crashes (`18 SIGSEGV + 1 SIGFPE`):** `21, 26, 33, 36–37, 43 (SIGFPE), 44, 46–47, 49–50, 53, 63, 69–74`.
+       - **Ch21 (`Yalunzar`):** `SIGSEGV` in `TalkLoadFace -> StartFaceAuto -> StartFace -> CopyToPaletteBuffer` (portrait table/palette pointer bug — **real bug to fix**).
+       - **Ch26 (`Hunter's Hollow`):** `SIGSEGV` in `ProcFun_ResetCursorPosition` (likely NULL leader/party unit in prep screen — verify if jump-only or real bug).
+       - **Ch43:** `SIGFPE` (divide-by-zero) in `CamMove_OnLoop` (**real bug to fix** — GBA `Div` doesn't trap on 0, native does).
+   - **Next action for Layer 1:** Fix the `StartFace`/`CopyToPaletteBuffer` portrait bug (Ch21+), `CamMove_OnLoop` div-by-zero (Ch43), and check `ProcFun_ResetCursorPosition` (Ch26+); re-run sweep.
 2. **[DONE] Layer 6 — Compiler Warning Hygiene:**
    - Ran `clang -Wall -Wextra` on `src/cc_skills.c`: **0 warnings**.
    - Still to do: verify vanilla FE8 (`build-windows` / `build-vita-eu`) regression stays green after any new CC changes.
