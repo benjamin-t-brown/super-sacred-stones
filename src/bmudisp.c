@@ -19,6 +19,10 @@
 #include "constants/terrains.h"
 #include "constants/event-flags.h"
 #include "constants/video-global.h"
+#ifdef FE8_GAME_CERULEAN
+#include "bmitem.h"
+#include "eventinfo.h"
+#endif
 
 /**
 * Display standing map sprites and various tile/unit markers
@@ -356,6 +360,11 @@ FE8_GAME_SECTIONS
 #else
 #pragma clang section bss = "fe8_bss" data = "fe8_data"
 #endif
+
+static u32 CcRead32Rom(const u8 *p)
+{
+    return (u32)p[0] | ((u32)p[1] << 8) | ((u32)p[2] << 16) | ((u32)p[3] << 24);
+}
 
 static UnitIconWait CcGetSms(int id)
 {
@@ -944,6 +953,34 @@ void RefreshUnitSprites(void)
 
             smsHandle->config = GetInfo(0x66).size;
         }
+
+#ifdef FE8_GAME_CERULEAN
+        {
+            /* CC 0x08B2EDAC: two extra trap types drawn as map sprites.
+             * { trap type A, trap type B, sprite A, sprite B } */
+            const u8 *cfg = GBA_GET(const u8 *, 0x08B2EE1Cu);
+            int smsId = -1;
+            int palOff = 0;
+
+            if (trap->type == 0xd) {
+                /* handled above */
+            } else if (trap->type == cfg[0]) {
+                smsId = cfg[2];
+                palOff = -0x3F80;
+            } else if (trap->type == cfg[1] && !CheckFlag(((const u8 *)trap)[7])) {
+                smsId = cfg[3];
+                palOff = -0x2F80;
+            }
+
+            if (smsId >= 0) {
+                smsHandle = AddUnitSprite(trap->yPos * 16);
+                smsHandle->yDisplay = trap->yPos * 16;
+                smsHandle->xDisplay = trap->xPos * 16;
+                smsHandle->oam2Base = UseUnitSprite(smsId) + palOff;
+                smsHandle->config = GetInfo(smsId).size;
+            }
+        }
+#endif
     }
 
     if (gSMSSyncFlag != 0)
@@ -1045,18 +1082,10 @@ void PutUnitSpritesOam(void)
 #endif
 }
 
-void PutChapterMarkedTileIconOam(void)
+static void PutMarkedTileIconAt(int xTile, int yTile, int shouldDisplay)
 {
     int x;
     int y;
-    int xTile;
-    int yTile;
-    int shouldDisplay;
-
-    xTile = GetROMChapterStruct(gPlaySt.chapterIndex)->destPosX;
-    yTile = GetROMChapterStruct(gPlaySt.chapterIndex)->destPosY;
-
-    shouldDisplay = (GetGameClock() & 0x1f) < 0x14 ? 1 : 0;
 
     if (xTile == 0xFF)
         return;
@@ -1081,6 +1110,181 @@ void PutChapterMarkedTileIconOam(void)
 
     CallARM_PushToSecondaryOAM(OAM1_X(0x200+x + 4), OAM0_Y(0x100+y + 7), gObject_8x8, 0xC51);
 }
+
+#ifdef FE8_GAME_CERULEAN
+static s8 CcRedClassExists(int classId)
+{
+    int i;
+
+    for (i = FACTION_RED + 1; i <= FACTION_RED + 50; i++) {
+        struct Unit *unit = GetUnit(i);
+        if (UNIT_IS_VALID(unit) && unit->pClassData && unit->pClassData->number == classId)
+            return 1;
+    }
+    return 0;
+}
+#endif
+
+void PutChapterMarkedTileIconOam(void)
+{
+    int shouldDisplay = (GetGameClock() & 0x1f) < 0x14 ? 1 : 0;
+
+#ifdef FE8_GAME_CERULEAN
+    /* CC 0x08B8B06C: extra marked tiles per chapter.
+     * { chapter, x, y, required red class, u16 required flag, pad } */
+    const u8 *row;
+
+    for (row = GBA_GET(const u8 *, 0x09C0FA2Cu); row[0] != 0xFF; row += 8) {
+        int flag = row[4] | (row[5] << 8);
+
+        if (row[0] != (u8)gPlaySt.chapterIndex)
+            continue;
+        if (flag != 0 && !CheckFlag(flag))
+            continue;
+        if (row[3] != 0 && !CcRedClassExists(row[3]))
+            continue;
+
+        PutMarkedTileIconAt(row[1], row[2], shouldDisplay);
+    }
+#endif
+
+    PutMarkedTileIconAt(
+        GetROMChapterStruct(gPlaySt.chapterIndex)->destPosX,
+        GetROMChapterStruct(gPlaySt.chapterIndex)->destPosY,
+        shouldDisplay);
+}
+
+#ifdef FE8_GAME_CERULEAN
+/* CC 0x08B2DBB4: HP bars under damaged units, plus warning icons over units
+ * while the active unit is being moved. */
+#define CC_ICON_EFFECTIVE 1
+#define CC_ICON_HIGH_CRIT 2
+#define CC_ICON_TALK      4
+
+static u8 sCcWarnMode; /* 0: idle, 1: computing, 2: cached */
+static u8 sCcWarnLast;
+static u8 sCcWarnFlags[0x100];
+
+static const u16 *CcMapIconObject(u32 tableSlot)
+{
+    return GBA_GET(const u16 *, *GBA_GET(const u32 *, tableSlot));
+}
+
+static int CcComputeWarnFlags(struct Unit *unit, struct Unit *active)
+{
+    int flags = 0;
+    int index = (u8)unit->index;
+
+    if (!gPlaySt.config.unk41_5 && (index & FACTION_RED)) {
+        if (IsUnitEffectiveAgainst(unit, active)) {
+            flags |= CC_ICON_EFFECTIVE;
+        } else {
+            int i;
+            for (i = 0; i < UNIT_ITEM_COUNT && unit->items[i] != 0; i++) {
+                if (!CanUnitUseWeapon(unit, unit->items[i]))
+                    continue;
+                if (IsItemEffectiveAgainst(unit->items[i], active)) {
+                    flags |= CC_ICON_EFFECTIVE;
+                    break;
+                }
+                if (GetItemCrit(unit->items[i]) > 0x18) {
+                    flags |= CC_ICON_HIGH_CRIT;
+                    break;
+                }
+            }
+        }
+    }
+
+    if (CheckForCharacterEvents(active->pCharacterData->number, unit->pCharacterData->number))
+        flags |= CC_ICON_TALK;
+
+    return flags;
+}
+
+static void CcPutUnitHpBarAndIcons(struct Unit *unit)
+{
+    int x;
+    int y;
+    int onScreen = 0;
+    int flags;
+    int index = (u8)unit->index;
+    struct Unit *active = gActiveUnit;
+
+    if (gPlaySt.config.unk41_6)
+        return;
+
+    x = unit->xPos * 16 - gBmSt.camera.x;
+    y = unit->yPos * 16 - gBmSt.camera.y;
+
+    if (!UNIT_OAM_OFF_X(x) && y >= -16 && y <= DISPLAY_HEIGHT) {
+        onScreen = 1;
+
+        if (unit->curHP < unit->maxHP && unit->maxHP > 0) {
+            int step = (unit->maxHP - unit->curHP) * 11 / unit->maxHP;
+
+            CallARM_PushToSecondaryOAM(OAM1_X(0x200+x + 1), OAM0_Y(0x100+y - 5),
+                CcMapIconObject(0x08B2DB84u + 4 * step), 0);
+        }
+    }
+
+    if (!active || !UNIT_IS_VALID(active) || (active->index & 0xC0) || !(active->state & US_HIDDEN)) {
+        sCcWarnMode = 0;
+        sCcWarnLast = 0;
+        return;
+    }
+
+    if (sCcWarnMode != 2) {
+        if (index <= sCcWarnLast) {
+            sCcWarnMode = 2;
+        } else {
+            sCcWarnLast = index;
+            sCcWarnMode = 1;
+            sCcWarnFlags[index] = CcComputeWarnFlags(unit, active);
+            return;
+        }
+    }
+
+    flags = sCcWarnFlags[index];
+
+    if (!onScreen)
+        return;
+
+    /* Three 8-byte sprite objects: effective, high crit, talk. */
+    if (flags & CC_ICON_EFFECTIVE)
+        CallARM_PushToSecondaryOAM(OAM1_X(0x200+x + 12), OAM0_Y(0x100+y - 18),
+            GBA_GET(const u16 *, 0x08B2DDA4u), 0);
+    if (flags & CC_ICON_HIGH_CRIT)
+        CallARM_PushToSecondaryOAM(OAM1_X(0x200+x + 12), OAM0_Y(0x100+y - 18),
+            GBA_GET(const u16 *, 0x08B2DDACu), 0);
+    if (flags & CC_ICON_TALK)
+        CallARM_PushToSecondaryOAM(OAM1_X(0x200+x + 12), OAM0_Y(0x100+y - 18),
+            GBA_GET(const u16 *, 0x08B2DDB4u), 0);
+}
+
+/* CC 0x080F9A40 / 0x080F9AC0: custom map icons sharing the "protect" slot.
+ * { charId, classId, u16 flag, chapter, tile, pad, pad }; 0 / 0xFF = any. */
+static const u8 *CcFindUnitMapIcon(struct Unit *unit)
+{
+    const u8 *row;
+
+    for (row = GBA_GET(const u8 *, 0x09EB8E18u);
+         CcRead32Rom(row) != 0xFFFFFFFFu || CcRead32Rom(row + 4) != 0xFFFFFFFFu;
+         row += 8) {
+        int flag = row[2] | (row[3] << 8);
+
+        if (row[0] != 0 && row[0] != unit->pCharacterData->number)
+            continue;
+        if (row[1] != 0 && row[1] != unit->pClassData->number)
+            continue;
+        if (flag != 0 && !CheckFlag(flag))
+            continue;
+        if (row[4] != 0xFF && row[4] != (u8)gPlaySt.chapterIndex)
+            continue;
+        return row;
+    }
+    return NULL;
+}
+#endif
 
 void PutUnitSpriteIconsOam(void)
 {
@@ -1131,6 +1335,10 @@ void PutUnitSpriteIconsOam(void)
 
         if (GetUnitSpriteHideFlag(unit) != 0)
             continue;
+
+#ifdef FE8_GAME_CERULEAN
+        CcPutUnitHpBarAndIcons(unit);
+#endif
 
         switch (unit->statusIndex) {
         case UNIT_STATUS_POISON:
@@ -1238,6 +1446,32 @@ void PutUnitSpriteIconsOam(void)
 
             CallARM_PushToSecondaryOAM(OAM1_X(0x200+x + 9), OAM0_Y(0x100+y + 7), gObject_8x8, 0x810);
         }
+#ifdef FE8_GAME_CERULEAN
+        else
+        {
+            const u8 *icon = NULL;
+            int tile = 0x11;
+
+            if (protectCharacterId != unit->pCharacterData->number) {
+                icon = CcFindUnitMapIcon(unit);
+                if (!icon)
+                    continue;
+                if (icon[5] != 0xFF)
+                    tile = icon[5];
+            }
+
+            x = unit->xPos * 16 - gBmSt.camera.x;
+            y = unit->yPos * 16 - gBmSt.camera.y;
+
+            if (UNIT_OAM_OFF_X(x))
+                continue;
+
+            if (y < -16 || y > DISPLAY_HEIGHT)
+                continue;
+
+            CallARM_PushToSecondaryOAM(OAM1_X(0x200+x + 9), OAM0_Y(0x100+y + 7), gObject_8x8, 0x800 | tile);
+        }
+#else
         else if (protectCharacterId == unit->pCharacterData->number)
         {
             x = unit->xPos * 16 - gBmSt.camera.x;
@@ -1251,6 +1485,7 @@ void PutUnitSpriteIconsOam(void)
 
             CallARM_PushToSecondaryOAM(OAM1_X(0x200+x + 9), OAM0_Y(0x100+y + 7), gObject_8x8, 0x811);
         }
+#endif
     }
 }
 

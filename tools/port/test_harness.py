@@ -560,6 +560,16 @@ def check_capture(assertion, trace, directory):
         return f"cannot read capture {name!r}: {error}"
     if len(pixels) != length:
         return f"expected {length} RGB bytes for {name!r}, got {len(pixels)}"
+    expected_hash = assertion.get("frame_sha256")
+    if expected_hash:
+        # NAME.frame.ppm is the game frame itself, independent of the window size.
+        try:
+            parts = (directory / f"{name}.frame.ppm").read_bytes().split(b"\n", 3)
+        except OSError as error:
+            return f"cannot read game frame {name!r}: {error}"
+        digest = hashlib.sha256(parts[-1]).hexdigest()
+        if digest != expected_hash.lower():
+            return f"expected frame RGB SHA-256 {expected_hash}, got {digest}"
     return None
 
 

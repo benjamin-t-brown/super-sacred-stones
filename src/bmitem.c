@@ -715,8 +715,8 @@ char* GetItemDisplayRankString(int item) {
 
 int GetDisplayRankStringFromExp(int wexp) {
     u8 rankTextIdLookup[] = {
-        // TODO: TEXT ID CONSTANTS
-        MSG_ID(0x014), MSG_ID(0x01D), MSG_ID(0x01C), MSG_ID(0x01B), MSG_ID(0x01A), MSG_ID(0x019), MSG_ID(0x018)
+        TEXT_SPECIAL_DASH, TEXT_SPECIAL_E, TEXT_SPECIAL_D, TEXT_SPECIAL_C,
+        TEXT_SPECIAL_B, TEXT_SPECIAL_A, TEXT_SPECIAL_S
     };
 
     return rankTextIdLookup[GetWeaponLevelFromExp(wexp)];

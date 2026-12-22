@@ -96,6 +96,11 @@ unsigned char Port_WidePanelMapDockable(void)
         !Proc_Find(ProcScr_WorldMapMain) && !Proc_Find(ProcScr_GameOverScreen);
 }
 
+unsigned char Port_StatScreenActive(void)
+{
+    return Proc_Find(gProcScr_StatScreen) != NULL;
+}
+
 unsigned char Port_WideChapterIntroActive(void)
 {
     return Proc_Find(gProcScr_ChapterIntro) != NULL ||

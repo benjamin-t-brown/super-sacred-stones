@@ -116,10 +116,10 @@ Keep save-state version, region order, section sizes and serialized structs inta
 
 ```ini
 [video]
-widescreen_unit_panel = false
+widescreen_unit_panel = true
 ```
 
-Add `bool widescreenUnitPanel` to `PortConfig` in `port/include/port_config.h`, default false. Read and write the key using the existing boolean convention in `port/src/config.c`. In `port/src/menu.cpp`, add the **Widescreen unit panel** checkbox directly below **Widescreen** on the Video page, with help text “Shows unit details on battle maps at 16:9 or wider.” Keep the checkbox editable at every width so a preference can be set before resizing. Use the existing config apply/save path in `host_sdl.c` to pass the option to the compositor on the game thread, including initial configuration. Apply on the following rendered frame. The composed frame continues through the normal presentation path and includes the panel in main-window captures.
+Add `bool widescreenUnitPanel` to `PortConfig` in `port/include/port_config.h`, default true (desktop also defaults **Widescreen** to 16:9). Read and write the key using the existing boolean convention in `port/src/config.c`. In `port/src/menu.cpp`, add the **Widescreen unit panel** checkbox directly below **Widescreen** on the Video page, with help text “Shows unit details on battle maps at 16:9 or wider.” Keep the checkbox editable at every width so a preference can be set before resizing. Use the existing config apply/save path in `host_sdl.c` to pass the option to the compositor on the game thread, including initial configuration. Apply on the following rendered frame. The composed frame continues through the normal presentation path and includes the panel in main-window captures.
 
 The `second_screen` setting is independent. The desktop window and Android lower display can still show Map, Unit or Army. A standalone Unit view and the sidebar can display the same forecast simultaneously. The sidebar uses no touch regions, hotkeys or mouse targets. The standalone screen still owns its tab, cursor and button handling. When disabled, the 240 px native path, current widescreen geometry, OAM rules and fallback rendering follow the existing code path.
 

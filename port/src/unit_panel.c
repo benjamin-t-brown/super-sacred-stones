@@ -332,8 +332,6 @@ static void Inventory(const struct Panel* p, const struct PortS2Detail* d)
             Tiny(p, x + 2, y + 1, "-", kWhite);
         if (!item->maxUses)
             memcpy(uses, "--", 3);
-        else if (p->full)
-            snprintf(uses, sizeof(uses), "%u/%u", item->uses, item->maxUses);
         else
             snprintf(uses, sizeof(uses), "%u", item->uses);
 

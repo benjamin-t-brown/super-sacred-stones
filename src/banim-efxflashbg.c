@@ -21,7 +21,8 @@ void NewEfxFlashBgWhite(struct Anim * anim, int duartion)
     proc->anim = anim;
     proc->timer = 0;
     proc->terminator = duartion;
-    CpuFastFill16(-1, gEfxPal, PLTT_SIZE);
+    CpuFastCopy(gPaletteBuffer, gEfxPal, PLTT_SIZE);
+    EfxPalWhiteInOut(gEfxPal, 0x0, 0x20, 0x04);
 }
 
 void NewEfxFlashBgRed(struct Anim * anim, int duartion)

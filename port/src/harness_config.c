@@ -394,7 +394,7 @@ static void Assertions(Scenario *config, const Json *array)
     static const char *const fields[] = {
         "id kind chapter_id visit by_frame turn","id kind frames","id kind at select exists equals",
         "id kind chapter_id text msg_ids by_frame","id kind name width height sha256","id kind route by_frame",
-        "id kind name","id kind section key value initial",
+        "id kind name frame_sha256","id kind section key value initial",
 #ifdef FE8_GAME_CERULEAN
         "id kind chapter_id actor target weapon initial_hp final_hp by_frame",
         "id kind chapter_id actor target weapon attacker defender by_frame",
@@ -472,6 +472,7 @@ static void Assertions(Scenario *config, const Json *array)
         case 6:
             if (!SafeName(String(v, "name", true)))
                 Invalid("name", JsonGet(v, "name"), "expected safe capture basename");
+            String(v, "frame_sha256", false);
             break;
         case 7:
             String(v, "section", true);

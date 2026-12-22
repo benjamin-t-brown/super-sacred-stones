@@ -8,8 +8,8 @@
 //   integer_scaling = true
 //   sync_to_display = false      ; lock the game to 60/120 Hz screens
 //   frame_blend = false          ; mix frames on 90/144 Hz screens
-//   widescreen = auto            ; off | auto | 16:10 | 16:9 | 2:1
-//   widescreen_unit_panel = false
+//   widescreen = 16:9            ; off | auto | 16:10 | 16:9 | 2:1 (Vita: auto)
+//   widescreen_unit_panel = true
 //   engage_indicators = true
 //   map_battle_stats = true      ; HP/Hit/Mt/Crt during map-only battles
 //   [audio]
@@ -190,13 +190,14 @@ void PortConfig_Defaults(PortConfig* cfg)
     cfg->fastForwardSpeed = 3;
     cfg->fastForwardToggle = false;
     cfg->filter = PORT_FILTER_NONE;
-    cfg->widescreen = PORT_WIDE_AUTO;
 #ifdef FE8_VITA
     // The Vita's 960x544 screen always has room beside the 3:2 picture.
-    cfg->widescreenUnitPanel = true;
+    cfg->widescreen = PORT_WIDE_AUTO;
 #else
-    cfg->widescreenUnitPanel = false;
+    // 16:9 by default so a fresh install shows the bevels and widescreen panel.
+    cfg->widescreen = PORT_WIDE_16_9;
 #endif
+    cfg->widescreenUnitPanel = true;
     cfg->engageIndicators = true;
     cfg->mapBattleStats = true;
     cfg->syncToDisplay = false;

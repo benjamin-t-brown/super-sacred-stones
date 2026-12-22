@@ -3053,14 +3053,59 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
     // the Vita's renderer.)
     const bool mergeBg2 = !corrupt && CanBatchBg2Scroll(renderer, plan);
     const GpuBand whole = mergeBg2 ? GpuBand{0, GPU_LINES, plan.band[0].regs} : GpuBand{};
-    for (int i = mergeBg2 ? -1 : 0; i < plan.bandCount && ok; i++) {
+    const GpuBand* bandList = plan.band;
+    const uint32_t* backdropList = plan.backdrop;
+    int bandListCount = plan.bandCount;
+#ifdef FE8_VITA
+    GpuBand splitBands[3];
+    uint32_t splitBackdrops[3];
+    // When a single full-screen band has semi-transparent OBJ sprites (e.g.
+    // Trade/Shop SysBrownBox name plates at rows 0..19) with first==0, isolate
+    // the semi-transparent rows into their own sub-band so the rest of the
+    // screen stays on the hardware GPU path instead of CPU DrawBandExact.
+    if (!mergeBg2 && !corrupt && plan.bandCount == 1 && plan.band[0].first == 0 && plan.band[0].count == GPU_LINES) {
+        const uint16_t d0 = Io16(plan.band[0], 0);
+        const uint16_t b0 = Io16(plan.band[0], 0x50);
+        if ((d0 & 0x1000) && !(d0 & 0x80) && (b0 & 0x3F) == 0 && (b0 & 0x3F00) != 0) {
+            int sy0 = GPU_LINES, sy1 = 0;
+            for (int k = 0; k < 128; k++) {
+                const Obj& o = sObj[k];
+                if (!o.present || !o.semi || o.x + o.w <= 0 || o.x >= kScreenWidth)
+                    continue;
+                const int y0 = std::max(0, o.y);
+                const int y1 = std::min((int)GPU_LINES, o.y + o.h);
+                if (y0 < y1) {
+                    sy0 = std::min(sy0, y0);
+                    sy1 = std::max(sy1, y1);
+                }
+            }
+            if (sy0 < sy1 && (sy1 - sy0) < GPU_LINES / 2) {
+                int n = 0;
+                if (sy0 > 0) {
+                    splitBands[n] = GpuBand{0, sy0, plan.band[0].regs};
+                    splitBackdrops[n++] = plan.backdrop[0];
+                }
+                splitBands[n] = GpuBand{sy0, sy1 - sy0, plan.band[0].regs};
+                splitBackdrops[n++] = plan.backdrop[0];
+                if (sy1 < GPU_LINES) {
+                    splitBands[n] = GpuBand{sy1, GPU_LINES - sy1, plan.band[0].regs};
+                    splitBackdrops[n++] = plan.backdrop[0];
+                }
+                bandList = splitBands;
+                backdropList = splitBackdrops;
+                bandListCount = n;
+            }
+        }
+    }
+#endif
+    for (int i = mergeBg2 ? -1 : 0; i < bandListCount && ok; i++) {
         const bool mergeScroll = i < 0;
-        const GpuBand& band = mergeScroll ? whole : plan.band[i];
+        const GpuBand& band = mergeScroll ? whole : bandList[i];
         const SDL_Rect clip = { origin, band.first, kScreenWidth, band.count };
         ok = SDL_RenderSetClipRect(renderer, &clip) == 0;  // Vita phase: per-band clip rectangle
 
         // Backdrop colour first; layers and sprites go over it in later tasks.
-        uint32_t c = plan.backdrop[mergeScroll ? 0 : i];
+        uint32_t c = backdropList[mergeScroll ? 0 : i];
         if (corrupt)
             c ^= 0x00FF00FFu;  // test hook: visibly wrong output
         const SDL_Rect fill = { origin, band.first, kScreenWidth, band.count };
@@ -3231,6 +3276,8 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
                 for (int x = 0; !complex && x < nvis; x++)
                     for (int y = x + 1; !complex && y < nvis; y++) {
                         const Obj &p = sObj[vis[x]], &q = sObj[vis[y]];
+                        if (!fx.objFirst && !p.semi && !q.semi)
+                            continue;
                         if (p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h)
                             complex = true;
                     }

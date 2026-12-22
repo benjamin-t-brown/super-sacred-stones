@@ -397,7 +397,7 @@ or the end of the run. Host and runner measure deadlines from run frame zero.
 | `unit` | `at` as for steps, `select`, optional `exists` (default true), and optional `equals` with unit edit fields to compare. Check after due operations at the checkpoint complete, using the normalized stat/rank/item representation above. Items compare in slot order. Ambiguous matches fail even with `exists:false`. |
 | `popup` | `chapter_id`, `by_frame`, required `text` and optional `msg_ids` (ordered resolved IDs). Match an exact normalized rendered line in the configured language. |
 | `ppm` | `name,width,height`, optional `sha256`. Verify the capture record, P6 header, dimensions and complete RGB payload. Compare a hash of the RGB payload when provided. |
-| `capture` | `name`. Verify a `ppm` trace record exists for the named capture and its P6 file has a valid header and complete RGB payload at its recorded dimensions (for `dump_screen` captures whose size depends on the host). |
+| `capture` | `name`, optional `frame_sha256` (hash of the `NAME.frame.ppm` game-frame RGB payload). Verify a `ppm` trace record exists for the named capture and its P6 file has a valid header and complete RGB payload at its recorded dimensions (for `dump_screen` captures whose size depends on the host). |
 | `settings` | `section,key,value`, optional `initial`. Verify the post-run `settings.ini` snapshot has `[section] key = value`; when `initial` is present, also verify the controlled starting `settings.initial.ini` snapshot had that initial value. |
 | `campaign_end` | `route,by_frame`. Require the ending milestones and all expected chapter entries. |
 

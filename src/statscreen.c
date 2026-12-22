@@ -1773,6 +1773,7 @@ void StatScreen_OnIdle(struct Proc* proc)
 
         Proc_Break(proc);
 
+        m4aSongNumStop(SONG_SE_SYS_WINDOW_SELECT1);
         PlaySoundEffect(SONG_SE_SYS_WINDOW_CANSEL1);
     }
 
