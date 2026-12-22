@@ -1061,6 +1061,11 @@ _Bool Harness_GameEdit(const HarnessEdit *edits, size_t count)
             struct Unit *b = &projected[j];
             if (i == j || !UNIT_IS_VALID(b) || (b->state & (US_DEAD | US_RESCUED)))
                 continue;
+#ifdef FE8_GAME_CERULEAN
+            /* Summon Self: Cerulean chapters load Loquat (145) as two halves. */
+            if (UNIT_CHAR_ID(a) == 145 && UNIT_CHAR_ID(b) == 145)
+                continue;
+#endif
             if (i < 0x40 && j < 0x40 && UNIT_CHAR_ID(a) == UNIT_CHAR_ID(b)) {
                 Harness_Fail(3, "duplicate living blue PID %d", UNIT_CHAR_ID(a));
                 return false;

@@ -285,6 +285,17 @@ void LoadTrapData(const struct TrapData * data)
             AddGasTrap(data->xPos, data->yPos, data->subtype, data->turn_counter, data->turn);
             break;
 
+#ifdef FE8_GAME_CERULEAN
+        case TRAP_MAPCHANGE2: {
+            /* 0x08B2EE20 (jump table entry 0x08037878): Leyline trap. */
+            struct Trap * trap = AddTrap(data->xPos, data->yPos, data->type, 0);
+            trap->extra = data->subtype;
+            trap->data[0] = data->turn_counter;
+            trap->data[1] = data->turn;
+            break;
+        }
+#endif
+
         case TRAP_8:
             AddTrap8(data->xPos, data->yPos);
             break;

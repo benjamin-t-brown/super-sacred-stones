@@ -1247,14 +1247,11 @@ bool CcApplyPostAction(struct Unit *unit)
     return granted;
 }
 
+/* 0x08B4F3AC: besides CA_DANCE classes, only skill 0x2E grants Dance. The
+ * command then refreshes one adjacent ally, as in vanilla. */
 bool CcUnitCanRefreshBySkill(struct Unit *unit)
 {
-    /* Once per turn: hidden again after Blade Dance refreshed the dancer. */
-    if (CcState(unit)->extraTurn == CC_TURN_STAMP)
-        return false;
-
-    return CcSkillTester(unit, CC_SKILL_BLADE_DANCE) ||
-           CcSkillTester(unit, CC_SKILL_BANGER_ADVICE);
+    return CcSkillTester(unit, CC_SKILL_DANCE);
 }
 
 /* 0xAF Banger Advice: the refreshed ally gains +2 Str/Mag/Def this turn. */
@@ -1813,6 +1810,9 @@ void CcOnTurnStart(int faction)
     /* A restarted chapter or an earlier save must not keep later state. */
     if (CC_TURN_STAMP < sCcB2LastStamp)
         CcResetBatch2State();
+    /* A half remembered in an earlier chapter must not respawn in this one. */
+    else if ((CC_TURN_STAMP >> 8) != (sCcB2LastStamp >> 8))
+        CpuFill16(0, sCcHalves, sizeof(sCcHalves));
     sCcB2LastStamp = CC_TURN_STAMP;
 
     for (id = faction + 1; id < faction + 0x40; id++) {
@@ -2081,15 +2081,16 @@ bool CcCanShoveUnit(struct Unit *shover, struct Unit *target)
     if (target->state & (US_DEAD | US_RESCUED | US_HIDDEN | US_BIT16))
         return false;
 
+    /* 0x08B4EA14: the only unit test is 0x08B4DA80, the immovable AI flag
+     * (also read by Lunge). There is no Con limit and any faction qualifies. */
+    if (target->ai_config & 0x2000)
+        return false;
+
     dx = target->xPos - shover->xPos;
     dy = target->yPos - shover->yPos;
 
     /* Must be orthogonally adjacent. */
     if ((dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy) != 1)
-        return false;
-
-    /* Standard SkillSystem Shove weight/con rule: target Con <= shover Con + 2. */
-    if (UNIT_CON(shover) + 2 < UNIT_CON(target))
         return false;
 
     destX = target->xPos + dx;
@@ -2153,7 +2154,8 @@ u8 CcShoveCommandUsability(const struct MenuItemDef *def, int number)
     if (!gActiveUnit)
         return MENU_NOTSHOWN;
 
-    if (gActiveUnit->state & (US_HAS_MOVED | US_IN_BALLISTA | US_CANTOING))
+    /* 0x08B4DFE8 tests only the moved state. */
+    if (gActiveUnit->state & US_HAS_MOVED)
         return MENU_NOTSHOWN;
 
     CcMakeTargetListForShove(gActiveUnit);

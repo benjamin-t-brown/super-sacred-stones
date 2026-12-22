@@ -1,0 +1,1952 @@
+{
+ "version": 1,
+ "mode": "scenario",
+ "save": {
+  "source": "new",
+  "slot": 0
+ },
+ "start": {
+  "chapter_id": 1,
+  "difficulty": "normal",
+  "animations": false,
+  "cc_chapter_jump": true,
+  "skip_opening": true
+ },
+ "limits": {
+  "frames": 30000,
+  "step_frames": 20000,
+  "wall_seconds": 120
+ },
+ "steps": [
+  {
+   "id": "s0",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "edit_units",
+   "units": [
+    {
+     "op": "add",
+     "charId": 145,
+     "classId": 170,
+     "faction": "blue",
+     "x": 16,
+     "y": 1,
+     "level": 20,
+     "stats": {
+      "hp": 30,
+      "maxHp": 30
+     }
+    },
+    {
+     "op": "add",
+     "charId": 145,
+     "classId": 170,
+     "faction": "blue",
+     "x": 14,
+     "y": 1,
+     "level": 20,
+     "stats": {
+      "hp": 30,
+      "maxHp": 30
+     }
+    }
+   ]
+  },
+  {
+   "id": "s1",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 20
+  },
+  {
+   "id": "s2",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "L",
+   "frames": 3
+  },
+  {
+   "id": "s3",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 8
+  },
+  {
+   "id": "s4",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "L",
+   "frames": 3
+  },
+  {
+   "id": "s5",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 8
+  },
+  {
+   "id": "s6",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "L",
+   "frames": 3
+  },
+  {
+   "id": "s7",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 8
+  },
+  {
+   "id": "s8",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s9",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "s10",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "U",
+   "frames": 3
+  },
+  {
+   "id": "s11",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 10
+  },
+  {
+   "id": "s12",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s13",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "s14",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "s15",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "s16",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "s17",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "s18",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "s19",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "s20",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "s21",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "s22",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "s23",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "s24",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "s25",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "s26",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "s27",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "s28",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "s29",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "s30",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "s31",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "s32",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "s33",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "s34",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "s35",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "s36",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "s37",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "s38",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "s39",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "s40",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "s41",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "s42",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "s43",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "s44",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "s45",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "s46",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "s47",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "s48",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "s49",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "s50",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "s51",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "s52",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "s53",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "s54",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "s55",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "s56",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "s57",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "s58",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "s59",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "s60",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "s61",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "s62",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "s63",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "s64",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "dump_screen",
+   "name": "t2"
+  },
+  {
+   "id": "kill",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "edit_units",
+   "units": [
+    {
+     "op": "edit",
+     "select": {
+      "charId": 145,
+      "faction": "blue",
+      "x": 14,
+      "y": 1
+     },
+     "status": 1,
+     "statusDuration": 5,
+     "stats": {
+      "hp": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "r0",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 20
+  },
+  {
+   "id": "r1",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "L",
+   "frames": 3
+  },
+  {
+   "id": "r2",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 8
+  },
+  {
+   "id": "r3",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "L",
+   "frames": 3
+  },
+  {
+   "id": "r4",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 8
+  },
+  {
+   "id": "r5",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "L",
+   "frames": 3
+  },
+  {
+   "id": "r6",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 8
+  },
+  {
+   "id": "r7",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "r8",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "r9",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "U",
+   "frames": 3
+  },
+  {
+   "id": "r10",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 10
+  },
+  {
+   "id": "r11",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "r12",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "r13",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r14",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r15",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r16",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r17",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r18",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r19",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r20",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r21",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r22",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r23",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r24",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r25",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r26",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r27",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r28",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r29",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r30",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r31",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r32",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r33",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r34",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r35",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r36",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r37",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r38",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r39",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r40",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r41",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r42",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r43",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r44",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r45",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r46",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r47",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r48",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r49",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r50",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r51",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r52",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r53",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r54",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r55",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r56",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r57",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r58",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r59",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r60",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r61",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r62",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r63",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "dump_screen",
+   "name": "t3"
+  },
+  {
+   "id": "r64",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "L",
+   "frames": 3
+  },
+  {
+   "id": "r65",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 8
+  },
+  {
+   "id": "r66",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "L",
+   "frames": 3
+  },
+  {
+   "id": "r67",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 8
+  },
+  {
+   "id": "r68",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "L",
+   "frames": 3
+  },
+  {
+   "id": "r69",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 8
+  },
+  {
+   "id": "r70",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "r71",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "r72",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "U",
+   "frames": 3
+  },
+  {
+   "id": "r73",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 10
+  },
+  {
+   "id": "r74",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "r75",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "r76",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r77",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r78",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r79",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r80",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r81",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r82",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r83",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r84",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r85",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r86",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r87",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r88",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r89",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r90",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r91",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r92",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r93",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r94",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r95",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r96",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r97",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r98",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r99",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r100",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r101",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r102",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r103",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r104",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r105",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r106",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r107",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r108",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r109",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r110",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r111",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r112",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r113",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r114",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r115",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r116",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r117",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r118",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r119",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r120",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r121",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r122",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r123",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r124",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "B",
+   "frames": 3
+  },
+  {
+   "id": "r125",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 90
+  },
+  {
+   "id": "r126",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "dump_screen",
+   "name": "t4"
+  },
+  {
+   "id": "stop",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "op": "stop"
+  }
+ ],
+ "assertions": [
+  {
+   "id": "reach-map",
+   "kind": "reach_chapter",
+   "chapter_id": 1,
+   "by_frame": 3000
+  },
+  {
+   "id": "survivor",
+   "kind": "unit",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "select": {
+    "charId": 145,
+    "faction": "blue",
+    "x": 16,
+    "y": 1
+   },
+   "exists": true,
+   "equals": {
+    "stats": {
+     "maxHp": 30
+    }
+   }
+  },
+  {
+   "id": "revived",
+   "kind": "unit",
+   "at": {
+    "chapter_id": 1,
+    "milestone": "map_ready"
+   },
+   "select": {
+    "charId": 145,
+    "faction": "blue",
+    "x": 16,
+    "y": 2
+   },
+   "exists": true,
+   "equals": {
+    "status": 0,
+    "stats": {
+     "hp": 30,
+     "maxHp": 30
+    }
+   }
+  }
+ ]
+}

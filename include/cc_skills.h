@@ -37,6 +37,7 @@
 #define CC_SKILL_DEVOUR            0x2F /* On kill: +5 Def/Res (1 turn) and +1 Mov (cap +10) */
 #define CC_SKILL_GALEFORCE         0x30 /* Second action upon defeating any enemy */
 #define CC_SKILL_RENEWAL           0x31 /* Restore 30% max HP at start of turn */
+#define CC_SKILL_DANCE             0x2E /* Grants the Dance command */
 #define CC_SKILL_LUNGE             0x53 /* Swap places with opponent after combat */
 #define CC_SKILL_WILL_TO_LIVE      0x54 /* Adjacent enemies have attack speed reduced to 0 */
 #define CC_SKILL_QUICK_RAIN        0x6C /* Guarantee doubling but set hit to 70 */
