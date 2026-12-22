@@ -892,6 +892,13 @@ s8 BattleGetFollowUpOrder(struct BattleUnit** outAttacker, struct BattleUnit** o
     if (gBattleTarget.battleSpeed > 250)
         return FALSE;
 
+#ifdef FE8_GAME_CERULEAN
+    /* 0x08B5BAE8: Wary Fighter on either side prevents any follow-up. */
+    if (CcSkillTester(&gBattleTarget.unit, CC_SKILL_WARY_FIGHTER) ||
+        CcSkillTester(&gBattleActor.unit, CC_SKILL_WARY_FIGHTER))
+        return FALSE;
+#endif
+
     if (ABS(gBattleActor.battleSpeed - gBattleTarget.battleSpeed) < BATTLE_FOLLOWUP_SPEED_THRESHOLD)
         return FALSE;
 
@@ -927,6 +934,22 @@ s8 BattleGenerateRoundHits(struct BattleUnit* attacker, struct BattleUnit* defen
 
         if (BattleGenerateHit(attacker, defender))
             return TRUE;
+
+#ifdef FE8_GAME_CERULEAN
+        /* 0x08B51B80: Astra follows a connecting strike with four more. The
+         * iterator has advanced past the strike just generated. */
+        if (!((gBattleHitIterator - 1)->attributes & BATTLE_HIT_ATTR_MISS) &&
+            CcSkillTester(&attacker->unit, CC_SKILL_ASTRA)) {
+            int extra;
+
+            for (extra = 0; extra < 4; ++extra) {
+                gBattleHitIterator->attributes |= attrs;
+
+                if (BattleGenerateHit(attacker, defender))
+                    return TRUE;
+            }
+        }
+#endif
     }
 
     return FALSE;
@@ -1964,7 +1987,11 @@ int GetBattleUnitExpGain(struct BattleUnit* actor, struct BattleUnit* target) {
         return 0;
 
     if (!actor->nonZeroDamage)
+#ifdef FE8_GAME_CERULEAN
+        return CcApplyParagon(&actor->unit, 1);
+#else
         return 1;
+#endif
 
     result = GetUnitRoundExp(&actor->unit, &target->unit);
     result += GetUnitKillExpBonus(&actor->unit, &target->unit);
@@ -1976,6 +2003,10 @@ int GetBattleUnitExpGain(struct BattleUnit* actor, struct BattleUnit* target) {
         result = 1;
 
     ModifyUnitSpecialExp(&actor->unit, &target->unit, &result);
+
+#ifdef FE8_GAME_CERULEAN
+    result = CcApplyParagon(&actor->unit, result);
+#endif
 
     return result;
 }
@@ -2006,7 +2037,11 @@ int GetBattleUnitStaffExp(struct BattleUnit* bu) {
         return 0;
 
     if (gBattleHitArray->attributes & BATTLE_HIT_ATTR_MISS)
+#ifdef FE8_GAME_CERULEAN
+        return CcApplyParagon(&bu->unit, 1);
+#else
         return 1;
+#endif
 
     result = 10 + GetItemCostPerUse(bu->weapon) / 20;
 
@@ -2015,6 +2050,10 @@ int GetBattleUnitStaffExp(struct BattleUnit* bu) {
 
     if (result > 100)
         result = 100;
+
+#ifdef FE8_GAME_CERULEAN
+    result = CcApplyParagon(&bu->unit, result);
+#endif
 
     return result;
 }

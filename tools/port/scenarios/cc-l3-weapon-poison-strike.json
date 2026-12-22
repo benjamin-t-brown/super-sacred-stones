@@ -1,0 +1,248 @@
+{
+ "version": 1,
+ "mode": "scenario",
+ "save": {
+  "source": "new",
+  "slot": 0
+ },
+ "start": {
+  "chapter_id": 57,
+  "difficulty": "normal",
+  "animations": false,
+  "cc_chapter_jump": true,
+  "skip_opening": true
+ },
+ "limits": {
+  "frames": 12000,
+  "step_frames": 6000,
+  "wall_seconds": 60
+ },
+ "steps": [
+  {
+   "id": "s0",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "edit_units",
+   "units": [
+    {
+     "op": "edit",
+     "select": {
+      "unitId": 5
+     },
+     "x": 2,
+     "y": 5,
+     "ranks": {
+      "sword": 251,
+      "lance": 251,
+      "axe": 251,
+      "bow": 251,
+      "staff": 251,
+      "anima": 251,
+      "light": 251,
+      "dark": 251
+     },
+     "items": [
+      {
+       "itemId": 153
+      }
+     ],
+     "stats": {
+      "hp": 40,
+      "maxHp": 40,
+      "pow": 1,
+      "skl": 20,
+      "spd": 10,
+      "def": 5,
+      "res": 5,
+      "lck": 10
+     }
+    },
+    {
+     "op": "edit",
+     "select": {
+      "unitId": 131
+     },
+     "x": 2,
+     "y": 6,
+     "items": [],
+     "stats": {
+      "hp": 60,
+      "maxHp": 60,
+      "pow": 10,
+      "spd": 8,
+      "def": 20,
+      "res": 20,
+      "lck": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "s1",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 20
+  },
+  {
+   "id": "s2",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s3",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "s4",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s5",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "s6",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s7",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "s8",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s9",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 30
+  },
+  {
+   "id": "s10",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s11",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 30
+  },
+  {
+   "id": "s12",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s13",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 400
+  },
+  {
+   "id": "s14",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "dump_screen",
+   "name": "end"
+  },
+  {
+   "id": "s15",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "stop"
+  }
+ ],
+ "assertions": [
+  {
+   "id": "reach-map",
+   "kind": "reach_chapter",
+   "chapter_id": 57,
+   "by_frame": 3000
+  },
+  {
+   "id": "target",
+   "kind": "unit",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "select": {
+    "unitId": 131
+   },
+   "exists": true,
+   "equals": {
+    "stats": {
+     "hp": 40
+    }
+   }
+  }
+ ]
+}

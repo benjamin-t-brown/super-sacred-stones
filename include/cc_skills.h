@@ -114,6 +114,22 @@
 #define CC_SKILL_BILEBITE           0xFA
 /* Rally skills 0x44..0x4C (bit order in the ROM list at 0x08B5B290). */
 #define CC_SKILL_ANY               0xFF
+/* Skills granted by weapons (ItemData byte 0x23). */
+#define CC_SKILL_WARY_FIGHTER       0x04
+#define CC_SKILL_FRENZY             0x09
+#define CC_SKILL_ASTRA              0x11
+#define CC_SKILL_PARAGON            0x41
+#define CC_SKILL_SAVAGE_BLOW        0x59
+#define CC_SKILL_QUICK_DRAW         0x6E
+#define CC_SKILL_ROCK_ON            0x72
+#define CC_SKILL_SLOW_BURN          0x86
+#define CC_SKILL_DAZZLE             0x8D
+#define CC_SKILL_TRIANGLE_ADEPT     0x8E
+#define CC_SKILL_POISON_STRIKE      0xB8
+#define CC_SKILL_PERFECTIONIST      0xBE
+#define CC_SKILL_CHARGE             0xC7
+#define CC_SKILL_BLINDFIRE          0xF1
+#define CC_ITEM_SANCTUARY           0xF8
 
 struct BattleUnit;
 struct MenuItemDef;
@@ -151,6 +167,7 @@ const s8 *CcGetAcrobatMovCost(const s8 *cost);
 /* Healing staff users with Versatile also heal themselves. */
 void CcApplyStaffSelfHeal(int amount);
 void CcApplyLeadByExample(struct Unit *actor, const struct Unit *target);
+int CcApplyParagon(struct Unit *unit, int exp);
 int CcGetBattleMagic(struct Unit *unit);
 int CcGetUnitMagicBase(struct Unit *unit);
 int CcGetUnitMagicMax(struct Unit *unit);

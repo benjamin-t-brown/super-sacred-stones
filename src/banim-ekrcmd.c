@@ -221,7 +221,7 @@ bool EkrCheckAttackRound(u16 round)
     int i;
     s16 cur;
 
-    for (i = round; i < 0x14; i = i + 2) {
+    for (i = round; i < ANIM_ROUND_DATA_COUNT; i = i + 2) {
         cur = gAnimRoundData[i];
         
         if (cur == ANIM_ROUND_HIT_CLOSE)

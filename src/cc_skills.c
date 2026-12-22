@@ -104,7 +104,8 @@ EWRAM_DATA u8 gCcCombatArt = CC_ART_NONE;
 
 EWRAM_DATA static u8 sCcLearnedSkills[CC_BWL_MAX_CHAR_ID][4] = {0};
 
-int CcGetUnitSkills(struct Unit *unit, u8 *outSkills, int maxSkills)
+/* 0x08B408F8: the unit's own skill list (personal, class, learned). */
+static int CcListOwnSkills(struct Unit *unit, u8 *outSkills, int maxSkills)
 {
     int count = 0;
     u8 skill;
@@ -140,6 +141,74 @@ int CcGetUnitSkills(struct Unit *unit, u8 *outSkills, int maxSkills)
     return count;
 }
 
+/* ItemData byte 0x23 of the equipped weapon. Only GetUnitEquippedWeapon
+ * counts; other inventory items grant nothing here (0x09E5D0D4). */
+static u8 CcGetWeaponSkill(struct Unit *unit)
+{
+    int item;
+
+    if (!unit->pCharacterData || !unit->pClassData)
+        return CC_SKILL_NONE;
+
+    item = GetItemIndex(GetUnitEquippedWeapon(unit));
+    return item ? ((const u8 *)GetItemData(item))[0x23] : CC_SKILL_NONE;
+}
+
+int CcGetUnitSkills(struct Unit *unit, u8 *outSkills, int maxSkills)
+{
+    int count;
+    int i;
+    u8 skill;
+
+    if (!unit || !outSkills || maxSkills <= 0)
+        return 0;
+
+    count = CcListOwnSkills(unit, outSkills, maxSkills);
+    skill = CcGetWeaponSkill(unit);
+    for (i = 0; i < count; i++) {
+        if (outSkills[i] == skill)
+            skill = CC_SKILL_NONE;
+    }
+    if (skill != CC_SKILL_NONE && count < maxSkills)
+        outSkills[count++] = skill;
+    if (count < maxSkills)
+        outSkills[count] = CC_SKILL_NONE;
+
+    return count;
+}
+
+/* 0x08B409E8: in a battle, a foe with skill 0x3F switches off the skills in the
+ * ROM list at 0x08B40A88. */
+static bool CcSkillIsNegated(const struct Unit *unit, u8 skillId)
+{
+    int config = gBattleStats.config & 0xFF;
+    struct Unit *foe;
+    const u8 *list;
+    u8 skills[8];
+    int count, i;
+
+    if (config != BATTLE_CONFIG_REAL && config != BATTLE_CONFIG_SIMULATE)
+        return false;
+    if (unit->index == gBattleActor.unit.index)
+        foe = &gBattleTarget.unit;
+    else if (unit->index == gBattleTarget.unit.index)
+        foe = &gBattleActor.unit;
+    else
+        return false;
+
+    count = CcListOwnSkills(foe, skills, (int)(sizeof(skills) - 1));
+    for (i = 0; i < count && skills[i] != 0x3F; i++)
+        ;
+    if (i == count)
+        return false;
+
+    for (list = GBA_GET(const u8 *, 0x08B40A88); *list && *list != 0xFF; list++) {
+        if (*list == skillId)
+            return true;
+    }
+    return false;
+}
+
 bool CcSkillTester(struct Unit *unit, u8 skillId)
 {
     u8 skills[8];
@@ -155,13 +224,16 @@ bool CcSkillTester(struct Unit *unit, u8 skillId)
     if (skillId == CC_SKILL_ANY)
         return true;
 
-    count = CcGetUnitSkills(unit, skills, (int)(sizeof(skills) - 1));
+    if (CcSkillIsNegated(unit, skillId))
+        return false;
+
+    count = CcListOwnSkills(unit, skills, (int)(sizeof(skills) - 1));
     for (i = 0; i < count; i++) {
         if (skills[i] == skillId)
             return true;
     }
 
-    return false;
+    return CcGetWeaponSkill(unit) == skillId;
 }
 
 void CcSetLearnedSkills(struct Unit *unit, const int *skills, int count)
@@ -178,14 +250,9 @@ void CcSetLearnedSkills(struct Unit *unit, const int *skills, int count)
         sCcLearnedSkills[charId][i] = i < count ? (u8)skills[i] : CC_SKILL_NONE;
 }
 
-/* ItemData's final ROM byte grants a skill while the item is equipped. */
 static bool CcHasBattleSkill(struct BattleUnit *unit, u8 skill)
 {
-    int item = GetItemIndex(unit->weaponBefore);
-    const u8 *itemData = (const u8 *)GetItemData(item);
-
-    return CcSkillTester(&unit->unit, skill) ||
-           (item && itemData[0x23] == skill);
+    return CcSkillTester(&unit->unit, skill);
 }
 
 /* Split magic tables: per-character {base, ?} and per-class {base, ?, cap, ?}. */
@@ -485,6 +552,16 @@ static void CcApplyBattlePassives(struct BattleUnit *unit, struct BattleUnit *op
     if (CcHasBattleSkill(unit, CC_SKILL_CRIT_BOOST))
         unit->battleCritRate += 30;
 
+    /* 0x08B502F4: Breakers, picked by the foe's weapon type. */
+    if (opponent->unit.pClassData && opponent->weaponType < 8) {
+        const u8 *breakers = GBA_GET(const u8 *, 0x08B50338);
+
+        if (CcHasBattleSkill(unit, breakers[opponent->weaponType])) {
+            unit->battleHitRate += 66;
+            unit->battleAvoidRate += 66;
+        }
+    }
+
     /* 0x08B501B8: initiation skills. */
     if (initiating && opponent->unit.pClassData) {
         if (CcHasBattleSkill(unit, CC_SKILL_DECAPITATE))
@@ -493,12 +570,36 @@ static void CcApplyBattlePassives(struct BattleUnit *unit, struct BattleUnit *op
             unit->battleHitRate += 10;
     }
 
+    /* 0x08B50E08: Slow Burn, +2 attack per turn elapsed (at most +20). */
+    if (CcHasBattleSkill(unit, CC_SKILL_SLOW_BURN)) {
+        u32 turns = (u32)gPlaySt.chapterTurnNumber - 1;
+
+        unit->battleAttack += 2 * (turns > 10 ? 10 : (int)turns);
+    }
+
     /* 0x08B50AB0: three times the Mag of a foe with magic weapon ranks. */
     if (fighting && opponent->unit.pClassData && CcHasBattleSkill(unit, CC_SKILL_SPELLSTEAL)) {
         const u8 *ranks = (const u8 *)opponent->unit.pClassData->baseRanks;
 
         if (ranks[ITYPE_STAFF] || ranks[ITYPE_ANIMA] || ranks[ITYPE_LIGHT] || ranks[ITYPE_DARK])
             unit->battleAttack += 3 * opponent->unit._u3A;
+    }
+
+    /* 0x08B509F8: a defender carrying Sanctuary (item 0xF8, anywhere in the
+     * inventory) at full HP, or with skill 0xC3, halves both sides. */
+    if (duel && unit == &gBattleTarget) {
+        bool sanctuary = false;
+
+        if (unit->unit.curHP == unit->unit.maxHP) {
+            for (int i = 0; i < UNIT_ITEM_COUNT; i++) {
+                if (GetItemIndex(unit->unit.items[i]) == CC_ITEM_SANCTUARY)
+                    sanctuary = true;
+            }
+        }
+        if (sanctuary || CcHasBattleSkill(unit, 0xC3)) {
+            unit->battleDefense = (u16)unit->battleDefense >> 1;
+            opponent->battleAttack = (u16)opponent->battleAttack >> 1;
+        }
     }
 
     if (duel) {
@@ -528,6 +629,13 @@ static void CcApplyBattlePassives(struct BattleUnit *unit, struct BattleUnit *op
     if (CcHasBattleSkill(unit, CC_SKILL_BODY_SLAM))
         unit->battleAttack += (u8)unit->unit.curHP >> 2;
 
+    /* 0x08B50BF4: Perfectionist at full HP. */
+    if (duel && unit->unit.curHP == unit->unit.maxHP &&
+        CcHasBattleSkill(unit, CC_SKILL_PERFECTIONIST)) {
+        unit->battleDefense = 0;
+        opponent->battleAttack = 1;
+    }
+
     /* 0x08B50C6C */
     if (duel && CcHasBattleSkill(unit, CC_SKILL_OVERWHELM) &&
         (u8)unit->unit.curHP > (u8)opponent->unit.curHP)
@@ -554,6 +662,28 @@ static void CcApplyBattlePassives(struct BattleUnit *unit, struct BattleUnit *op
     /* 0x08B50BAC: initiating without having moved. */
     if (initiating && gActionData.moveCount == 0 && CcHasBattleSkill(unit, CC_SKILL_AMPLIFY))
         unit->battleCritRate += 150;
+
+    /* 0x08B50340: Charge, hit per tile moved. */
+    if (initiating && CcHasBattleSkill(unit, CC_SKILL_CHARGE))
+        unit->battleHitRate += 8 * gActionData.moveCount;
+
+    /* 0x08B507A8: Frenzy, attack per missing HP. */
+    if (CcHasBattleSkill(unit, CC_SKILL_FRENZY))
+        unit->battleAttack += unit->unit.maxHP - unit->unit.curHP;
+
+    /* 0x08B50560: Blindfire against a foe on the listed terrain. */
+    if (opponent->unit.pClassData && CcHasBattleSkill(unit, CC_SKILL_BLINDFIRE)) {
+        const u8 *terrains = GBA_GET(const u8 *, 0x08B50620);
+        u8 terrain = gBmMapTerrain[opponent->unit.yPos][opponent->unit.xPos];
+
+        for (; *terrains; ++terrains) {
+            if (*terrains == terrain) {
+                unit->battleAttack = 0;
+                unit->battleDefense = 10;
+                break;
+            }
+        }
+    }
 
     if (duel) {
         /* 0x08B51180 */
@@ -978,7 +1108,10 @@ bool CcApplyPostAction(struct Unit *unit)
          (action == UNIT_ACTION_STAFF && (CcSkillTester(unit, CC_SKILL_POWERSTAFF) ||
               (unit->pCharacterData && (unit->pCharacterData->number == 0x20 ||
                                         unit->pCharacterData->number == 0x26)))) ||
-         (CcIsFullAction(action) && CcSkillTester(unit, CC_SKILL_FAST_TALKER)))) {
+         (CcIsFullAction(action) && CcSkillTester(unit, CC_SKILL_FAST_TALKER)) ||
+         /* 0x08B4FF0C: Rock On after attacking (Lunge included); the ROM
+          * shares one once-per-turn flag with the skills above. */
+         (action == UNIT_ACTION_COMBAT && CcSkillTester(unit, CC_SKILL_ROCK_ON)))) {
         state->extraTurn = CC_TURN_STAMP;
         granted = true;
     }
@@ -1243,6 +1376,12 @@ void CcApplyBattleStatModifiers(struct BattleUnit *unit, struct BattleUnit *oppo
         unit->battleAvoidRate += 20;
     }
 
+    /* 0x08B501B8 (entry 6): Quick Draw sets AS to 99 when initiating. Applied
+     * before the skills that zero AS. */
+    if (unit == &gBattleActor && opponent->unit.pClassData &&
+        CcHasBattleSkill(unit, CC_SKILL_QUICK_DRAW))
+        unit->battleSpeed = 99;
+
     if (duel) {
         /* 0x08B39E78: positive leadership advantage, three Hit/Avo per star. */
         int stars = CcCountLeadership(faction) - CcCountLeadership(UNIT_FACTION(&opponent->unit));
@@ -1324,11 +1463,11 @@ void CcApplyWeaponTriangleSkills(struct BattleUnit *attacker, struct BattleUnit 
 {
     bool atkDecay, defDecay;
 
-    if (!attacker || !defender || gBattleStats.range != 1)
+    if (!attacker || !defender)
         return;
 
-    atkDecay = CcHasBattleSkill(attacker, CC_SKILL_DECAY);
-    defDecay = CcHasBattleSkill(defender, CC_SKILL_DECAY);
+    atkDecay = gBattleStats.range == 1 && CcHasBattleSkill(attacker, CC_SKILL_DECAY);
+    defDecay = gBattleStats.range == 1 && CcHasBattleSkill(defender, CC_SKILL_DECAY);
 
     if (atkDecay && !defDecay) {
         attacker->wTriangleHitBonus = 15;
@@ -1341,16 +1480,28 @@ void CcApplyWeaponTriangleSkills(struct BattleUnit *attacker, struct BattleUnit 
         attacker->wTriangleHitBonus = -15;
         attacker->wTriangleDmgBonus = -1;
     }
+
+    /* 0x08B5C840: Triangle Adept on either side doubles the triangle. */
+    if (CcHasBattleSkill(attacker, CC_SKILL_TRIANGLE_ADEPT) ||
+        CcHasBattleSkill(defender, CC_SKILL_TRIANGLE_ADEPT)) {
+        attacker->wTriangleHitBonus *= 2;
+        attacker->wTriangleDmgBonus *= 2;
+        defender->wTriangleHitBonus *= 2;
+        defender->wTriangleDmgBonus *= 2;
+    }
 }
 
-/* 0x9C Dimensions Ahead: opponent cannot counterattack. */
+/* 0x08B5B948: Dazzle or Dimensions Ahead, opponent cannot counterattack. */
 void CcApplyCanCounterSkills(struct BattleUnit *attacker, struct BattleUnit *defender)
 {
     if (!attacker || !defender)
         return;
 
-    if (CcHasBattleSkill(attacker, CC_SKILL_DIMENSIONS_AHEAD))
+    if (CcHasBattleSkill(attacker, CC_SKILL_DAZZLE) ||
+        CcHasBattleSkill(attacker, CC_SKILL_DIMENSIONS_AHEAD)) {
+        defender->weapon = 0; /* as for uncounterable weapons */
         defender->canCounter = FALSE;
+    }
 }
 
 /* 0x25 Miracle: survive a lethal attack with 1 HP if HP was > 1 before the hit. */
@@ -1508,6 +1659,31 @@ void CcOnTurnStart(int faction)
 
 /* Post-combat skill effects: Lead by Example (0x87), Devour (0x2F),
  * Galeforce (0x30), Lunge (0x53), and Breath of Life (0x8B). */
+/* A third of current HP, never lethal. */
+static void CcChipThird(struct Unit *unit)
+{
+    int hp = unit->curHP - unit->curHP / 3;
+
+    unit->curHP = (s8)(hp > 0 ? hp : 1);
+}
+
+/* 0x08B4FAC8: Savage Blow chips the foe's side within 3 tiles of the foe
+ * (the foe itself excluded). */
+static void CcSavageBlow(const struct Unit *target)
+{
+    for (int id = 1; id < 0xC0; id++) {
+        struct Unit *other = GetUnit(id);
+
+        if (!UNIT_IS_VALID(other) || id == (u8)target->index || other->curHP <= 0 ||
+            (other->state & (US_DEAD | US_NOT_DEPLOYED | US_RESCUED | US_BIT16)) ||
+            UNIT_FACTION(other) != UNIT_FACTION(target) ||
+            RECT_DISTANCE(target->xPos, target->yPos, other->xPos, other->yPos) > 3)
+            continue;
+
+        CcChipThird(other);
+    }
+}
+
 void CcApplyPostCombatSkills(struct Unit *actor, struct Unit *target)
 {
     bool killed;
@@ -1544,6 +1720,15 @@ void CcApplyPostCombatSkills(struct Unit *actor, struct Unit *target)
 
     /* 0x87 Lead by Example */
     CcApplyLeadByExample(actor, target);
+
+    if (gActionData.unitActionType == UNIT_ACTION_COMBAT && actor->curHP > 0) {
+        if (CcSkillTester(actor, CC_SKILL_SAVAGE_BLOW))
+            CcSavageBlow(target);
+
+        /* 0x08B4F900: Poison Strike takes a third of the foe's current HP. */
+        if (target->curHP > 0 && CcSkillTester(actor, CC_SKILL_POISON_STRIKE))
+            CcChipThird(target);
+    }
 
     /* 0x2F Devour: on a kill, +5 Def/Res for 1 turn and +1 Mov (cap +10) for the chapter. */
     if (killed && CcSkillTester(actor, CC_SKILL_DEVOUR)) {
@@ -1619,6 +1804,14 @@ void CcApplyPostCombatSkills(struct Unit *actor, struct Unit *target)
     }
 
     CcResetAttackState();
+}
+
+/* 0x08B4AEC4: Paragon adds 5 to an experience gain (capped at 100). */
+int CcApplyParagon(struct Unit *unit, int exp)
+{
+    if (exp > 0 && CcSkillTester(unit, CC_SKILL_PARAGON))
+        exp = exp > 95 ? 100 : exp + 5;
+    return exp;
 }
 
 void CcApplyLeadByExample(struct Unit *actor, const struct Unit *target)

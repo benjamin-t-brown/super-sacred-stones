@@ -114,7 +114,7 @@ void EfxHpBar_DeclineToDeath(struct ProcEfxHpBar * proc)
                 int i;
 
                 gEkrGaugeHp[side] -= back;
-                for (i = gEfxHpLutOff[side] * 2 + side; i < 22; i += 2)
+                for (i = gEfxHpLutOff[side] * 2 + side; i < ANIM_ROUND_DATA_COUNT + 2; i += 2)
                 {
                     if (gEfxHpLut[i] != 0xFFFF)
                         gEfxHpLut[i] = gEfxHpLut[i] > back ? gEfxHpLut[i] - back : 0;

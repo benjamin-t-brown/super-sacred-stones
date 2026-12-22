@@ -287,6 +287,11 @@ enum anim_round_type {
     ANIM_ROUND_DEVIL = 0x8000,    
 };
 
+#ifdef FE8_GAME_CERULEAN
+#define ANIM_ROUND_DATA_COUNT 68 /* two per hit, see BATTLE_HIT_MAX */
+#else
+#define ANIM_ROUND_DATA_COUNT 20
+#endif
 extern u16 gAnimRoundData[];
 s16 GetBattleAnimRoundType(int index);
 s16 GetBattleAnimRoundTypeFlags(int);

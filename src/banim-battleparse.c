@@ -364,10 +364,10 @@ void ParseBattleHitToBanimCmd(void)
 
     hit = gBattleHitArray;
 
-    for (i = 0; i < 20; i++)
+    for (i = 0; i < ANIM_ROUND_DATA_COUNT; i++)
         gAnimRoundData[i] = 0xFFFF;
 
-    for (i = 0; i < 20; i++)
+    for (i = 0; i < ANIM_ROUND_DATA_COUNT; i++)
         gEfxHpLut[2 + i] = 0xFFFF;
 
     gpEkrTriangleUnits[0] = gpEkrTriangleUnits[1] = NULL;
