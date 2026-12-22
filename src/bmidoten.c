@@ -230,6 +230,16 @@ void GenerateBestMovementScript(int x, int y, u8 output[])
 
         // write next direction
 
+#ifdef PLATFORM_PC
+        // An unreachable destination never walks back to the origin. Give up
+        // before the script overruns the output and the reversal buffer.
+        if (output - outputStart >= MOVE_CMD_MAX_COUNT - 1)
+        {
+            outputStart[0] = MOVE_CMD_HALT;
+            return;
+        }
+#endif
+
         *output++ = nextDirection;
 
         // update position given direction

@@ -244,6 +244,12 @@ struct Unit* GetFreeUnit(int faction) {
     for (i = faction + 1; i < last; ++i) {
         struct Unit* unit = GetUnit(i);
 
+#ifdef PLATFORM_PC
+        // Slots past the faction's array are NULL (a BIOS read on the GBA).
+        if (unit == NULL)
+            break;
+#endif
+
         if (unit->pCharacterData == NULL)
             return unit;
     }
@@ -260,6 +266,12 @@ struct Unit* GetFreeBlueUnit(const struct UnitDefinition* uDef) {
 
     for (i = 1; i < last; ++i) {
         struct Unit* unit = GetUnit(i);
+
+#ifdef PLATFORM_PC
+        // Slots past the faction's array are NULL (a BIOS read on the GBA).
+        if (unit == NULL)
+            break;
+#endif
 
         if (unit->pCharacterData == NULL)
             return unit;
