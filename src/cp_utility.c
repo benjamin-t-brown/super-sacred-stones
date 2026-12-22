@@ -129,10 +129,20 @@ s8 AiFindTargetInReachByCharId(int uid, struct Vec2* out) {
         return 1;
     }
 
+#ifdef PLATFORM_PC
+    {
+        struct Unit* target = GetUnitFromCharId(uid);
+        if (target != NULL && !(target->state & US_UNAVAILABLE)) {
+            gAiState.cmd_result[0] = 4;
+            return 0;
+        }
+    }
+#else
     if (!(GetUnitFromCharId(uid)->state & US_UNAVAILABLE)) {
         gAiState.cmd_result[0] = 4;
         return 0;
     }
+#endif
 
     gAiState.cmd_result[0] = 1;
 
