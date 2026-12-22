@@ -20490,9 +20490,249 @@
         "rationale": "Cerulean Crescent signature Auto-Repair weapon system and custom weapon attribute/PRF mechanics verified against ROM."
       },
       "max_attempts": 2,
-      "status": "pending",
-      "attempts": 0,
-      "blocked_reason": null
+      "status": "done",
+      "attempts": 2,
+      "blocked_reason": null,
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T05:45:33Z",
+          "finished_at": "2026-12-22T06:11:49Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC8-02\\attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "claude-sonnet-5-6",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 1061.32,
+            "status": "DONE",
+            "summary": "CC8-02 is implemented under FE8_GAME_CERULEAN, following hooks disassembled from CeruleanCrescent.gba. All four builds, all L3 and L4 scenarios and the Ch1 smoke pass.\n\n**Auto-Repair**\n- The weapon list is read from ROM 0x08E52190.\n- A spent Auto-Repair weapon stays at 0 uses and can't attack or be used as a staff.\n- The refill ASMC (0x08E51139, called by the shared chapter opening event) used the wrong item list and compared uses instead of item id. Both are fixed.\n- Flag 0xAA (all weapons auto-repair) and flag 0xAB (reduced durability) are ported as the ROM has them.\n\n**Weapon attributes**\n- Magic weapons now use the ROM table at 0x09CE45A8 instead of the vanilla magic-sword switch, which mishandled item ids 0x10, 0x11 and 0xA1.\n- Magic-damage weapons no longer get the vanilla half-power penalty.\n- Added the can't-double rule and the 0xBA can't-crit rule.\n- The effect-3 weapon now leaves the target at 1 HP, as the ROM does.\n- x4 strikes, hits Def, can't miss and no damage already followed from existing item data handling.\n\n**PRF effects**\n- Items 0x69, 0xBB, 0xFD, 0xFE, 0xE7 and 0xFC now run ROM event 0x09E62850 after combat.\n- This needed ASMC 0x080FBEB9, and CHECK_ACTIVEID tolerating an absent character.\n- The event's Str/Mag counter (up to +5) is now applied to both Str and Mag.\n- Active Bonus weapons (0x71, 0x98, 0x99, 0xE9-0xEB) were already handled by the existing song code and the War Ballad scenario.\n\n**Test harness change:** Cerulean scenarios now accept item `uses: 0`.\n\n**Not covered**\n- John XVI (0x69), Foxberry (0x6A) and Yvette (0xFC) run through the ROM event but have no scenario of their own, so their warp, pull, second action and -2 Mov results are unverified.\n- Can't crit and can't miss have no dedicated scenario.\n- The ROM also blocks doubling when a byte at 0x0203F101 equals 4 (apparently a combat art state). I did not port that.\n- The +5 counter lives in `supports[4]`, as in the ROM. Any real support points stored there would also raise Str/Mag.",
+            "files_changed": [
+              "include/cc_skills.h",
+              "src/cc_skills.c",
+              "src/bmitem.c",
+              "src/bmbattle.c",
+              "src/bmunit.c",
+              "src/eventscr.c",
+              "port/src/harness_config.c",
+              "tools/port/scenarios/cc-l3-prf-attrs.json",
+              "tools/port/scenarios/cc-l3-prf-autorepair.json",
+              "tools/port/scenarios/cc-l3-prf-autorepair-spent.json",
+              "tools/port/scenarios/cc-l3-prf-refill.json",
+              "tools/port/scenarios/cc-l3-prf-x4.json",
+              "tools/port/scenarios/cc-l3-prf-magsword.json",
+              "tools/port/scenarios/cc-l3-prf-hitsdef.json",
+              "tools/port/scenarios/cc-l3-prf-nodmg.json",
+              "tools/port/scenarios/cc-l3-prf-vermillion.json"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-cc-windows",
+                "passed": true,
+                "notes": "Final sources."
+              },
+              {
+                "command": "cmake --build build-cc-windows-harness",
+                "passed": true,
+                "notes": "Final sources."
+              },
+              {
+                "command": "cmake --build build-cc-vita",
+                "passed": true,
+                "notes": "Final sources."
+              },
+              {
+                "command": "cmake --build build-windows",
+                "passed": true,
+                "notes": "Vanilla build."
+              },
+              {
+                "command": "clang -Wall -Wextra on src/cc_skills.c (the build-cc-windows compile command)",
+                "passed": true,
+                "notes": "0 warnings."
+              },
+              {
+                "command": "python tools/port/cc_scenario.py --run-all-l3",
+                "passed": true,
+                "notes": "50/50 pass including the 9 new prf scenarios, all at 100.0% GPU frames, no unhandled ASMCs."
+              },
+              {
+                "command": "python tools/port/cc_scenario.py --run-all-l4",
+                "passed": true,
+                "notes": "8/8 pass."
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-smoke.json",
+                "passed": true,
+                "notes": "Pass."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 513.29,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "Auto-Repair, custom weapon attribute hooks, builds, clang -Wall -Wextra, and all 59 Ch1/L3/L4 scenarios pass cleanly. However, two major PRF post-combat defects against CeruleanCrescent.gba remain in src/cc_skills.c: (1) Yvette's 0xFC is routed to event 0x09E62850 (which has no handler for 0xFC/char 0x0A) instead of ROM event 0x09E5E318 from hook 0x08B4FC58, so Yvette's on-kill refresh with -2 Mov never triggers; and (2) the legacy CC_SKILL_ROCK_ON (0x72) extra-turn branch in CcApplyPostAction still grants an unconditional refresh to every weapon carrying skill 0x72, causing Vermillion (0xE7) to wrongly refresh its wielder and conflicting with 0x09E62850's state flags.",
+            "acceptance_checks": [
+              {
+                "criterion": "Auto-Repair weapons persist at 0 uses instead of deleting from inventory, cannot be used while at 0 uses, and automatically refill to full durability on chapter start matching CeruleanCrescent.gba.",
+                "evidence": "Verified ROM hooks 0x08E51C4C (GetItemAfterUse), 0x08E520A4 (GetItemMaxUses), 0x08E52190 (Auto-Repair table), 0x08E5140C/0x08E517EC/0x08E51CDC (0-use usability/attack blocks), and 0x08E5195C (chapter-start refill ASMC 0x08E51138) against CeruleanCrescent.gba. Passed cc-l3-prf-autorepair, cc-l3-prf-autorepair-spent, and cc-l3-prf-refill at 100.0% GPU frames.",
+                "passed": true
+              },
+              {
+                "criterion": "Custom weapon attributes (Can't x2, x4 Strikes, Uses Mag, Hits Def, Can't miss, Can't crit, No dmg) and Active Bonus / special PRF hooks (including 0x09E62850, 0x69, 0x6A, 0xE7, 0xFC) match CeruleanCrescent.gba.",
+                "evidence": "Weapon attribute hooks (0x08B3D35C/0x09CE45A8 magic weapon table, 0x08B5BAEC cannot-double, 0x0802ACB6 0xBA cannot-crit, 0x0802ADDC/0x0802AE22 special weapon stats) and 0x6A Foxberry (dispatch to 0x55 + Powerstaff 0xD1) match ROM. However, two PRF post-combat defects remain against CeruleanCrescent.gba: (1) 0xFC (Yvette) is routed to event 0x09E62850, which has no branch for char 0x0A / item 0xFC; in the ROM, hook 0x08B4FC58 routes 0xFC on-kill to event 0x09E5E318 (refresh + -2 Mov without US_HAS_MOVED_AI gate). (2) CcApplyPostAction still grants a blanket extra turn for CC_SKILL_ROCK_ON (0x72), which is granted by 0x69, 0xBB, 0xE7, 0xFD, and 0xFE, causing Vermillion (0xE7) to wrongly refresh its wielder and conflicting with 0x09E62850's refresh/US_HAS_MOVED_AI control.",
+                "passed": false
+              },
+              {
+                "criterion": "New fast Layer 3 scenarios verify Auto-Repair 0-use persistence/refill and custom weapon attributes/PRF effects—all passing at 100.0% GPU frames with 0 unhandled ASMCs.",
+                "evidence": "All 9 new cc-l3-prf-* scenarios (and all 50/50 L3 scenarios) passed at 100.0% GPU frames with 0 unhandled ASMCs, though 0xFC (Yvette) and 0x69/0x6A currently lack scenario coverage (leaving the 0xFC wrong-event bug and Vermillion's spurious refresh undetected).",
+                "passed": true
+              },
+              {
+                "criterion": "All 4 builds compile cleanly, src/cc_skills.c has 0 clang -Wall -Wextra warnings, and existing Ch1, L3, and L4 scenarios remain green.",
+                "evidence": "Verified build-cc-windows, build-cc-windows-harness, build-cc-vita, and build-windows all succeed; clang -fsyntax-only -Wall -Wextra on src/cc_skills.c produced 0 warnings; cc-ch1-smoke (1/1), --run-all-l3 (50/50), and --run-all-l4 (8/8) all passed at 100.0% GPU frames. All edits are guarded by #ifdef FE8_GAME_CERULEAN and preserve POSIX/vanilla paths.",
+                "passed": true
+              }
+            ],
+            "issues": [
+              {
+                "description": "Item 0xFC (Yvette: on-kill act again with -2 Mov) is routed in CcStartPrfPostCombat to ROM event 0x09E62850 (with a US_HAS_MOVED_AI check), but 0x09E62850 only handles chars 0x0C (0xE7), 0x21 (0x69), 0x05 (0xBB), 0x1B (0xFE), and 0x0B (0xFD) and does nothing for Yvette (char 0x0A) or 0xFC. In CeruleanCrescent.gba, hook 0x08B4FC58 checks GetItemIndex(unit->items[0]) == 0xFC on a combat kill (attacker alive, target dead, without checking US_HAS_MOVED_AI) and calls ROM event 0x09E5E318, which clears state 0x0442 and subtracts 2 from unit->movBonus (offset 0x1D).",
+                "file": "src/cc_skills.c",
+                "required_fix": "In CcStartPrfPostCombat (or the Galeforce/post-action hook), when action == UNIT_ACTION_COMBAT, attacker is alive, target is dead, and GetItemIndex(unit->items[0]) == 0xFC, call ROM event 0x09E5E318 (matching 0x08B4FC58, without the US_HAS_MOVED_AI gate) instead of 0x09E62850, and add a fast L3 scenario verifying Yvette (char 0x0A) with 0xFC refreshes with -2 Mov on kill.",
+                "severity": "major"
+              },
+              {
+                "description": "CcApplyPostAction still contains `(action == UNIT_ACTION_COMBAT && CcSkillTester(unit, CC_SKILL_ROCK_ON))`, which sets `granted = true` and clears `US_UNSELECTABLE | US_HAS_MOVED | US_HAS_MOVED_AI` for any weapon granting skill 0x72 (items 0x69, 0xBB, 0xE7, 0xFD, 0xFE). In CeruleanCrescent.gba, skill 0x72 only triggers event 0x09E62850 via 0x08B4FF0C and does not grant an unconditional extra turn; leaving it in CcApplyPostAction causes Vermillion (0xE7) to wrongly refresh its wielder after attacking and interferes with 0x09E62850's US_HAS_MOVED_AI/refresh state for 0x69, 0xBB, 0xFD, and 0xFE.",
+                "file": "src/cc_skills.c",
+                "required_fix": "Remove the blanket `CC_SKILL_ROCK_ON` extra-turn branch from CcApplyPostAction so that 0x09E62850 alone controls post-combat refresh and US_HAS_MOVED_AI for 0x69/0xBB/0xE7/0xFD/0xFE (confirming Vermillion does not refresh and cc-l3-weapon-lindros-lunge remains green).",
+                "severity": "major"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-22T06:11:49Z",
+          "finished_at": "2026-12-22T06:26:15Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC8-02\\attempt_2",
+          "implementor": {
+            "runner": "claude",
+            "model": "claude-sonnet-5-6",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 532.88,
+            "status": "DONE",
+            "summary": "CC8-02 is complete under FE8_GAME_CERULEAN, including both review defects from attempt 1. All four builds, the Ch1 smoke, all 52 L3 runs and all 8 L4 runs pass, and src/cc_skills.c has 0 -Wall -Wextra warnings.\n\n**Fixes in this attempt**\n- **Yvette (0xFC):** on a kill it now runs ROM event 0x09E5E318 (hook 0x08B4FC58), with no moved-AI gate. Yvette acts again with -2 Mov, and Galeforce is skipped for that weapon as the ROM does.\n- **Rock On (0x72):** the unconditional extra turn is gone. The refresh now comes only from event 0x09E62850 (hook 0x08B4FF0C), so Vermillion (0xE7) no longer refreshes its wielder.\n- **Event commands (new root cause):** CC patches event commands 0x3427 and 0x3429 (to 0x08B8ADA0 and 0x08B8ADB8) to set or clear the state bits in slot 1. The port did not implement this, so these events could never refresh anyone. The removed Rock On branch had been hiding that for Lindros. Both commands are now in src/eventscr.c.\n\n**Earlier work carried over**\n- Auto-Repair weapons stay at 0 uses, can't be used while spent, and refill on chapter start.\n- Custom weapon attributes are ported: Uses Mag and Hits Def, can't double, can't crit, x4 strikes, can't miss and no damage.\n- The signature weapon post-combat effects and the +1 Str/Mag counter are ported.\n\n**Scenarios**\n- Added cc-l3-prf-yvette (acts again, Mov 4 from 6) and cc-l3-prf-vermillion-acted (no refresh).\n- cc-l3-prf-vermillion now ends the Canto+ move before the second attack, since Vermillion is no longer wrongly refreshed.\n\n**Not covered**\n- John XVI (0x69) and Foxberry (0x6A) have no dedicated scenario, so their effects are unverified at runtime.\n- Can't crit and can't miss have no dedicated scenario.\n- The ROM also blocks doubling when the byte at 0x0203F101 equals 4 (apparently a combat art state). This is not ported.",
+            "files_changed": [
+              "src/cc_skills.c",
+              "include/cc_skills.h",
+              "src/bmbattle.c",
+              "src/bmitem.c",
+              "src/bmunit.c",
+              "src/eventscr.c",
+              "port/src/harness_config.c",
+              "tools/port/scenarios/cc-l3-prf-attrs.json",
+              "tools/port/scenarios/cc-l3-prf-autorepair-spent.json",
+              "tools/port/scenarios/cc-l3-prf-autorepair.json",
+              "tools/port/scenarios/cc-l3-prf-hitsdef.json",
+              "tools/port/scenarios/cc-l3-prf-magsword.json",
+              "tools/port/scenarios/cc-l3-prf-nodmg.json",
+              "tools/port/scenarios/cc-l3-prf-refill.json",
+              "tools/port/scenarios/cc-l3-prf-vermillion.json",
+              "tools/port/scenarios/cc-l3-prf-vermillion-acted.json",
+              "tools/port/scenarios/cc-l3-prf-x4.json",
+              "tools/port/scenarios/cc-l3-prf-yvette.json"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-cc-windows",
+                "passed": true,
+                "notes": "exit 0"
+              },
+              {
+                "command": "cmake --build build-cc-windows-harness",
+                "passed": true,
+                "notes": "exit 0"
+              },
+              {
+                "command": "cmake --build build-cc-vita",
+                "passed": true,
+                "notes": "exit 0"
+              },
+              {
+                "command": "cmake --build build-windows",
+                "passed": true,
+                "notes": "exit 0 (vanilla)"
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-smoke.json",
+                "passed": true,
+                "notes": "PASS, 7105/7105 GPU frames"
+              },
+              {
+                "command": "python tools/port/cc_scenario.py --run-all-l3",
+                "passed": true,
+                "notes": "52 runs complete, exit 0"
+              },
+              {
+                "command": "python tools/port/cc_scenario.py --run-all-l4",
+                "passed": true,
+                "notes": "8/8 PASS, exit 0"
+              },
+              {
+                "command": "clang -Wall -Wextra on src/cc_skills.c (command taken from the ninja compile database)",
+                "passed": true,
+                "notes": "0 warnings"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 331.57,
+            "verdict": "APPROVE",
+            "summary": "Independent review of CC8-02 (attempt 2) confirms all acceptance criteria are met. Both attempt-1 defects (Yvette 0xFC kill-refresh via event 0x09E5E318 without moved-AI gate and skipping Galeforce; removing Rock On's unconditional extra turn in favor of event 0x09E62850 plus CC's patched event commands 0x3427/0x3429 in src/eventscr.c) are accurately fixed and match disassembled CeruleanCrescent.gba hooks. All 4 builds compile cleanly, src/cc_skills.c has 0 -Wall -Wextra warnings, all shared-file changes are guarded under #ifdef FE8_GAME_CERULEAN with Vita-safe GBA_GET reads, and cc-ch1-smoke, all 52 L3 scenarios (including all 11 new cc-l3-prf-* scenarios at 100.0% GPU frames), and all 8 L4 scenarios pass.",
+            "acceptance_checks": [
+              {
+                "criterion": "Auto-Repair weapons persist at 0 uses instead of deleting from inventory, cannot be used while at 0 uses, and automatically refill to full durability on chapter start matching CeruleanCrescent.gba.",
+                "evidence": "Verified CcGetItemAfterUse (0x08E51C4C), CcGetItemMaxUses (0x08E520A4), CcAsmc_RechargeItems (0x08E51138/0x08E5195C), and 0x08E52190 table against CeruleanCrescent.gba, plus 0-use guards in CanUnitUseWeapon, CanUnitUseStaff, and BattleGenerateRoundHits. Verified at runtime via cc-l3-prf-autorepair (1359/1359 GPU frames), cc-l3-prf-autorepair-spent (1359/1359 GPU frames), and cc-l3-prf-refill (9061/9061 GPU frames).",
+                "passed": true
+              },
+              {
+                "criterion": "Custom weapon attributes (Can't x2, x4 Strikes, Uses Mag, Hits Def, Can't miss, Can't crit, No dmg) and Active Bonus / special PRF hooks (including 0x09E62850, 0x69, 0x6A, 0xE7, 0xFC) match CeruleanCrescent.gba.",
+                "evidence": "Disassembled and cross-checked ROM hooks 0x08B4FC58 (Yvette 0xFC kill refresh event 0x09E5E318 skipping Galeforce), 0x08B4FF0C (Rock On / PRF post-combat event 0x09E62850), 0x08B8ADA0/0x08B8ADB8 (event commands 0x3427/0x3429 in src/eventscr.c), 0x08B5BAEC (CcWeaponCannotDouble), and 0x08B3D35C/0x09CE45A8 (CcApplyMagicWeaponTable), plus 0xBA/0xFF no-crit, 0x080FBEB8 GetTargetPosition ASMC, supports[4] +1..+5 Str/Mag boost, and ROM item entries for 0x69/0x6A/0xAF/0xF5/0xBB/0xE7/0xFC. Verified at runtime via cc-l3-prf-attrs, cc-l3-prf-x4, cc-l3-prf-magsword, cc-l3-prf-hitsdef, cc-l3-prf-nodmg, cc-l3-prf-vermillion, cc-l3-prf-vermillion-acted, and cc-l3-prf-yvette.",
+                "passed": true
+              },
+              {
+                "criterion": "New fast Layer 3 scenarios verify Auto-Repair 0-use persistence/refill and custom weapon attributes/PRF effects—all passing at 100.0% GPU frames with 0 unhandled ASMCs.",
+                "evidence": "All 11 new tools/port/scenarios/cc-l3-prf-*.json scenarios passed during `python tools/port/cc_scenario.py --run-all-l3` at 100.0% GPU frames with 0 unhandled ASMCs and 0 oracle mismatches.",
+                "passed": true
+              },
+              {
+                "criterion": "All 4 builds compile cleanly, src/cc_skills.c has 0 clang -Wall -Wextra warnings, and existing Ch1, L3, and L4 scenarios remain green.",
+                "evidence": "All 4 builds (build-cc-windows, build-cc-windows-harness, build-cc-vita, build-windows) exited 0; `clang -Wall -Wextra -fsyntax-only` on src/cc_skills.c produced 0 warnings (exit 0); all changes are guarded under #ifdef FE8_GAME_CERULEAN with Vita-safe GBA_GET reads; cc-ch1-smoke.json PASS (7105/7105 GPU frames), --run-all-l3 52/52 PASS, --run-all-l4 8/8 PASS.",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 2441.97
     },
     {
       "id": "CC8-03",

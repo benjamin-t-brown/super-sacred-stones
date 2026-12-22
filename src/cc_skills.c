@@ -61,6 +61,122 @@ extern s8 CanUnitCrossTerrain(struct Unit *unit, int terrain);
 extern u8 GenericSelection_BackToUM(ProcPtr proc, struct SelectTarget *target);
 extern struct ProcCmd CONST_DATA gProcScr_TargetSelection[];
 
+/* 0x08E52190: the Auto-Repair weapons, 0-terminated. Flag 0xAA extends
+ * Auto-Repair to every weapon and staff; flag 0xAB then cuts their durability. */
+#define CC_ADDR_AUTO_REPAIR_TABLE  0x08E52190u
+#define CC_FLAG_REPAIR_ALL         0xAA
+#define CC_FLAG_REPAIR_SHORT       0xAB
+/* 0x09CE45A8: {item, flags | type << 4, near | far << 4} for magic weapons. */
+#define CC_ADDR_MAGIC_WEAPON_TABLE 0x09CE45A8u
+/* 0x09E62850: per-character effect of the signature weapons after combat. */
+#define CC_ADDR_PRF_POST_EVENT     0x09E62850u
+/* 0x09E5E318: character 10 acts again with -2 Mov (shows icon 3). */
+#define CC_ADDR_KILL_REFRESH_EVENT 0x09E5E318u
+
+bool CcIsAutoRepairItem(int itemId)
+{
+    const u8 *list = GBA_GET(const u8 *, CC_ADDR_AUTO_REPAIR_TABLE);
+
+    for (; *list; ++list)
+        if (*list == itemId)
+            return true;
+    return false;
+}
+
+/* 0x08E520A4 */
+int CcGetItemMaxUses(int item)
+{
+    int uses = GetItemData(ITEM_INDEX(item))->maxUses;
+
+    if (GetItemAttributes(item) & IA_UNBREAKABLE)
+        return 0xFF;
+    if (GetItemType(item) == ITYPE_ITEM || !CheckFlag(CC_FLAG_REPAIR_SHORT) ||
+        CcIsAutoRepairItem(ITEM_INDEX(item)))
+        return uses;
+    return uses > 2 ? uses * 2 / 5 : uses != 0;
+}
+
+/* 0x08E51C4C: an Auto-Repair weapon stays in the inventory at 0 uses. */
+u16 CcGetItemAfterUse(int item)
+{
+    bool keep;
+
+    if (GetItemAttributes(item) & IA_UNBREAKABLE)
+        return item;
+
+    item -= 1 << 8;
+    if (item > 0xFF)
+        return item;
+
+    keep = CheckFlag(CC_FLAG_REPAIR_ALL) ? GetItemType(item) != ITYPE_ITEM
+                                         : CcIsAutoRepairItem(GetItemIndex(item));
+    return keep ? GetItemIndex(item) : 0;
+}
+
+/* 0x08B3D35C: replaces the vanilla magic sword switch. Every listed weapon
+ * attacks with Mag; a zero nibble for the range makes it hit Def. */
+void CcApplyMagicWeaponTable(struct BattleUnit *bu)
+{
+    const u8 *entry = GBA_GET(const u8 *, CC_ADDR_MAGIC_WEAPON_TABLE);
+    bool nearby = gBattleStats.range < 2;
+
+    for (; entry[0]; entry += 3) {
+        int value = nearby ? entry[2] >> 4 : entry[2];
+
+        if (entry[0] != GetItemIndex(bu->weapon))
+            continue;
+        if (entry[1] & 1)
+            bu->weaponType = entry[1] >> 4;
+        else if (!nearby)
+            value &= 0xF;
+        if (value == 0)
+            bu->weaponAttributes &= ~IA_MAGICDAMAGE;
+        return;
+    }
+}
+
+/* 0x08B5BAEC: weapons that can never strike twice with a follow-up. */
+bool CcWeaponCannotDouble(const struct BattleUnit *bu)
+{
+    if (GetItemWeaponEffect(bu->weaponBefore) == 0xC)
+        return true;
+
+    switch (GetItemIndex(bu->weapon)) {
+    case 0x3C: case 0x71: case 0xFA: case 0xFB: case 0xFD:
+        return true;
+    }
+    return false;
+}
+
+/* Post-combat events of the signature weapons (first inventory slot). */
+static void CcStartPrfPostCombat(struct Unit *unit)
+{
+    const struct Unit *target = GetUnit(gActionData.targetIndex);
+    u16 item = unit->items[0];
+
+    if (gActionData.unitActionType != UNIT_ACTION_COMBAT)
+        return;
+
+    /* 0x08B4FC58: Yvette's weapon, on a kill, whatever the unit's state. */
+    if (GetItemIndex(item) == 0xFC && target && target->curHP == 0)
+        CallEvent(GBA_GET(const u16 *, CC_ADDR_KILL_REFRESH_EVENT), EV_EXEC_GAMEPLAY);
+
+    /* 0x08B4FF0C: Rock On, or one of the listed weapons. The ROM compares the
+     * whole halfword, and only its bare 0xE7 entry skips the moved-AI flag. */
+    if (!CcSkillTester(unit, CC_SKILL_ROCK_ON)) {
+        if (item == 0xE7) {
+            CallEvent(GBA_GET(const u16 *, CC_ADDR_PRF_POST_EVENT), EV_EXEC_GAMEPLAY);
+            return;
+        }
+        if (item != 0x69 && item != 0xBB && item != 0xFD && item != 0xFE)
+            return;
+    }
+    if (unit->state & US_HAS_MOVED_AI)
+        return;
+
+    CallEvent(GBA_GET(const u16 *, CC_ADDR_PRF_POST_EVENT), EV_EXEC_GAMEPLAY);
+}
+
 u8 CcGetPersonalSkill(int charId)
 {
     const u8 *tbl;
@@ -436,7 +552,9 @@ int CcGetBattleMagic(struct Unit *unit)
 
     /* The ROM's split magic bases and the equipped item's Mag bonus. */
     const s8 *bonuses = (const s8 *)GetItemStatBonuses(GetUnitEquippedWeapon(unit));
-    return CcGetUnitMagicBase(unit) + (bonuses ? bonuses[9] : 0);
+    int boost = unit->supports[4] < 5 ? unit->supports[4] : 5; /* 0x08B5DF34 */
+
+    return CcGetUnitMagicBase(unit) + (bonuses ? bonuses[9] : 0) + boost;
 }
 
 int CcGetLeadershipStars(struct Unit *unit)
@@ -1102,16 +1220,14 @@ bool CcApplyPostAction(struct Unit *unit)
     /* 0x08B4FE00 / 0x08B4FE84: Blade Dance after a dance, Powerstaff after a
      * staff (also built into characters 0x20 and 0x26), Fast Talker after an
      * action. The ROM only excludes action 0x13 for Fast Talker; waiting and
-     * trading are excluded here so that "Wait" still ends the turn. */
+     * trading are excluded here so that "Wait" still ends the turn. Rock On
+     * refreshes only through its event, in CcStartPrfPostCombat. */
     if (!granted && state->extraTurn != CC_TURN_STAMP &&
         ((action == UNIT_ACTION_DANCE && CcSkillTester(unit, CC_SKILL_BLADE_DANCE)) ||
          (action == UNIT_ACTION_STAFF && (CcSkillTester(unit, CC_SKILL_POWERSTAFF) ||
               (unit->pCharacterData && (unit->pCharacterData->number == 0x20 ||
                                         unit->pCharacterData->number == 0x26)))) ||
-         (CcIsFullAction(action) && CcSkillTester(unit, CC_SKILL_FAST_TALKER)) ||
-         /* 0x08B4FF0C: Rock On after attacking (Lunge included); the ROM
-          * shares one once-per-turn flag with the skills above. */
-         (action == UNIT_ACTION_COMBAT && CcSkillTester(unit, CC_SKILL_ROCK_ON)))) {
+         (CcIsFullAction(action) && CcSkillTester(unit, CC_SKILL_FAST_TALKER)))) {
         state->extraTurn = CC_TURN_STAMP;
         granted = true;
     }
@@ -1123,6 +1239,8 @@ bool CcApplyPostAction(struct Unit *unit)
         else if (CcSkillTester(unit, CC_SKILL_CRESCENDO))
             granted |= CcTrySong(unit, false);
     }
+
+    CcStartPrfPostCombat(unit);
 
     if (granted)
         unit->state &= ~(US_UNSELECTABLE | US_HAS_MOVED | US_HAS_MOVED_AI);
@@ -1741,8 +1859,10 @@ void CcApplyPostCombatSkills(struct Unit *actor, struct Unit *target)
             sCcDevourMoveBonus[idx]++;
     }
 
-    /* 0x30 Galeforce: second action upon defeating an enemy (once per turn). */
+    /* 0x30 Galeforce: second action upon defeating an enemy (once per turn).
+     * The ROM's 0xFC weapon takes its own event instead (0x08B4FC70). */
     if (killed && gPlaySt.faction == FACTION_BLUE &&
+        GetItemIndex(actor->items[0]) != 0xFC &&
         UNIT_FACTION(actor) == FACTION_BLUE &&
         sCcGaleforceTurn[idx] != CC_TURN_STAMP &&
         CcSkillTester(actor, CC_SKILL_GALEFORCE)) {
@@ -2739,56 +2859,55 @@ static void CcAsmc_RevertClassChange(struct EventEngineProc *proc)
     CcTransformClass(proc, true);
 }
 
-/* 0x08E51139: Repair/reset durability of listed items (mode==0) or items with uses==mode. */
+/* 0x08E51139 (veneer to 0x08E5195C): refill, called by the shared chapter
+ * opening event 0x09B33F38. mode 0 refills the Auto-Repair weapons (every
+ * non-item once flag 0xAA is set); otherwise mode is the item id to refill. */
+static void CcRefillItem(u16 *slot, int mode)
+{
+    int idx = GetItemIndex(*slot);
+    bool refill;
+
+    if (mode != 0)
+        refill = idx == mode;
+    else if (CheckFlag(CC_FLAG_REPAIR_ALL))
+        refill = GetItemType(*slot) != ITYPE_ITEM;
+    else
+        refill = CcIsAutoRepairItem(idx);
+
+    if (refill)
+        *slot = (u16)MakeNewItem(idx);
+}
+
 static void CcAsmc_RechargeItems(struct EventEngineProc *proc)
 {
-    u8 mode = (u8)gEventSlots[1];
-    const u8 *itemList = GBA_GET(const u8 *, 0x08E517BCu);
+    int mode = (u8)gEventSlots[1];
     u16 *convoy = GetConvoyItemArray();
     int id, i;
 
     (void)proc;
-    if (!itemList)
-        return;
 
     for (id = 1; id < 0x3E; id++) {
         struct Unit *unit = GetUnit(id);
         if (!UNIT_IS_VALID(unit))
             continue;
-        for (i = 0; i < UNIT_ITEM_COUNT && unit->items[i]; i++) {
-            u16 item = unit->items[i];
-            int idx = GetItemIndex(item);
-            if (mode == 0) {
-                const u8 *p = itemList;
-                for (; *p; p++) {
-                    if (*p == idx) {
-                        unit->items[i] = (u16)MakeNewItem(idx);
-                        break;
-                    }
-                }
-            } else if (GetItemUses(item) == mode) {
-                unit->items[i] = (u16)MakeNewItem(idx);
-            }
-        }
+        for (i = 0; i < UNIT_ITEM_COUNT && unit->items[i]; i++)
+            CcRefillItem(&unit->items[i], mode);
     }
 
-    if (convoy) {
-        for (i = 0; i < CONVOY_ITEM_COUNT && convoy[i]; i++) {
-            u16 item = convoy[i];
-            int idx = GetItemIndex(item);
-            if (mode == 0) {
-                const u8 *p = itemList;
-                for (; *p; p++) {
-                    if (*p == idx) {
-                        convoy[i] = (u16)MakeNewItem(idx);
-                        break;
-                    }
-                }
-            } else if (GetItemUses(item) == mode) {
-                convoy[i] = (u16)MakeNewItem(idx);
-            }
-        }
-    }
+    for (i = 0; convoy && i < CONVOY_ITEM_COUNT && convoy[i]; i++)
+        CcRefillItem(&convoy[i], mode);
+}
+
+/* 0x080FBEB9: position of the action target in slot C, or -1 if it is gone. */
+static void CcAsmc_GetTargetPosition(struct EventEngineProc *proc)
+{
+    struct Unit *unit = GetUnit(gActionData.targetIndex);
+
+    (void)proc;
+    if (unit && unit->pCharacterData && !(unit->state & (US_HIDDEN | US_DEAD | US_BIT16)))
+        gEventSlots[0xC] = ((u32)(u8)unit->yPos << 16) | (u8)unit->xPos;
+    else
+        gEventSlots[0xC] = (u32)-1;
 }
 
 /* 0x08022739: Vanilla ASMC — set gActionData.unitActionType = UNIT_ACTION_WAIT. */
@@ -4594,6 +4713,7 @@ static const struct { u32 addr; void (*func)(struct EventEngineProc *); } sCcAsm
     { 0x08CD92D4u, CcAsmc_RevertClassChange },
     { 0x08CD93B0u, CcAsmc_ConditionalClassChange },
     { 0x08E51138u, CcAsmc_RechargeItems },
+    { 0x080FBEB8u, CcAsmc_GetTargetPosition },
 };
 
 void *CcLookupAsmc(u32 addr)

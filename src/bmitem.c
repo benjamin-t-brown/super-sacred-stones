@@ -135,6 +135,9 @@ inline int GetItemUses(int item) {
 }
 
 inline int GetItemMaxUses(int item) {
+#ifdef FE8_GAME_CERULEAN
+    return CcGetItemMaxUses(item);
+#endif
     if (GetItemAttributes(item) & IA_UNBREAKABLE)
         return 0xFF;
     else
@@ -309,6 +312,12 @@ int GetItemLckBonus(int item) {
 int MakeNewItem(int item) {
     int uses = GetItemMaxUses(item);
 
+#ifdef FE8_GAME_CERULEAN
+    /* 0x08E5214C: an item that already has uses is returned unchanged. */
+    if (item >> 8)
+        return item;
+#endif
+
     if (GetItemAttributes(item) & IA_UNBREAKABLE)
         uses = 0;
 
@@ -321,6 +330,12 @@ s8 CanUnitUseWeapon(struct Unit* unit, int item) {
 
     if (!(GetItemAttributes(item) & IA_WEAPON))
         return FALSE;
+
+#ifdef FE8_GAME_CERULEAN
+    /* 0x08E5140C: a spent Auto-Repair weapon cannot be used. */
+    if (GetItemUses(item) == 0)
+        return FALSE;
+#endif
 
     if (GetItemAttributes(item) & IA_LOCK_ANY) {
         // Check for item locks
@@ -383,6 +398,12 @@ s8 CanUnitUseWeaponNow(struct Unit* unit, int item) {
 s8 CanUnitUseStaff(struct Unit* unit, int item) {
     if (item == 0)
         return FALSE;
+
+#ifdef FE8_GAME_CERULEAN
+    /* 0x08E517EC */
+    if (GetItemUses(item) == 0)
+        return FALSE;
+#endif
 
     if (!(GetItemAttributes(item) & IA_STAFF))
         return FALSE;
@@ -478,6 +499,9 @@ void DrawItemStatScreenLine(struct Text* text, int item, int nameColor, u16* map
 }
 
 u16 GetItemAfterUse(int item) {
+#ifdef FE8_GAME_CERULEAN
+    return CcGetItemAfterUse(item);
+#endif
     if (GetItemAttributes(item) & IA_UNBREAKABLE)
         return item; // unbreakable items don't loose uses!
 

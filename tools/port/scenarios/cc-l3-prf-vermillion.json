@@ -1,0 +1,482 @@
+{
+ "version": 1,
+ "mode": "scenario",
+ "save": {
+  "source": "new",
+  "slot": 0
+ },
+ "start": {
+  "chapter_id": 57,
+  "difficulty": "normal",
+  "animations": false,
+  "cc_chapter_jump": true,
+  "skip_opening": true
+ },
+ "limits": {
+  "frames": 20000,
+  "step_frames": 12000,
+  "wall_seconds": 90
+ },
+ "steps": [
+  {
+   "id": "s0",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "edit_units",
+   "units": [
+    {
+     "op": "edit",
+     "select": {
+      "unitId": 5
+     },
+     "x": 3,
+     "y": 1
+    },
+    {
+     "op": "add",
+     "charId": 12,
+     "faction": "blue",
+     "x": 2,
+     "y": 5,
+     "items": [
+      {
+       "itemId": 231
+      }
+     ],
+     "ranks": {
+      "sword": 251,
+      "lance": 251,
+      "axe": 251,
+      "bow": 251,
+      "staff": 251,
+      "anima": 251,
+      "light": 251,
+      "dark": 251
+     },
+     "level": 1
+    },
+    {
+     "op": "edit",
+     "select": {
+      "unitId": 131
+     },
+     "x": 2,
+     "y": 6,
+     "items": [],
+     "stats": {
+      "hp": 60,
+      "maxHp": 60,
+      "pow": 1,
+      "spd": 1,
+      "skl": 0,
+      "def": 0,
+      "res": 0,
+      "lck": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "s1",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 20
+  },
+  {
+   "id": "s2",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s3",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "s4",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s5",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "s6",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s7",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "s8",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s9",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "s10",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s11",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "s12",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s13",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "s14",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s15",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "s16",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s17",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "s18",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s19",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "s20",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 200
+  },
+  {
+   "id": "toself",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 3,
+   "keys": "U"
+  },
+  {
+   "id": "w0",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 20
+  },
+  {
+   "id": "endcanto",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 3,
+   "keys": "A"
+  },
+  {
+   "id": "w1",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 200
+  },
+  {
+   "id": "wait",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 3,
+   "keys": "A"
+  },
+  {
+   "id": "w2",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 200
+  },
+  {
+   "id": "again",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "edit_units",
+   "units": [
+    {
+     "op": "edit",
+     "select": {
+      "charId": 12
+     },
+     "acted": false
+    }
+   ]
+  },
+  {
+   "id": "r0",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "q0",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "r1",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "q1",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "r2",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "q2",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "r3",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "q3",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "r4",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "q4",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "done",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 400
+  },
+  {
+   "id": "s21",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "stop"
+  }
+ ],
+ "assertions": [
+  {
+   "id": "reach-map",
+   "kind": "reach_chapter",
+   "chapter_id": 57,
+   "by_frame": 3000
+  },
+  {
+   "id": "boosted-mag",
+   "kind": "unit",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "select": {
+    "unitId": 131
+   },
+   "exists": true,
+   "equals": {
+    "stats": {
+     "hp": 30
+    }
+   }
+  }
+ ]
+}

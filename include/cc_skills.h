@@ -137,6 +137,13 @@ struct MenuProc;
 struct MenuItemProc;
 struct SelectTarget;
 
+/* Auto-Repair and custom weapon rules. */
+bool CcIsAutoRepairItem(int itemId);
+int CcGetItemMaxUses(int item);
+u16 CcGetItemAfterUse(int item);
+void CcApplyMagicWeaponTable(struct BattleUnit *bu);
+bool CcWeaponCannotDouble(const struct BattleUnit *bu);
+
 u8 CcGetPersonalSkill(int charId);
 u8 CcGetClassSkill(int classId);
 u16 CcGetSkillDescTextId(u8 skillId);

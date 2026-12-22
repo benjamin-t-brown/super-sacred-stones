@@ -306,7 +306,11 @@ static int CcApplyInsight(struct Unit* unit, int stat) {
 
 inline int GetUnitPower(struct Unit* unit) {
 #ifdef FE8_GAME_CERULEAN
-    return CcApplyInsight(unit, unit->pow + GetItemPowBonus((u16) GetUnitEquippedWeapon(unit)));
+    /* 0x08B5DF34: the signature weapon event (0x09E62850) counts up to five
+     * Str bonuses in supports[4]. */
+    int boost = unit->supports[4] < 5 ? unit->supports[4] : 5;
+
+    return CcApplyInsight(unit, unit->pow + GetItemPowBonus((u16) GetUnitEquippedWeapon(unit)) + boost);
 #else
     return unit->pow + GetItemPowBonus((u16) GetUnitEquippedWeapon(unit));
 #endif

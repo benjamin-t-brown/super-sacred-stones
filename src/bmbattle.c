@@ -456,6 +456,10 @@ void SetBattleUnitWeapon(struct BattleUnit* bu, int itemSlot) {
     bu->weaponType = GetItemType(bu->weapon);
 
     if (!(gBattleStats.config & BATTLE_CONFIG_BIT2)) {
+#ifdef FE8_GAME_CERULEAN
+        if (bu->weaponAttributes & IA_MAGICDAMAGE)
+            CcApplyMagicWeaponTable(bu);
+#else
         if (bu->weaponAttributes & IA_MAGICDAMAGE) {
             switch (GetItemIndex(bu->weapon)) {
 
@@ -481,6 +485,7 @@ void SetBattleUnitWeapon(struct BattleUnit* bu, int itemSlot) {
 
             } // switch (GetItemIndex(bu->weapon))
         } // if (bu->weaponAttributes & IA_MAGICDAMAGE)
+#endif
 
 #ifdef FE8_GAME_CERULEAN
         {
@@ -711,6 +716,12 @@ void ComputeBattleUnitEffectiveCritRate(struct BattleUnit* attacker, struct Batt
     if (GetItemIndex(attacker->weapon) == ITEM_MONSTER_STONE)
         attacker->battleEffectiveCritRate = 0;
 
+#ifdef FE8_GAME_CERULEAN
+    /* 0x0802ACB6 */
+    if (GetItemIndex(attacker->weapon) == 0xBA)
+        attacker->battleEffectiveCritRate = 0;
+#endif
+
     if (attacker->battleEffectiveCritRate < 0)
         attacker->battleEffectiveCritRate = 0;
 
@@ -781,6 +792,11 @@ void ComputeBattleUnitStatusBonuses(struct BattleUnit* bu) {
 }
 
 void ComputeBattleUnitSpecialWeaponStats(struct BattleUnit* attacker, struct BattleUnit* defender) {
+#ifdef FE8_GAME_CERULEAN
+    /* 0x0802ADDC: no halved-Mag penalty for magic damage weapons. */
+    if (attacker->weaponAttributes & IA_MAGICDAMAGE)
+        return;
+#endif
     if (attacker->weaponAttributes & IA_MAGICDAMAGE) {
         switch (GetItemIndex(attacker->weapon)) {
 
@@ -797,7 +813,12 @@ void ComputeBattleUnitSpecialWeaponStats(struct BattleUnit* attacker, struct Bat
         } // switch (GetItemIndex(attacker->weapon))
     } else {
         if (GetItemWeaponEffect(attacker->weaponBefore) == WPN_EFFECT_HPHALVE) {
+#ifdef FE8_GAME_CERULEAN
+            /* 0x0802AE22: leaves the target at 1 HP instead of halving. */
+            attacker->battleAttack = defender->unit.curHP - 1;
+#else
             attacker->battleAttack = (defender->unit.curHP + 1) >> 1;
+#endif
 
             if (attacker->battleAttack == 0)
                 attacker->battleAttack = 1;
@@ -916,6 +937,11 @@ s8 BattleGetFollowUpOrder(struct BattleUnit** outAttacker, struct BattleUnit** o
     if (GetItemIndex((*outAttacker)->weapon) == ITEM_MONSTER_STONE)
         return FALSE;
 
+#ifdef FE8_GAME_CERULEAN
+    if (CcWeaponCannotDouble(*outAttacker))
+        return FALSE;
+#endif
+
     return TRUE;
 }
 
@@ -925,6 +951,12 @@ s8 BattleGenerateRoundHits(struct BattleUnit* attacker, struct BattleUnit* defen
 
     if (!attacker->weapon)
         return FALSE;
+
+#ifdef FE8_GAME_CERULEAN
+    /* 0x08E51CDC: a spent weapon does not strike. */
+    if (GetItemUses(attacker->weapon) == 0)
+        return FALSE;
+#endif
 
     attrs = gBattleHitIterator->attributes;
     count = GetBattleUnitHitCount(attacker);

@@ -3030,7 +3030,15 @@ u8 Event33_CheckUnitVarious(struct EventEngineProc * proc)
 
     case EVSUBCMD_CHECK_ACTIVEID:
         if (!unit)
+        {
+#ifdef FE8_GAME_CERULEAN
+            /* The signature weapon event asks about absent characters. */
+            gEventSlots[0xC] = 0;
+            break;
+#else
             return EVC_ERROR;
+#endif
+        }
 
         if (gActiveUnit->pCharacterData->number != pid)
             gEventSlots[0xC] = 0;
@@ -3162,7 +3170,11 @@ u8 Event34_MessWithUnitState(struct EventEngineProc * proc)
         break;
 
     case EVSUBCMD_3427:
+#ifdef FE8_GAME_CERULEAN
+        unit->state |= gEventSlots[1]; /* 0x08B8ADA0 */
+#else
         unit->state |= US_HAS_MOVED;
+#endif
         break;
 
     case EVSUBCMD_SET_STATE:
@@ -3187,6 +3199,9 @@ u8 Event34_MessWithUnitState(struct EventEngineProc * proc)
         break;
 
     case EVSUBCMD_3529:
+#ifdef FE8_GAME_CERULEAN
+        unit->state &= ~gEventSlots[1]; /* 0x08B8ADB8 */
+#endif
         break;
 
     case EVSUBCMD_CLEA:

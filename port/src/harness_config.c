@@ -202,7 +202,11 @@ static void UnitFields(const Json *v, HarnessEdit *unit)
 #else
         unit->items[i].id = Int(item, "itemId", 1, 205, -2);
 #endif
+#ifdef FE8_GAME_CERULEAN
+        unit->items[i].uses = Int(item, "uses", 0, 255, -1); // Auto-Repair weapons persist at 0
+#else
         unit->items[i].uses = Int(item, "uses", 1, 255, -1);
+#endif
     }
 }
 
