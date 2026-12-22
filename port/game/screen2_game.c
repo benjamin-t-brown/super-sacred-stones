@@ -500,7 +500,7 @@ static const struct PortSubmittedOam *FindSubmittedOam(const struct MuProc *mu, 
 static bool FighterSpriteBounds(const struct MapAnimActorState *a, struct PortMapBattle *mb, int i)
 {
     struct MuProc *mu = a->mu;
-    if (!mu || !mu->sprite_anim)
+    if (!mu || mu->proc_script != ProcScr_Mu || !mu->sprite_anim)
         return false;
     mb->unitLeft[i] = mb->unitTop[i] = mb->unitRight[i] = mb->unitBottom[i] = 0;
     if (mu->hidden_b)
