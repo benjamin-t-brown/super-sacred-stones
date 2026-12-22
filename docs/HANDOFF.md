@@ -1,8 +1,8 @@
-# Handoff: Super Sacred Stones & Cerulean Crescent Port (2026-12-21)
+# Handoff: Super Sacred Stones & Cerulean Crescent Port (2026-12-22)
 
 Written by the facilitator agent so the next session can pick up cleanly.
 - **Authoritative designs:** `docs/DESIGN-CERULEAN-CRESCENT.md`, `docs/DESIGN-SDL2W-PORT.md`, `docs/CC-CHAPTER-AUDIT.md`
-- **Task queue:** `.omcl/queue.json` (79/85 done, 0 pending, 6 parked/blocked legacy tasks; run with OMCL at `C:/progs/omcl`)
+- **Task queue:** `.omcl/queue.json` (83/89 done, 0 pending, 6 parked/blocked legacy tasks; run with OMCL at `C:/progs/omcl`)
 
 ---
 
@@ -10,10 +10,10 @@ Written by the facilitator agent so the next session can pick up cleanly.
 
 | Worktree | Branch | HEAD | Purpose |
 | --- | --- | --- | --- |
-| `C:/progs/super-sacred-stones` | `cerulean-crescent` | *(updated below)* | Primary workspace: Fire Emblem: Cerulean Crescent v2.12 native port (Windows + PS Vita) |
+| `C:/progs/super-sacred-stones` | `cerulean-crescent` | `00f0eb3` (+ this doc) | Primary workspace: Fire Emblem: Cerulean Crescent v2.12 native port (Windows + PS Vita) |
 | `C:/progs/super-sacred-stones-main` | `main` | `d5dd038` | OG Fire Emblem: The Sacred Stones (EU) port deployed to physical PS Vita (`FE8GMEU01`) |
 
-All shared `#ifdef PLATFORM_PC` crash guards and recent OG Sacred Stones / Vita bug & perf fixes are synced across both `main` and `cerulean-crescent`.
+All 9 shared `#ifdef PLATFORM_PC` crash guards and OG Sacred Stones / Vita QoL & perf fixes are synced across both `main` and `cerulean-crescent`.
 
 ---
 
@@ -74,9 +74,27 @@ Approved by the owner; Layers 1–6 are now **DONE**:
 6. **[DONE] Layer 6 — Compiler Warning Hygiene & Vanilla FE8 Regression:**
    - `clang -Wall -Wextra` on `src/cc_skills.c`: **0 warnings**.
    - OG Sacred Stones `main` (`d5dd038`) verified with full 2-route `--campaign` (~590k frames), `--starter` (6/6), and all 22 playable Tower/Lagdou/extra maps at 100.0% GPU frames with 0 crashes.
-7. **[TODO — DEFERRED BY OWNER] Layer 7 — Physical PS Vita Deployment & Soak Test (`FECCUS001`):**
+7. **[DONE — `CC7-04` (`ded8c4c`), `CC8-01`..`CC8-03` (`23e22db`, `eb20768`, `ee13038`), `00f0eb3`] Playtest Fixes, Weapon Skills, Auto-Repair, Map HP Bars & QoL Sync:**
+   - **Map skill icon popups (`ce0a72f`, `ded8c4c`):** Full `0x08B89481` / `0x08B8AC5C` AP sprite effect with `0x08B89559` 8-frame 2x zoom (`Lead By Example`, `War Ballad`, `Galeforce`, etc.).
+   - **Targeting UX (`2fc50a9`, `ce0a72f`, `ded8c4c`):** `Swarp` aligned to `ForEachUnitInMagBy2Range` (`min 5`, green range overlay kept visible during targeting, Blue+Green allies); `ClearBg0Bg1()` added to `Swarp`, `Shove`, `Smite`, `Pivot`, `Reposition`, `Swap`, `AoE`, and `Armsmaster`; missing skill `0x4D` (+8 bow range) added.
+   - **Weapon-granted skills (`CC8-01`, `23e22db`):** `ItemData` byte `0x23` wired into `CcSkillTester`/`CcGetUnitSkills` per `0x08B409E8`; Sanctuary (`0xF8`/`0xC3`) per `0x08B509F8`; all 9 missing weapon skills (`0x72` Rock On for Lindros + Lunge, `0x8D` Dazzle, `0x59` Savage Blow, `0xB8` Poison Strike, `0x8E` Triangle Adept, `0x6E` Quick Draw, `0x86` Slow Burn, `0xBE` Perfectionist, `0xC7` Charge) + 6 others implemented.
+   - **Auto-Repair & PRF attributes (`CC8-02`, `eb20768`):** 0-use persistence + chapter-start refill for Auto-Repair weapons, `Can't x2`, `x4 Strikes`, `Uses Mag`, `Hits Def`, `Can't miss/crit`, `No dmg`, `Active Bonus`, and special PRFs (`0x09E62850`, `0x69`, `0x6A`, `0xE7`, `0xFC`).
+   - **Map HP Bars & `main` QoL sync (`CC8-03`, `ee13038`):** Map HP bars + warning/droppable/talk icons in `src/bmudisp.c`, desktop default `widescreen = PORT_WIDE_16_9` (Vita stays `auto`), textured bevel bars (`3c10926`, `6cf605f`), Danger Zone overlay, Trade screen perf, stat-screen flash/SFX polish, single-battle skip, remaining item uses, `GMapData.nodes` `0x1D`.
+   - **Pomelo Landboat (`00f0eb3`):** Wired `RideCommandUsability`/`ExitCommandUsability` & effects in `src/bmmenu.c` to CC transform table `0x09C33554` (Pomelo `0x42<->0x92` / `0x43<->0xCA`, Wisp `0x18<->0xC3`, Dragon Form `0xD0<->0xD1`).
+   - **Suite totals:** Ch1 smoke/combat/skills + **53/53** L3 scenarios + **8/8** L4 scenarios + **38/38** mGBA parity checks all PASS at 100.0% GPU frames; 0 `-Wall -Wextra` warnings in `src/cc_skills.c`.
+
+### Next Steps (for Next Session)
+
+1. **Interactive Playtesting (`build-cc-windows/fe8.exe`):**
+   - Continue real playtesting on Windows (MSYS2: `/c/progs/super-sacred-stones/build-cc-windows/fe8.exe "/c/progs/msys2/tmp/opencode/rom/CeruleanCrescent.gba"`) and triage any remaining feel/UI/event bugs.
+2. **Targeted CC Gimmick & Edge-Case Verification (fast `cc-l3-*` scenarios):**
+   - Verify **10-range Lunge** (check if `CcLunge` works at >1 range), **4-way Refresh** (check if CC patches `Dance`/`Play` for multi-tile refresh), **Leylines / Dragon Veins** on a real Leyline map, **Harm / Pull staves**, and **Cloning (`Summon Self`)**.
+   - Check whether CC's **Shove** has a Con limit (`target Con <= shover Con + 2`) or is unrestricted in ROM (noted as open in `CC8-03`).
+   - Optionally wire **in-battle skill activation popups** (`0x08059064` -> `0x08B52C15`, table `0x08B49AB4` in `src/banim-efxskill.c`) if any proc skills (`05, 0A, 0E–11, 18, 19, 42, 43, 50, F6, F7, FB–FD`) are needed.
+   - *(Optional)* Sync the desktop `widescreen = PORT_WIDE_16_9` default back to `main` if desired.
+3. **[DEFERRED BY OWNER] Layer 7 — Physical PS Vita Deployment & Soak Test (`FECCUS001`):**
    - Separate Title ID (`FECCUS001` in `CMakeLists.txt`) and separate data dir (`PORT_CC_DATA_DIR` in `port/port_branding.h`) from OG Sacred Stones (`FE8GMEU01` / `ux0:data/super-sacred-stones`).
-   - `build-cc-vita/fe8.vpk` compiles cleanly; deploy to `192.168.0.148` and run real playtesting/60fps soak test when ready.
+   - `build-cc-vita/fe8.vpk` compiles cleanly; deploy to `192.168.0.148` and run 60 fps / 0 underruns / 32-bit ROM-pointer soak testing when ready.
 
 ---
 
