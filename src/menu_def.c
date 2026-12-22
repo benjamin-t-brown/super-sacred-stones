@@ -206,7 +206,7 @@ CONST_DATA struct MenuItemDef gUnitActionMenuItems[] = {
     {"Pivot", MSG_ID(0x0E17), MSG_ID(0x0E18), 2, 0x4E, CcPivotCommandUsability, 0, CcPivotCommandEffect, 0, 0, 0}, // Pivot
     {"Reposition", MSG_ID(0x0E19), MSG_ID(0x0E1A), 2, 0x4E, CcRepositionCommandUsability, 0, CcRepositionCommandEffect, 0, 0, 0}, // Reposition
     {"Swap", MSG_ID(0x0E1B), MSG_ID(0x0E1C), 2, 0x4E, CcSwapCommandUsability, 0, CcSwapCommandEffect, 0, 0, 0}, // Swap
-    {"Swarp", MSG_ID(0x0F76), MSG_ID(0x0F77), 2, 0x4E, CcSwarpCommandUsability, 0, CcSwarpCommandEffect, 0, 0, 0}, // Swarp
+    {"Swarp", MSG_ID(0x0F76), MSG_ID(0x0F77), 2, 0x4E, CcSwarpCommandUsability, 0, CcSwarpCommandEffect, 0, CcSwarpCommandRange, HideMoveRangeGraphicsWrapper2}, // Swarp
 #endif
     {"　救出", MSG_ID(0x689), MSG_ID(0x6C5), 0, 0x63, RescueUsability, 0, RescueEffect, 0, 0, 0}, // Rescue > 
 #ifdef FE8_GAME_CERULEAN

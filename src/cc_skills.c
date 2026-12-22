@@ -4486,7 +4486,7 @@ static void CcApplyRallyBonuses(struct BattleUnit *unit, struct BattleUnit *oppo
     /* bit 6 (Rally Mov +2) is applied via CcGetUnitMoveBonus(). */
 }
 
-/* ---- Swarp (0x27): swap places with an allied unit within Mag/2 range (min 1). ---- */
+/* ---- Swarp (0x27): swap places with an allied unit within GetUnitMagBy2Range (min 5). ---- */
 static bool CcSwarpResolve(struct Unit *actor, struct Unit *target)
 {
     int range;
@@ -4498,9 +4498,7 @@ static bool CcSwarpResolve(struct Unit *actor, struct Unit *target)
     if (!AreUnitsAllied(actor->index, target->index))
         return false;
 
-    range = CcGetBattleMagic(actor) / 2;
-    if (range < 1)
-        range = 1;
+    range = GetUnitMagBy2Range(actor);
     if (RECT_DISTANCE(actor->xPos, actor->yPos, target->xPos, target->yPos) > range)
         return false;
 
@@ -4508,18 +4506,35 @@ static bool CcSwarpResolve(struct Unit *actor, struct Unit *target)
            CanUnitCrossTerrain(target, gBmMapTerrain[actor->yPos][actor->xPos]);
 }
 
+static void CcTryAddUnitToSwarpTargetList(struct Unit *unit)
+{
+    if (UNIT_IS_VALID(unit) && CcSwarpResolve(gSubjectUnit, unit))
+        AddTarget(unit->xPos, unit->yPos, unit->index, 0);
+}
+
 static void CcMakeTargetListForSwarp(struct Unit *unit)
 {
-    int id;
-    int base = UNIT_FACTION(unit);
-
+    gSubjectUnit = unit;
+    BmMapFill(gBmMapRange, 0);
     InitTargets(unit->xPos, unit->yPos);
-    for (id = base + 1; id < base + 0x40; id++) {
-        struct Unit *ally = GetUnit(id);
+    MapAddInRange(unit->xPos, unit->yPos, GetUnitMagBy2Range(unit), 1);
+    MapAddInRange(unit->xPos, unit->yPos, 0, -1);
+    ForEachUnitInRange(CcTryAddUnitToSwarpTargetList);
+}
 
-        if (UNIT_IS_VALID(ally) && CcSwarpResolve(unit, ally))
-            AddTarget(ally->xPos, ally->yPos, ally->index, 0);
-    }
+int CcSwarpCommandRange(struct MenuProc *menu, struct MenuItemProc *menuItem)
+{
+    (void)menu; (void)menuItem;
+
+    if (!gActiveUnit)
+        return 0;
+
+    BmMapFill(gBmMapMovement, -1);
+    BmMapFill(gBmMapRange, 0);
+    MapAddInRange(gActiveUnit->xPos, gActiveUnit->yPos, GetUnitMagBy2Range(gActiveUnit), 1);
+    MapAddInRange(gActiveUnit->xPos, gActiveUnit->yPos, 0, -1);
+    DisplayMoveRangeGraphics(5);
+    return 0;
 }
 
 u8 CcSwarpCommandUsability(const struct MenuItemDef *def, int number)
@@ -4538,6 +4553,7 @@ u8 CcSwarpCommandUsability(const struct MenuItemDef *def, int number)
 static u8 CcSwarpSelection_OnSelect(ProcPtr proc, struct SelectTarget *target)
 {
     (void)proc;
+    HideMoveRangeGraphics();
     gActionData.targetIndex = target->uid;
     gActionData.unitActionType = UNIT_ACTION_SWARP;
     return MENU_ACT_SKIPCURSOR | MENU_ACT_END | MENU_ACT_SND6A | MENU_ACT_CLEAR;
@@ -4548,9 +4564,24 @@ static void CcSwarpSelection_OnInit(ProcPtr proc)
     StartSubtitleHelp(proc, GetStringFromIndex(0x0F77));
 }
 
+static void CcSwarpSelection_OnEnd(ProcPtr proc)
+{
+    (void)proc;
+    HideMoveRangeGraphics();
+    ClearBg0Bg1();
+}
+
+static u8 CcSwarpSelection_OnChange(ProcPtr proc, struct SelectTarget *target)
+{
+    (void)proc;
+    ChangeActiveUnitFacing(target->x, target->y);
+    return 0;
+}
+
 static struct SelectInfo CONST_DATA sSelectInfo_CcSwarp = {
     .onInit = CcSwarpSelection_OnInit,
-    .onEnd = MISMATCHED_SIGNATURE(ClearBg0Bg1),
+    .onEnd = CcSwarpSelection_OnEnd,
+    .onSwitchIn = CcSwarpSelection_OnChange,
     .onSelect = CcSwarpSelection_OnSelect,
     .onCancel = GenericSelection_BackToUM,
 };
@@ -4559,7 +4590,9 @@ u8 CcSwarpCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)
 {
     (void)menu; (void)menuItem;
 
+    BmMapFill(gBmMapMovement, -1);
     CcMakeTargetListForSwarp(gActiveUnit);
+    DisplayMoveRangeGraphics(5);
     NewTargetSelection(&sSelectInfo_CcSwarp);
     return MENU_ACT_SKIPCURSOR | MENU_ACT_END | MENU_ACT_SND6A;
 }

@@ -264,6 +264,7 @@ u8 CcRallyCommandUsability(const struct MenuItemDef *def, int number);
 u8 CcRallyCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
 u8 CcSwarpCommandUsability(const struct MenuItemDef *def, int number);
 u8 CcSwarpCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
+int CcSwarpCommandRange(struct MenuProc *menu, struct MenuItemProc *menuItem);
 s8 CcActionSwarp(ProcPtr proc);
 u8 CcSpecialCommandUsability(const struct MenuItemDef *def, int number);
 int CcSpecialCommandDraw(struct MenuProc *menu, struct MenuItemProc *menuItem);
