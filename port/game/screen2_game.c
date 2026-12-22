@@ -25,6 +25,9 @@
 #include "port/unit_panel_assets.h"
 #include "port/widescreen.h"
 #include "ekrbattle.h"
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+#endif
 
 // The snapshot and the picture caches are not machine state: keep them out of
 // save states and soft resets (include/port/native.h).
@@ -297,6 +300,11 @@ static void FillDetail(struct SnapshotText *text, struct PortS2Detail *out, stru
     out->mov = UNIT_MOV(unit);
     out->aid = GetUnitAid(unit);
     out->magic = UnitHasMagicRank(unit);
+#ifdef FE8_GAME_CERULEAN
+    /* The single Str/Mag row shows the split stat matching its label. */
+    if (out->magic)
+        out->pow = CcGetBattleMagic(unit);
+#endif
     if (unit->statusIndex)
         CopyMsg(text, out->status, sizeof(out->status), Port_StatusNameTextId(unit->statusIndex));
     equipped = GetUnitEquippedWeaponSlot(unit);

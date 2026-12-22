@@ -65,23 +65,37 @@ CONST_DATA struct FaceVramEntry gUnknown_087592CC[4] = {
 CONST_DATA unsigned *EkrLvupMsgsStr[] = {
     &gMid_Hp,
     &gMid_Str,
+#ifdef FE8_GAME_CERULEAN
+    &gMid_Mag,
+#endif
     &gMid_Skl,
     &gMid_Spd,
     &gMid_Lck,
     &gMid_Def,
     &gMid_Res,
+#ifndef FE8_GAME_CERULEAN
     &gMid_Con
+#endif
 };
 
 CONST_DATA unsigned *EkrLvupMsgsMag[] = {
     &gMid_Hp,
+#ifdef FE8_GAME_CERULEAN
+    &gMid_Str,
+#else
     &gMid_Mag,
+#endif
+#ifdef FE8_GAME_CERULEAN
+    &gMid_Mag,
+#endif
     &gMid_Skl,
     &gMid_Spd,
     &gMid_Lck,
     &gMid_Def,
     &gMid_Res,
+#ifndef FE8_GAME_CERULEAN
     &gMid_Con
+#endif
 };
 
 CONST_DATA struct ProcCmd ProcScr_EkrLevelup[] = {
@@ -127,6 +141,46 @@ void EndEkrLevelUp(void)
 {
     Proc_End(gpProcEkrLevelup);
 }
+
+#ifdef FE8_GAME_CERULEAN
+/* CC lists HP Str Mag Skl Spd Lck Def Res (0x08B3C6F4); Con is dropped. */
+static void EkrLvup_SetCeruleanStats(struct Unit *unit, struct BattleUnit *bu,
+    struct BattleUnit *promoted, int isPromotion)
+{
+    int base[EKRLVUP_STAT_MAX] = {
+        unit->maxHP, unit->pow, (s8)unit->_u3A, unit->skl,
+        unit->spd, unit->lck, unit->def, unit->res,
+    };
+    int post[EKRLVUP_STAT_MAX];
+    int i;
+
+    if (!isPromotion) {
+        int gain[EKRLVUP_STAT_MAX] = {
+            bu->changeHP, bu->changePow, bu->changeMag, bu->changeSkl,
+            bu->changeSpd, bu->changeLck, bu->changeDef, bu->changeRes,
+        };
+
+        for (i = 0; i < EKRLVUP_STAT_MAX; i++)
+            post[i] = base[i] + gain[i];
+    } else {
+        struct Unit *after = &promoted->unit;
+
+        post[0] = after->maxHP;
+        post[1] = after->pow;
+        post[2] = (s8)after->_u3A;
+        post[3] = after->skl;
+        post[4] = after->spd;
+        post[5] = after->lck;
+        post[6] = after->def;
+        post[7] = after->res;
+    }
+
+    for (i = 0; i < EKRLVUP_STAT_MAX; i++) {
+        gEkrLvupBaseStatus[i] = base[i];
+        gEkrLvupPostStatus[i] = post[i];
+    }
+}
+#endif
 
 void EkrLvup_InitStatusText(struct ProcEkrLevelup *proc)
 {
@@ -190,6 +244,10 @@ void EkrLvup_InitStatusText(struct ProcEkrLevelup *proc)
         gEkrLvupPostStatus[EKRLVUP_STAT_RES] = bunit->unit.res;
         gEkrLvupPostStatus[EKRLVUP_STAT_CON] = bunit->unit.pClassData->baseCon + bunit->unit.pCharacterData->baseCon;
     }
+
+#ifdef FE8_GAME_CERULEAN
+    EkrLvup_SetCeruleanStats(unit, bunit2, bunit, proc->is_promotion);
+#endif
 
     InitTextFont(&gBanimFont, BG_CHR_ADDR(0x146), 0x146, 0);
 

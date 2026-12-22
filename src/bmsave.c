@@ -16,6 +16,9 @@
 #include "bmsave.h"
 #include "sram-layout.h"
 #include "eventinfo.h"
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+#endif
 
 /* variables */
 EWRAM_DATA u32 gBonusContentClaimFlags = 0;
@@ -96,6 +99,9 @@ void CopyGameSave(int index_src, int index_dest)
 
     ReadSramFast(src, gGenericBuffer, sizeof(struct GameSaveBlock));
     WriteAndVerifySramFast(gGenericBuffer, dest, sizeof(struct GameSaveBlock));
+#ifdef FE8_GAME_CERULEAN
+    CcCopyGameSaveMagic(index_src, index_dest);
+#endif
 
     chunk.magic32 = SAVEMAGIC32;
     chunk.kind = SAVEBLOCK_KIND_GAME;
@@ -145,6 +151,9 @@ void WriteNewGameSave(int index, int isDifficult, int mode, int isTutorial)
         WriteAndVerifySramFast(&unitp, &dest->units[i], sizeof(unitp));
     }
     WriteAndVerifySramFast(&unitp, &dest->gmUnit, sizeof(unitp));
+#ifdef FE8_GAME_CERULEAN
+    CcClearGameSaveMagic(index);
+#endif
 
     WriteSupplyItems(dest->supplyItems);
     ClearPidChStatsSaveData(dest);
@@ -178,6 +187,9 @@ void WriteGameSave(int slot)
 
     for (i = 0; i < UNIT_SAVE_AMOUNT_BLUE; i++)
         WriteGameSavePackedUnit(&gUnitArrayBlue[i], &dest->units[i]);
+#ifdef FE8_GAME_CERULEAN
+    CcWriteGameSaveMagic(slot);
+#endif
 
     ReadGlobalSaveInfo(&info);
     
@@ -219,6 +231,9 @@ void ReadGameSave(int slot)
     for (i = 0; i < UNIT_SAVE_AMOUNT_BLUE; i++)
         LoadSavedUnit(src->units + i, &gUnitArrayBlue[i]);
 
+#ifdef FE8_GAME_CERULEAN
+    CcReadGameSaveMagic(slot);
+#endif
     ReadGMMonsterRnState(&src->gmUnit);
     ReadSupplyItems(src->supplyItems);
     ReadPermanentFlags(src->permanentFlags);
@@ -453,6 +468,12 @@ void LoadSavedUnit(const void *sram_src, struct Unit *unit)
     if (PACKED_US_NEW_FRIEND & unitp.flag)
         unit->state |= US_BIT21;
 
+#ifdef FE8_GAME_CERULEAN
+    /* Base Mag until the slot's side record is applied. */
+    if (unit->pCharacterData && unit->pClassData)
+        CcUnitLoadMagic(unit);
+
+#endif
     for (i = 0; i < 8; i++)
         unit->ranks[i] = unitp.wpnRanks[i];
 
@@ -560,6 +581,9 @@ void WriteSuspendSave(int slot)
 
     WriteSramFast(gGenericBuffer, (u8 *)dest->redUnits, (UNIT_SAVE_AMOUNT_RED + UNIT_SAVE_AMOUNT_GREEN) * sizeof(struct SuspendSavePackedUnit)); // TODO: maybe pack them into a single struct?
 
+#ifdef FE8_GAME_CERULEAN
+    CcWriteSuspendMagic(slot);
+#endif
     WritePermanentFlags(dest->permanentFlags);
     WriteChapterFlags(dest->chapterFlags);
     WriteSupplyItems(dest->supplyItems);
@@ -631,6 +655,9 @@ void ReadSuspendSave(int slot)
 
     for (i = 0; i < UNIT_SAVE_AMOUNT_GREEN; i++)
         ReadSuspendSavePackedUnit(&src->greenUnits[i], &gUnitArrayGreen[i]);
+#ifdef FE8_GAME_CERULEAN
+    CcReadSuspendMagic(slot + gSuspendSaveIdOffset);
+#endif
 
     ReadPidStats(src->pidStats);
     ReadChapterStats(src->chapterStats);
@@ -815,6 +842,11 @@ void ReadSuspendSavePackedUnit(const void *sram_src, struct Unit *unit)
     unit->ai_config = unit_su.ai_config;
     unit->ai_counter = unit_su.ai_counter;
     unit->aiFlags = unit_su.aiFlags;
+
+#ifdef FE8_GAME_CERULEAN
+    if (unit->pCharacterData && unit->pClassData)
+        CcUnitLoadMagic(unit);
+#endif
 
     if (0x7F == unit->exp)
         unit->exp = -1;

@@ -69,7 +69,11 @@ struct BattleUnit {
     /* 7D */ s8 weaponBroke;
 
     /* 7E */ s8 hasItemEffectTarget;
+#ifdef FE8_GAME_CERULEAN
+    /* 7F */ s8 changeMag;
+#else
     /* 7F */ /* pad */
+#endif
 };
 
 struct BattleStats {

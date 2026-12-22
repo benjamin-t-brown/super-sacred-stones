@@ -700,6 +700,9 @@ int ApplyStatBoostItem(struct Unit* unit, int itemIdx) {
     unit->lck += statBonuses->lckBonus;
     unit->movBonus += statBonuses->movBonus;
     unit->conBonus += statBonuses->conBonus;
+#ifdef FE8_GAME_CERULEAN
+    unit->_u3A += ((const s8 *)statBonuses)[9];
+#endif
 
     UnitCheckStatCaps(unit);
     UnitUpdateUsedItem(unit, itemIdx);

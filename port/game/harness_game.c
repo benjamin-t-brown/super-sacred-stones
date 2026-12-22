@@ -744,6 +744,9 @@ static void ReadStats(const struct Unit *unit, int *stats)
     stats[HARNESS_LCK] = unit->lck;
     stats[HARNESS_CON] = UNIT_CON(unit);
     stats[HARNESS_MOV] = UNIT_MOV(unit);
+#ifdef FE8_GAME_CERULEAN
+    stats[HARNESS_MAG] = (s8)unit->_u3A;
+#endif
 }
 
 int Harness_GameUnit(const HarnessSelector *select, HarnessUnit *result)
@@ -797,10 +800,22 @@ static _Bool StatsValid(struct Unit *unit, const int *stats)
         UNIT_MHP_MAX(unit), UNIT_MHP_MAX(unit), UNIT_POW_MAX(unit), UNIT_SKL_MAX(unit),
         UNIT_SPD_MAX(unit), UNIT_DEF_MAX(unit), UNIT_RES_MAX(unit), UNIT_LCK_MAX(unit),
         UNIT_CON_MAX(unit), UNIT_MOV_MAX(unit),
+#ifdef FE8_GAME_CERULEAN
+        CcGetUnitMagicMax((struct Unit *)unit),
+#endif
     };
     for (int i = 0; i < HARNESS_STAT_COUNT; ++i)
+#ifdef FE8_GAME_CERULEAN
+    {
+        /* Split Mag can be negative (character base below zero). */
+        const int low = i == HARNESS_MAG ? -128 : i <= HARNESS_MAX_HP;
+        if (stats[i] < low || stats[i] > caps[i])
+            return false;
+    }
+#else
         if (stats[i] < (i <= HARNESS_MAX_HP) || stats[i] > caps[i])
             return false;
+#endif
     return stats[HARNESS_HP] <= stats[HARNESS_MAX_HP];
 }
 
@@ -810,6 +825,9 @@ static void ApplyStats(struct Unit *unit, const int *stats)
     unit->maxHP = stats[HARNESS_MAX_HP];
     unit->pow = stats[HARNESS_POW];
     unit->skl = stats[HARNESS_SKL];
+#ifdef FE8_GAME_CERULEAN
+    unit->_u3A = stats[HARNESS_MAG];
+#endif
     unit->spd = stats[HARNESS_SPD];
     unit->def = stats[HARNESS_DEF];
     unit->res = stats[HARNESS_RES];

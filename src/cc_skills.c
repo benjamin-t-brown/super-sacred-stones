@@ -12,6 +12,8 @@
 #include "eventinfo.h"
 #include "bmmenu.h"
 #include "bmsave.h"
+#include "agb_sram.h"
+#include "sram-layout.h"
 #include "bmunit.h"
 #include "chapterdata.h"
 #include "bmudisp.h"
@@ -175,15 +177,168 @@ int CcGetUnitMagicBase(struct Unit *unit)
     if (!UNIT_IS_VALID(unit) || !unit->pClassData)
         return 0;
 
-    const s8 *characters = GBA_GET(const s8 *, CC_ADDR_CHAR_MAGIC_TABLE);
-    const s8 *classes = GBA_GET(const s8 *, CC_ADDR_CLASS_MAGIC_TABLE);
-    return characters[2 * UNIT_CHAR_ID(unit)] + classes[4 * UNIT_CLASS_ID(unit)];
+    return (s8)unit->_u3A;
 }
 
 int CcGetUnitMagicMax(struct Unit *unit)
 {
     const s8 *classes = GBA_GET(const s8 *, CC_ADDR_CLASS_MAGIC_TABLE);
     return classes[4 * UNIT_CLASS_ID(unit) + 2];
+}
+
+/* 0x08B3D28C: hook of UnitLoadStatsFromChracter. */
+void CcUnitLoadMagic(struct Unit *unit)
+{
+    const s8 *characters = GBA_GET(const s8 *, CC_ADDR_CHAR_MAGIC_TABLE);
+    const s8 *classes = GBA_GET(const s8 *, CC_ADDR_CLASS_MAGIC_TABLE);
+
+    unit->_u3A = characters[2 * UNIT_CHAR_ID(unit)] + classes[4 * UNIT_CLASS_ID(unit)];
+}
+
+/* 0x08B3D320: hook of UnitAutolevelCore (class growth, like the other stats). */
+void CcUnitAutolevelMagic(struct Unit *unit, int levelCount)
+{
+    const u8 *classes = GBA_GET(const u8 *, CC_ADDR_CLASS_MAGIC_TABLE);
+
+    unit->_u3A += GetAutoleveledStatIncrease(classes[4 * UNIT_CLASS_ID(unit) + 1], levelCount);
+}
+
+/* Character Mag growth, used by level-ups (0x08B3C71C). */
+int CcGetUnitMagicGrowth(struct Unit *unit)
+{
+    const u8 *characters = GBA_GET(const u8 *, CC_ADDR_CHAR_MAGIC_TABLE);
+
+    return characters[2 * UNIT_CHAR_ID(unit) + 1];
+}
+
+/* 0x08B3D1A0: hook of UnitCheckStatCaps. */
+void CcUnitClampMagic(struct Unit *unit)
+{
+    if (!unit->pClassData)
+        return;
+
+    if ((s8)unit->_u3A > CcGetUnitMagicMax(unit))
+        unit->_u3A = CcGetUnitMagicMax(unit);
+}
+
+/* 0x08B3C670: add the new class' promotion bonus; unit already has that class. */
+void CcUnitPromoteMagic(struct Unit *unit)
+{
+    const s8 *classes = GBA_GET(const s8 *, CC_ADDR_CLASS_MAGIC_TABLE);
+
+    unit->_u3A += classes[4 * UNIT_CLASS_ID(unit) + 3];
+    CcUnitClampMagic(unit);
+}
+
+/*
+ * Mag persistence. The ROM uses an expanded save layout which the port does not
+ * implement, so Mag lives in side records inside the (unused by CC) extra map
+ * SRAM area and the vanilla save blocks stay unchanged. A record that is
+ * missing or belongs to another unit leaves the class + character base.
+ */
+#define CC_MAG_SRAM_OFFSET   0x7800
+#define CC_MAG_SRAM_MAGIC    0x3147414Du /* "MAG1" */
+#define CC_MAG_GAME_UNITS    UNIT_SAVE_AMOUNT_BLUE
+#define CC_MAG_SUS_UNITS     (UNIT_SAVE_AMOUNT_BLUE + UNIT_SAVE_AMOUNT_RED + UNIT_SAVE_AMOUNT_GREEN)
+
+struct CcMagRecord {
+    u32 magic;
+    u8 pid[CC_MAG_SUS_UNITS];
+    u8 mag[CC_MAG_SUS_UNITS];
+};
+
+_Static_assert(CC_MAG_SRAM_OFFSET >= SRAM_OFFSET_XMAP &&
+    CC_MAG_SRAM_OFFSET + 5 * sizeof(struct CcMagRecord) <= CART_SRAM_SIZE,
+    "Mag records must fit in the extra map SRAM area");
+
+/* Records 0-2: game saves; 3-4: the two suspend blocks. */
+static void *CcMagRecordAddr(int record)
+{
+    return (u8 *)CART_SRAM + CC_MAG_SRAM_OFFSET + record * sizeof(struct CcMagRecord);
+}
+
+static struct Unit *CcMagSavedUnit(int i)
+{
+    if (i < UNIT_SAVE_AMOUNT_BLUE)
+        return &gUnitArrayBlue[i];
+    i -= UNIT_SAVE_AMOUNT_BLUE;
+    if (i < UNIT_SAVE_AMOUNT_RED)
+        return &gUnitArrayRed[i];
+    return &gUnitArrayGreen[i - UNIT_SAVE_AMOUNT_RED];
+}
+
+static void CcWriteMagRecord(int record, int count)
+{
+    struct CcMagRecord data;
+    int i;
+
+    CpuFill16(0, &data, sizeof(data));
+    data.magic = CC_MAG_SRAM_MAGIC;
+
+    for (i = 0; i < count; i++) {
+        struct Unit *unit = CcMagSavedUnit(i);
+
+        if (!unit->pCharacterData)
+            continue;
+
+        data.pid[i] = unit->pCharacterData->number;
+        data.mag[i] = unit->_u3A;
+    }
+
+    WriteAndVerifySramFast(&data, CcMagRecordAddr(record), sizeof(data));
+}
+
+static void CcReadMagRecord(int record, int count)
+{
+    struct CcMagRecord data;
+    int i;
+
+    ReadSramFast(CcMagRecordAddr(record), &data, sizeof(data));
+    if (data.magic != CC_MAG_SRAM_MAGIC)
+        return;
+
+    for (i = 0; i < count; i++) {
+        struct Unit *unit = CcMagSavedUnit(i);
+
+        if (unit->pCharacterData && data.pid[i] == unit->pCharacterData->number)
+            unit->_u3A = data.mag[i];
+    }
+}
+
+void CcWriteGameSaveMagic(int slot)
+{
+    CcWriteMagRecord(slot - SAVE_ID_GAME0, CC_MAG_GAME_UNITS);
+}
+
+void CcReadGameSaveMagic(int slot)
+{
+    CcReadMagRecord(slot - SAVE_ID_GAME0, CC_MAG_GAME_UNITS);
+}
+
+void CcCopyGameSaveMagic(int slotSrc, int slotDst)
+{
+    struct CcMagRecord data;
+
+    ReadSramFast(CcMagRecordAddr(slotSrc - SAVE_ID_GAME0), &data, sizeof(data));
+    WriteAndVerifySramFast(&data, CcMagRecordAddr(slotDst - SAVE_ID_GAME0), sizeof(data));
+}
+
+void CcClearGameSaveMagic(int slot)
+{
+    struct CcMagRecord data;
+
+    CpuFill16(0, &data, sizeof(data));
+    WriteAndVerifySramFast(&data, CcMagRecordAddr(slot - SAVE_ID_GAME0), sizeof(data));
+}
+
+void CcWriteSuspendMagic(int slot)
+{
+    CcWriteMagRecord(3 + slot - SAVE_ID_SUSPEND, CC_MAG_SUS_UNITS);
+}
+
+void CcReadSuspendMagic(int slot)
+{
+    CcReadMagRecord(3 + slot - SAVE_ID_SUSPEND, CC_MAG_SUS_UNITS);
 }
 
 int CcGetBattleMagic(struct Unit *unit)

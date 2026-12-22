@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {
+    "source": "file",
+    "from_scenario": "cc-mag-chapter-save.json",
+    "slot": 0
+  },
+  "start": {},
+  "limits": {
+    "frames": 6000,
+    "step_frames": 5000,
+    "wall_seconds": 60
+  },
+  "steps": [
+    {
+      "id": "k400",
+      "at": {
+        "frame": 400
+      },
+      "op": "press",
+      "keys": "S",
+      "frames": 3
+    },
+    {
+      "id": "k1000",
+      "at": {
+        "frame": 1000
+      },
+      "op": "press",
+      "keys": "S",
+      "frames": 3
+    },
+    {
+      "id": "k1600",
+      "at": {
+        "frame": 1600
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "stop",
+      "at": {
+        "chapter_id": 1,
+        "milestone": "map_ready"
+      },
+      "op": "stop"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "mag-loaded-from-chapter-save",
+      "kind": "unit",
+      "at": {
+        "chapter_id": 1,
+        "milestone": "map_ready"
+      },
+      "select": {
+        "charId": 1,
+        "faction": "blue"
+      },
+      "equals": {
+        "stats": {
+          "mag": 17
+        }
+      }
+    }
+  ]
+}

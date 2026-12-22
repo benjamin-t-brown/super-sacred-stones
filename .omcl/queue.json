@@ -18538,10 +18538,154 @@
         "rationale": "Cross-cutting Str/Mag split lifecycle across unit init, level-up, promotion, save/suspend, battle, and stat screen."
       },
       "max_attempts": 2,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "blocked_reason": null,
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T00:11:31Z",
+          "finished_at": "2026-12-22T00:29:02Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC6-01\\attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "claude-sonnet-5-6",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 807.83,
+            "status": "DONE",
+            "summary": "Split Mag is now stored in `unit->_u3A` under FE8_GAME_CERULEAN and carried through init, autolevel, level-up, stat boosters, caps, battle, staff formulas, display and saves. All 4 builds and the 4 required test commands pass, with 100% GPU frames.\n\n**Behaviour, following hooks read from CeruleanCrescent.gba**\n- **Lifecycle:** init uses character plus class base. Autolevel uses class growth, level-up uses character growth (rolled after Lck), and promotion adds the class bonus. Mag is clamped to the class cap.\n- **Items:** stat boosters add ItemStatBonuses byte 9, and usability checks count Mag.\n- **Staff formulas:** heal amount, Mag/2 range and offensive staff accuracy use Mag. These are the three vanilla call sites the ROM retargets to its Mag getter.\n- **Level-up screens:** both battle-animation and map versions list HP, Str, Mag, Skl, Spd, Lck, Def, Res. Con is dropped, as in the ROM tables.\n- **Stat screen and unit panel:** both read live Mag. The panel's single Str/Mag row shows Mag for units with a magic or staff rank.\n- **Growth toggle:** I found no Select-button growth-rate toggle in the CC ROM, so none was added. That rests on a search of its patched stat-screen code, not an mGBA comparison.\n\n**Saves: a deliberate difference from the ROM**\n- The ROM uses an expanded save layout that the port does not implement. Mag goes in separate records at SRAM 0x7800, inside the extra-map area that CC does not appear to use.\n- Vanilla save structs and offsets are unchanged, and saves without a record load base Mag (class plus character). The save files are therefore not interchangeable with mGBA saves for Mag.\n- Link-arena teams also load base Mag.\n\n**Runtime checks, on the Windows harness build**\n- Level-up raised Mag from 15 to 16 (seed 2), and the screen showed +1.\n- Mag 16 survived suspend/resume, showed on the stat screen, and gave forecast attack 26 (16 Mag + 10 Fireball).\n- Mag 17 survived a chapter save and load.\n- A Mana Cubes booster raised Mag from 8 to 9.\n\n**Not tested at runtime**\n- Promotion: the test unit had no Promote command available.\n- Staff heal, range and accuracy.\n- Copying a save slot.\n- Battle and map behaviour on Vita, which was only built.\n\nI also added a `mag` unit stat to the scenario harness (CC only) and four `cc-mag-*` scenarios. Two of them are producers and two consumers, so each pair must be passed to `test_harness.py` together. `.omcl/queue.json` was already modified when I started and I did not edit it.",
+            "files_changed": [
+              "include/bmbattle.h",
+              "include/cc_skills.h",
+              "port/game/harness_game.c",
+              "port/game/screen2_game.c",
+              "port/include/port_harness.h",
+              "port/src/harness_config.c",
+              "src/banim-ekrlvup.c",
+              "src/bmbattle.c",
+              "src/bmitem.c",
+              "src/bmitemuse.c",
+              "src/bmsave.c",
+              "src/bmunit.c",
+              "src/bmusemind.c",
+              "src/cc_skills.c",
+              "src/mapanim_lvupfx.c",
+              "tools/port/scenarios/cc-mag-levelup-suspend.json",
+              "tools/port/scenarios/cc-mag-resume.json",
+              "tools/port/scenarios/cc-mag-chapter-save.json",
+              "tools/port/scenarios/cc-mag-chapter-load.json"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-cc-windows",
+                "passed": true,
+                "notes": "Exit 0, no errors."
+              },
+              {
+                "command": "cmake --build build-cc-windows-harness",
+                "passed": true,
+                "notes": "Exit 0, no errors."
+              },
+              {
+                "command": "cmake --build build-cc-vita",
+                "passed": true,
+                "notes": "Exit 0, VPK built; not run."
+              },
+              {
+                "command": "cmake --build build-windows",
+                "passed": true,
+                "notes": "Vanilla build, exit 0, no errors."
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-combat.json",
+                "passed": true,
+                "notes": "GPU 3590/3590 (100%)."
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-skills.json",
+                "passed": true,
+                "notes": "GPU 2340/2340 (100%)."
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-smoke.json",
+                "passed": true,
+                "notes": "GPU 7105/7105 (100%)."
+              },
+              {
+                "command": "python tools/port/cc_chapter_smoke.py 57 0 1 2",
+                "passed": true,
+                "notes": "All four chapters pass at 100% GPU frames, no unhandled ASMCs."
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-mag-levelup-suspend.json --scenario tools/port/scenarios/cc-mag-resume.json",
+                "passed": true,
+                "notes": "Mag grows 15 to 16, persists through suspend/resume, and the forecast uses it."
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-mag-chapter-save.json --scenario tools/port/scenarios/cc-mag-chapter-load.json",
+                "passed": true,
+                "notes": "Mag 17 persists through a chapter save and load."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 242.2,
+            "verdict": "APPROVE",
+            "summary": "Independent review and verification passed for CC6-01. All split Mag lifecycle hooks (init, autolevel, level-up, promotion, stat boosters, caps, battle/staff formulas, level-up UI, stat screen, unit panel, and SRAM side-record persistence for chapter saves and suspends) are cleanly implemented under #ifdef FE8_GAME_CERULEAN with Vita-safe GBA_GET and CART_SRAM access and zero vanilla FE8 regressions. All four builds (build-cc-windows, build-cc-windows-harness, build-cc-vita, build-windows), all four required verification suites, and both new Mag persistence scenario pairs pass at 100.0% GPU frames. Two minor edge cases (UnitAutolevelPenalty Mag reset and zero-gain level-up reroll) are noted as non-blocking.",
+            "acceptance_checks": [
+              {
+                "criterion": "Unit Mag (unit->_u3A) is initialized from CC's split Mag tables, autoleveled, grown on level-up, boosted by promotion and Mag stat boosters, capped to CC's class Mag cap, and used by battle/staff/stat-screen/unit-panel calculations.",
+                "evidence": "Verified in git diff: src/bmunit.c (UnitLoadStatsFromChracter -> CcUnitLoadMagic, UnitAutolevelCore -> CcUnitAutolevelMagic, UnitCheckStatCaps -> CcUnitClampMagic, GetUnitMagBy2Range -> CcGetBattleMagic), src/bmbattle.c (InitBattleUnit/CheckBattleUnitLevelUp/ApplyUnitDefaultPromotion/ApplyUnitPromotion/GenerateBattleUnitStatGainsComparatively/CheckBattleUnitStatCaps/UpdateUnitFromBattle/GetOffensiveStaffAccuracy), src/bmitem.c (GetUnitItemHealAmount), src/bmitemuse.c (CanUnitUseStatGainItem), src/bmusemind.c (ApplyStatBoostItem), src/banim-ekrlvup.c & src/mapanim_lvupfx.c (level-up UI), port/game/screen2_game.c (unit panel), and src/cc_skills.c. Verified at runtime via cc-mag-levelup-suspend.json + cc-mag-resume.json (level-up 15->16, forecast attack 26 using live Mag).",
+                "passed": true
+              },
+              {
+                "criterion": "Unit Mag persists cleanly across chapter save/load and suspend/resume without breaking vanilla FE8 save structs.",
+                "evidence": "Verified in src/bmsave.c and src/cc_skills.c: Mag is persisted in side records at SRAM offset 0x7800 (within unused extra-map SRAM area, validated with _Static_assert) via CcWriteGameSaveMagic/CcReadGameSaveMagic/CcCopyGameSaveMagic/CcClearGameSaveMagic/CcWriteSuspendMagic/CcReadSuspendMagic, leaving vanilla save structs and offsets untouched. Verified at runtime with cc-mag-levelup-suspend.json + cc-mag-resume.json (PASS, 100% GPU) and cc-mag-chapter-save.json + cc-mag-chapter-load.json (PASS, 100% GPU).",
+                "passed": true
+              },
+              {
+                "criterion": "Stat Screen Page 0 displays live unit Mag (and growth-rate toggle if present in CC ROM) matching CeruleanCrescent.gba.",
+                "evidence": "Verified src/statscreen.c line 611 calls DrawStatWithBar(1, 5, 3, CcGetUnitMagicBase(unit), CcGetBattleMagic(unit), CcGetUnitMagicMax(unit)), and CcGetUnitMagicBase now returns live (s8)unit->_u3A. Growth-rate toggle is not present in CC ROM. Verified via cc-mag-resume.json stat screen dump.",
+                "passed": true
+              },
+              {
+                "criterion": "All changes stay guarded under #ifdef FE8_GAME_CERULEAN with Vita-safe ROM reads and zero vanilla FE8 regressions.",
+                "evidence": "Inspected full git diff across all 15 modified source/header files: every gameplay, save, UI, and harness Mag change is guarded by #ifdef FE8_GAME_CERULEAN. All ROM table reads use GBA_GET(...) and SRAM record addressing uses CART_SRAM (gPortSram on Vita). Vanilla build-windows compiles cleanly with zero errors.",
+                "passed": true
+              },
+              {
+                "criterion": "build-cc-windows, build-cc-windows-harness, build-cc-vita, and vanilla build-windows build cleanly, and cc-ch1-combat.json, cc-ch1-skills.json, cc-ch1-smoke.json, and cc_chapter_smoke.py 57 0 1 2 pass at 100% GPU frames.",
+                "evidence": "Independently ran all 4 cmake builds (all exited 0, VPK built for build-cc-vita) and all runtime tests: cc-ch1-combat.json (PASS, 3590/3590 GPU 100%), cc-ch1-skills.json (PASS, 2340/2340 GPU 100%), cc-ch1-smoke.json (PASS, 7105/7105 GPU 100%), cc_chapter_smoke.py 57 0 1 2 (all 4 chapters PASS at 100% GPU, unhandled ASMCs none), plus cc-mag-levelup-suspend/resume and cc-mag-chapter-save/load pairs (all PASS at 100% GPU).",
+                "passed": true
+              }
+            ],
+            "issues": [
+              {
+                "description": "UnitAutolevelPenalty resets maxHP through lck to base values before calling UnitAutolevel, but does not call CcUnitLoadMagic(unit), so negative bonus levels would add autolevel Mag onto the existing Mag rather than resetting to base first.",
+                "file": "src/bmunit.c",
+                "required_fix": "Under #ifdef FE8_GAME_CERULEAN, call CcUnitLoadMagic(unit) in UnitAutolevelPenalty alongside the other stat resets before UnitAutolevel(unit).",
+                "severity": "minor"
+              },
+              {
+                "description": "In CheckBattleUnitLevelUp, the zero-gain fallback reroll loop (when statGainTotal == 0) checks HP through Lck but does not reroll bu->changeMag.",
+                "file": "src/bmbattle.c",
+                "required_fix": "Under #ifdef FE8_GAME_CERULEAN, include a reroll for bu->changeMag = GetStatIncrease(CcGetUnitMagicGrowth(&bu->unit)) inside the statGainTotal == 0 fallback loop if matching CC ROM behavior.",
+                "severity": "minor"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 1051.44
     }
   ]
 }

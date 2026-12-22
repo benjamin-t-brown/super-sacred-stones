@@ -331,6 +331,9 @@ void InitBattleUnit(struct BattleUnit* bu, struct Unit* unit) {
     bu->changeRes = 0;
     bu->changeLck = 0;
     bu->changeCon = 0;
+#ifdef FE8_GAME_CERULEAN
+    bu->changeMag = 0;
+#endif
 
     gBattleActor.wexpMultiplier = 0;
     gBattleTarget.wexpMultiplier = 0;
@@ -1413,6 +1416,11 @@ void CheckBattleUnitLevelUp(struct BattleUnit* bu) {
         bu->changeLck = GetStatIncrease(bu->unit.pCharacterData->growthLck + growthBonus);
         statGainTotal += bu->changeLck;
 
+#ifdef FE8_GAME_CERULEAN
+        bu->changeMag = GetStatIncrease(CcGetUnitMagicGrowth(&bu->unit) + growthBonus);
+        statGainTotal += bu->changeMag;
+
+#endif
         if (statGainTotal == 0) {
             for (statGainTotal = 0; statGainTotal < 2; ++statGainTotal) {
                 bu->changeHP = GetStatIncrease(bu->unit.pCharacterData->growthHP);
@@ -1519,6 +1527,10 @@ void ApplyUnitDefaultPromotion(struct Unit* unit) {
     if (baseClassId == CLASS_PUPIL && promClassId == CLASS_SHAMAN)
         unit->ranks[ITYPE_ANIMA] = 0;
 
+#ifdef FE8_GAME_CERULEAN
+    CcUnitPromoteMagic(unit);
+
+#endif
     unit->level = 1;
     unit->exp   = 0;
 
@@ -1591,6 +1603,10 @@ void ApplyUnitPromotion(struct Unit* unit, u8 classId) {
     if (baseClassId == CLASS_PUPIL && promClassId == CLASS_SHAMAN)
         unit->ranks[ITYPE_ANIMA] = 0;
 
+#ifdef FE8_GAME_CERULEAN
+    CcUnitPromoteMagic(unit);
+
+#endif
     unit->level = 1;
     unit->exp   = 0;
 
@@ -1608,6 +1624,9 @@ void GenerateBattleUnitStatGainsComparatively(struct BattleUnit* bu, struct Unit
     bu->changeDef = bu->unit.def   - unit->def;
     bu->changeRes = bu->unit.res   - unit->res;
     bu->changeLck = bu->unit.lck   - unit->lck;
+#ifdef FE8_GAME_CERULEAN
+    bu->changeMag = (s8)bu->unit._u3A - (s8)unit->_u3A;
+#endif
 
     if (bu->unit.conBonus != unit->conBonus)
         bu->changeCon = bu->unit.conBonus - unit->conBonus;
@@ -1638,6 +1657,11 @@ void CheckBattleUnitStatCaps(struct Unit* unit, struct BattleUnit* bu) {
 
     if ((unit->lck + bu->changeLck) > UNIT_LCK_MAX(unit))
         bu->changeLck = UNIT_LCK_MAX(unit) - unit->lck;
+#ifdef FE8_GAME_CERULEAN
+
+    if (((s8)unit->_u3A + bu->changeMag) > CcGetUnitMagicMax(unit))
+        bu->changeMag = CcGetUnitMagicMax(unit) - (s8)unit->_u3A;
+#endif
 }
 
 void BattleApplyUnitUpdates(void) {
@@ -1752,6 +1776,9 @@ void UpdateUnitFromBattle(struct Unit* unit, struct BattleUnit* bu) {
     unit->def   += bu->changeDef;
     unit->res   += bu->changeRes;
     unit->lck   += bu->changeLck;
+#ifdef FE8_GAME_CERULEAN
+    unit->_u3A  += bu->changeMag;
+#endif
 
     UnitCheckStatCaps(unit);
 
@@ -2305,7 +2332,12 @@ void BattleApplyItemEffect(struct Proc* proc) {
 }
 
 int GetOffensiveStaffAccuracy(struct Unit* actor, struct Unit* target) {
+#ifdef FE8_GAME_CERULEAN
+    /* 0x0802CCE2 calls the split Mag getter. */
+    int baseAccuracy = (CcGetBattleMagic(actor) - GetUnitResistance(target)) * 5;
+#else
     int baseAccuracy = (GetUnitPower(actor) - GetUnitResistance(target)) * 5;
+#endif
     int unitSkill = GetUnitSkill(actor);
     int distance = RECT_DISTANCE(actor->xPos, actor->yPos, target->xPos, target->yPos);
 

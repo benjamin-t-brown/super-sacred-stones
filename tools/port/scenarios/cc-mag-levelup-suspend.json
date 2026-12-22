@@ -1,0 +1,302 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {
+    "source": "new",
+    "slot": 0
+  },
+  "start": {
+    "chapter_id": 0,
+    "difficulty": "normal",
+    "animations": true
+  },
+  "display": {
+    "widescreen": true,
+    "unit_panel": true,
+    "threat_indicators": true,
+    "map_battle_stats": true
+  },
+  "limits": {
+    "frames": 6000,
+    "step_frames": 3000,
+    "wall_seconds": 60
+  },
+  "steps": [
+    {
+      "id": "skip-ch0-intro",
+      "at": {
+        "frame": 500
+      },
+      "op": "press",
+      "keys": "S",
+      "frames": 3
+    },
+    {
+      "id": "skip-ch57-intro",
+      "at": {
+        "frame": 1000
+      },
+      "op": "press",
+      "keys": "S",
+      "frames": 3
+    },
+    {
+      "id": "setup-combat",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "edit_units",
+      "units": [
+        {
+          "op": "edit",
+          "select": {
+            "charId": 1,
+            "faction": "blue"
+          },
+          "x": 2,
+          "y": 5,
+          "exp": 99,
+          "stats": {
+            "mag": 15
+          }
+        },
+        {
+          "op": "edit",
+          "select": {
+            "unitId": 131
+          },
+          "x": 2,
+          "y": 6
+        },
+        {
+          "op": "edit",
+          "select": {
+            "unitId": 1
+          },
+          "x": 3,
+          "y": 5,
+          "acted": true
+        }
+      ]
+    },
+    {
+      "id": "hover-setup-snap",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 15
+    },
+    {
+      "id": "move-cursor-down-1",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "D",
+      "frames": 6
+    },
+    {
+      "id": "settle-enemy-hover",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 30
+    },
+    {
+      "id": "snap-enemy-hover",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "dump_screen",
+      "name": "enemy_hover"
+    },
+    {
+      "id": "move-cursor-up-1",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "U",
+      "frames": 6
+    },
+    {
+      "id": "select-ellerie",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "dismiss-select-1",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "dismiss-select-2",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "dismiss-select-3",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "dismiss-select-4",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "confirm-tile",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "choose-attack",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "choose-weapon",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "confirm-target",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "confirm-target-2",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "confirm-target-3",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "forecast-snap",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "dump_screen",
+      "name": "battle_forecast"
+    },
+    {
+      "id": "confirm-target-4",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 20
+    },
+    {
+      "id": "lvup-2790",
+      "at": {
+        "frame": 2790
+      },
+      "op": "dump_screen",
+      "name": "lvup_2790"
+    },
+    {
+      "id": "suspend",
+      "at": {
+        "frame": 3100
+      },
+      "op": "suspend"
+    },
+    {
+      "id": "stop",
+      "at": {
+        "frame": 3300
+      },
+      "op": "stop"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "mag-after-levelup",
+      "kind": "unit",
+      "at": {
+        "frame": 3050
+      },
+      "select": {
+        "charId": 1,
+        "faction": "blue"
+      },
+      "equals": {
+        "level": 2,
+        "stats": {
+          "mag": 16
+        }
+      }
+    }
+  ],
+  "seed": 2
+}

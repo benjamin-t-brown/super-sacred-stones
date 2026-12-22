@@ -723,6 +723,10 @@ void UnitLoadStatsFromChracter(struct Unit* unit, const struct CharacterData* ch
     unit->res   = character->baseRes + unit->pClassData->baseRes;
     unit->lck   = character->baseLck;
 
+#ifdef FE8_GAME_CERULEAN
+    CcUnitLoadMagic(unit);
+#endif
+
     unit->conBonus = 0;
 
     for (i = 0; i < 8; ++i) {
@@ -792,6 +796,9 @@ void UnitAutolevelCore(struct Unit* unit, u8 classId, int levelCount) {
         unit->def   += GetAutoleveledStatIncrease(unit->pClassData->growthDef, levelCount);
         unit->res   += GetAutoleveledStatIncrease(unit->pClassData->growthRes, levelCount);
         unit->lck   += GetAutoleveledStatIncrease(unit->pClassData->growthLck, levelCount);
+#ifdef FE8_GAME_CERULEAN
+        CcUnitAutolevelMagic(unit, levelCount);
+#endif
     }
 }
 
@@ -878,6 +885,10 @@ void UnitCheckStatCaps(struct Unit* unit) {
 
     if (unit->lck > UNIT_LCK_MAX(unit))
         unit->lck = UNIT_LCK_MAX(unit);
+
+#ifdef FE8_GAME_CERULEAN
+    CcUnitClampMagic(unit);
+#endif
 
     if (unit->conBonus > (UNIT_CON_MAX(unit) - UNIT_CON_BASE(unit)))
         unit->conBonus = (UNIT_CON_MAX(unit) - UNIT_CON_BASE(unit));
@@ -1227,7 +1238,11 @@ int GetUnitMagBy2Range(struct Unit* unit) {
     if (unit->pCharacterData->number == CHARACTER_FOMORTIIS) {
         return GetItemMaxRange(ITEM_NIGHTMARE);
     } else {
+#ifdef FE8_GAME_CERULEAN
+        int result = CcGetBattleMagic(unit) / 2;
+#else
         int result = GetUnitPower(unit) / 2;
+#endif
 
         if (result < 5)
             result = 5;

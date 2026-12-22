@@ -1,0 +1,200 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {
+    "source": "new",
+    "slot": 0
+  },
+  "start": {
+    "chapter_id": 0,
+    "difficulty": "normal",
+    "animations": false
+  },
+  "limits": {
+    "frames": 30000,
+    "step_frames": 20000,
+    "wall_seconds": 90
+  },
+  "steps": [
+    {
+      "id": "skip-ch0-intro",
+      "at": {
+        "frame": 500
+      },
+      "op": "press",
+      "keys": "S",
+      "frames": 3
+    },
+    {
+      "id": "skip-ch57-intro",
+      "at": {
+        "frame": 1000
+      },
+      "op": "press",
+      "keys": "S",
+      "frames": 3
+    },
+    {
+      "id": "clear-first-blood",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "win"
+    },
+    {
+      "id": "k2500",
+      "at": {
+        "frame": 2500
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "k2720",
+      "at": {
+        "frame": 2720
+      },
+      "op": "press",
+      "keys": "S",
+      "frames": 3
+    },
+    {
+      "id": "k3320",
+      "at": {
+        "frame": 3320
+      },
+      "op": "press",
+      "keys": "S",
+      "frames": 3
+    },
+    {
+      "id": "k4020",
+      "at": {
+        "frame": 4020
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "k4620",
+      "at": {
+        "frame": 4620
+      },
+      "op": "press",
+      "keys": "S",
+      "frames": 3
+    },
+    {
+      "id": "set-mag",
+      "at": {
+        "chapter_id": 0,
+        "visit": 2,
+        "milestone": "map_ready"
+      },
+      "op": "edit_units",
+      "units": [
+        {
+          "op": "edit",
+          "select": {
+            "charId": 1,
+            "faction": "blue"
+          },
+          "stats": {
+            "mag": 17
+          }
+        }
+      ]
+    },
+    {
+      "id": "clear-prologue",
+      "at": {
+        "chapter_id": 0,
+        "visit": 2,
+        "milestone": "map_ready"
+      },
+      "op": "win"
+    },
+    {
+      "id": "k5220",
+      "at": {
+        "frame": 5220
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "k5620",
+      "at": {
+        "frame": 5620
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "k6020",
+      "at": {
+        "frame": 6020
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "k6420",
+      "at": {
+        "frame": 6420
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "k6820",
+      "at": {
+        "frame": 6820
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "k7220",
+      "at": {
+        "frame": 7220
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "stop",
+      "at": {
+        "frame": 7650
+      },
+      "op": "stop"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "mag-before-chapter-save",
+      "kind": "unit",
+      "at": {
+        "frame": 4800
+      },
+      "select": {
+        "charId": 1,
+        "faction": "blue"
+      },
+      "equals": {
+        "stats": {
+          "mag": 17
+        }
+      }
+    }
+  ]
+}

@@ -581,6 +581,9 @@ s8 CanUnitUseStatGainItem(struct Unit* unit, int item)
     gStatGainSimUnit.lck = unit->lck + bonuses->lckBonus;
     gStatGainSimUnit.movBonus = unit->movBonus + bonuses->movBonus;
     gStatGainSimUnit.conBonus = unit->conBonus + bonuses->conBonus;
+#ifdef FE8_GAME_CERULEAN
+    gStatGainSimUnit._u3A = unit->_u3A + ((const s8 *)bonuses)[9];
+#endif
 
     UnitCheckStatCaps(&gStatGainSimUnit);
 
@@ -597,6 +600,11 @@ s8 CanUnitUseStatGainItem(struct Unit* unit, int item)
 
     if (gStatGainSimUnit.def != unit->def)
         result = TRUE;
+#ifdef FE8_GAME_CERULEAN
+
+    if (gStatGainSimUnit._u3A != unit->_u3A)
+        result = TRUE;
+#endif
 
     if (gStatGainSimUnit.res != unit->res)
         result = TRUE;

@@ -13,6 +13,9 @@
 #ifdef REGION_EU
 #include "port/eu.h"
 #endif
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+#endif
 
 // TODO: figure out those two inline functions and where they belong
 
@@ -819,7 +822,11 @@ int GetUnitItemHealAmount(struct Unit* unit, int item) {
     } // switch (GetItemIndex(item))
 
     if (GetItemAttributes(item) & IA_STAFF) {
+#ifdef FE8_GAME_CERULEAN
+        result += CcGetBattleMagic(unit);
+#else
         result += GetUnitPower(unit);
+#endif
 
         if (result > 80)
             result = 80;

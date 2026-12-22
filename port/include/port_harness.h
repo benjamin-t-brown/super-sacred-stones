@@ -7,7 +7,11 @@
 
 enum {
     HARNESS_UNSET = -1,
+#ifdef FE8_GAME_CERULEAN
+    HARNESS_STAT_COUNT = 11,
+#else
     HARNESS_STAT_COUNT = 10,
+#endif
     HARNESS_RANK_COUNT = 8,
     HARNESS_ITEM_COUNT = 5,
     // Virtual right-stick directions in scenario press key bitfields
@@ -21,6 +25,9 @@ enum {
 enum HarnessStat {
     HARNESS_HP, HARNESS_MAX_HP, HARNESS_POW, HARNESS_SKL, HARNESS_SPD,
     HARNESS_DEF, HARNESS_RES, HARNESS_LCK, HARNESS_CON, HARNESS_MOV,
+#ifdef FE8_GAME_CERULEAN
+    HARNESS_MAG,
+#endif
 };
 
 enum HarnessEditKind { HARNESS_ADD, HARNESS_EDIT, HARNESS_RECRUIT };

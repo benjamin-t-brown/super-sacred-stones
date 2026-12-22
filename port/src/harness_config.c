@@ -4,7 +4,11 @@
 #include <limits.h>
 #include <stdlib.h>
 
-const char *const HarnessStats[] = {"hp","maxHp","pow","skl","spd","def","res","lck","con","mov"};
+const char *const HarnessStats[] = {"hp","maxHp","pow","skl","spd","def","res","lck","con","mov",
+#ifdef FE8_GAME_CERULEAN
+    "mag",
+#endif
+};
 const char *const HarnessRanks[] = {"sword","lance","axe","bow","staff","anima","light","dark"};
 const char *const HarnessRoutes[] = {"common","eirika","ephraim"};
 const char *const HarnessFactions[] = {"blue","green","red"};
@@ -156,7 +160,11 @@ static void UnitFields(const Json *v, HarnessEdit *unit)
 
     const Json *stats = Field(v, "stats", JSON_OBJECT, false);
     if (stats)
+#ifdef FE8_GAME_CERULEAN
+        Object(stats, "hp maxHp pow skl spd def res lck con mov mag");
+#else
         Object(stats, "hp maxHp pow skl spd def res lck con mov");
+#endif
     for (int i = 0; i < HARNESS_STAT_COUNT; ++i)
         unit->stats[i] = Int(stats, HarnessStats[i], i <= HARNESS_MAX_HP, 120, -1);
     const Json *ranks = Field(v, "ranks", JSON_OBJECT, false);

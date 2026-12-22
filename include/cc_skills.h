@@ -81,6 +81,17 @@ void CcApplyLeadByExample(struct Unit *actor, const struct Unit *target);
 int CcGetBattleMagic(struct Unit *unit);
 int CcGetUnitMagicBase(struct Unit *unit);
 int CcGetUnitMagicMax(struct Unit *unit);
+int CcGetUnitMagicGrowth(struct Unit *unit);
+void CcUnitLoadMagic(struct Unit *unit);
+void CcUnitAutolevelMagic(struct Unit *unit, int levelCount);
+void CcUnitClampMagic(struct Unit *unit);
+void CcUnitPromoteMagic(struct Unit *unit);
+void CcWriteGameSaveMagic(int slot);
+void CcReadGameSaveMagic(int slot);
+void CcCopyGameSaveMagic(int slotSrc, int slotDst);
+void CcClearGameSaveMagic(int slot);
+void CcWriteSuspendMagic(int slot);
+void CcReadSuspendMagic(int slot);
 int CcGetLeadershipStars(struct Unit *unit); /* 0xFF if the unit has none */
 int CcGetTalkPartner(struct Unit *unit);     /* character id, 0 if none */
 

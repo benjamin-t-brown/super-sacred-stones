@@ -55,6 +55,26 @@ int GetManimLevelUpStatGain(int actor_id, int stat_num)
     case 2:
         return gManimSt.actor[actor_id].bu->changePow;
 
+#ifdef FE8_GAME_CERULEAN
+    case 3:
+        return gManimSt.actor[actor_id].bu->changeMag;
+
+    case 4:
+        return gManimSt.actor[actor_id].bu->changeSkl;
+
+    case 5:
+        return gManimSt.actor[actor_id].bu->changeSpd;
+
+    case 6:
+        return gManimSt.actor[actor_id].bu->changeLck;
+
+    case 7:
+        return gManimSt.actor[actor_id].bu->changeDef;
+
+    case 8:
+        return gManimSt.actor[actor_id].bu->changeRes;
+
+#else
     case 3:
         return gManimSt.actor[actor_id].bu->changeSkl;
 
@@ -73,6 +93,7 @@ int GetManimLevelUpStatGain(int actor_id, int stat_num)
     case 8:
         return gManimSt.actor[actor_id].bu->changeCon;
 
+#endif
     default:
         return 0;
     }
@@ -93,6 +114,26 @@ int GetManimLevelUpBaseStat(int actor_id, int stat_num)
         case 2:
             return unit->pow;
 
+#ifdef FE8_GAME_CERULEAN
+        case 3:
+            return (s8)unit->_u3A;
+
+        case 4:
+            return unit->skl;
+
+        case 5:
+            return unit->spd;
+
+        case 6:
+            return unit->lck;
+
+        case 7:
+            return unit->def;
+
+        case 8:
+            return unit->res;
+
+#else
         case 3:
             return unit->skl;
 
@@ -111,6 +152,7 @@ int GetManimLevelUpBaseStat(int actor_id, int stat_num)
         case 8:
             return UNIT_CON_BASE(unit);
 
+#endif
         default:
             return 0;
     }
@@ -249,8 +291,23 @@ struct ManimLevelUpLabelInfo CONST_DATA gManimLevelUpLabelInfoList[] = {
     },
     {
         .x = 1, .y = 6,
+#ifdef FE8_GAME_CERULEAN
+        .msg = { &gMid_Str, &gMid_Str },
+#else
         .msg = { &gMid_Str, &gMid_Mag },
+#endif
     },
+#ifdef FE8_GAME_CERULEAN
+    /* 0x08B3C600: Mag takes a row of its own and Con is not listed. */
+    { .x = 1, .y = 8,  .msg = { &gMid_Mag, &gMid_Mag } },
+    { .x = 1, .y = 10, .msg = { &gMid_Skl, &gMid_Skl } },
+    { .x = 9, .y = 4,  .msg = { &gMid_Spd, &gMid_Spd } },
+    { .x = 9, .y = 6,  .msg = { &gMid_Lck, &gMid_Lck } },
+    { .x = 9, .y = 8,  .msg = { &gMid_Def, &gMid_Def } },
+    { .x = 9, .y = 10, .msg = { &gMid_Res, &gMid_Res } },
+    { .x = 0xFF, .y = 0xFF },
+};
+#else
     {
         .x = 1, .y = 8,
         .msg = { &gMid_Skl, &gMid_Skl },
@@ -279,6 +336,7 @@ struct ManimLevelUpLabelInfo CONST_DATA gManimLevelUpLabelInfoList[] = {
         .x = -1, .y = -1
     }
 };
+#endif
 
 CONST_DATA struct ProcCmd ProcScr_ManimLevelUpStatGainLabel[] =
 {

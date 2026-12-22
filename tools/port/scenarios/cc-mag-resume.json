@@ -1,0 +1,248 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {
+    "source": "file",
+    "from_scenario": "cc-mag-levelup-suspend.json",
+    "slot": 0
+  },
+  "start": {
+    "resume_suspend": true
+  },
+  "limits": {
+    "frames": 6000,
+    "step_frames": 3000,
+    "wall_seconds": 60
+  },
+  "steps": [
+    {
+      "id": "settle",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 60
+    },
+    {
+      "id": "open-stat",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "r",
+      "frames": 3
+    },
+    {
+      "id": "wait-stat",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 90
+    },
+    {
+      "id": "snap-stat",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "dump_screen",
+      "name": "mag_stat_screen"
+    },
+    {
+      "id": "close-stat",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "B",
+      "frames": 3
+    },
+    {
+      "id": "wait-close",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 60
+    },
+    {
+      "id": "arm",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "edit_units",
+      "units": [
+        {
+          "op": "edit",
+          "select": {
+            "charId": 1,
+            "faction": "blue"
+          },
+          "acted": false,
+          "ranks": {
+            "anima": 31
+          },
+          "items": [
+            {
+              "itemId": 56,
+              "uses": 20
+            }
+          ]
+        },
+        {
+          "op": "edit",
+          "select": {
+            "unitId": 130
+          },
+          "x": 2,
+          "y": 6
+        }
+      ]
+    },
+    {
+      "id": "attack-0",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "attack-0-wait",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 30
+    },
+    {
+      "id": "attack-1",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "attack-1-wait",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 30
+    },
+    {
+      "id": "attack-2",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "attack-2-wait",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 30
+    },
+    {
+      "id": "attack-3",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "keys": "A",
+      "frames": 3
+    },
+    {
+      "id": "attack-3-wait",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "press",
+      "frames": 30
+    },
+    {
+      "id": "snap-forecast",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "dump_screen",
+      "name": "mag_forecast"
+    },
+    {
+      "id": "stop",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "op": "stop"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "mag-resumed",
+      "kind": "unit",
+      "at": {
+        "chapter_id": 57,
+        "milestone": "map_ready"
+      },
+      "select": {
+        "charId": 1,
+        "faction": "blue"
+      },
+      "equals": {
+        "level": 2,
+        "stats": {
+          "mag": 16
+        }
+      }
+    },
+    {
+      "id": "forecast-uses-persisted-mag",
+      "kind": "battle_forecast",
+      "chapter_id": 57,
+      "actor": 1,
+      "target": 129,
+      "weapon": 56,
+      "by_frame": 5000,
+      "attacker": {
+        "attack": 26,
+        "defense": 4,
+        "damage": 20,
+        "hit": 98,
+        "crit": 0,
+        "speed": 7
+      },
+      "defender": {
+        "attack": 18,
+        "defense": 6,
+        "damage": 14,
+        "hit": 68,
+        "crit": 0,
+        "speed": 6
+      }
+    }
+  ]
+}
