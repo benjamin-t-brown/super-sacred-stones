@@ -424,7 +424,8 @@ static void Observe(Observation *obs)
         else
             fprintf(sRun.trace, "%d", unit.exp);
 #ifdef FE8_GAME_CERULEAN
-        fprintf(sRun.trace, ",\"acted\":%s", unit.acted ? "true" : "false");
+        fprintf(sRun.trace, ",\"acted\":%s,\"status\":%d,\"statusDuration\":%d", unit.acted ? "true" : "false",
+                unit.status, unit.status_duration);
 #endif
         fprintf(sRun.trace, ",\"x\":%d,\"y\":%d,\"deployment\":\"%s\",\"stats\":{",
                 unit.x, unit.y, unit.reserve ? "reserve" : "map");
@@ -589,6 +590,10 @@ static void Ready(void)
     sRun.transition = Port_FrameCount();
     if (!sRun.progress && config->start.turn != HARNESS_UNSET)
         Harness_GameTurn(config->start.turn);
+#ifdef FE8_GAME_CERULEAN
+    for (int i = 0; !sRun.progress && i < config->start.cc_flag_count; ++i)
+        Harness_GameSetFlag(config->start.cc_flags[i]);
+#endif
     int x, y;
     Harness_GameCursor(&x, &y);
     Trace("map_ready");
@@ -808,7 +813,15 @@ uint16_t Harness_Keys(void)
     sRun.scripted = sRun.press_end > Port_FrameCount();
     if (sRun.scripted)
         return sRun.press_keys;
-    return Harness_AutoAdvance() ? Harness_AutoKeys(Harness_GamePromptKeys()) : 0;
+    if (!Harness_AutoAdvance())
+        return 0;
+#ifdef FE8_GAME_CERULEAN
+    /* skip_opening: Start-skip the opening events until the map is ready,
+     * still answering choices and prompts that Start cannot skip. */
+    if (sRun.config.start.cc_skip_opening && !sRun.ready && Harness_GameEventActive() && (Frame() & 3) == 1)
+        return 0x0008; /* GBA Start */
+#endif
+    return Harness_AutoKeys(Harness_GamePromptKeys());
 }
 
 void Harness_ChapterStarted(int chapter, int route, int kind)

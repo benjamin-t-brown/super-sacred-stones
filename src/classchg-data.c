@@ -2,6 +2,7 @@
 #include "constants/characters.h"
 #include "constants/classes.h"
 
+#ifndef FE8_GAME_CERULEAN // CC reads the ROM table, see cc_skills.h
 CONST_DATA u8 gPromoJidLut[][2] = {
     [CLASS_EPHRAIM_LORD]    = {CLASS_EPHRAIM_MASTER_LORD},
     [CLASS_EIRIKA_LORD]     = {CLASS_EIRIKA_MASTER_LORD},
@@ -47,6 +48,7 @@ CONST_DATA u8 gPromoJidLut[][2] = {
     [CLASS_JOURNEYMAN_T1]   = {CLASS_HERO,                  CLASS_JOURNEYMAN_T2},
     [CLASS_PUPIL_T1]        = {CLASS_SAGE,                  CLASS_PUPIL_T2},
 };
+#endif
 
 CONST_DATA u8 gAnimCharaPalConfig[0x100][7] = {
     [CHARACTER_EIRIKA - 1] = {

@@ -409,6 +409,10 @@ void Harness_GameCursor(int *x, int *y)
 }
 void Harness_GameTurn(int turn) { gPlaySt.chapterTurnNumber = turn; }
 
+#ifdef FE8_GAME_CERULEAN
+void Harness_GameSetFlag(int flag) { SetFlag(flag); }
+#endif
+
 _Bool Harness_GameEventActive(void)
 {
     return EventEngineExists() || BattleEventEngineExists() || Proc_Find(ProcScr_Popup) || Proc_Find(ProcScr_Popup2) ||
@@ -765,6 +769,7 @@ int Harness_GameUnit(const HarnessSelector *select, HarnessUnit *result)
             .x = unit->xPos, .y = unit->yPos, .reserve = !!(unit->state & US_NOT_DEPLOYED),
 #ifdef FE8_GAME_CERULEAN
             .acted = !!(unit->state & US_UNSELECTABLE),
+            .status = unit->statusIndex, .status_duration = unit->statusDuration,
 #endif
         };
         ReadStats(unit, result->stats);
@@ -836,15 +841,27 @@ static void ApplyStats(struct Unit *unit, const int *stats)
     unit->movBonus = stats[HARNESS_MOV] - UNIT_MOV_BASE(unit);
 }
 
+#ifdef FE8_GAME_CERULEAN
+#define HARNESS_MAX_ITEM 0xFE    // CC extends the ROM item table
+#else
+#define HARNESS_MAX_ITEM ITEM_UNK_CD
+#endif
+
 static _Bool ItemValid(int id, int uses, int faction)
 {
-    if (id <= 0 || id > ITEM_UNK_CD || GetItemData(id)->number != id || !GetItemData(id)->nameTextId)
+    if (id <= 0 || id > HARNESS_MAX_ITEM || GetItemData(id)->number != id || !GetItemData(id)->nameTextId)
         return false;
     if (uses == HARNESS_UNSET)
         return true;
     return !(GetItemAttributes(id) & IA_UNBREAKABLE) && uses <= GetItemMaxUses(id) &&
            (faction != FACTION_BLUE || uses <= 63);
 }
+
+#ifdef FE8_GAME_CERULEAN
+#define HARNESS_MAX_CLASS 0xFF    // CC extends the ROM class table
+#else
+#define HARNESS_MAX_CLASS CLASS_PUPIL_T1
+#endif
 
 static const char *ApplyEdit(struct Unit *unit, const HarnessEdit *edit, int slot, _Bool existing)
 {
@@ -872,7 +889,7 @@ static const char *ApplyEdit(struct Unit *unit, const HarnessEdit *edit, int slo
             definition.level = 1;
         unit->index = slot;
         int class_id = definition.classIndex ? definition.classIndex : GetCharacterData(edit->character)->defaultClass;
-        if (class_id > CLASS_PUPIL_T1 || GetClassData(class_id)->number != class_id)
+        if (class_id > HARNESS_MAX_CLASS || GetClassData(class_id)->number != class_id)
             return "invalid ROM class ID";
         UnitInitFromDefinition(unit, &definition);
         UnitLoadStatsFromChracter(unit, unit->pCharacterData);
@@ -882,7 +899,7 @@ static const char *ApplyEdit(struct Unit *unit, const HarnessEdit *edit, int slo
         ReadStats(unit, stats);
     }
     if (edit->class_id >= 0) {
-        if (edit->class_id > CLASS_PUPIL_T1 || GetClassData(edit->class_id)->number != edit->class_id)
+        if (edit->class_id > HARNESS_MAX_CLASS || GetClassData(edit->class_id)->number != edit->class_id)
             return "invalid ROM class ID";
         unit->pClassData = GetClassData(edit->class_id);
     }
@@ -943,6 +960,14 @@ static const char *ApplyEdit(struct Unit *unit, const HarnessEdit *edit, int slo
         unit->state |= US_UNSELECTABLE;
     else if (edit->acted == 0)
         unit->state &= ~(US_UNSELECTABLE | US_HAS_MOVED | US_HAS_MOVED_AI);
+    if (edit->status >= 0) {
+        unit->statusIndex = edit->status;
+        unit->statusDuration = !edit->status ? 0 : edit->status_duration < 0 ? 5 : edit->status_duration;
+    } else if (edit->status_duration >= 0) {
+        unit->statusDuration = edit->status_duration;
+    }
+    if (edit->skill_count >= 0 && (UNIT_CHAR_ID(unit) <= 0 || UNIT_CHAR_ID(unit) >= CC_BWL_MAX_CHAR_ID))
+        return "only characters 1-69 have learned skill slots";
 #endif
     unit->pMapSpriteHandle = NULL;
     return NULL;
@@ -968,6 +993,9 @@ _Bool Harness_GameEdit(const HarnessEdit *edits, size_t count)
     struct Unit projected[0xc0] = {0};
     _Bool touched[0xc0] = {0};
     int moved_from[0xc0] = {0};
+#ifdef FE8_GAME_CERULEAN
+    const HarnessEdit *skills[0xc0] = {0};
+#endif
 
     for (int i = 1; i < 0xc0; ++i)
         if (GetUnit(i))
@@ -1019,6 +1047,10 @@ _Bool Harness_GameEdit(const HarnessEdit *edits, size_t count)
             return false;
         }
         touched[slot] = true;
+#ifdef FE8_GAME_CERULEAN
+        if (edit->skill_count >= 0)
+            skills[slot] = edit;
+#endif
     }
 
     for (int i = 1; i < 0xc0; ++i) {
@@ -1045,6 +1077,10 @@ _Bool Harness_GameEdit(const HarnessEdit *edits, size_t count)
         if (!touched[i])
             continue;
         *GetUnit(i) = projected[i];
+#ifdef FE8_GAME_CERULEAN
+        if (skills[i])
+            CcSetLearnedSkills(GetUnit(i), skills[i]->skills, skills[i]->skill_count);
+#endif
         if (moved_from[i])
             Harness_UnitMoved(UNIT_CHAR_ID(&projected[i]), moved_from[i], i);
     }

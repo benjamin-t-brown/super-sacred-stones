@@ -17,6 +17,13 @@
 
 #define CC_BWL_MAX_CHAR_ID           0x46
 
+/* Promotion branches ({class A, class B} per class id) come from the ROM: the
+ * decomp's gPromoJidLut has no entry for CC classes (literal at 0x080CC7D0). */
+#define CC_ADDR_PROMO_TABLE_PTR      0x080CC7D0u
+#define gPromoJidLut                                                      \
+    ((const u8 (*)[2])GBA_GET(const u8 *,                                 \
+        GBA_GET(const u32 *, CC_ADDR_PROMO_TABLE_PTR)[0]))
+
 /* Verified Cerulean Crescent skill IDs (from SkillDescTable at 0x08B418B4). */
 #define CC_SKILL_NONE              0x00
 #define CC_SKILL_ACROBAT           0x01
@@ -123,6 +130,8 @@ void *CcLookupAsmc(u32 addr);
 #define CC_ADDR_SKILL_ICONS 0x08B41AB4u
 #define CC_SKILL_ICON(id) (0x100 + (id))
 bool CcSkillTester(struct Unit *unit, u8 skillId);
+/* Replace the unit's four learned skill slots (test harness). */
+void CcSetLearnedSkills(struct Unit *unit, const int *skills, int count);
 
 void CcApplyBattleStatModifiers(struct BattleUnit *unit, struct BattleUnit *opponent);
 void CcApplyWeaponTriangleSkills(struct BattleUnit *attacker, struct BattleUnit *defender);

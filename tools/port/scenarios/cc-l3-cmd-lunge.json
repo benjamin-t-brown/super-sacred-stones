@@ -1,0 +1,270 @@
+{
+ "version": 1,
+ "mode": "scenario",
+ "save": {
+  "source": "new",
+  "slot": 0
+ },
+ "start": {
+  "chapter_id": 57,
+  "difficulty": "normal",
+  "animations": false,
+  "cc_chapter_jump": true,
+  "skip_opening": true
+ },
+ "limits": {
+  "frames": 12000,
+  "step_frames": 6000,
+  "wall_seconds": 60
+ },
+ "steps": [
+  {
+   "id": "s0",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "edit_units",
+   "units": [
+    {
+     "op": "edit",
+     "select": {
+      "unitId": 5
+     },
+     "x": 2,
+     "y": 5,
+     "skills": [
+      83
+     ],
+     "items": [
+      {
+       "itemId": 160
+      }
+     ],
+     "stats": {
+      "pow": 1
+     }
+    },
+    {
+     "op": "edit",
+     "select": {
+      "unitId": 131
+     },
+     "x": 2,
+     "y": 6,
+     "stats": {
+      "def": 12
+     }
+    }
+   ]
+  },
+  {
+   "id": "s1",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 20
+  },
+  {
+   "id": "s2",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s3",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "s4",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s5",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "s6",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s7",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "s8",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "dump_screen",
+   "name": "menu"
+  },
+  {
+   "id": "s9",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "D",
+   "frames": 3
+  },
+  {
+   "id": "s10",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 10
+  },
+  {
+   "id": "s11",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s12",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 30
+  },
+  {
+   "id": "s13",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s14",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 30
+  },
+  {
+   "id": "s15",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s16",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 300
+  },
+  {
+   "id": "s17",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "dump_screen",
+   "name": "end"
+  },
+  {
+   "id": "s18",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "stop"
+  }
+ ],
+ "assertions": [
+  {
+   "id": "reach-map",
+   "kind": "reach_chapter",
+   "chapter_id": 57,
+   "by_frame": 3000
+  },
+  {
+   "id": "unit5-0",
+   "kind": "unit",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "select": {
+    "unitId": 5
+   },
+   "exists": true,
+   "equals": {
+    "x": 2,
+    "y": 6
+   }
+  },
+  {
+   "id": "unit131-1",
+   "kind": "unit",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "select": {
+    "unitId": 131
+   },
+   "exists": true,
+   "equals": {
+    "x": 2,
+    "y": 5
+   }
+  }
+ ]
+}

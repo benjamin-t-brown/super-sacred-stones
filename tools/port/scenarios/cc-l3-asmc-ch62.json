@@ -1,0 +1,47 @@
+{
+ "version": 1,
+ "mode": "scenario",
+ "save": {
+  "source": "new",
+  "slot": 0
+ },
+ "start": {
+  "chapter_id": 62,
+  "difficulty": "normal",
+  "animations": false,
+  "cc_chapter_jump": true,
+  "skip_opening": true
+ },
+ "limits": {
+  "frames": 12000,
+  "step_frames": 6000,
+  "wall_seconds": 60
+ },
+ "steps": [
+  {
+   "id": "s0",
+   "at": {
+    "chapter_id": 62,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 20
+  },
+  {
+   "id": "s1",
+   "at": {
+    "chapter_id": 62,
+    "milestone": "map_ready"
+   },
+   "op": "stop"
+  }
+ ],
+ "assertions": [
+  {
+   "id": "reach-map",
+   "kind": "reach_chapter",
+   "chapter_id": 62,
+   "by_frame": 3000
+  }
+ ]
+}

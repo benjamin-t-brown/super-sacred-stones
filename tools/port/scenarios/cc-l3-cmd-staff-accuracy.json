@@ -1,0 +1,297 @@
+{
+ "version": 1,
+ "mode": "scenario",
+ "save": {
+  "source": "new",
+  "slot": 0
+ },
+ "start": {
+  "chapter_id": 57,
+  "difficulty": "normal",
+  "animations": false,
+  "cc_chapter_jump": true,
+  "skip_opening": true
+ },
+ "limits": {
+  "frames": 12000,
+  "step_frames": 6000,
+  "wall_seconds": 60
+ },
+ "steps": [
+  {
+   "id": "s0",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "edit_units",
+   "units": [
+    {
+     "op": "edit",
+     "select": {
+      "unitId": 3
+     },
+     "x": 2,
+     "y": 5,
+     "acted": false,
+     "classId": 37,
+     "items": [
+      {
+       "itemId": 81
+      }
+     ],
+     "ranks": {
+      "staff": 200
+     }
+    },
+    {
+     "op": "edit",
+     "select": {
+      "unitId": 5
+     },
+     "x": 1,
+     "y": 4
+    },
+    {
+     "op": "edit",
+     "select": {
+      "unitId": 131
+     },
+     "x": 2,
+     "y": 8,
+     "stats": {
+      "res": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "s1",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 20
+  },
+  {
+   "id": "s2",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s3",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "s4",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s5",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "s6",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s7",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "s8",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "dump_screen",
+   "name": "menu"
+  },
+  {
+   "id": "s9",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "dump_screen",
+   "name": "m"
+  },
+  {
+   "id": "s10",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s11",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 30
+  },
+  {
+   "id": "s12",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s13",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 30
+  },
+  {
+   "id": "s14",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s15",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 30
+  },
+  {
+   "id": "s16",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s17",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 30
+  },
+  {
+   "id": "s18",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "keys": "A",
+   "frames": 3
+  },
+  {
+   "id": "s19",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 500
+  },
+  {
+   "id": "s20",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "dump_screen",
+   "name": "z"
+  },
+  {
+   "id": "s21",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "dump_screen",
+   "name": "end"
+  },
+  {
+   "id": "s22",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "op": "stop"
+  }
+ ],
+ "assertions": [
+  {
+   "id": "reach-map",
+   "kind": "reach_chapter",
+   "chapter_id": 57,
+   "by_frame": 3000
+  },
+  {
+   "id": "unit0",
+   "kind": "unit",
+   "at": {
+    "chapter_id": 57,
+    "milestone": "map_ready"
+   },
+   "select": {
+    "unitId": 131
+   },
+   "exists": true,
+   "equals": {
+    "status": 3
+   }
+  }
+ ]
+}

@@ -41,12 +41,18 @@ typedef struct {
     int id, uses;
 } HarnessItem;
 
+#ifdef FE8_GAME_CERULEAN
+enum { HARNESS_SKILL_COUNT = 4 };    // learned skill slots per CC unit
+#endif
+
 typedef struct {
     int op;
     HarnessSelector select;
     int character, class_id, faction, level, exp, x, y, reserve;
 #ifdef FE8_GAME_CERULEAN
     int acted;
+    int status, status_duration;    // -1 = unchanged
+    int skill_count, skills[HARNESS_SKILL_COUNT];
 #endif
     int stats[HARNESS_STAT_COUNT], ranks[HARNESS_RANK_COUNT];
     int item_count;
@@ -57,6 +63,7 @@ typedef struct {
     int unit, character, class_id, faction, level, exp, x, y, reserve;
 #ifdef FE8_GAME_CERULEAN
     _Bool acted;
+    int status, status_duration;
 #endif
     int stats[HARNESS_STAT_COUNT], ranks[HARNESS_RANK_COUNT];
     HarnessItem items[HARNESS_ITEM_COUNT];
@@ -72,7 +79,8 @@ typedef struct {
     int seed, sweep_route;
     _Bool from_file, sweep, resume_suspend, title;
 #ifdef FE8_GAME_CERULEAN
-    _Bool cc_chapter_jump;
+    _Bool cc_chapter_jump, cc_skip_opening;
+    int cc_flags[8], cc_flag_count;  // event flags set at map_ready
 #endif
 } HarnessStart;
 
@@ -143,6 +151,9 @@ int Harness_GameRoute(void);
 int Harness_GameTurnNumber(void);
 void Harness_GameCursor(int *x, int *y);
 _Bool Harness_GameEventActive(void);
+#ifdef FE8_GAME_CERULEAN
+void Harness_GameSetFlag(int flag);
+#endif
 uint16_t Harness_GamePromptKeys(void);
 _Bool Harness_GameEdit(const HarnessEdit *edits, size_t count);
 int Harness_GameUnit(const HarnessSelector *select, HarnessUnit *result);

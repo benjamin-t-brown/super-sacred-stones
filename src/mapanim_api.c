@@ -41,6 +41,12 @@ void MakeBattleMOVEUNIT(int maActor, struct BattleUnit* bu, struct Unit* unit)
 void SetBattleAnimFacing(int maActor, int maOpponent, int facing)
 {
     int muFacing;
+#ifdef FE8_GAME_CERULEAN
+    /* Summon anims have one actor: the GBA reads BIOS through the unset
+     * opponent, a native build would fault. */
+    if (facing == MA_FACING_OPPONENT && !gManimSt.actor[maOpponent].unit)
+        facing = MA_FACING_DEFAULT;
+#endif
     switch (facing){
     case MA_FACING_OPPONENT:
         muFacing = GetFacingDirection(

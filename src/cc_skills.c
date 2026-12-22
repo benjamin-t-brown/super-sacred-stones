@@ -158,6 +158,20 @@ bool CcSkillTester(struct Unit *unit, u8 skillId)
     return false;
 }
 
+void CcSetLearnedSkills(struct Unit *unit, const int *skills, int count)
+{
+    int charId;
+    int i;
+
+    if (!unit || !unit->pCharacterData)
+        return;
+    charId = unit->pCharacterData->number;
+    if (charId <= 0 || charId >= CC_BWL_MAX_CHAR_ID)
+        return;
+    for (i = 0; i < 4; i++)
+        sCcLearnedSkills[charId][i] = i < count ? (u8)skills[i] : CC_SKILL_NONE;
+}
+
 /* ItemData's final ROM byte grants a skill while the item is equipped. */
 static bool CcHasBattleSkill(struct BattleUnit *unit, u8 skill)
 {

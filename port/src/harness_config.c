@@ -134,7 +134,7 @@ static HarnessSelector Selector(const Json *v)
 }
 
 #ifdef FE8_GAME_CERULEAN
-#define UNIT_FIELDS "charId classId faction level exp stats ranks items x y deployment acted"
+#define UNIT_FIELDS "charId classId faction level exp stats ranks items x y deployment acted skills status statusDuration"
 #else
 #define UNIT_FIELDS "charId classId faction level exp stats ranks items x y deployment"
 #endif
@@ -143,7 +143,11 @@ static void UnitFields(const Json *v, HarnessEdit *unit)
 {
     static const char *const deployment[] = {"map","reserve"};
     unit->character = Int(v, "charId", 1, 208, -1);
+#ifdef FE8_GAME_CERULEAN
+    unit->class_id = Int(v, "classId", 1, 255, -1);    // ROM table has classes past 127
+#else
     unit->class_id = Int(v, "classId", 1, 127, -1);
+#endif
     unit->faction = CHOICE(v, "faction", HarnessFactions, -1);
     if (unit->faction >= 0)
         unit->faction *= 64;
@@ -156,6 +160,17 @@ static void UnitFields(const Json *v, HarnessEdit *unit)
     unit->reserve = CHOICE(v, "deployment", deployment, -1);
 #ifdef FE8_GAME_CERULEAN
     unit->acted = Flag(v, "acted", HARNESS_UNSET);
+    unit->status = Int(v, "status", 0, 15, -1);
+    unit->status_duration = Int(v, "statusDuration", 0, 15, -1);
+    const Json *skills = Field(v, "skills", JSON_ARRAY, false);
+    unit->skill_count = skills ? JsonCount(skills) : -1;
+    if (unit->skill_count > HARNESS_SKILL_COUNT) {
+        Invalid("skills", skills, "at most four skills");
+        return;
+    }
+    int n = 0;
+    for (const Json *skill = skills ? skills->child : NULL; skill; skill = skill->next, ++n)
+        unit->skills[n] = Range(skill, "skills", 1, 254, -2);
 #endif
 
     const Json *stats = Field(v, "stats", JSON_OBJECT, false);
@@ -182,7 +197,11 @@ static void UnitFields(const Json *v, HarnessEdit *unit)
     int i = 0;
     for (const Json *item = items ? items->child : NULL; item; item = item->next, ++i) {
         Object(item, "itemId uses");
+        #ifdef FE8_GAME_CERULEAN
+        unit->items[i].id = Int(item, "itemId", 1, 254, -2);
+#else
         unit->items[i].id = Int(item, "itemId", 1, 205, -2);
+#endif
         unit->items[i].uses = Int(item, "uses", 1, 255, -1);
     }
 }
@@ -579,7 +598,7 @@ void Harness_Parse(Scenario *config, const Json *v, const char *path)
     sPath = "$.start";
     Object(start, "chapter_id difficulty route gold turn animations language resume_suspend title"
 #ifdef FE8_GAME_CERULEAN
-                  " cc_chapter_jump"
+                  " cc_chapter_jump skip_opening flags"
 #endif
     );
     opts->resume_suspend = Flag(start, "resume_suspend", 0);
@@ -590,6 +609,15 @@ void Harness_Parse(Scenario *config, const Json *v, const char *path)
     opts->cc_chapter_jump = Flag(start, "cc_chapter_jump", 0);
     if (opts->cc_chapter_jump && (opts->title || opts->from_file || opts->resume_suspend || opts->sweep))
         Invalid("cc_chapter_jump", JsonGet(start, "cc_chapter_jump"), "requires a fresh chapter start");
+    opts->cc_skip_opening = Flag(start, "skip_opening", 0);
+    if (opts->cc_skip_opening && !opts->cc_chapter_jump)
+        Invalid("skip_opening", JsonGet(start, "skip_opening"), "requires cc_chapter_jump");
+    const Json *flags = Field(start, "flags", JSON_ARRAY, false);
+    if (flags && JsonCount(flags) > 8)
+        Invalid("flags", flags, "at most eight flags");
+    else
+        for (const Json *flag = flags ? flags->child : NULL; flag; flag = flag->next)
+            opts->cc_flags[opts->cc_flag_count++] = Range(flag, "flags[]", 1, 0x12F, -2);
 #endif
     if (opts->title && (opts->from_file || opts->resume_suspend || opts->sweep))
         Invalid("title", JsonGet(start, "title"), "cannot be combined with a save file, resume_suspend or sweep");

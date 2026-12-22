@@ -1,5 +1,8 @@
 #include "global.h"
 #include "classchg.h"
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+#endif
 #include "proc.h"
 #include "hardware.h"
 #include "scene.h"
