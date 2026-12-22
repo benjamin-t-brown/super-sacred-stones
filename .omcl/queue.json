@@ -18495,6 +18495,53 @@
         }
       ],
       "total_duration_sec": 871.0
+    },
+    {
+      "id": "CC6-01",
+      "phase": "Phase CC6: Cerulean Crescent Mag Split Persistence & Full Verification",
+      "title": "Wire split Mag unit storage, level-up/autolevel/promotion/stat-booster/save persistence, and stat-screen growth display",
+      "description": "Complete Cerulean Crescent's Str/Mag split stat system under #ifdef FE8_GAME_CERULEAN so Magic is initialized, grown, promoted, boosted, displayed, used in battle/staff formulas, and persisted across saves/suspends identically to CeruleanCrescent.gba:\n\n1. Inspect CeruleanCrescent.gba's Str/Mag split hooks (unit byte 0x3A `_u3A` / `mag`, MagClassTable, MagCharTable, MagGrowths, promotion Mag bonus, Spirit Dust / stat booster Mag, battle unit `changeMag`, level-up UI & map-anim level-up, SRAM pack/unpack in `bmsave-misc.c` / `bmsave.c`, and stat-screen Select-button growth-rate toggle).\n2. Wire Mag storage & lifecycle under #ifdef FE8_GAME_CERULEAN:\n   - Unit initialization (`UnitInitFromDefinition`, `UnitLoadStatsFromChracter`, `UnitAutolevelCore` / `UnitAutolevelRealistic`, `UnitCheckStatCaps`): initialize and autolevel `unit->_u3A` (Mag) from CC's MagCharTable/MagClassTable and Mag growth rates, clamping to class Mag cap.\n   - Level-up & promotion (`CheckBattleUnitLevelUp`, `ApplyUnitPromotion`, `UpdateUnitFromBattle`, `BattleApplyUnitLevelUp`, level-up screen & map-anim level-up display): roll Mag growth, apply promotion Mag bonus, display Mag gain on level-up, and write back `unit->_u3A`.\n   - Stat boosters & items: ensure Mag-boosting items (e.g. Spirit Dust) increment `unit->_u3A` and cap properly.\n   - Save / suspend serialization (`WriteGameSavePackedUnit`, `ReadGameSavePackedUnit`, `WriteSuspendSavePackedUnit`, `ReadSuspendSavePackedUnit` in `src/bmsave-misc.c`): persist `unit->_u3A` cleanly in SRAM (matching CC's ROM save/suspend layout if patched, or the unused padding/field in packed unit structs) so save/load and suspend/resume preserve Mag.\n   - Battle & stat screen (`CcGetUnitMag`, `src/bmbattle.c`, `src/statscreen.c`, `port/game/screen2_game.c`): read `unit->_u3A` (plus item/rally bonuses) instead of only base tables, and wire the Stat Screen Page 0 growth-rate toggle (Select button) if CC supports it.\n3. Add targeted scenario verification proving Mag grows on level-up, persists across save/load or suspend/resume, and reflects in combat forecast & stat screen.\n4. Keep all changes cleanly guarded under #ifdef FE8_GAME_CERULEAN with Vita-safe GBA_GET reads and zero vanilla FE8 regressions. Verify all 4 builds (CC Windows, CC harness, CC Vita, vanilla Windows) compile cleanly and all CC smoke/combat/skills scenarios pass at 100% GPU frames.",
+      "depends_on": [
+        "CC5-04"
+      ],
+      "target_files": [
+        "src/cc_skills.c",
+        "include/cc_skills.h",
+        "src/bmunit.c",
+        "src/bmbattle.c",
+        "src/bmsave-misc.c",
+        "src/statscreen.c",
+        "src/banim-ekrlevelup.c",
+        "src/mapanim_lvup.c",
+        "port/game/screen2_game.c"
+      ],
+      "acceptance_criteria": [
+        "Unit Mag (unit->_u3A) is initialized from CC's split Mag tables, autoleveled, grown on level-up, boosted by promotion and Mag stat boosters, capped to CC's class Mag cap, and used by battle/staff/stat-screen/unit-panel calculations.",
+        "Unit Mag persists cleanly across chapter save/load and suspend/resume without breaking vanilla FE8 save structs.",
+        "Stat Screen Page 0 displays live unit Mag (and growth-rate toggle if present in CC ROM) matching CeruleanCrescent.gba.",
+        "All changes stay guarded under #ifdef FE8_GAME_CERULEAN with Vita-safe ROM reads and zero vanilla FE8 regressions.",
+        "build-cc-windows, build-cc-windows-harness, build-cc-vita, and vanilla build-windows build cleanly, and cc-ch1-combat.json, cc-ch1-skills.json, cc-ch1-smoke.json, and cc_chapter_smoke.py 57 0 1 2 pass at 100% GPU frames."
+      ],
+      "verification_commands": [
+        "cmake --build build-cc-windows",
+        "cmake --build build-cc-windows-harness",
+        "cmake --build build-cc-vita",
+        "cmake --build build-windows",
+        "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-combat.json",
+        "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-skills.json",
+        "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-smoke.json",
+        "python tools/port/cc_chapter_smoke.py 57 0 1 2"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "smart",
+        "rationale": "Cross-cutting Str/Mag split lifecycle across unit init, level-up, promotion, save/suspend, battle, and stat screen."
+      },
+      "max_attempts": 2,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
     }
   ]
 }
