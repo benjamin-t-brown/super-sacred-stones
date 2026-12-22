@@ -8,6 +8,9 @@
 #include "efxbattle.h"
 #include "constants/classes.h"
 #include "constants/items.h"
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+#endif
 
 static inline s8 _GetBanimTerrainGround(u16 terrain, u16 tileset)
 {
@@ -674,6 +677,15 @@ void ParseBattleHitToBanimCmd(void)
                     }
                 }
             }
+#ifdef FE8_GAME_CERULEAN
+            /* Counter: mark the attacker's round so its HP bar also drops. */
+            if (hit->attributes & CC_HIT_ATTR_COUNTER)
+            {
+                int pos = (gBanimPositionIsEnemy[POS_L] == is_enemy) ? POS_L : POS_R;
+                gAnimRoundData[ANIM_REF_OFFSET(round_sp0C, pos)] =
+                    (s16)gAnimRoundData[ANIM_REF_OFFSET(round_sp0C, pos)] | ANIM_ROUND_BIT14;
+            }
+#endif
         }
     }
 }

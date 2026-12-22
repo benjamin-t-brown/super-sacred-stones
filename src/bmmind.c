@@ -335,6 +335,10 @@ s8 ActionArena(ProcPtr proc) {
 s8 ActionDance(ProcPtr proc) {
     GetUnit(gActionData.targetIndex)->state &= ~( US_UNSELECTABLE | US_HAS_MOVED | US_HAS_MOVED_AI );
 
+#ifdef FE8_GAME_CERULEAN
+    CcApplyRefreshSkills(GetUnit(gActionData.subjectIndex), GetUnit(gActionData.targetIndex));
+#endif
+
     BattleInitItemEffect(GetUnit(gActionData.subjectIndex), -1);
     BattleInitItemEffectTarget(GetUnit(gActionData.targetIndex));
 

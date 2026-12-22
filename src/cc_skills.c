@@ -3,6 +3,7 @@
 #include "global.h"
 #include "cc_skills.h"
 #include "bmbattle.h"
+#include "variables.h"
 #include "classchg.h"
 #include "bmcontainer.h"
 #include "bmitem.h"
@@ -592,10 +593,7 @@ static void CcApplyBattlePassives(struct BattleUnit *unit, struct BattleUnit *op
         unit->battleCritRate *= 2;
 }
 
-/* Per-unit skill state tables (always indexed by (u8)unit->index, stamped by chapter/turn).
- * Inner Power (0x28), Quick Rain (0x6C), and Alter Ego (0x71) state is read/reset here;
- * their dedicated unit-menu / combat-art activation commands are deferred to a follow-up task.
- * Blade Dance (0xD0) and Afterimage (0xF4) state will be added with their menu commands. */
+/* Per-unit skill state tables (indexed by (u8)unit->index, stamped by chapter/turn). */
 #define CC_TURN_STAMP    ((u16)((gPlaySt.chapterIndex << 8) | (gPlaySt.chapterTurnNumber & 0xFF)))
 #define CC_CHAPTER_STAMP ((u16)(gPlaySt.chapterIndex & 0xFFFF))
 
@@ -605,11 +603,602 @@ EWRAM_DATA static u16 sCcDevourDefTurn[0x100] = {0};
 EWRAM_DATA static u8  sCcDevourMoveBonus[0x100] = {0};
 EWRAM_DATA static u16 sCcDevourChapter[0x100] = {0};
 EWRAM_DATA static u16 sCcGaleforceTurn[0x100] = {0};
-EWRAM_DATA static u16 sCcAlterEgoChapter[0x100] = {0};
-EWRAM_DATA static u8  sCcAlterEgoUsed[0x100] = {0};
 
 EWRAM_DATA static u16 sCcRallyMask[0x100] = {0};
 EWRAM_DATA static u16 sCcRallyTurn[0x100] = {0};
+
+/*
+ * Batch 2 state, indexed by (u8)unit->index and cleared between chapters by
+ * CcOnChapterEnd. Turn-limited effects store a turn stamp (never 0 in play).
+ */
+#define CC_BATCH2_UNITS 0x100
+
+enum {
+    CC_B2_UNSHIFT    = 1 << 0, /* leave Dragon Form after this combat */
+    CC_B2_AFTERIMAGE = 1 << 3, /* Afterimage active, origin recorded */
+    CC_B2_EGO_USED   = 1 << 4, /* Alter Ego's second form already fell back */
+    CC_B2_REVIVE     = 1 << 5, /* restore full HP after this combat */
+    CC_B2_RETURN     = 1 << 6, /* return to the Afterimage origin */
+    CC_B2_EXTRA      = 1 << 7, /* second action pending (Galeforce, Bird of Prey) */
+};
+
+struct CcBatch2State {
+    u8 flags;
+    u8 weaken;      /* own phase starts left */
+    u8 armsType;    /* Armsmaster weapon type + 1 */
+    u8 drop;        /* Drop Attack tiles */
+    u8 xOrigin, yOrigin;
+    u16 extraTurn;  /* second action already granted */
+    u16 buffTurn;   /* Banger Advice +2 */
+    u16 armsTurn;
+    u16 dropTurn;
+    u16 marchTurn;
+};
+
+EWRAM_DATA static struct CcBatch2State sCcB2[CC_BATCH2_UNITS] = {0};
+/* Summon Self: the latest living copy of each of the two halves. */
+EWRAM_DATA static struct Unit sCcHalves[2] = {0};
+EWRAM_DATA static u16 sCcB2LastStamp = 0;
+
+/* Class ids of the two shapes in the transform table at 0x09C33554. */
+#define CC_CLASS_WISP_GHOST  0xC3 /* Draco Zombie, carries Incorporeal */
+#define CC_CLASS_DRAGON_FORM 0xD1
+
+static void CcResetBatch2State(void);
+static bool CcTransformUnit(struct Unit *unit, bool revert);
+
+static bool CcInClass(const struct Unit *unit, int classId)
+{
+    return unit->pClassData && unit->pClassData->number == classId;
+}
+
+/* Projection and Dragon Form are class changes. The table's "revert"
+ * direction enters the special shape and "apply" returns from it. */
+static bool CcInSpecialShape(struct Unit *unit)
+{
+    return (CcInClass(unit, CC_CLASS_WISP_GHOST) && CcSkillTester(unit, CC_SKILL_PROJECTION)) ||
+           (CcInClass(unit, CC_CLASS_DRAGON_FORM) && CcSkillTester(unit, CC_SKILL_DRAGON_FORM));
+}
+
+static void CcToggleShape(struct Unit *unit)
+{
+    bool special = CcInSpecialShape(unit);
+
+    if (CcTransformUnit(unit, !special)) {
+        RefreshEntityBmMaps();
+        RenderBmMap();
+        RefreshUnitSprites();
+    }
+}
+
+static struct CcBatch2State *CcState(const struct Unit *unit)
+{
+    return &sCcB2[(u8)unit->index];
+}
+
+/*
+ * 0x9B Never Stand Alone: the chapter turn events (e.g. 0x09D4C030) revive the
+ * companions, characters 0xED-0xF0, at the start of turn; the holder cannot die
+ * while one of them remains.
+ */
+#define CC_COMPANION_FIRST 0xED
+#define CC_COMPANION_LAST  0xF0
+
+static bool CcCompanionAlive(const struct Unit *owner)
+{
+    int faction = UNIT_FACTION(owner);
+
+    for (int id = faction + 1; id < faction + 0x40; id++) {
+        const struct Unit *other = GetUnit(id);
+
+        if (UNIT_IS_VALID(other) && UNIT_CHAR_ID(other) >= CC_COMPANION_FIRST &&
+            UNIT_CHAR_ID(other) <= CC_COMPANION_LAST &&
+            !(other->state & (US_DEAD | US_NOT_DEPLOYED)) && other->curHP > 0)
+            return true;
+    }
+    return false;
+}
+
+/*
+ * 0x81 CC_SKILL_THE_BEST: the ROM adds 30 to skill activation rates in its
+ * BattleRoll1RN hook (0x08B5BDF8, callers that pass a unit). No ported skill
+ * rolls an activation rate, so only the chapter events' HasSkill test applies.
+ */
+
+/* Batch 2 stat effects of one combatant. */
+static void CcApplyBatch2Stats(struct BattleUnit *unit, struct BattleUnit *opponent, bool duel)
+{
+    struct CcBatch2State *state = CcState(&unit->unit);
+
+    if (state->buffTurn == CC_TURN_STAMP) {
+        unit->battleAttack += 2;
+        unit->battleDefense += 2;
+    }
+
+    if (CcHasBattleSkill(unit, CC_SKILL_DRAGON_FORM) && CcInSpecialShape(&unit->unit))
+        unit->battleDefense += 20;
+
+    /* 0x08B4A1F0: Assist, carried by the Log that Logmancy summons. A summoner
+     * within 3 tiles of it is guaranteed to double. */
+    if ((UNIT_CATTRIBUTES(&unit->unit) & 0x4000) &&
+        CcIsNearBattleSkill(unit, CC_SKILL_ASSIST, true, 3))
+        unit->battleSpeed = 99;
+
+    if (!duel)
+        return;
+
+    /* 0x08B4A404: War Ballad's passive. */
+    if (CcIsNearBattleSkill(unit, CC_SKILL_WAR_BALLAD, true, 1)) {
+        unit->battleHitRate += 50;
+        unit->battleAttack += 5;
+    }
+
+    if (state->armsTurn == CC_TURN_STAMP && state->armsType &&
+        opponent->weaponType == state->armsType - 1) {
+        unit->battleHitRate += 66;
+        unit->battleAvoidRate += 66;
+    }
+
+    if (state->dropTurn == CC_TURN_STAMP)
+        unit->battleAttack += state->drop;
+    if (CcState(&opponent->unit)->dropTurn == CC_TURN_STAMP)
+        unit->battleAttack -= CcState(&opponent->unit)->drop;
+
+    /* Bilebite's weaken. */
+    if (state->weaken)
+        unit->battleAttack -= 10;
+
+    /* 0x08B4A344: a defender near an Immunize ally takes no damage. */
+    if (opponent != &gBattleActor &&
+        CcIsNearBattleSkill(opponent, CC_SKILL_IMMUNIZE, true, 3))
+        unit->battleAttack = 0;
+
+    if (unit->battleAttack < 0)
+        unit->battleAttack = 0;
+}
+
+/* 0x08B5BE80: Vantage+ makes the attacked unit strike first. The ROM also swaps
+ * a defender that cannot counter; that is skipped here as it has no attack. */
+void CcApplyBattleOrder(struct BattleUnit **first, struct BattleUnit **second)
+{
+    if (!gBattleTarget.unit.pClassData || !gBattleTarget.canCounter || !gBattleTarget.weapon ||
+        !CcHasBattleSkill(&gBattleTarget, CC_SKILL_VANTAGE_PLUS))
+        return;
+
+    *first = &gBattleTarget;
+    *second = &gBattleActor;
+    /* The ROM also clears the Vantage unit's critical stats. */
+    gBattleTarget.battleCritRate = 0;
+    gBattleTarget.battleDodgeRate = 0;
+    gBattleTarget.battleEffectiveCritRate = 0;
+}
+
+/* 0x08B5B9A6: a doubling attacker lands both hits before the counter. */
+bool CcAssassinates(struct BattleUnit *unit)
+{
+    return CcHasBattleSkill(unit, CC_SKILL_ASSASSINATE);
+}
+
+/* Forecasts and AI evaluation must not change persistent skill state. */
+static bool CcIsSimulation(void)
+{
+    return (gBattleStats.config & BATTLE_CONFIG_SIMULATE) != 0;
+}
+
+/* Hit procs, after `damage` was subtracted from the defender. */
+void CcOnBattleHit(struct BattleUnit *attacker, struct BattleUnit *defender, int damage)
+{
+    /* 0x08B52774: Bilebite. */
+    if (!CcIsSimulation() && CcHasBattleSkill(attacker, CC_SKILL_BILEBITE))
+        CcState(&defender->unit)->weaken = 2;
+
+    /* 0x08B51FD0: Counter reflects the attacker's non-lethal physical damage,
+     * leaving at least 1 HP. The hit is flagged so animations show it. */
+    if (attacker == &gBattleActor && damage > 0 && gBattleStats.range < 3 &&
+        defender->unit.curHP > 0 && attacker->unit.curHP > 1 &&
+        !(attacker->weaponAttributes & (IA_MAGIC | IA_MAGICDAMAGE)) &&
+        CcHasBattleSkill(defender, CC_SKILL_COUNTER)) {
+        attacker->unit.curHP -= CcCounterDamage(damage, attacker->unit.curHP);
+        gBattleHitIterator->attributes |= CC_HIT_ATTR_COUNTER;
+    }
+}
+
+int CcCounterDamage(int damage, int attackerHp)
+{
+    if (damage >= attackerHp)
+        damage = attackerHp - 1;
+    return damage > 0 ? damage : 0;
+}
+
+/* Lethal-hit survival: Alter Ego, Dragon Form, Never Stand Alone, Afterimage. */
+static bool CcSurvivesDeath(struct BattleUnit *unit)
+{
+    struct CcBatch2State *state = CcState(&unit->unit);
+    int set;
+
+    if (CcHasBattleSkill(unit, CC_SKILL_ALTER_EGO) && !(state->flags & CC_B2_EGO_USED)) {
+        set = CC_B2_EGO_USED | CC_B2_REVIVE;
+    } else if (CcHasBattleSkill(unit, CC_SKILL_DRAGON_FORM) && CcInSpecialShape(&unit->unit) &&
+               !(state->flags & CC_B2_UNSHIFT)) {
+        /* Slain in dragon form: revert to the original class instead. */
+        set = CC_B2_REVIVE | CC_B2_UNSHIFT;
+    } else if (CcHasBattleSkill(unit, CC_SKILL_NEVER_STAND_ALONE) && CcCompanionAlive(&unit->unit)) {
+        return true;
+    } else if (CcHasBattleSkill(unit, CC_SKILL_AFTERIMAGE) && (state->flags & CC_B2_AFTERIMAGE)) {
+        set = CC_B2_RETURN;
+    } else {
+        return false;
+    }
+
+    if (!CcIsSimulation())
+        state->flags |= set;
+    return true;
+}
+
+static void CcReturnToOrigin(struct Unit *unit)
+{
+    struct CcBatch2State *state = CcState(unit);
+    struct Unit *other;
+
+    state->flags &= ~(CC_B2_AFTERIMAGE | CC_B2_RETURN);
+    for (int id = 1; id < 0xC0; ++id) {
+        other = GetUnit(id);
+        if (UNIT_IS_VALID(other) && other != unit &&
+            !(other->state & (US_HIDDEN | US_DEAD | US_RESCUED)) &&
+            other->xPos == state->xOrigin && other->yPos == state->yOrigin)
+            return;
+    }
+    unit->xPos = state->xOrigin;
+    unit->yPos = state->yOrigin;
+}
+
+static bool CcIsFullAction(int action)
+{
+    switch (action) {
+    case UNIT_ACTION_WAIT:
+    case 0x13:
+    case UNIT_ACTION_TRADED:
+    case UNIT_ACTION_TRADED_SUPPLY:
+    case UNIT_ACTION_TRADED_1D:
+    case UNIT_ACTION_TRAPPED:
+    case UNIT_ACTION_FORCE_WAIT:
+        return false;
+    }
+    return action != 0;
+}
+
+/*
+ * Song events 0x09D21964 (War Ballad) and 0x09C60BEC (Crescendo). Each attack
+ * charges the unit's seventh support byte; from the third on, a song weapon
+ * grants a one-turn status (to adjacent allies for War Ballad, to the singer
+ * for Crescendo), refreshes the singer and discharges. Flags 0x128 / 0x129
+ * mark a full charge.
+ */
+static bool CcTrySong(struct Unit *unit, bool ballad)
+{
+    u16 flag = ballad ? 0x128 : 0x129;
+    int status;
+
+    if (unit->supports[6] < 0xFF)
+        unit->supports[6]++;
+    if (unit->supports[6] >= 2)
+        SetFlag(flag);
+    if (unit->supports[6] < 3)
+        return false;
+
+    switch (GetItemIndex(unit->items[0])) {
+    case 0xEA: status = ballad ? UNIT_STATUS_ATTACK : 0; break;
+    case 0xE9: status = ballad ? UNIT_STATUS_AVOID : 0; break;
+    case 0xEB: status = ballad ? UNIT_STATUS_DEFENSE : 0; break;
+    case 0x98: status = ballad ? 0 : UNIT_STATUS_ATTACK; break;
+    case 0x99: status = ballad ? 0 : UNIT_STATUS_AVOID; break;
+    case 0x71: status = ballad ? 0 : UNIT_STATUS_DEFENSE; break;
+    default: status = 0; break;
+    }
+    if (!status)
+        return false;
+
+    for (int id = 1; id < 0xC0; ++id) {
+        struct Unit *ally = GetUnit(id);
+
+        if (!UNIT_IS_VALID(ally) || (ally->state & (US_DEAD | US_UNAVAILABLE)))
+            continue;
+        if (ballad ? (UNIT_FACTION(ally) != UNIT_FACTION(unit) ||
+                      RECT_DISTANCE(unit->xPos, unit->yPos, ally->xPos, ally->yPos) != 1)
+                   : ally != unit)
+            continue;
+        ally->statusIndex = status;
+        ally->statusDuration = 1;
+    }
+
+    unit->supports[6] = 0;
+    ClearFlag(flag);
+    return true;
+}
+
+bool CcApplyPostAction(struct Unit *unit)
+{
+    struct CcBatch2State *state;
+    int action = gActionData.unitActionType;
+    bool granted = false;
+
+    if (!UNIT_IS_VALID(unit) || unit->curHP <= 0)
+        return false;
+
+    state = CcState(unit);
+
+    /* Afterimage: acting returns the unit to where it started and refreshes it. */
+    if ((state->flags & CC_B2_AFTERIMAGE) &&
+        (action == UNIT_ACTION_COMBAT || action == UNIT_ACTION_STAFF ||
+         action == UNIT_ACTION_DANCE || action == UNIT_ACTION_STEAL ||
+         action == UNIT_ACTION_USE_ITEM)) {
+        CcReturnToOrigin(unit);
+        RefreshEntityBmMaps();
+        RenderBmMap();
+        granted = true;
+    }
+
+    if (state->flags & CC_B2_EXTRA) {
+        state->flags &= ~CC_B2_EXTRA;
+        granted = true;
+    }
+
+    /* 0x08B4FE00 / 0x08B4FE84: Blade Dance after a dance, Powerstaff after a
+     * staff (also built into characters 0x20 and 0x26), Fast Talker after an
+     * action. The ROM only excludes action 0x13 for Fast Talker; waiting and
+     * trading are excluded here so that "Wait" still ends the turn. */
+    if (!granted && state->extraTurn != CC_TURN_STAMP &&
+        ((action == UNIT_ACTION_DANCE && CcSkillTester(unit, CC_SKILL_BLADE_DANCE)) ||
+         (action == UNIT_ACTION_STAFF && (CcSkillTester(unit, CC_SKILL_POWERSTAFF) ||
+              (unit->pCharacterData && (unit->pCharacterData->number == 0x20 ||
+                                        unit->pCharacterData->number == 0x26)))) ||
+         (CcIsFullAction(action) && CcSkillTester(unit, CC_SKILL_FAST_TALKER)))) {
+        state->extraTurn = CC_TURN_STAMP;
+        granted = true;
+    }
+
+    /* US_HAS_MOVED: this is the end of a Canto move, already counted. */
+    if (action == UNIT_ACTION_COMBAT && !(unit->state & US_HAS_MOVED)) {
+        if (CcSkillTester(unit, CC_SKILL_WAR_BALLAD))
+            granted |= CcTrySong(unit, true);
+        else if (CcSkillTester(unit, CC_SKILL_CRESCENDO))
+            granted |= CcTrySong(unit, false);
+    }
+
+    if (granted)
+        unit->state &= ~(US_UNSELECTABLE | US_HAS_MOVED | US_HAS_MOVED_AI);
+    return granted;
+}
+
+bool CcUnitCanRefreshBySkill(struct Unit *unit)
+{
+    /* Once per turn: hidden again after Blade Dance refreshed the dancer. */
+    if (CcState(unit)->extraTurn == CC_TURN_STAMP)
+        return false;
+
+    return CcSkillTester(unit, CC_SKILL_BLADE_DANCE) ||
+           CcSkillTester(unit, CC_SKILL_BANGER_ADVICE);
+}
+
+/* 0xAF Banger Advice: the refreshed ally gains +2 Str/Mag/Def this turn. */
+void CcApplyRefreshSkills(struct Unit *actor, struct Unit *target)
+{
+    if (UNIT_IS_VALID(actor) && UNIT_IS_VALID(target) &&
+        CcSkillTester(actor, CC_SKILL_BANGER_ADVICE))
+        CcState(target)->buffTurn = CC_TURN_STAMP;
+}
+
+/*
+ * Landboat class changes from the transform table (ride hook 0x08CD9060, exit
+ * hook 0x08CD920C): character 4 is class 0x92 (Drop Attack) or 0xCA aboard.
+ */
+void CcOnRideLandboat(struct Unit *unit)
+{
+    if (unit->pCharacterData && unit->pCharacterData->number == 4 &&
+        (CcInClass(unit, 0x42) || CcInClass(unit, 0x43)))
+        CcTransformUnit(unit, true);
+}
+
+void CcOnExitLandboat(struct Unit *unit)
+{
+    /* The ROM has no damage hook for Drop Attack; the bonus follows the skill
+     * text. Test it before leaving the class that carries it. */
+    if (CcSkillTester(unit, CC_SKILL_DROP_ATTACK)) {
+        CcState(unit)->drop = gActionData.moveCount;
+        CcState(unit)->dropTurn = CC_TURN_STAMP;
+    }
+    if (CcInClass(unit, 0x92) || CcInClass(unit, 0xCA))
+        CcTransformUnit(unit, false);
+}
+
+static void CcResetBatch2State(void)
+{
+    CpuFill16(0, sCcB2, sizeof(sCcB2));
+    CpuFill16(0, sCcHalves, sizeof(sCcHalves));
+    sCcB2LastStamp = 0;
+}
+
+static bool CcIsSummonedUnit(const struct Unit *unit)
+{
+    for (int i = 0; i < 3; i++) {
+        if (unit->pCharacterData->number == gSummonConfig[i][1])
+            return true;
+    }
+    return false;
+}
+
+/* The Mutate event 0x09C05F2C loads each skill it can teach into slot 1; only
+ * those are forgotten, so other learned skills survive. */
+static void CcForgetMutations(u8 *slots)
+{
+    const u8 *cmd = GBA_GET(const u8 *, 0x09C05F2Cu);
+    int size;
+
+    for (; (size = (cmd[0] >> 4) * 2) != 0 && cmd[1] != 0x01; cmd += size) {
+        if (cmd[1] != 0x05 || cmd[2] != 0x01) /* SVAL slot 1 */
+            continue;
+        for (int i = 0; i < 4; i++) {
+            if (slots[i] == cmd[4])
+                slots[i] = CC_SKILL_NONE;
+        }
+    }
+}
+
+void CcOnChapterEnd(void)
+{
+    int i;
+
+    for (i = 1; i < 0x40; i++) {
+        struct Unit *unit = GetUnit(i);
+
+        if (!UNIT_IS_VALID(unit))
+            continue;
+
+        /* Shapes do not carry over between chapters. */
+        if (CcInSpecialShape(unit))
+            CcTransformUnit(unit, false);
+
+        /* Logs and other Summon-command units do not persist. */
+        if (CcIsSummonedUnit(unit)) {
+            ClearUnit(unit);
+            continue;
+        }
+
+        /* 0xCD Undying: back for the next chapter. Neither the ROM's code nor
+         * its events revive; this follows the skill text. */
+        if (CcSkillTester(unit, CC_SKILL_UNDYING))
+            unit->state &= ~US_DEAD;
+
+        /* 0x26 Mutate: learned skills reset between chapters. */
+        if (CcSkillTester(unit, CC_SKILL_MUTATE) &&
+            unit->pCharacterData->number < CC_BWL_MAX_CHAR_ID)
+            CcForgetMutations(sCcLearnedSkills[unit->pCharacterData->number]);
+    }
+
+    CcResetBatch2State();
+}
+
+static bool CcMoveTileFree(struct Unit *mover, int x, int y);
+
+/* Puts a saved copy of a unit back on the map next to (x, y) at full HP. */
+static void CcRestoreUnit(const struct Unit *saved, struct Unit *slot, int x, int y)
+{
+    static const s8 offsets[4][2] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1} };
+
+    for (int i = 0; i < 4; i++) {
+        int tx = x + offsets[i][0], ty = y + offsets[i][1];
+        u8 index = saved->index;
+
+        if (!CcMoveTileFree((struct Unit *)saved, tx, ty))
+            continue;
+
+        *slot = *saved;
+        slot->index = index;
+        slot->xPos = tx;
+        slot->yPos = ty;
+        slot->curHP = slot->maxHP;
+        slot->rescue = 0;
+        slot->state &= ~(US_DEAD | US_HIDDEN | US_UNSELECTABLE | US_RESCUED |
+                         US_RESCUING | US_HAS_MOVED | US_HAS_MOVED_AI);
+        RefreshEntityBmMaps();
+        RenderBmMap();
+        RefreshUnitSprites();
+        return;
+    }
+}
+
+/*
+ * 0xDD Summon Self: the chapter roster at 0x088BBCAC loads two units with
+ * Loquat's character id, the two halves. The ROM has no skill hook for it.
+ */
+static void CcUpdateSummonSelf(struct Unit *unit, int faction)
+{
+    for (int id = faction + 1; id < faction + 0x40; id++) {
+        const struct Unit *other = GetUnit(id);
+
+        if (UNIT_IS_VALID(other) && other != unit && !(other->state & US_DEAD) &&
+            other->pCharacterData == unit->pCharacterData) {
+            int k = sCcHalves[0].pCharacterData &&
+                    sCcHalves[0].index != other->index;
+
+            sCcHalves[k] = *other;
+            return;
+        }
+    }
+
+    for (int k = 0; k < 2; k++) {
+        struct Unit *slot;
+
+        if (sCcHalves[k].pCharacterData != unit->pCharacterData ||
+            sCcHalves[k].index == unit->index)
+            continue;
+        slot = GetUnit((u8)sCcHalves[k].index);
+        if (slot && (!slot->pCharacterData || (slot->state & US_DEAD)))
+            CcRestoreUnit(&sCcHalves[k], slot, unit->xPos, unit->yPos);
+        return;
+    }
+}
+
+/* 0x08B4A860: Infantry March's 0-terminated infantry class list. */
+#define CC_ADDR_INFANTRY_CLASSES 0x09C27CD4u
+
+static bool CcIsInfantry(const struct Unit *unit)
+{
+    const u8 *list = GBA_GET(const u8 *, CC_ADDR_INFANTRY_CLASSES);
+
+    for (; list && unit->pClassData && *list; list++) {
+        if (*list == unit->pClassData->number)
+            return true;
+    }
+    return false;
+}
+
+/* Batch 2 start-of-turn effects for one deployed unit of the acting faction. */
+static void CcBatch2TurnStart(struct Unit *unit, int faction)
+{
+    struct CcBatch2State *state = CcState(unit);
+
+    if (state->weaken)
+        state->weaken--;
+    state->flags &= ~CC_B2_AFTERIMAGE;
+
+    /* 0x08B4AF0C (turn-start heal percentage): Adrenaline adds 100% with a foe
+     * within 5 tiles, Imbue always adds 100%. */
+    if (CcSkillTester(unit, CC_SKILL_IMBUE))
+        unit->curHP = unit->maxHP;
+
+    if (unit->curHP < unit->maxHP && CcSkillTester(unit, CC_SKILL_ADRENALINE)) {
+        for (int id = 1; id < 0xC0; ++id) {
+            const struct Unit *foe = GetUnit(id);
+
+            if (UNIT_IS_VALID(foe) && !(foe->state & (US_DEAD | US_UNAVAILABLE)) &&
+                !AreUnitsAllied(unit->index, foe->index) &&
+                RECT_DISTANCE(unit->xPos, unit->yPos, foe->xPos, foe->yPos) <= 5) {
+                unit->curHP = unit->maxHP;
+                break;
+            }
+        }
+    }
+
+    if (CcSkillTester(unit, CC_SKILL_INFANTRY_MARCH)) {
+        for (int id = faction + 1; id < faction + 0x40; id++) {
+            const struct Unit *ally = GetUnit(id);
+
+            if (UNIT_IS_VALID(ally) && ally != unit &&
+                !(ally->state & (US_DEAD | US_UNAVAILABLE | US_RESCUED)) && CcIsInfantry(ally) &&
+                RECT_DISTANCE(unit->xPos, unit->yPos, ally->xPos, ally->yPos) == 1) {
+                /* 0x08B4A82C: infantry next to a holder, and a holder next to
+                 * infantry. */
+                CcState(ally)->marchTurn = CC_TURN_STAMP;
+                state->marchTurn = CC_TURN_STAMP;
+            }
+        }
+    }
+
+    /* Never Stand Alone revivals are chapter events, run by the event engine. */
+    if (unit->pCharacterData && CcSkillTester(unit, CC_SKILL_SUMMON_SELF))
+        CcUpdateSummonSelf(unit, faction);
+}
 
 void CcApplyBattleStatModifiers(struct BattleUnit *unit, struct BattleUnit *opponent)
 {
@@ -674,6 +1263,7 @@ void CcApplyBattleStatModifiers(struct BattleUnit *unit, struct BattleUnit *oppo
     }
 
     CcApplyBattlePassives(unit, opponent, duel);
+    CcApplyBatch2Stats(unit, opponent, duel);
 
     /* 0x08B3EBA0 and 0x08B3DA8C: weapon-specific stat overrides. */
     if (GetItemCrit(unit->weaponBefore) == 0xFF)
@@ -743,8 +1333,9 @@ void CcApplyMiracle(struct BattleUnit *defender, int prevHp)
     if (!defender)
         return;
 
-    if (prevHp > 1 && defender->unit.curHP <= 0 &&
-        CcHasBattleSkill(defender, CC_SKILL_MIRACLE)) {
+    if (prevHp > 0 && defender->unit.curHP <= 0 &&
+        ((prevHp > 1 && CcHasBattleSkill(defender, CC_SKILL_MIRACLE)) ||
+         CcSurvivesDeath(defender))) {
         defender->unit.curHP = 1;
         gBattleStats.damage = prevHp - 1;
     }
@@ -839,6 +1430,13 @@ int CcGetUnitMoveBonus(struct Unit *unit)
     if (sCcRallyTurn[idx] == CC_TURN_STAMP && (sCcRallyMask[idx] & (1u << 6)))
         bonus += 2;
 
+    if (sCcB2[idx].marchTurn == CC_TURN_STAMP)
+        bonus += 2;
+
+    /* 0xF4 Afterimage costs 4 move while active. */
+    if (sCcB2[idx].flags & CC_B2_AFTERIMAGE)
+        bonus -= 4;
+
     /* 0x80 Landboat: +1 move bonus when active. */
     if (CcSkillTester(unit, CC_SKILL_LANDBOAT))
         bonus += 1;
@@ -854,11 +1452,18 @@ void CcOnTurnStart(int faction)
     /* A cancelled player combat art must not reach the next phase. */
     CcResetAttackState();
 
+    /* A restarted chapter or an earlier save must not keep later state. */
+    if (CC_TURN_STAMP < sCcB2LastStamp)
+        CcResetBatch2State();
+    sCcB2LastStamp = CC_TURN_STAMP;
+
     for (id = faction + 1; id < faction + 0x40; id++) {
         struct Unit *unit = GetUnit(id);
 
         if (!UNIT_IS_VALID(unit) || (unit->state & (US_DEAD | US_UNAVAILABLE | US_RESCUED)))
             continue;
+
+        CcBatch2TurnStart(unit, faction);
 
         if (unit->curHP > 0 && unit->curHP < unit->maxHP &&
             CcSkillTester(unit, CC_SKILL_RENEWAL)) {
@@ -868,12 +1473,6 @@ void CcOnTurnStart(int faction)
             unit->curHP = (s8)((unit->curHP + heal > unit->maxHP)
                                ? unit->maxHP
                                : unit->curHP + heal);
-        }
-
-        /* Reset per-chapter Alter Ego (0x71) stamp when entering a new chapter. */
-        if (sCcAlterEgoChapter[(u8)unit->index] != CC_CHAPTER_STAMP) {
-            sCcAlterEgoChapter[(u8)unit->index] = CC_CHAPTER_STAMP;
-            sCcAlterEgoUsed[(u8)unit->index] = 0;
         }
     }
 }
@@ -894,6 +1493,26 @@ void CcApplyPostCombatSkills(struct Unit *actor, struct Unit *target)
     killed = (actor->curHP > 0 && target->curHP == 0 &&
               !AreUnitsAllied(actor->index, target->index));
 
+    /* Full heal for a unit that fell back to another form this combat. */
+    for (int i = 0; i < 2; i++) {
+        struct Unit *unit = i ? target : actor;
+        struct CcBatch2State *state = CcState(unit);
+
+        if (state->flags & CC_B2_REVIVE) {
+            state->flags &= ~CC_B2_REVIVE;
+            unit->curHP = unit->maxHP;
+        }
+        if (state->flags & CC_B2_UNSHIFT) {
+            state->flags &= ~CC_B2_UNSHIFT;
+            CcToggleShape(unit);
+        }
+    }
+    /* The actor returns in CcApplyPostAction. */
+    if (CcState(target)->flags & CC_B2_RETURN) {
+        CcReturnToOrigin(target);
+        RefreshEntityBmMaps();
+    }
+
     /* 0x87 Lead by Example */
     CcApplyLeadByExample(actor, target);
 
@@ -913,7 +1532,7 @@ void CcApplyPostCombatSkills(struct Unit *actor, struct Unit *target)
         UNIT_FACTION(actor) == FACTION_BLUE &&
         sCcGaleforceTurn[idx] != CC_TURN_STAMP &&
         CcSkillTester(actor, CC_SKILL_GALEFORCE)) {
-        actor->state &= ~(US_UNSELECTABLE | US_HAS_MOVED | US_HAS_MOVED_AI);
+        CcState(actor)->flags |= CC_B2_EXTRA;
         sCcGaleforceTurn[idx] = CC_TURN_STAMP;
     }
 
@@ -924,7 +1543,7 @@ void CcApplyPostCombatSkills(struct Unit *actor, struct Unit *target)
         sCcGaleforceTurn[idx] != CC_TURN_STAMP && gBattleActor.nonZeroDamage &&
         IsItemEffectiveAgainst(gBattleActor.weaponBefore, &gBattleTarget.unit) &&
         CcSkillTester(actor, CC_SKILL_BIRD_OF_PREY)) {
-        actor->state &= ~(US_UNSELECTABLE | US_HAS_MOVED | US_HAS_MOVED_AI);
+        CcState(actor)->flags |= CC_B2_EXTRA;
         sCcGaleforceTurn[idx] = CC_TURN_STAMP;
     }
 
@@ -1000,6 +1619,10 @@ void CcApplyLeadByExample(struct Unit *actor, const struct Unit *target)
 bool CcUnitHasCantoPlus(struct Unit *unit)
 {
     if (!unit)
+        return false;
+
+    /* Dragon Form trades Canto+ away. */
+    if (CcInClass(unit, CC_CLASS_DRAGON_FORM) && CcSkillTester(unit, CC_SKILL_DRAGON_FORM))
         return false;
 
     return CcSkillTester(unit, CC_SKILL_CANTO_PLUS);
@@ -1839,13 +2462,12 @@ static void CcAsmc_SilentGiveItem(struct EventEngineProc *proc)
 }
 
 /* Conditional class transform table at 0x09C33554 (12-byte entries). */
-static void CcTransformClass(struct EventEngineProc *proc, bool revert)
+static bool CcTransformUnit(struct Unit *unit, bool revert)
 {
-    struct Unit *unit = CcEventGetUnit(proc);
     const u8 *entry = GBA_GET(const u8 *, 0x09C33554u);
 
     if (!unit || !unit->pClassData || !entry)
-        return;
+        return false;
 
     for (; entry[0] || entry[1] || entry[2] || entry[3]; entry += 12) {
         u8 pid = entry[0];
@@ -1866,8 +2488,14 @@ static void CcTransformClass(struct EventEngineProc *proc, bool revert)
         const struct ClassData *newClass = GetClassData(newClassId);
         if (newClass)
             unit->pClassData = newClass;
-        return;
+        return newClass != NULL;
     }
+    return false;
+}
+
+static void CcTransformClass(struct EventEngineProc *proc, bool revert)
+{
+    CcTransformUnit(CcEventGetUnit(proc), revert);
 }
 
 /* 0x08CD93B1: apply a table transform; 0x08CD92D5: undo it. */
@@ -3989,13 +4617,68 @@ static const u8 *CcFindSpecialEntry(struct Unit *unit, bool checkMoved)
     return NULL;
 }
 
+#define CC_MENU_DONE (MENU_ACT_SKIPCURSOR | MENU_ACT_END | MENU_ACT_SND6A | MENU_ACT_CLEAR)
+
+/* Free-action skills that have no row in the ROM's Special table. */
+static bool CcHasToggleSkill(struct Unit *unit)
+{
+    return CcSkillTester(unit, CC_SKILL_PROJECTION) ||
+           CcSkillTester(unit, CC_SKILL_DRAGON_FORM) ||
+           CcSkillTester(unit, CC_SKILL_ARMSMASTER);
+}
+
+/* 0xA6 Armsmaster: choose a weapon type; a free action. */
+static const u8 sCcArmsTypes[] = {
+    ITYPE_SWORD, ITYPE_LANCE, ITYPE_AXE, ITYPE_BOW, ITYPE_ANIMA, ITYPE_LIGHT, ITYPE_DARK
+};
+
+static u8 CcArmsMenu_OnSelected(struct MenuProc *menu, struct MenuItemProc *menuItem)
+{
+    (void)menu;
+    if (gActiveUnit) {
+        struct CcBatch2State *state = CcState(gActiveUnit);
+
+        state->armsType = sCcArmsTypes[menuItem->itemNumber] + 1;
+        state->armsTurn = CC_TURN_STAMP;
+        gActionData.unitActionType = UNIT_ACTION_TRADED;
+    }
+    return CC_MENU_DONE;
+}
+
+/* Weapon type names are the vanilla messages used by the status screens. */
+#define CC_ARMS_ITEM(msg)                                      \
+    { .nameMsgId = (msg), .isAvailable = MenuAlwaysEnabled,    \
+      .onSelected = CcArmsMenu_OnSelected }
+
+static struct MenuItemDef CONST_DATA sCcArmsMenuItems[] = {
+    CC_ARMS_ITEM(0x505), CC_ARMS_ITEM(0x506), CC_ARMS_ITEM(0x507), CC_ARMS_ITEM(0x508),
+    CC_ARMS_ITEM(0x50A), CC_ARMS_ITEM(0x50B), CC_ARMS_ITEM(0x50C),
+    { 0 }
+};
+
+static struct MenuDef CONST_DATA sCcArmsMenuDef = {
+    .rect = { 1, 1, 8, 0 },
+    .menuItems = sCcArmsMenuItems,
+    .onBPress = ItemMenu_ButtonBPressed,
+};
+
+static void CcToggleSpecialSkill(struct Unit *unit)
+{
+    if (CcSkillTester(unit, CC_SKILL_PROJECTION) || CcSkillTester(unit, CC_SKILL_DRAGON_FORM)) {
+        CcToggleShape(unit);
+    } else if (CcSkillTester(unit, CC_SKILL_ARMSMASTER)) {
+        StartOrphanMenu(&sCcArmsMenuDef);
+    }
+}
+
 u8 CcSpecialCommandUsability(const struct MenuItemDef *def, int number)
 {
     (void)def; (void)number;
 
     if (!gActiveUnit)
         return MENU_NOTSHOWN;
-    return CcFindSpecialEntry(gActiveUnit, true) ? MENU_ENABLED : MENU_NOTSHOWN;
+    return CcFindSpecialEntry(gActiveUnit, true) || CcHasToggleSkill(gActiveUnit)
+        ? MENU_ENABLED : MENU_NOTSHOWN;
 }
 
 /* 0x08B8DA6D: Draw hook for the Special unit menu item. */
@@ -4024,6 +4707,30 @@ u8 CcSpecialCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)
     u32 event;
 
     (void)menu; (void)menuItem;
+
+    if (!row && CcHasToggleSkill(gActiveUnit)) {
+        if (CcSkillTester(gActiveUnit, CC_SKILL_ARMSMASTER) && !CcSkillTester(gActiveUnit, CC_SKILL_PROJECTION) &&
+            !CcSkillTester(gActiveUnit, CC_SKILL_DRAGON_FORM)) {
+            /* The weapon type menu replaces the unit menu. */
+            CcToggleSpecialSkill(gActiveUnit);
+            return MENU_ACT_SKIPCURSOR | MENU_ACT_END | MENU_ACT_SND6A;
+        }
+        gActionData.unitActionType = UNIT_ACTION_TRADED;
+        CcToggleSpecialSkill(gActiveUnit);
+        EndAllMenus();
+        return CC_MENU_DONE | MENU_ACT_ENDFACE;
+    }
+
+    if (row && CcSkillTester(gActiveUnit, CC_SKILL_INNER_POWER)) {
+        u8 idx = (u8)gActiveUnit->index;
+        sCcInnerPowerChapter[idx] = CC_CHAPTER_STAMP;
+        sCcInnerPowerEndTurn[idx] = gPlaySt.chapterTurnNumber + 3;
+    }
+    if (row && CcSkillTester(gActiveUnit, CC_SKILL_AFTERIMAGE)) {
+        CcState(gActiveUnit)->flags |= CC_B2_AFTERIMAGE;
+        CcState(gActiveUnit)->xOrigin = gActiveUnit->xPos;
+        CcState(gActiveUnit)->yOrigin = gActiveUnit->yPos;
+    }
 
     if (row) {
         event = (u32)row[8] | ((u32)row[9] << 8) | ((u32)row[10] << 16) | ((u32)row[11] << 24);
@@ -4092,7 +4799,6 @@ static u16 CcRead16(const u8 *p)
     return (u16)(p[0] | (p[1] << 8));
 }
 
-#define CC_MENU_DONE (MENU_ACT_SKIPCURSOR | MENU_ACT_END | MENU_ACT_SND6A | MENU_ACT_CLEAR)
 
 /* ---- Combat arts and Capture (0x08B4F629.. / 0x08B4BDB1) ---- */
 

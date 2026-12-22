@@ -77,6 +77,33 @@
 #define CC_SKILL_TENACIOUS          0xE2
 #define CC_SKILL_TOWER_SHIELD_PLUS  0xEF
 #define CC_SKILL_INCORPOREAL        0xFE
+/* Chapter skills, batch 2: battle order, hit procs, post-battle, turn start
+ * and active/form skills. */
+#define CC_SKILL_COUNTER            0x23
+#define CC_SKILL_MUTATE             0x26
+#define CC_SKILL_SUMMON_SPECTRE     0x2D /* Summon command without CA_SUMMON */
+#define CC_SKILL_ASSIST             0x34 /* on summoned Logs */
+#define CC_SKILL_PROJECTION         0x2A
+#define CC_SKILL_IMMUNIZE           0x38
+#define CC_SKILL_ADRENALINE         0x57
+#define CC_SKILL_DRAGON_FORM        0x58
+#define CC_SKILL_WAR_BALLAD         0x5E
+#define CC_SKILL_THE_BEST           0x81 /* tested only by chapter events (HasSkill ASMC) */
+#define CC_SKILL_DROP_ATTACK        0x83
+#define CC_SKILL_CRESCENDO          0x8C
+#define CC_SKILL_IMBUE              0x91
+#define CC_SKILL_VANTAGE_PLUS       0x98
+#define CC_SKILL_NEVER_STAND_ALONE  0x9B
+#define CC_SKILL_FAST_TALKER        0x9D
+#define CC_SKILL_ARMSMASTER         0xA6
+#define CC_SKILL_INFANTRY_MARCH     0xAE
+#define CC_SKILL_BANGER_ADVICE      0xAF
+#define CC_SKILL_LOGMANCY           0xB1
+#define CC_SKILL_UNDYING            0xCD
+#define CC_SKILL_POWERSTAFF         0xD1
+#define CC_SKILL_SUMMON_SELF        0xDD
+#define CC_SKILL_ASSASSINATE        0xF9
+#define CC_SKILL_BILEBITE           0xFA
 /* Rally skills 0x44..0x4C (bit order in the ROM list at 0x08B5B290). */
 #define CC_SKILL_ANY               0xFF
 
@@ -179,6 +206,21 @@ u8 CcAoeCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
 u8 CcItemEventUsability(const struct MenuItemDef *def, int number);
 int CcItemEventDraw(struct MenuProc *menu, struct MenuItemProc *menuItem);
 u8 CcItemEventEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
+
+/* Batch 2 hooks. */
+/* Unused BattleHit attribute bit: Counter reflected this hit's damage. */
+#define CC_HIT_ATTR_COUNTER (1 << 17)
+int CcCounterDamage(int damage, int attackerHp);
+void CcApplyBattleOrder(struct BattleUnit **first, struct BattleUnit **second);
+bool CcAssassinates(struct BattleUnit *unit);
+void CcOnBattleHit(struct BattleUnit *attacker, struct BattleUnit *defender, int damage);
+/* Grants any second action once the unit's action is over; true if granted. */
+bool CcApplyPostAction(struct Unit *unit);
+void CcOnChapterEnd(void);
+bool CcUnitCanRefreshBySkill(struct Unit *unit);
+void CcApplyRefreshSkills(struct Unit *actor, struct Unit *target);
+void CcOnRideLandboat(struct Unit *unit);
+void CcOnExitLandboat(struct Unit *unit);
 
 bool CcUnitHasCantoPlus(struct Unit *unit);
 bool CcUnitHasCanto(struct Unit *unit);

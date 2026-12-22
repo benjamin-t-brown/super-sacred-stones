@@ -835,7 +835,11 @@ u8 PlayCommandUsability(const struct MenuItemDef* def, int number) {
 
 u8 DanceCommandUsability(const struct MenuItemDef* def, int number) {
 
+#ifdef FE8_GAME_CERULEAN
+    if (!(UNIT_CATTRIBUTES(gActiveUnit) & CA_DANCE) && !CcUnitCanRefreshBySkill(gActiveUnit)) {
+#else
     if (!(UNIT_CATTRIBUTES(gActiveUnit) & CA_DANCE)) {
+#endif
         return MENU_NOTSHOWN;
     }
 
@@ -1914,7 +1918,12 @@ u8 SummonCommandUsability(const struct MenuItemDef* def, int number) {
     s16 summonerId;
     int i;
 
-    if (!(UNIT_CATTRIBUTES(gActiveUnit) & CA_SUMMON)) {
+    if (!(UNIT_CATTRIBUTES(gActiveUnit) & CA_SUMMON)
+#ifdef FE8_GAME_CERULEAN
+        /* 0x08B4F4FC */
+        && !CcSkillTester(gActiveUnit, CC_SKILL_SUMMON_SPECTRE)
+#endif
+    ) {
         return MENU_NOTSHOWN;
     }
 
@@ -2286,6 +2295,9 @@ u8 RideCommandUsability(const struct MenuItemDef* def, int number) {
 u8 RideCommandEffect(struct MenuProc* menu, struct MenuItemProc* menuItem) {
 
     gActionData.unitActionType = UNIT_ACTION_RIDE_BALLISTA;
+#ifdef FE8_GAME_CERULEAN
+    CcOnRideLandboat(gActiveUnit);
+#endif
     RideBallista(gActiveUnit);
 
     EndAllMus();
@@ -2309,6 +2321,9 @@ u8 ExitCommandUsability(const struct MenuItemDef* def, int number) {
 u8 ExitCommandEffect(struct MenuProc* menu, struct MenuItemProc* menuItem) {
 
     gActionData.unitActionType = UNIT_ACTION_EXIT_BALLISTA;
+#ifdef FE8_GAME_CERULEAN
+    CcOnExitLandboat(gActiveUnit);
+#endif
     TryRemoveUnitFromBallista(gActiveUnit);
 
     EndAllMus();

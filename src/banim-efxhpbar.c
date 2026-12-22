@@ -11,6 +11,9 @@
 #include "eventinfo.h"
 #include "constants/items.h"
 #include "constants/songs.h"
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+#endif
 
 /* Banim hp-bar change effect */
 
@@ -99,6 +102,26 @@ void EfxHpBar_DeclineToDeath(struct ProcEfxHpBar * proc)
 
     if (proc->timer2 == 0x1E && proc->finished == true)
     {
+#ifdef FE8_GAME_CERULEAN
+        /* Counter: take the reflected damage off the attacker's gauge and
+         * every later HP entry of that side. */
+        {
+            int side = GetAnimPosition(proc->anim_main_this) ^ 1;
+
+            if (GetRoundFlagByAnim(gAnims[side * 2]) & ANIM_ROUND_BIT14)
+            {
+                int back = CcCounterDamage(proc->this - proc->next, gEkrGaugeHp[side]);
+                int i;
+
+                gEkrGaugeHp[side] -= back;
+                for (i = gEfxHpLutOff[side] * 2 + side; i < 22; i += 2)
+                {
+                    if (gEfxHpLut[i] != 0xFFFF)
+                        gEfxHpLut[i] = gEfxHpLut[i] > back ? gEfxHpLut[i] - back : 0;
+                }
+            }
+        }
+#endif
         gEfxHpLutOff[GetAnimPosition(proc->anim_main_this)]++;
         gEkrHitNow[GetAnimPosition(proc->anim_main_this)] = 0;
     

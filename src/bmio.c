@@ -1,4 +1,7 @@
 #include "global.h"
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+#endif
 #ifdef FE8_TEST_HARNESS
 #include "port_harness.h"
 #endif
@@ -1250,6 +1253,10 @@ void ChapterChangeUnitCleanup(void) {
         if (unit && unit->pCharacterData)
             ClearUnit(unit);
     }
+
+#ifdef FE8_GAME_CERULEAN
+    CcOnChapterEnd();
+#endif
 
     // Reset player unit "temporary" states (HP, status, some state flags, etc)
     for (j = 1; j < 0x40; ++j) {

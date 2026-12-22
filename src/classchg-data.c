@@ -588,6 +588,10 @@ CONST_DATA u8 gAnimCharaPalConfigUnused[0x100][7] = {0};
 };
 
 CONST_DATA u8 gSummonConfig[4][2] = {
+#ifdef FE8_GAME_CERULEAN
+    /* ROM table 0x09D22078: Logmancy's Log, Lilac II, the spectre of Lilac. */
+    {0x17, 0x35}, {0x22, 0x36}, {0x2D, 0x60}, {0}
+#else
     {
         CHARACTER_EWAN, CHARACTER_SUMMON_EWAN
     },
@@ -598,4 +602,5 @@ CONST_DATA u8 gSummonConfig[4][2] = {
         CHARACTER_LYON_CC, CHARACTER_SUMMON_LYON
     },
     {0}
+#endif
 };

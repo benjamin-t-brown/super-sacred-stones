@@ -951,6 +951,13 @@ void PlayerPhase_FinishAction(ProcPtr proc)
     gPlaySt.xCursor = gBmSt.playerCursor.x;
     gPlaySt.yCursor = gBmSt.playerCursor.y;
 
+#ifdef FE8_GAME_CERULEAN
+    if (CcApplyPostAction(gActiveUnit))
+    {
+        RefreshUnitSprites();
+    }
+    else
+#endif
     if (TryMakeCantoUnit(proc))
     {
         HideUnitSprite(gActiveUnit);

@@ -14,6 +14,9 @@
 #include "constants/classes.h"
 #include "constants/terrains.h"
 #include "constants/songs.h"
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+#endif
 
 const struct ProcCmd * MapAnim_GetRoundProcScript(void)
 {
@@ -230,6 +233,13 @@ void MapAnim_BeginRoundSpecificAnims(ProcPtr proc)
 
     if (gManimSt.hitAttributes & BATTLE_HIT_ATTR_HPSTEAL)
         RegisterMapHpChangeAnim(map_actor, -gManimSt.hitDamage);
+
+#ifdef FE8_GAME_CERULEAN
+    /* hitAttributes is 16 bits wide: read the flag from the round itself. */
+    if (gManimSt.pCurrentRound[-1].attributes & CC_HIT_ATTR_COUNTER)
+        RegisterMapHpChangeAnim(map_actor,
+            CcCounterDamage(gManimSt.hitDamage, gManimSt.actor[map_actor].hp_cur));
+#endif
 
     if (gManimSt.hitDamage < 0)
         return;

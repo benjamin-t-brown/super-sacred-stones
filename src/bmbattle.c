@@ -845,8 +845,29 @@ void BattleUnwind(void) {
         struct BattleUnit* defender;
 
         BattleGetBattleUnitOrder(&attacker, &defender);
+#ifdef FE8_GAME_CERULEAN
+        CcApplyBattleOrder(&attacker, &defender);
+#endif
 
         gBattleHitIterator->info |= BATTLE_HIT_INFO_BEGIN;
+
+#ifdef FE8_GAME_CERULEAN
+        {
+            struct BattleUnit* fast = attacker;
+            struct BattleUnit* slow = defender;
+
+            if (BattleGetFollowUpOrder(&fast, &slow) && fast == attacker && CcAssassinates(fast)) {
+                if (!BattleGenerateRoundHits(attacker, defender)) {
+                    gBattleHitIterator->attributes = BATTLE_HIT_ATTR_FOLLOWUP;
+                    if (!BattleGenerateRoundHits(attacker, defender)) {
+                        gBattleHitIterator->attributes |= BATTLE_HIT_ATTR_RETALIATE;
+                        BattleGenerateRoundHits(defender, attacker);
+                    }
+                }
+                break;
+            }
+        }
+#endif
 
         if (!BattleGenerateRoundHits(attacker, defender)) {
             gBattleHitIterator->attributes |= BATTLE_HIT_ATTR_RETALIATE;
@@ -1235,6 +1256,7 @@ void BattleGenerateHitEffects(struct BattleUnit* attacker, struct BattleUnit* de
 
 #ifdef FE8_GAME_CERULEAN
             CcApplyMiracle(defender, prevHp);
+            CcOnBattleHit(attacker, defender, prevHp - defender->unit.curHP);
 #else
             (void)prevHp;
 #endif

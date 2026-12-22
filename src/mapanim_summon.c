@@ -120,6 +120,32 @@ void GenerateSummonUnitDef(void)
             gUnitDef1.items[0] = ITEM_AXE_IRON;
     }
 
+#ifdef FE8_GAME_CERULEAN
+    /* 0x08B8B14E: the summon keeps its character's class. 0x080FA150: rows of
+     * {character, class, {level, item} x5}; the last pair is for level 5 down. */
+    gUnitDef1.classIndex = GetCharacterData(gUnitDef1.charIndex)->defaultClass;
+    {
+        const u8 *row = GBA_GET(const u8 *, 0x080FA150u);
+
+        gUnitDef1.items[0] = 0xD6; /* the ROM patches every vanilla pick */
+
+        for (; row[0] || row[1] || row[2] || row[3]; row += 12) {
+            int k = 10;
+
+            if ((row[0] && row[0] != gUnitDef1.charIndex) ||
+                (row[1] && row[1] != gUnitDef1.classIndex))
+                continue;
+            if (!(gActiveUnit->level <= row[k] && row[k + 1])) {
+                for (k = 2; k < 8 && gActiveUnit->level > row[k]; k += 2)
+                    ;
+            }
+            if (gActiveUnit->level <= row[k])
+                gUnitDef1.items[0] = row[k + 1];
+            break;
+        }
+    }
+#endif
+
     // 3.3. Ai (is null)
     for (i = 0; i < 4; ++i)
         gUnitDef1.ai[i] = 0;
@@ -150,6 +176,12 @@ void GenerateSummonUnitDef(void)
         unit->ranks[ITYPE_AXE] = WPN_EXP_B;
     else if (gActiveUnit->level <= 20)
         unit->ranks[ITYPE_AXE] = WPN_EXP_A;
+#ifdef FE8_GAME_CERULEAN
+    /* 0x080FA09C: the only rank is the one the summon's weapon needs. */
+    unit->ranks[ITYPE_AXE] = 0;
+    if (GetItemType(unit->items[0]) < 8)
+        unit->ranks[GetItemType(unit->items[0])] = GetItemRequiredExp(unit->items[0]);
+#endif
 }
 
 void ProcSummonDK_InitCounters(struct SumProc* proc)
