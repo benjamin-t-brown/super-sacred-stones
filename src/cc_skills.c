@@ -1266,26 +1266,86 @@ void CcApplyRefreshSkills(struct Unit *actor, struct Unit *target)
 }
 
 /*
- * Landboat class changes from the transform table (ride hook 0x08CD9060, exit
- * hook 0x08CD920C): character 4 is class 0x92 (Drop Attack) or 0xCA aboard.
+ * Landboat / class-transform Ride & Exit (hooks 0x08CD9060, 0x08CD9128,
+ * 0x08CD91A0, 0x08CD920C) reading the 12-byte table at 0x09C33554.
  */
-void CcOnRideLandboat(struct Unit *unit)
+static const u8 *CcFindTransformEntry(const struct Unit *unit, bool toMounted)
 {
-    if (unit->pCharacterData && unit->pCharacterData->number == 4 &&
-        (CcInClass(unit, 0x42) || CcInClass(unit, 0x43)))
-        CcTransformUnit(unit, true);
+    const u8 *entry = GBA_GET(const u8 *, 0x09C33554u);
+
+    if (!unit || !unit->pClassData || !entry)
+        return NULL;
+
+    for (; entry[0] || entry[1] || entry[2] || entry[3]; entry += 12) {
+        u8 pid = entry[0];
+        u8 matchClassId = entry[toMounted ? 1 : 2];
+        u8 chapterId = entry[3];
+        u16 flagId = (u16)(entry[4] | (entry[5] << 8));
+
+        if (pid != 0 && (!unit->pCharacterData || unit->pCharacterData->number != pid))
+            continue;
+        if (matchClassId != unit->pClassData->number)
+            continue;
+        if (chapterId != 0xFF && (u8)gPlaySt.chapterIndex != chapterId)
+            continue;
+        if (flagId != 0 && !CheckFlag(flagId))
+            continue;
+
+        return entry;
+    }
+    return NULL;
 }
 
-void CcOnExitLandboat(struct Unit *unit)
+bool CcCanRideLandboat(const struct Unit *unit)
 {
+    if (!unit || (unit->state & US_IN_BALLISTA))
+        return false;
+    return CcFindTransformEntry(unit, true) != NULL;
+}
+
+bool CcCanExitLandboat(const struct Unit *unit)
+{
+    if (!unit)
+        return false;
+    return CcFindTransformEntry(unit, false) != NULL;
+}
+
+bool CcOnRideLandboat(struct Unit *unit)
+{
+    const u8 *entry = CcFindTransformEntry(unit, true);
+
+    if (!entry)
+        return false;
+    if (!CcTransformUnit(unit, true))
+        return false;
+    if (!gPlaySt.config.disableSoundEffects) {
+        u16 sfx = (u16)(entry[8] | (entry[9] << 8));
+        if (sfx)
+            PlaySoundEffect(sfx);
+    }
+    return true;
+}
+
+bool CcOnExitLandboat(struct Unit *unit)
+{
+    const u8 *entry = CcFindTransformEntry(unit, false);
+
+    if (!entry)
+        return false;
     /* The ROM has no damage hook for Drop Attack; the bonus follows the skill
      * text. Test it before leaving the class that carries it. */
     if (CcSkillTester(unit, CC_SKILL_DROP_ATTACK)) {
         CcState(unit)->drop = gActionData.moveCount;
         CcState(unit)->dropTurn = CC_TURN_STAMP;
     }
-    if (CcInClass(unit, 0x92) || CcInClass(unit, 0xCA))
-        CcTransformUnit(unit, false);
+    if (!CcTransformUnit(unit, false))
+        return false;
+    if (!gPlaySt.config.disableSoundEffects) {
+        u16 sfx = (u16)(entry[8] | (entry[9] << 8));
+        if (sfx)
+            PlaySoundEffect(sfx);
+    }
+    return true;
 }
 
 static void CcResetBatch2State(void)

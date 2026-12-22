@@ -253,8 +253,10 @@ bool CcApplyPostAction(struct Unit *unit);
 void CcOnChapterEnd(void);
 bool CcUnitCanRefreshBySkill(struct Unit *unit);
 void CcApplyRefreshSkills(struct Unit *actor, struct Unit *target);
-void CcOnRideLandboat(struct Unit *unit);
-void CcOnExitLandboat(struct Unit *unit);
+bool CcCanRideLandboat(const struct Unit *unit);
+bool CcCanExitLandboat(const struct Unit *unit);
+bool CcOnRideLandboat(struct Unit *unit);
+bool CcOnExitLandboat(struct Unit *unit);
 
 bool CcUnitHasCantoPlus(struct Unit *unit);
 bool CcUnitHasCanto(struct Unit *unit);

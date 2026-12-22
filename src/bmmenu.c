@@ -2267,6 +2267,12 @@ void PickSelection_OnInit(ProcPtr menu) {
 u8 RideCommandUsability(const struct MenuItemDef* def, int number) {
     struct Trap* trap;
 
+#ifdef FE8_GAME_CERULEAN
+    if (CcCanRideLandboat(gActiveUnit)) {
+        return MENU_ENABLED;
+    }
+#endif
+
     if (!(UNIT_CATTRIBUTES(gActiveUnit) & CA_BALLISTAE)) {
         return MENU_NOTSHOWN;
     }
@@ -2296,7 +2302,7 @@ u8 RideCommandEffect(struct MenuProc* menu, struct MenuItemProc* menuItem) {
 
     gActionData.unitActionType = UNIT_ACTION_RIDE_BALLISTA;
 #ifdef FE8_GAME_CERULEAN
-    CcOnRideLandboat(gActiveUnit);
+    if (!CcOnRideLandboat(gActiveUnit))
 #endif
     RideBallista(gActiveUnit);
 
@@ -2307,6 +2313,12 @@ u8 RideCommandEffect(struct MenuProc* menu, struct MenuItemProc* menuItem) {
 }
 
 u8 ExitCommandUsability(const struct MenuItemDef* def, int number) {
+#ifdef FE8_GAME_CERULEAN
+    if (CcCanExitLandboat(gActiveUnit)) {
+        return MENU_ENABLED;
+    }
+#endif
+
     if (!(gActiveUnit->state & US_IN_BALLISTA)) {
         return MENU_NOTSHOWN;
     }
@@ -2322,7 +2334,7 @@ u8 ExitCommandEffect(struct MenuProc* menu, struct MenuItemProc* menuItem) {
 
     gActionData.unitActionType = UNIT_ACTION_EXIT_BALLISTA;
 #ifdef FE8_GAME_CERULEAN
-    CcOnExitLandboat(gActiveUnit);
+    if (!CcOnExitLandboat(gActiveUnit))
 #endif
     TryRemoveUnitFromBallista(gActiveUnit);
 
