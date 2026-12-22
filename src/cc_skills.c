@@ -39,6 +39,7 @@
 #include "rng.h"
 #include "proc.h"
 #include "ap.h"
+#include "ap.h"
 #include "bmio.h"
 #include "bmlib.h"
 #include "bmreliance.h"
@@ -1602,6 +1603,8 @@ void CcApplyPostCombatSkills(struct Unit *actor, struct Unit *target)
     CcResetAttackState();
 }
 
+static void CcPlayMapEffectAtTile(int tx, int ty, u8 effectIndex);
+
 void CcApplyLeadByExample(struct Unit *actor, const struct Unit *target)
 {
     /* The post-battle entry at 0x08B4FA2C calls the adjacent refresh event. */
@@ -1626,8 +1629,10 @@ void CcApplyLeadByExample(struct Unit *actor, const struct Unit *target)
         refreshed = true;
     }
 
-    if (refreshed)
+    if (refreshed) {
         actor->state |= US_CC_LEAD_BY_EXAMPLE_USED;
+        CcPlayMapEffectAtTile(actor->xPos, actor->yPos, 0x0C);
+    }
 }
 
 bool CcUnitHasCantoPlus(struct Unit *unit)
@@ -2742,23 +2747,100 @@ static void CcAsmc_SetUnitStatusByte(struct EventEngineProc *proc)
 }
 
 /* 0x08B89481: Play a map AP sprite effect from table 0x08B8AC5C (cmd[3] = index). */
-static void CcAsmc_PlayMapEffect(struct EventEngineProc *proc)
+struct CcMapEffectProc {
+    PROC_HEADER;
+    s32 x;
+    s32 y;
+    struct APHandle *ap;
+};
+
+static void CcMapEffect_OnLoop(struct CcMapEffectProc *proc)
 {
-    const u8 *cmd = (const u8 *)proc->pEventCurrent;
+    if (!proc->ap) {
+        Proc_Break(proc);
+        return;
+    }
+
+    if (!AP_Update(proc->ap, proc->x, proc->y)) {
+        AP_Delete(proc->ap);
+        proc->ap = NULL;
+        Proc_Break(proc);
+    }
+}
+
+static struct ProcCmd CONST_DATA sProcScr_CcMapEffect[] = {
+    PROC_REPEAT(CcMapEffect_OnLoop),
+    PROC_END,
+};
+
+static void CcPlayMapEffectAtTile(int tx, int ty, u8 effectIndex)
+{
     const u8 *table = GBA_GET(const u8 *, 0x08B8AC5Cu);
     const u8 *entry;
+    u32 gfxAddr, apAddr;
+    const void *gfx;
+    const void *apData;
+    struct APHandle *ap;
+    struct CcMapEffectProc *effect;
     u16 sfxId;
 
-    (void)proc;
     if (!table)
         return;
 
-    entry = table + ((u32)cmd[3] << 4);
+    entry = table + ((u32)effectIndex << 4);
+    gfxAddr = *(const u32 *)(entry + 0x00);
+    apAddr = *(const u32 *)(entry + 0x04);
+    gfx = gfxAddr ? GBA_GET(const void *, gfxAddr) : NULL;
+    apData = apAddr ? GBA_GET(const void *, apAddr) : NULL;
+
+    if (gfx && apData) {
+        Decompress(gfx, OBJ_CHR_ADDR(0x180));
+        ap = AP_Create(apData, 2);
+        if (ap) {
+            ap->tileBase = 0x1180;
+            AP_SwitchAnimation(ap, 0);
+            effect = Proc_Start(sProcScr_CcMapEffect, PROC_TREE_3);
+            if (effect) {
+                effect->x = (tx << 4) - gBmSt.camera.x + 8;
+                effect->y = (ty << 4) - gBmSt.camera.y - 4;
+                effect->ap = ap;
+            } else {
+                AP_Delete(ap);
+            }
+        }
+    }
+
     if (!gPlaySt.config.disableSoundEffects) {
         sfxId = *(const u16 *)(entry + 0x0C);
         if (sfxId)
             PlaySoundEffect(sfxId);
     }
+}
+
+static void CcAsmc_PlayMapEffect(struct EventEngineProc *proc)
+{
+    const u8 *cmd = (const u8 *)proc->pEventCurrent;
+    u8 mode = cmd[0] & 0x0F;
+    int tx = 0, ty = 0;
+
+    if (mode == 0x0B) {
+        tx = (s16)(gEventSlots[0x0B] & 0xFFFF);
+        ty = (s16)((gEventSlots[0x0B] >> 16) & 0xFFFF);
+    } else {
+        struct Unit *unit = NULL;
+        if (mode == 0x0F)
+            unit = gActiveUnit;
+        else if (mode == 0x01)
+            unit = GetUnitStructFromEventParameter(-1);
+        else
+            unit = GetUnitStructFromEventParameter(cmd[2]);
+        if (!unit)
+            return;
+        tx = unit->xPos;
+        ty = unit->yPos;
+    }
+
+    CcPlayMapEffectAtTile(tx, ty, cmd[3]);
 }
 
 /* 0x080F873D: promote the active unit. The class change consumes the item in
@@ -4590,6 +4672,7 @@ u8 CcSwarpCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)
 {
     (void)menu; (void)menuItem;
 
+    ClearBg0Bg1();
     BmMapFill(gBmMapMovement, -1);
     CcMakeTargetListForSwarp(gActiveUnit);
     DisplayMoveRangeGraphics(5);
