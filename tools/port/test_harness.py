@@ -44,6 +44,7 @@ DEFAULT_SDL_EXE = REPO_ROOT / "build-windows-harness" / "fe8.exe"
 DEFAULT_CC_SDL_EXE = REPO_ROOT / "build-cc-windows-harness" / "fe8.exe"
 DEFAULT_CC_ROM = Path("C:/progs/msys2/tmp/opencode/rom/CeruleanCrescent.gba")
 DEFAULT_REFERENCE_EXE = DEFAULT_SDL_EXE
+DEFAULT_CC_VPK = REPO_ROOT / "build-cc-vita-test" / "fe8.vpk"
 # Vita game-frame captures are compared with the desktop capture of the same step.
 COMPARE_CHANNEL_DELTA = 40   # per-channel difference that makes a pixel "different"
 COMPARE_MAX_DIFFERENT = 0.005  # allowed fraction of different pixels per region
@@ -991,8 +992,15 @@ VITA_PERF = re.compile(
 
 def vita_paced(args, name):
     """--vita-realtime paces only the vita-perf-* scenarios; producers and
-    functional scenarios keep their unpaced budgets."""
-    return bool(args.vita_realtime) and name.startswith("vita-perf")
+    functional scenarios keep their unpaced budgets. With --cerulean it also
+    paces the cc-* scenarios (the hardware soak)."""
+    return bool(args.vita_realtime) and (
+        name.startswith("vita-perf") or (getattr(args, "cerulean", False) and name.startswith("cc-")))
+
+
+def paced_cc(args, name):
+    """A cc-* scenario paced as the hardware soak (see vita_paced)."""
+    return vita_paced(args, name) and name.startswith("cc-")
 
 
 def vita_run_log_text(directory, log_name, baselines, strict):
@@ -1273,6 +1281,11 @@ def vita_perf_report(directory, name, trace, windows, error=None, meta=None):
     for index, begin in enumerate(starts):
         finish = next((e for e in ends if e["seq"] > begin["seq"] and e["seq"] not in used_ends), None)
         if finish is None:
+            # A CC soak may stop inside its last battle: its frames are still
+            # timed, as part of the map interval that ends the run.
+            if end is not None and index == len(starts) - 1 and name.startswith("cc-"):
+                report["unfinished_battle"] = index + 1
+                continue
             failures.append(f"perf: battle {index + 1} has no battle_end trace record")
             continue
         used_ends.add(finish["seq"])
@@ -1366,7 +1379,8 @@ def run_vita_hw(args, entry, directory, config=None):
     config = entry["config"] if config is None else config
     # The GPU port draws every scenario frame on the handheld. Keep the
     # original deadlines for paced measurements and all desktop targets.
-    timeout = entry["timeout"] * (1 if vita_paced(args, name) else 3)
+    # The cc-* budgets are desktop ones even when paced.
+    timeout = entry["timeout"] * (1 if vita_paced(args, name) and not paced_cc(args, name) else 3)
     stage = Path(tempfile.mkdtemp(prefix=f".{name}-upload-", dir=args.out))
     log_start = len(vita.log)
     # Symbolize crashes only against the ELF the deployed VPK was built from.
@@ -1376,6 +1390,11 @@ def run_vita_hw(args, entry, directory, config=None):
     try:
         (stage / "fixtures").mkdir(parents=True, exist_ok=True)
         vita_config = copy.deepcopy(config)
+        if paced_cc(args, name):
+            # Reading a capture back and writing it stalls the Vita for seconds, which
+            # would be timed as game frames. The unpaced run dumps and compares them.
+            vita_config["steps"] = [s for s in vita_config.get("steps", []) if s.get("op") != "dump_screen"]
+            vita.note("paced cc run: dump_screen steps left out (run unpaced to compare captures)")
         save = vita_config.get("save")
         if isinstance(save, dict) and save.get("source") == "file" and isinstance(save.get("path"), str):
             fixture = Path(save["path"])
@@ -1840,7 +1859,7 @@ def execute(args, entry, dependency_dir=None):
         elif args.oracle and gpu is not None and not expected_status and not failures and not gpu["oracle_frames"]:
             failures.append("gpu oracle: the run reached no GPU pixel comparison")
         if (args.target in ("vita3k", "vita-hw") and not expected_status and not failures
-                and not args.no_reference):
+                and not args.no_reference and not paced_cc(args, name)):
             failures.extend(compare_with_reference(args, reference_config, directory, entry.get("dependency")))
         if args.target == "vita-hw" and vita_paced(args, name) and not expected_status:
             perf = json.loads((directory / "perf_windows.json").read_text(encoding="utf-8"))
@@ -2003,13 +2022,13 @@ def main():
     parser.add_argument("--exe", type=Path, help="fe8_headless or fe8 executable (not used for vita3k/vita-hw)")
     parser.add_argument("--rom", type=Path, help="ROM accepted by the selected build")
     parser.add_argument("--cerulean", action="store_true",
-                        help="use the Cerulean Crescent desktop harness and FE8_CC_ROM defaults")
+                        help="use the Cerulean Crescent harness, VPK (vita-hw) and FE8_CC_ROM defaults")
     parser.add_argument("--vpk", type=Path, help="Vita test VPK to install or refresh (vita3k or vita-hw)")
     parser.add_argument("--install-vpk", action="store_true",
                         help="install/refresh --vpk (or the test VPK) into portable Vita3K or Vita")
     parser.add_argument("--ip", default=None,
                         help="PS Vita IP for --target vita-hw (default FE8_VITA_IP or 192.168.0.148)")
-    parser.add_argument("--reference-exe", type=Path, default=DEFAULT_REFERENCE_EXE,
+    parser.add_argument("--reference-exe", type=Path,
                         help="desktop SDL executable for Vita capture comparisons "
                              "(default build-windows-harness/fe8.exe)")
     parser.add_argument("--no-reference", action="store_true",
@@ -2048,11 +2067,15 @@ def main():
     if args.jobs < 1:
         parser.error("--jobs must be positive")
     if args.cerulean:
-        if args.target != "sdl":
-            parser.error("--cerulean selects desktop defaults and requires --target sdl")
-        args.exe = args.exe or DEFAULT_CC_SDL_EXE
+        if args.target not in ("sdl", "vita-hw"):
+            parser.error("--cerulean requires --target sdl or vita-hw")
         args.rom = args.rom or Path(os.environ.get("FE8_CC_ROM", DEFAULT_CC_ROM))
-        args.out = args.out or DEFAULT_CC_SDL_EXE.parent / "test-out"
+        if args.target == "sdl":
+            args.exe = args.exe or DEFAULT_CC_SDL_EXE
+            args.out = args.out or DEFAULT_CC_SDL_EXE.parent / "test-out"
+        else:
+            args.vpk = args.vpk or DEFAULT_CC_VPK
+            args.out = args.out or DEFAULT_CC_VPK.parent / "test-out"
     if (args.gpu or args.oracle) and args.target != "sdl":
         parser.error("--gpu and --oracle need --target sdl")
     if args.oracle:
@@ -2062,6 +2085,20 @@ def main():
             deploy = load_vita_deploy()
         except (ImportError, OSError) as error:
             parser.error(str(error))
+        # The VPK's TITLE_ID picks the app and data directory, before any
+        # command reaches the Vita.
+        vpk = args.vpk or DEFAULT_VPK
+        if vpk.is_file():
+            try:
+                title_id = deploy.vpk_title_id(vpk)
+                if args.cerulean and title_id != deploy.CERULEAN_TITLE_ID:
+                    parser.error(f"{vpk} installs title {title_id!r}, not Cerulean Crescent")
+                deploy.select_title(title_id)
+            except ValueError as error:
+                parser.error(str(error))
+            if title_id == deploy.CERULEAN_TITLE_ID and not args.cerulean:
+                args.cerulean = True
+                args.rom = args.rom or Path(os.environ.get("FE8_CC_ROM", DEFAULT_CC_ROM))
         ip = args.ip or os.environ.get("FE8_VITA_IP", deploy.DEFAULT_IP)
         vita = deploy.Vita(ip)
         try:
@@ -2142,8 +2179,8 @@ def main():
         args.rom = args.rom.resolve()
         if not args.rom.is_file():
             parser.error("--rom must name an existing file")
-    if args.reference_exe:
-        args.reference_exe = args.reference_exe.resolve()
+    args.reference_exe = (args.reference_exe
+                          or (DEFAULT_CC_SDL_EXE if args.cerulean else DEFAULT_REFERENCE_EXE)).resolve()
     if args.target == "vita3k":
         if not VITA3K_EXE.is_file():
             parser.error(f"Vita3K not found: {VITA3K_EXE}")
@@ -2156,8 +2193,8 @@ def main():
             parser.error(f"Vita ROM not found; pass --rom (expected {VITA3K_ROM})")
     elif args.target == "vita-hw":
         try:
-            if args.rom:
-                args.vita_deploy.verify_rom(args.rom, "eu")
+            if args.rom and args.vita_deploy.ROM_REGION:
+                args.vita_deploy.verify_rom(args.rom, args.vita_deploy.ROM_REGION)
             args.vita.ensure_rom(args.rom)
         except (ValueError, OSError, RuntimeError) as error:
             args.vita.close()

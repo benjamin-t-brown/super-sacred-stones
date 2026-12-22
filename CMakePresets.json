@@ -96,6 +96,16 @@
         "FE8_GAME": "cerulean",
         "FE8_REGION": "us"
       }
+    },
+    {
+      "name": "cc-vita-test",
+      "displayName": "Cerulean Crescent (PS Vita) with the scenario harness",
+      "inherits": "cc-vita",
+      "binaryDir": "${sourceDir}/build-cc-vita-test",
+      "cacheVariables": {
+        "FE8_VITA_TEST": "ON",
+        "FE8_TEST_HARNESS": "ON"
+      }
     }
   ]
 }

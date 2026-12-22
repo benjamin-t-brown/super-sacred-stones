@@ -2566,7 +2566,11 @@ bool Port_HostInit(const PortHostConfig* cfg)
     SDL_SetHint(SDL_HINT_VITA_TOUCH_MOUSE_DEVICE, "0");
     const std::string prefPath = VITA_DATA_DIR "/";
     snprintf(sRegionSuffix, sizeof(sRegionSuffix), "_%s", FE8_ROM_REGION_LOWER);
+#ifdef FE8_GAME_CERULEAN
+    sRomCachePath = prefPath + "CeruleanCrescent.gba";
+#else
     sRomCachePath = prefPath + "fe8" + sRegionSuffix + ".gba";
+#endif
 #ifdef FE8_VITA_TEST
     if (!scenarioPath && VitaPathExists(VITA_TEST_DIR "/scenario.json")) {
         scenarioPath = VITA_TEST_DIR "/scenario.json";

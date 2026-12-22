@@ -85,9 +85,9 @@ PortRomStatus Port_LoadRom(const uint8_t* rom, size_t size)
     sRomSize = size;
     sRomGeneration++;
 #ifdef FE8_GAME_CERULEAN
-    Port_Log("ROM Cerulean Crescent OK (%zu KiB)", size / 1024);
+    Port_Log("ROM Cerulean Crescent OK (%u KiB)", (unsigned)(size / 1024));
 #else
-    Port_Log("ROM %s OK (%zu KiB)", FE8_ROM_REGION_NAME, size / 1024);
+    Port_Log("ROM %s OK (%u KiB)", FE8_ROM_REGION_NAME, (unsigned)(size / 1024));
 #endif
     return PORT_ROM_OK;
 }

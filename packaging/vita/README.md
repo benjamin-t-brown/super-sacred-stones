@@ -710,3 +710,27 @@ The paced map, animated battle, map battle, and SRAM save regressions also
 passed. The worst measured frame was 16.81 ms in those intervals. The save
 scenario confirmed 13 real SRAM writes, and the suspend scenario passed
 (`build-vita-test-eu/v1105-r5-perf/`).
+
+## Cerulean Crescent on hardware
+
+Title `FECCUS001`, data in `ux0:data/cerulean-crescent/` (ROM `CeruleanCrescent.gba`). Presets `cc-vita` (release) and `cc-vita-test`.
+
+```
+python tools/vita/deploy.py --cerulean --vpk build-cc-vita/fe8.vpk
+python tools/port/test_harness.py --cerulean --target vita-hw --vpk build-cc-vita-test/fe8.vpk --scenario tools/port/scenarios/cc-ch1-smoke.json
+python tools/port/test_harness.py --cerulean --target vita-hw --vita-realtime --vpk build-cc-vita-test/fe8.vpk --scenario tools/port/scenarios/cc-ch1-smoke.json
+```
+
+A paced `cc-*` run leaves out the `dump_screen` steps (a capture stalls the Vita for seconds); run unpaced to compare captures. The smoke flow stops inside its third battle, whose frames are timed as map play.
+
+Paced `cc-ch1-smoke` soak (CC9-03, 7105 frames, 100 % drawn by the GPU):
+
+| Interval | Frames | Avg ms | Worst ms | Over 20 ms | Audio underruns |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Map play | 1,679 | 16.74 | 18.33 | 0 | 0 |
+| Battle 1 | 478 | 16.74 | 16.79 | 0 | 0 |
+| Battle 2 | 553 | 16.74 | 16.76 | 0 | 0 |
+
+Map play average per stage (ms): game 0.10, render 3.91 (PPU 0.95), APU 1.01, present 3.73, input 0.01, wait 7.96. Free memory: user 51 MiB, phycont 26 MiB, CDRAM 0. No clipped samples, no dropped audio blocks. Over the whole run, title and menus included, there were no audio underruns and the only frame over 20 ms was the first one at boot.
+
+Unpaced `cc-ch1-smoke`, `cc-ch1-combat`, `cc-ch1-skills`, `cc-l4-suspend` and `cc-l4-suspend-resume` pass with every frame drawn by the GPU and no crashes.

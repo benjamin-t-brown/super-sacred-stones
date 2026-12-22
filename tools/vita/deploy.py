@@ -43,13 +43,37 @@ TEST_DIR = DATA_DIR + "/test"
 RUN_DIR = TEST_DIR + "/run"
 FIXTURES_DIR = TEST_DIR + "/fixtures"
 ROM_NAME = "fe8_eu.gba"
+ROM_REGION = "eu"  # None: the ROM is a hack with no checked-in SHA-1
+LOG_NAME = "fe8_eu.log"
 APP_DIR = "ux0:app/" + TITLE_ID
 TEMP_APP_DIR = "ux0:temp/" + TITLE_ID
+CERULEAN_TITLE_ID = "FECCUS001"
+# title id -> (data directory, ROM file name, ROM region to verify, log name)
+TITLES = {
+    "FE8GMEU01": ("ux0:data/super-sacred-stones", "fe8_eu.gba", "eu", "fe8_eu.log"),
+    CERULEAN_TITLE_ID: ("ux0:data/cerulean-crescent", "CeruleanCrescent.gba", None, "fe8_us.log"),
+}
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_VPK = REPO_ROOT / "build-vita-test-eu" / "fe8.vpk"
+DEFAULT_CC_VPK = REPO_ROOT / "build-cc-vita-test" / "fe8.vpk"
 EXPECTED_EU_SHA1 = "51b166dcca231369d7f98000766746dd4b98839c"
 BLOCKED_MESSAGE = "Vita unreachable at {ip}, please wake it and leave it on the home screen"
+
+def select_title(title_id: str) -> None:
+    """Point every path and the app commands at one of the TITLES."""
+    global TITLE_ID, DATA_DIR, TEST_DIR, RUN_DIR, FIXTURES_DIR, ROM_NAME, ROM_REGION, LOG_NAME
+    global APP_DIR, TEMP_APP_DIR
+    if title_id not in TITLES:
+        raise ValueError(f"unsupported title id {title_id!r}; expected one of {', '.join(TITLES)}")
+    TITLE_ID = title_id
+    DATA_DIR, ROM_NAME, ROM_REGION, LOG_NAME = TITLES[title_id]
+    TEST_DIR = DATA_DIR + "/test"
+    RUN_DIR = TEST_DIR + "/run"
+    FIXTURES_DIR = TEST_DIR + "/fixtures"
+    APP_DIR = "ux0:app/" + title_id
+    TEMP_APP_DIR = "ux0:temp/" + title_id
+
 
 # Deploy paths use native Vita device paths (ux0:...), while FTP commands use
 # an absolute slash before the device name (/ux0:/...).
@@ -465,6 +489,9 @@ class Vita:
         return response
 
     def launch_app(self) -> None:
+        # With the display off the launch is accepted but the app never runs.
+        self.command("screen on")
+        time.sleep(1.0)
         response = self.command(f"launch {TITLE_ID}")
         if "Launched" not in response:
             raise RuntimeError(f"could not launch {TITLE_ID}: {response}")
@@ -685,7 +712,8 @@ class Vita:
             return
         if rom is None:
             raise ValueError(f"Vita ROM missing ({remote}); pass --rom PATH")
-        verify_rom(rom, "eu")
+        if ROM_REGION:
+            verify_rom(rom, ROM_REGION)
         self.note(f"uploading ROM {rom} to {remote} ({Path(rom).stat().st_size} bytes)")
         self.ensure_dir(DATA_DIR)
         self.upload_file(rom, remote, blocksize=131072)
@@ -707,7 +735,8 @@ class Vita:
             self.note(report)
         return reports
 
-    def fetch_run(self, directory: Path, log_name: str = "fe8_eu.log") -> None:
+    def fetch_run(self, directory: Path, log_name: str | None = None) -> None:
+        log_name = log_name or LOG_NAME
         directory.mkdir(parents=True, exist_ok=True)
         for name in self.listdir(RUN_DIR):
             self.download_file(f"{RUN_DIR}/{name}", directory / name)
@@ -832,8 +861,11 @@ def connect(ip: str = DEFAULT_IP) -> Vita:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ip", default=DEFAULT_IP, help=f"Vita IP address (default {DEFAULT_IP}, or FE8_VITA_IP)")
-    parser.add_argument("--vpk", type=Path, default=DEFAULT_VPK,
-                        help=f"Vita test VPK to install/update (default {DEFAULT_VPK})")
+    parser.add_argument("--vpk", type=Path,
+                        help=f"VPK to install/update (default {DEFAULT_VPK}, or {DEFAULT_CC_VPK} with --cerulean); "
+                             "its TITLE_ID selects the app and data directory")
+    parser.add_argument("--cerulean", action="store_true", help="deploy Cerulean Crescent (FECCUS001)")
+    parser.add_argument("--rom", type=Path, help="upload this ROM to the title's data directory if it is missing")
     parser.add_argument("--force-install", action="store_true",
                         help="re-upload the VPK to ux0:temp and promote it even if already installed")
     parser.add_argument("--check", action="store_true",
@@ -841,6 +873,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--install-only", action="store_true",
                         help="install/update the VPK but do not launch the app")
     args = parser.parse_args(argv)
+    if args.cerulean:
+        select_title(CERULEAN_TITLE_ID)
+    args.vpk = args.vpk or (DEFAULT_CC_VPK if args.cerulean else DEFAULT_VPK)
+    if not args.check:
+        try:
+            title_id = vpk_title_id(args.vpk)
+            if args.cerulean and title_id != CERULEAN_TITLE_ID:
+                raise ValueError(f"{args.vpk} installs title {title_id!r}, expected {CERULEAN_TITLE_ID!r}")
+            select_title(title_id)
+        except ValueError as error:
+            print(f"error: {error}", file=sys.stderr, flush=True)
+            return 1
     vita = Vita(args.ip)
     try:
         if args.check:
@@ -848,6 +892,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Vita reachable at {args.ip}; nosleep enabled")
             return 0
         vita.connect()
+        if args.rom:
+            vita.ensure_rom(args.rom)
         if args.install_only:
             vita.quit_app()
             if args.force_install or not vita.exists(APP_DIR + "/eboot.bin"):

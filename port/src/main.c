@@ -93,7 +93,12 @@ int Port_NewGameChapter(void)
 }
 
 #ifdef FE8_VITA
+#ifdef FE8_VITA_TEST
+// A paced run writes a perf window every 15 frames: keep a whole run in one log.
+#define VITA_LOG_MAX_BYTES (1024u * 1024u)
+#else
 #define VITA_LOG_MAX_BYTES (128u * 1024u)
+#endif
 // Appends bytes to the region log, rotating it to .old when it would pass
 // VITA_LOG_MAX_BYTES. VitaLogEmit owns the file: it checks every write result,
 // finishes partial writes and keeps whatever did not reach the card for the

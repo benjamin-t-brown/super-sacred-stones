@@ -248,6 +248,25 @@ void ProcessTurnSupportExp(void)
     }
 }
 
+#ifdef FE8_GAME_CERULEAN
+// CC repoints the affinity table and has affinities vanilla lacks (11-14).
+// Its ROM entries are 8 bytes apart (agbcc pads the struct).
+extern const u8 cc_table_affinity_bonuses[];
+
+static const struct SupportBonuses* GetAffinityBonuses(int affinity)
+{
+    static const struct SupportBonuses none;
+    const u8* it;
+
+    for (it = cc_table_affinity_bonuses; *it; it += 8)
+    {
+        if (*it == affinity)
+            return (const struct SupportBonuses*)it;
+    }
+
+    return &none;
+}
+#else
 static const struct SupportBonuses* GetAffinityBonuses(int affinity)
 {
     const struct SupportBonuses* it;
@@ -263,6 +282,7 @@ static const struct SupportBonuses* GetAffinityBonuses(int affinity)
     return NULL; // falls off the end in the original
 #endif
 }
+#endif
 
 static void ApplyAffinitySupportBonuses(struct SupportBonuses* bonuses, int affinity, int level)
 {

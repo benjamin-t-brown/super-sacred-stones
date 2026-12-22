@@ -1410,6 +1410,65 @@ struct RegionFx {
     bool white = false;
 };
 
+// With EVA 0 and EVB 16 a first-target BG shows the layer under it unchanged, and
+// itself only over the backdrop (not a second target): the same picture as that BG
+// drawn first, with no blending (the CC screen before Ch1: BG2 over BG0 and BG1).
+void SinkInvisibleBg(const GpuBand& band, uint8_t ctrl, Item* items, int n)
+{
+    const uint16_t bldcnt = Io16(band, 0x50), alpha = Io16(band, 0x52);
+    const int first = bldcnt & 0x3F, second = (bldcnt >> 8) & 0x3F;
+    if (!(ctrl & 0x20) || ((bldcnt >> 6) & 3) != 1 || (alpha & 0x1F) != 0 || ((alpha >> 8) & 0x1F) < 16 ||
+        (first & 0x10) || (second & 0x20))
+        return;
+    int target = -1;
+    for (int i = 0; i < n; i++) {
+        if (items[i].semi)
+            return;
+        if (items[i].bg < 4 && (first & (1 << items[i].bg))) {
+            if (target >= 0)
+                return;
+            target = i;
+        }
+    }
+    for (int i = 0; i < target; i++)
+        if (!(second & (1 << items[i].bg)))
+            return;
+    if (target > 0)
+        std::rotate(items, items + target, items + target + 1);
+}
+
+// The rows [*y0, *y1) where two sprites may hit the priority quirk (the lower OAM
+// index wins although a BG sits between their priorities), by their rectangles.
+void QuirkRows(uint16_t dispcnt, const GpuBand& band, int bgMask, int* y0, int* y1)
+{
+    *y0 = GPU_LINES;
+    *y1 = 0;
+    for (int a = 0; a < 128; a++) {
+        const Obj& lo = sObj[a];
+        if (!lo.present || lo.window || !lo.prio)
+            continue;
+        for (int b = a + 1; b < 128; b++) {
+            const Obj& hi = sObj[b];
+            if (!hi.present || hi.window || hi.prio >= lo.prio)
+                continue;
+            const int x0 = std::max(std::max(lo.x, hi.x), 0),
+                      x1 = std::min(std::min(lo.x + lo.w, hi.x + hi.w), kScreenWidth);
+            const int top = std::max(std::max(lo.y, hi.y), 0),
+                      bottom = std::min(std::min(lo.y + lo.h, hi.y + hi.h), (int)GPU_LINES);
+            if (x0 >= x1 || top >= bottom)
+                continue;
+            for (int bg = 0; bg < 4; bg++) {
+                const int prio = Io16(band, 8 + bg * 2) & 3;
+                if ((dispcnt & bgMask & (1 << (8 + bg))) && prio >= hi.prio && prio < lo.prio) {
+                    *y0 = std::min(*y0, top);
+                    *y1 = std::max(*y1, bottom);
+                    break;
+                }
+            }
+        }
+    }
+}
+
 bool PlanRegion(const GpuBand& band, uint8_t ctrl, const Item* items, int n, const bool* covers, RegionFx* fx)
 {
     const uint16_t bldcnt = Io16(band, 0x50), alpha = Io16(band, 0x52), ey = Io16(band, 0x54);
@@ -3098,6 +3157,29 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
         }
     }
 #endif
+    // Only the rows with the sprite priority quirk need the per-pixel compositor:
+    // give them their own band, so the rest of the picture stays on the GPU.
+    GpuBand quirkBands[3];
+    uint32_t quirkBackdrops[3];
+    if (!mergeBg2 && !corrupt && bandListCount == 1 && plan.bandCount == 1 && plan.band[0].count == GPU_LINES) {
+        const uint16_t d = Io16(plan.band[0], 0);
+        if ((d & 0x1000) && !(d & 0x80)) {
+            int y0, y1;
+            QuirkRows(d, plan.band[0], plan.affine ? 0x700 : 0xF00, &y0, &y1);
+            if (y0 < y1 && y1 - y0 < GPU_LINES / 2) {
+                const int edge[4] = { 0, y0, y1, GPU_LINES };
+                int n = 0;
+                for (int k = 0; k < 3; k++)
+                    if (edge[k] < edge[k + 1]) {
+                        quirkBands[n] = GpuBand{ edge[k], edge[k + 1] - edge[k], plan.band[0].regs };
+                        quirkBackdrops[n++] = plan.backdrop[0];
+                    }
+                bandList = quirkBands;
+                backdropList = quirkBackdrops;
+                bandListCount = n;
+            }
+        }
+    }
     for (int i = mergeBg2 ? -1 : 0; i < bandListCount && ok; i++) {
         const bool mergeScroll = i < 0;
         const GpuBand& band = mergeScroll ? whole : bandList[i];
@@ -3245,6 +3327,7 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
                 if (any)
                     items[nitems++] = Item{ 4, semi, priority };
             }
+            SinkInvisibleBg(band, ctrl, items, nitems);
             sRegionNo++;
             Layer* layers[8] = {};
             bool covers[8] = {};
@@ -3299,7 +3382,7 @@ bool Draw(SDL_Renderer* renderer, int width, int origin, const GpuSnapshot& snap
 #ifdef FE8_VITA
                     // Upload once per layer if drawing separate bands. A
                     // later SDL_UpdateTexture could flush queued band draws.
-                    const bool wholeLayer = affineBg || (mergeScroll ? item.bg == 2 : plan.bandCount > 1);
+                    const bool wholeLayer = affineBg || (mergeScroll ? item.bg == 2 : bandListCount > 1);
                     const bool uploaded = wholeLayer
                                               ? FlushLayer(layer)
                                               : FlushVisibleTextLayer(layer, band, item.bg);
