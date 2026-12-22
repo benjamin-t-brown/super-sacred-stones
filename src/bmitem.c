@@ -531,6 +531,11 @@ void EquipUnitItemSlot(struct Unit* unit, int itemSlot) {
 }
 
 s8 IsItemEffectiveAgainst(u16 item, struct Unit* unit) {
+#ifdef FE8_GAME_CERULEAN
+    /* 0x08B4AE54: Nullify negates effectiveness. */
+    if (CcSkillTester(unit, CC_SKILL_NULLIFY))
+        return FALSE;
+#endif
     if (unit->pClassData) {
         int classId = unit->pClassData->number;
         const u8* effList = GetItemEffectiveness(item);

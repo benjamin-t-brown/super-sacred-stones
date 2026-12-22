@@ -195,14 +195,16 @@ bool HandlePostActionTraps(ProcPtr proc) {
     }
 
 #ifdef FE8_GAME_CERULEAN
-    if (CcUnitHasCanto(gActiveUnit) && !(gActiveUnit->state & US_CANTOING)) {
+    bool windCanto = CcPhilomathWindCanto(gActiveUnit);
+
+    if ((windCanto || CcUnitHasCanto(gActiveUnit)) && !(gActiveUnit->state & US_CANTOING)) {
         switch (gActionData.unitActionType) {
             case UNIT_ACTION_WAIT:
                 break;
 
             case UNIT_ACTION_COMBAT:
             case UNIT_ACTION_STAFF:
-                if (CcUnitHasCantoPlus(gActiveUnit))
+                if (windCanto || CcUnitHasCantoPlus(gActiveUnit))
                     return 1;
                 break;
 

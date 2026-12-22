@@ -14,6 +14,9 @@
 #include "constants/terrains.h"
 
 #include "cp_utility.h"
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+#endif
 
 // forward decl.
 s8 AiGetChestUnlockItemSlot(u8*);
@@ -336,7 +339,11 @@ s8 AiReachesByBirdsEyeDistance(struct Unit* unit, struct Unit* other, u16 item) 
 
     int distance = RECT_DISTANCE(unit->xPos, unit->yPos, other->xPos, other->yPos);
 
+#ifdef FE8_GAME_CERULEAN
+    if (distance <= UNIT_MOV(unit) + CcGetUnitItemMaxRange(unit, item)) {
+#else
     if (distance <= UNIT_MOV(unit) + GetItemMaxRange(item)) {
+#endif
         return 1;
     }
 
@@ -348,7 +355,11 @@ s8 AiCouldReachByBirdsEyeDistance(struct Unit* unit, struct Unit* other, u16 ite
 
     int distance = RECT_DISTANCE(unit->xPos, unit->yPos, other->xPos, other->yPos);
 
+#ifdef FE8_GAME_CERULEAN
+    if (distance <= UNIT_MOV(unit) + UNIT_MOV(other) + CcGetUnitItemMaxRange(unit, item)) {
+#else
     if (distance <= UNIT_MOV(unit) + UNIT_MOV(other) + GetItemMaxRange(item)) {
+#endif
         return 1;
     }
 
@@ -801,7 +812,11 @@ void FillMovementAndRangeMapForItem(struct Unit* unit, u16 item) {
                 continue;
             }
 
+#ifdef FE8_GAME_CERULEAN
+            CcMapAddItemRange(unit, ix, iy, item);
+#else
             MapAddInBoundedRange(ix, iy, GetItemMinRange(item), GetItemMaxRange(item));
+#endif
         }
     }
 
@@ -847,7 +862,11 @@ void sub_803B678(struct Unit* unit, u16 item) {
                 continue;
             }
 
+#ifdef FE8_GAME_CERULEAN
+            CcMapAddItemRange(unit, ix, iy, item);
+#else
             MapAddInBoundedRange(ix, iy, GetItemMinRange(item), GetItemMaxRange(item));
+#endif
         }
     }
 

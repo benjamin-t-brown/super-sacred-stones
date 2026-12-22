@@ -49,6 +49,34 @@
 #define CC_SKILL_BLADE_DANCE       0xD0 /* Refresh an allied unit and self once per turn */
 #define CC_SKILL_BLADE_BEAM        0xF3 /* Maximum range of swords increased by 3 */
 #define CC_SKILL_AFTERIMAGE        0xF4 /* Costs 4 move; action/death returns to origin tile */
+/* Chapter skills, batch 1: stat, damage, range and movement passives. */
+#define CC_SKILL_PROVOKE            0x06
+#define CC_SKILL_SAVIOR             0x07
+#define CC_SKILL_DECAPITATE         0x1B
+#define CC_SKILL_CERTAIN_BLOW       0x1E
+#define CC_SKILL_CRIT_BOOST         0x2B
+#define CC_SKILL_NULLIFY            0x40
+#define CC_SKILL_BOW_RANGE_PLUS1    0x4E
+#define CC_SKILL_BODY_SLAM          0x51
+#define CC_SKILL_SCHEME             0x5B
+#define CC_SKILL_KILLING_MACHINE    0x74
+#define CC_SKILL_ANTICIPATION       0x94
+#define CC_SKILL_ENCHANTED_AMMO     0x97
+#define CC_SKILL_DRAGON_SKIN        0xAA
+#define CC_SKILL_BIRD_OF_PREY       0xBD
+#define CC_SKILL_OVERWHELM          0xBF
+#define CC_SKILL_VERSATILE          0xC0
+#define CC_SKILL_SHATTER            0xC4
+#define CC_SKILL_AMPLIFY            0xC5
+#define CC_SKILL_SURPRISE_ATTACK    0xC8
+#define CC_SKILL_DARK_MIGHT         0xC9
+#define CC_SKILL_SPELLSTEAL         0xCA
+#define CC_SKILL_PHILOMATH          0xCE
+#define CC_SKILL_INSIGHT            0xDB
+#define CC_SKILL_INVINCIBLE         0xDC
+#define CC_SKILL_TENACIOUS          0xE2
+#define CC_SKILL_TOWER_SHIELD_PLUS  0xEF
+#define CC_SKILL_INCORPOREAL        0xFE
 /* Rally skills 0x44..0x4C (bit order in the ROM list at 0x08B5B290). */
 #define CC_SKILL_ANY               0xFF
 
@@ -77,6 +105,14 @@ void CcApplyPostCombatSkills(struct Unit *actor, struct Unit *target);
 void CcOnTurnStart(int faction);
 void CcGetUnitRangeBonus(struct Unit *unit, int item, int *minRange, int *maxRange);
 int CcGetUnitMoveBonus(struct Unit *unit);
+/* MapAddInBoundedRange with the unit's range skills applied to the item. */
+void CcMapAddItemRange(struct Unit *unit, int x, int y, int item);
+int CcGetUnitItemMinRange(struct Unit *unit, int item);
+int CcGetUnitItemMaxRange(struct Unit *unit, int item);
+/* Copy of a movement cost table with every traversable terrain costing 1. */
+const s8 *CcGetAcrobatMovCost(const s8 *cost);
+/* Healing staff users with Versatile also heal themselves. */
+void CcApplyStaffSelfHeal(int amount);
 void CcApplyLeadByExample(struct Unit *actor, const struct Unit *target);
 int CcGetBattleMagic(struct Unit *unit);
 int CcGetUnitMagicBase(struct Unit *unit);
@@ -146,6 +182,7 @@ u8 CcItemEventEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
 
 bool CcUnitHasCantoPlus(struct Unit *unit);
 bool CcUnitHasCanto(struct Unit *unit);
+bool CcPhilomathWindCanto(struct Unit *unit);
 
 bool CcCanShoveUnit(struct Unit *shover, struct Unit *target);
 void CcMakeTargetListForShove(struct Unit *unit);

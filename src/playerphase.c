@@ -815,7 +815,9 @@ s8 PlayerPhase_PrepareAction(ProcPtr proc)
 bool TryMakeCantoUnit(ProcPtr proc)
 {
 #ifdef FE8_GAME_CERULEAN
-    if (!CcUnitHasCanto(gActiveUnit))
+    bool windCanto = CcPhilomathWindCanto(gActiveUnit);
+
+    if (!windCanto && !CcUnitHasCanto(gActiveUnit))
     {
         return false;
     }
@@ -831,6 +833,13 @@ bool TryMakeCantoUnit(ProcPtr proc)
         return false;
     }
 
+#ifdef FE8_GAME_CERULEAN
+    if (windCanto)
+    {
+        gActionData.moveCount = 0;
+    }
+    else
+#endif
     switch (gActionData.unitActionType)
     {
         case UNIT_ACTION_WAIT:
@@ -1279,7 +1288,9 @@ void PlayerPhase_RangeDisplayIdle_ForceAPress(ProcPtr proc)
 void PlayPhaseForceActiveUnitCanto(void)
 {
 #ifdef FE8_GAME_CERULEAN
-    if (!CcUnitHasCanto(gActiveUnit))
+    bool windCanto = CcPhilomathWindCanto(gActiveUnit);
+
+    if (!windCanto && !CcUnitHasCanto(gActiveUnit))
         return;
 #else
     if (!(UNIT_CATTRIBUTES(gActiveUnit) & CA_CANTO))
@@ -1289,6 +1300,13 @@ void PlayPhaseForceActiveUnitCanto(void)
     if (gActiveUnit->state & (US_DEAD | US_HAS_MOVED | US_BIT16))
         return;
 
+#ifdef FE8_GAME_CERULEAN
+    if (windCanto)
+    {
+        gActionData.moveCount = 0;
+    }
+    else
+#endif
     if ((gActionData.unitActionType == UNIT_ACTION_COMBAT) || (gActionData.unitActionType == UNIT_ACTION_STAFF))
     {
 #ifdef FE8_GAME_CERULEAN

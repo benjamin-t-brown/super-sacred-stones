@@ -455,6 +455,14 @@ void RefreshAllies(void);
 int GetUnitCurrentHp(struct Unit* unit);
 int GetUnitMaxHp(struct Unit* unit);
 int GetUnitPower(struct Unit* unit);
+
+#ifdef FE8_GAME_CERULEAN
+extern bool CcSkillTester(struct Unit* unit, u8 skillId);
+/* 0x07 Savior: rescuing does not halve Skill and Speed. */
+#define UNIT_HAS_RESCUE_PENALTY(aUnit) (((aUnit)->state & US_RESCUING) && !CcSkillTester((aUnit), 0x07))
+#else
+#define UNIT_HAS_RESCUE_PENALTY(aUnit) ((aUnit)->state & US_RESCUING)
+#endif
 int GetUnitSkill(struct Unit* unit);
 int GetUnitSpeed(struct Unit* unit);
 int GetUnitDefense(struct Unit* unit);

@@ -18887,9 +18887,247 @@
         "rationale": "Well-bounded batch of 29 passive battle-stat, range, and movement skills verified against CeruleanCrescent.gba."
       },
       "max_attempts": 2,
-      "status": "pending",
-      "attempts": 0,
-      "blocked_reason": null
+      "status": "done",
+      "attempts": 2,
+      "blocked_reason": null,
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T01:05:20Z",
+          "finished_at": "2026-12-22T01:21:22Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC6-03\\attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "claude-sonnet-5-6",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 514.88,
+            "status": "DONE",
+            "summary": "All 29 Batch 1 skills are now defined and hooked under FE8_GAME_CERULEAN (Supply was already wired in SupplyUsability). All required builds and scenarios pass at 100% GPU frames. No scenario exercises the new skills individually, so their behaviour is checked only against the ROM disassembly and compilation.\n\nWhere each lives:\n- Battle passives: CcApplyBattlePassives in src/cc_skills.c, in battle_stat_chain order.\n- Unit stats: Insight (Str/Spd), Dragon Skin (Def) and Savior (no rescue halving, also on the stat screen).\n- Range: Bow Range +1 (max capped at 15) and Bird of Prey, applied to targeting, battle, range display and AI reach.\n- Others: Acrobat (movement costs), Nullify (IsItemEffectiveAgainst), Provoke (AI damage score becomes 0xFF).\n\nROM behaviour that may differ from the skill text:\n- Invincible and Tower Shield+ follow the ROM's per-combatant order. They block damage when the holder is defending, but a counterattack computed after the holder's own pass is not zeroed when the holder initiates.\n- Invincible has a second ROM rule: a unit at 25% HP or less deals no damage to an Invincible foe.\n- Versatile adds Mag x2 to crit for any non-sword weapon, not only bows.\n- Philomath is keyed on the ROM's tome item IDs; item 0xA7 gets +20 speed.\n- Bird of Prey sets the bow's minimum range to 1, as the ROM does.\n\nWhere I went beyond what I found in the ROM:\n- Bird of Prey's second action on effective damage and Versatile's staff self-heal have no ROM routine that I found. Both follow the task and skill text; Bird of Prey shares Galeforce's once-per-turn limit.\n- Philomath's \"Wind - full move canto\" is not implemented, because I found no ROM routine for it.\n\n.omcl/queue.json was already modified before I started and I did not touch it.",
+            "files_changed": [
+              "include/bmunit.h",
+              "include/cc_skills.h",
+              "src/bmidoten.c",
+              "src/bmitem.c",
+              "src/bmunit.c",
+              "src/bmusemind.c",
+              "src/cc_skills.c",
+              "src/cp_battle.c",
+              "src/cp_utility.c",
+              "src/statscreen.c"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-cc-windows",
+                "passed": true,
+                "notes": "Built with the msys2 ucrt64 cmake."
+              },
+              {
+                "command": "cmake --build build-cc-windows-harness",
+                "passed": true,
+                "notes": ""
+              },
+              {
+                "command": "cmake --build build-cc-vita",
+                "passed": true,
+                "notes": "vpk produced."
+              },
+              {
+                "command": "cmake --build build-windows",
+                "passed": true,
+                "notes": "Vanilla build."
+              },
+              {
+                "command": "clang -Wall -Wextra on src/cc_skills.c (build-cc-windows flags)",
+                "passed": true,
+                "notes": "Exit 0, empty output."
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-combat.json",
+                "passed": true,
+                "notes": "3590/3590 GPU frames."
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-skills.json",
+                "passed": true,
+                "notes": "2340/2340 GPU frames."
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-smoke.json",
+                "passed": true,
+                "notes": "7105/7105 GPU frames."
+              },
+              {
+                "command": "python tools/port/cc_chapter_smoke.py 57 0 1 2",
+                "passed": true,
+                "notes": "All four chapters passed at 100% GPU frames with no unhandled ASMCs."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 445.91,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "All 4 builds, -Wall -Wextra check, and 4 scenario/chapter smoke checks pass at 100% GPU frames with clean #ifdef FE8_GAME_CERULEAN guards. However, ROM verification against CeruleanCrescent.gba found two major defects in src/cc_skills.c: Invincible (0xDC) mistakenly enforces a <=25% HP check that is a branch-to-next-instruction no-op at 0x08B504FE (breaking Invincible on player-phase counterattacks), and Philomath (0xCE) Wind full-move Canto is missing despite being implemented in the ROM at 0x08B4FCE8..0x08B4FD88.",
+            "acceptance_checks": [
+              {
+                "criterion": "All 29 Batch 1 skill IDs are defined in include/cc_skills.h and implemented in src/cc_skills.c and their respective battle/range/movement/AI hooks matching CeruleanCrescent.gba.",
+                "evidence": "All 29 skill IDs are defined in include/cc_skills.h and 27 skills match CeruleanCrescent.gba, but ROM disassembly reveals two major mismatches: (1) At 0x08B504F0 (Invincible), 0x08B504FE is `dcff` (`bgt.n 0x08B50500`, targeting the next instruction), so the ROM unconditionally zeroes `unit->battleAttack` when `opponent` has 0xDC regardless of HP; src/cc_skills.c gates this on `curHP * 4 <= maxHP`, leaving Invincible initiators vulnerable to counterattacks from foes above 25% HP. (2) Philomath (0xCE) Wind full-move Canto is unimplemented despite existing in the ROM at 0x08B4FCE8..0x08B4FD88 (item IDs 0x3C, 0x8A, 0xC0, 0xC1, 0xC2, 0xC3 reset `gActionData.moveCount = 0` and grant Canto).",
+                "passed": false
+              },
+              {
+                "criterion": "src/cc_skills.c compiles cleanly with clang -Wall -Wextra (0 warnings).",
+                "evidence": "Ran clang with build-cc-windows flags plus -Wall -Wextra -fsyntax-only on src/cc_skills.c; exited 0 with empty output (0 warnings).",
+                "passed": true
+              },
+              {
+                "criterion": "All changes are guarded under #ifdef FE8_GAME_CERULEAN with Vita-safe ROM reads and zero vanilla FE8 regressions.",
+                "evidence": "Reviewed full git diff across all 10 modified C/header files: every Cerulean hook is guarded under #ifdef FE8_GAME_CERULEAN, UNIT_HAS_RESCUE_PENALTY preserves vanilla `(aUnit)->state & US_RESCUING`, no raw ROM pointer reads were introduced, POSIX/Linux/Android paths are untouched, and build-windows compiles cleanly.",
+                "passed": true
+              },
+              {
+                "criterion": "build-cc-windows, build-cc-windows-harness, build-cc-vita, and vanilla build-windows compile cleanly, and cc-ch1-combat.json, cc-ch1-skills.json, cc-ch1-smoke.json, and cc_chapter_smoke.py 57 0 1 2 pass at 100% GPU frames.",
+                "evidence": "Independently built build-cc-windows, build-cc-windows-harness, build-cc-vita (fe8.vpk), and build-windows (all exit 0). Independently ran cc-ch1-combat.json (3590/3590, 100.0% GPU), cc-ch1-skills.json (2340/2340, 100.0% GPU), cc-ch1-smoke.json (7105/7105, 100.0% GPU), and cc_chapter_smoke.py 57 0 1 2 (ch57 1226/1226, ch0 4035/4035, ch1 4172/4172, ch2 1974/1974, all 100.0% GPU, 0 unhandled ASMCs).",
+                "passed": true
+              }
+            ],
+            "issues": [
+              {
+                "description": "Invincible (0xDC) misreads ROM routine 0x08B504F0 by gating `unit->battleAttack = 0` on `(u8)unit->unit.curHP * 4 <= (u8)unit->unit.maxHP`. In CeruleanCrescent.gba, instruction 0x08B504FE (`dcff`) is `bgt.n 0x08B50500`, which branches to the immediately following instruction, making the HP check a no-op so `opponent` having Invincible ALWAYS zeroes `unit->battleAttack`. With the erroneous HP guard, an Invincible unit that initiates combat takes full counterattack damage from any foe above 25% HP.",
+                "file": "src/cc_skills.c",
+                "required_fix": "In `CcApplyBattlePassives`, remove the `(u8)unit->unit.curHP * 4 <= (u8)unit->unit.maxHP` condition so `if (CcHasBattleSkill(opponent, CC_SKILL_INVINCIBLE)) unit->battleAttack = 0;` runs unconditionally in duels, matching ROM 0x08B504F0.",
+                "severity": "major"
+              },
+              {
+                "description": "Philomath (0xCE) Wind full-move Canto is not implemented. The implementor reported finding no ROM routine, but CeruleanCrescent.gba implements it at 0x08B4FCE8..0x08B4FD88 (SkillTester pool at 0x08B4FD80, skill ID 0xCE at 0x08B4FD84): when the active unit is alive, `gActionData.unitActionType < 4`, has skill 0xCE, and `GetItemIndex(gBattleActor.unit.items[0])` is one of `{0x3C, 0x8A, 0xC0, 0xC1, 0xC2, 0xC3}`, it sets `gActionData.moveCount = 0` and grants Canto (`US_CANTOING` with `US_UNSELECTABLE` cleared if not already cantoing/moved).",
+                "file": "src/cc_skills.c",
+                "required_fix": "Implement Philomath's Wind full-move Canto matching ROM 0x08B4FCE8: when a living unit with `CC_SKILL_PHILOMATH` performs an action with `unitActionType < 4` (e.g. combat/wait/staff) with a Wind tome (`0x3C, 0x8A, 0xC0, 0xC1, 0xC2, 0xC3`) in slot 0 / equipped, reset `gActionData.moveCount = 0` and grant Canto (integrating cleanly with `CcUnitHasCanto`/`CcUnitHasCantoPlus` or post-action Canto handling).",
+                "severity": "major"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-22T01:21:22Z",
+          "finished_at": "2026-12-22T01:29:24Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC6-03\\attempt_2",
+          "implementor": {
+            "runner": "claude",
+            "model": "claude-sonnet-5-6",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 127.6,
+            "status": "DONE",
+            "summary": "Fixed both review findings; all 29 Batch 1 skills are now hooked under FE8_GAME_CERULEAN.\n\n1. **Invincible (0xDC):** removed the 25% HP condition. Disassembly confirms 0x08B504FE is a branch to the next instruction, so an Invincible opponent now zeroes attack at any HP, including counterattacks.\n2. **Philomath Wind Canto (0x08B4FCE8):** added `CcPhilomathWindCanto`. It applies to a living Philomath unit with action type below 4 and a Wind tome (0x3C, 0x8A, 0xC0-0xC3). The tome is read from the battle actor's slot 0 when that is the active unit, otherwise from the unit's slot 0. `TryMakeCantoUnit` and `PlayPhaseForceActiveUnitCanto` then reset `moveCount` to 0 and grant Canto. Post-action traps are deferred after combat or staff, as for Canto+.\n\nThe routine at 0x08B4FCE8 also has a path for action types 4 and above that does not check the Philomath skill. I did not port it.\n\nAll four builds compile, and `cc_skills.c` has no `-Wall -Wextra` warnings (the only message is clang's unused `-c` driver notice from the syntax-only invocation). The three scenarios and the chapter smoke run pass at 100% GPU frames. No scenario exercises the new skills individually, so their behaviour, including these two fixes, is checked only against the ROM disassembly and compilation.\n\nCarried over from attempt 1:\n- Tower Shield+ and the holder's side of Invincible follow the ROM's per-combatant order.\n- Bird of Prey's second action and Versatile's staff self-heal follow the skill text, as I found no ROM routine for them.\n\n`.omcl/queue.json` was already modified and I did not touch it.",
+            "files_changed": [
+              "include/bmunit.h",
+              "include/cc_skills.h",
+              "src/bmidoten.c",
+              "src/bmitem.c",
+              "src/bmtrap.c",
+              "src/bmunit.c",
+              "src/bmusemind.c",
+              "src/cc_skills.c",
+              "src/cp_battle.c",
+              "src/cp_utility.c",
+              "src/playerphase.c",
+              "src/statscreen.c"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-cc-windows",
+                "passed": true,
+                "notes": "exit 0"
+              },
+              {
+                "command": "cmake --build build-cc-windows-harness",
+                "passed": true,
+                "notes": "exit 0"
+              },
+              {
+                "command": "cmake --build build-cc-vita",
+                "passed": true,
+                "notes": "exit 0, vpk built"
+              },
+              {
+                "command": "cmake --build build-windows",
+                "passed": true,
+                "notes": "vanilla build, exit 0"
+              },
+              {
+                "command": "clang -Wall -Wextra -fsyntax-only src/cc_skills.c",
+                "passed": true,
+                "notes": "No source warnings; only the driver's unused '-c' argument notice"
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-combat.json",
+                "passed": true,
+                "notes": "3590/3590 GPU frames"
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-skills.json",
+                "passed": true,
+                "notes": "2340/2340 GPU frames"
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-smoke.json",
+                "passed": true,
+                "notes": "7105/7105 GPU frames"
+              },
+              {
+                "command": "python tools/port/cc_chapter_smoke.py 57 0 1 2",
+                "passed": true,
+                "notes": "All four chapters pass at 100% GPU frames, no unhandled ASMCs"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 353.43,
+            "verdict": "APPROVE",
+            "summary": "Independent review of CC6-03 attempt 2 approves the implementation. Both attempt-1 ROM discrepancies (Invincible 0xDC unconditional attack zeroing and Philomath 0xCE Wind full-move Canto) are fixed cleanly, all 29 Batch 1 skills are defined and hooked under #ifdef FE8_GAME_CERULEAN with Vita-safe reads and zero vanilla regressions, src/cc_skills.c compiles with 0 clang -Wall -Wextra warnings, all four builds succeed, and all three Ch1 scenarios plus cc_chapter_smoke.py 57 0 1 2 pass at 100.0% GPU frames.",
+            "acceptance_checks": [
+              {
+                "criterion": "All 29 Batch 1 skill IDs are defined in include/cc_skills.h and implemented in src/cc_skills.c and their respective battle/range/movement/AI hooks matching CeruleanCrescent.gba.",
+                "evidence": "Verified all 29 Batch 1 skill IDs in include/cc_skills.h (including existing ACROBAT 0x01 and SUPPLY 0x8F) and inspected full git diff across include/bmunit.h, include/cc_skills.h, src/bmidoten.c, src/bmitem.c, src/bmtrap.c, src/bmunit.c, src/bmusemind.c, src/cc_skills.c, src/cp_battle.c, src/cp_utility.c, src/playerphase.c, src/statscreen.c, plus Supply wiring in src/bmmenu.c. Both attempt-1 ROM mismatches are resolved: Invincible (0xDC) now unconditionally zeroes attack in duels for both holder and opponent matching 0x08B508B8/0x08B504F0, and Philomath (0xCE) Wind full-move Canto (0x08B4FCE8) is implemented via CcPhilomathWindCanto and hooked into TryMakeCantoUnit, PlayPhaseForceActiveUnitCanto, and HandlePostActionTraps without looping (guarded by US_HAS_MOVED).",
+                "passed": true
+              },
+              {
+                "criterion": "src/cc_skills.c compiles cleanly with clang -Wall -Wextra (0 warnings).",
+                "evidence": "Ran clang with the exact build-cc-windows compile flags plus -Wall -Wextra -fsyntax-only on src/cc_skills.c: exited 0 with empty stdout and stderr (0 warnings).",
+                "passed": true
+              },
+              {
+                "criterion": "All changes are guarded under #ifdef FE8_GAME_CERULEAN with Vita-safe ROM reads and zero vanilla FE8 regressions.",
+                "evidence": "Inspected full git diff across all 12 modified C/header files: every Cerulean hook is guarded under #ifdef FE8_GAME_CERULEAN, UNIT_HAS_RESCUE_PENALTY expands to vanilla ((aUnit)->state & US_RESCUING) when FE8_GAME_CERULEAN is undefined, no raw ROM pointer reads were introduced, POSIX/Linux/Android paths are untouched, git status shows no untracked build/ROM artifacts, and vanilla build-windows compiles cleanly.",
+                "passed": true
+              },
+              {
+                "criterion": "build-cc-windows, build-cc-windows-harness, build-cc-vita, and vanilla build-windows compile cleanly, and cc-ch1-combat.json, cc-ch1-skills.json, cc-ch1-smoke.json, and cc_chapter_smoke.py 57 0 1 2 pass at 100% GPU frames.",
+                "evidence": "Independently verified cmake --build on build-cc-windows (exit 0), build-cc-windows-harness (exit 0), build-cc-vita (exit 0, fe8.vpk built), and build-windows (exit 0). Independently ran tools/port/test_harness.py --cerulean --target sdl on cc-ch1-combat.json (PASS, 3590/3590 frames, 100.0% GPU), cc-ch1-skills.json (PASS, 2340/2340 frames, 100.0% GPU), cc-ch1-smoke.json (PASS, 7105/7105 frames, 100.0% GPU), and tools/port/cc_chapter_smoke.py 57 0 1 2 (PASS ch57 1226/1226, ch0 4035/4035, ch1 4172/4172, ch2 1974/1974, all 100.0% GPU, 0 unhandled ASMCs).",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 1444.35
     },
     {
       "id": "CC6-04",

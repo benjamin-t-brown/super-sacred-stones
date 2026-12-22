@@ -684,21 +684,21 @@ void DisplayPage0(void)
 
     // displaying skl stat value
     DrawStatWithBar(1, 5, 3,
-        gStatScreen.unit->state & US_RESCUING
+        UNIT_HAS_RESCUE_PENALTY(gStatScreen.unit)
             ? gStatScreen.unit->skl/2
             : gStatScreen.unit->skl,
         GetUnitSkill(gStatScreen.unit),
-        gStatScreen.unit->state & US_RESCUING
+        UNIT_HAS_RESCUE_PENALTY(gStatScreen.unit)
             ? UNIT_SKL_MAX(gStatScreen.unit)/2
             : UNIT_SKL_MAX(gStatScreen.unit));
 
     // displaying spd stat value
     DrawStatWithBar(2, 5, 5,
-        gStatScreen.unit->state & US_RESCUING
+        UNIT_HAS_RESCUE_PENALTY(gStatScreen.unit)
             ? gStatScreen.unit->spd/2
             : gStatScreen.unit->spd,
         GetUnitSpeed(gStatScreen.unit),
-        gStatScreen.unit->state & US_RESCUING
+        UNIT_HAS_RESCUE_PENALTY(gStatScreen.unit)
             ? UNIT_SPD_MAX(gStatScreen.unit)/2
             : UNIT_SPD_MAX(gStatScreen.unit));
 

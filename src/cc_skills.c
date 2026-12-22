@@ -431,6 +431,167 @@ static bool CcIsNearBattleSkill(struct BattleUnit *unit, u8 skill, bool allies, 
 
 static void CcApplyRallyBonuses(struct BattleUnit *unit, struct BattleUnit *opponent);
 
+/* Units within distance of (x, y), other than self, on self's side. */
+static int CcCountAlliesNear(const struct BattleUnit *self, int x, int y, int distance)
+{
+    int count = 0;
+
+    for (int id = 1; id < 0xC0; ++id) {
+        const struct Unit *other = GetUnit(id);
+        if (!UNIT_IS_VALID(other) || other->index == self->unit.index ||
+            (other->state & (US_UNAVAILABLE | US_RESCUED)))
+            continue;
+
+        if (AreUnitsAllied(self->unit.index, other->index) &&
+            RECT_DISTANCE(x, y, other->xPos, other->yPos) <= distance)
+            count++;
+    }
+
+    return count;
+}
+
+/*
+ * Batch 1 passives of the battle_stat_chain (0x08B60DCC), in ROM chain order.
+ * Like the ROM this runs once per combatant, after that unit's stats are
+ * computed: writes to the opponent are overwritten if its own pass is later.
+ */
+static void CcApplyBattlePassives(struct BattleUnit *unit, struct BattleUnit *opponent, bool duel)
+{
+    bool initiating = unit == &gBattleActor;
+    bool fighting = gBattleStats.config != BATTLE_CONFIG_BIT2;
+
+    /* 0x08B503D0 */
+    if (CcHasBattleSkill(unit, CC_SKILL_CRIT_BOOST))
+        unit->battleCritRate += 30;
+
+    /* 0x08B501B8: initiation skills. */
+    if (initiating && opponent->unit.pClassData) {
+        if (CcHasBattleSkill(unit, CC_SKILL_DECAPITATE))
+            unit->battleCritRate += 150;
+        if (CcHasBattleSkill(unit, CC_SKILL_CERTAIN_BLOW))
+            unit->battleHitRate += 10;
+    }
+
+    /* 0x08B50AB0: three times the Mag of a foe with magic weapon ranks. */
+    if (fighting && opponent->unit.pClassData && CcHasBattleSkill(unit, CC_SKILL_SPELLSTEAL)) {
+        const u8 *ranks = (const u8 *)opponent->unit.pClassData->baseRanks;
+
+        if (ranks[ITYPE_STAFF] || ranks[ITYPE_ANIMA] || ranks[ITYPE_LIGHT] || ranks[ITYPE_DARK])
+            unit->battleAttack += 3 * opponent->unit._u3A;
+    }
+
+    if (duel) {
+        /* 0x08B4A30C */
+        if (CcIsNearBattleSkill(unit, CC_SKILL_ANTICIPATION, false, 3))
+            unit->battleAttack = unit->battleAttack * 3 / 4;
+
+        /* 0x08B4A374: no allies within 4 tiles gives the brave effect. */
+        if (CcHasBattleSkill(unit, CC_SKILL_SCHEME) &&
+            !CcCountAlliesNear(unit, unit->unit.xPos, unit->unit.yPos, 4))
+            unit->weaponAttributes |= IA_BRAVE;
+
+        /* 0x08B4A794: two units of this side (this one included) next to the foe. */
+        if (CcHasBattleSkill(unit, CC_SKILL_SURPRISE_ATTACK)) {
+            int x = opponent->unit.xPos, y = opponent->unit.yPos;
+            int count = CcCountAlliesNear(unit, x, y, 1) +
+                (RECT_DISTANCE(unit->unit.xPos, unit->unit.yPos, x, y) <= 1);
+
+            if (count >= 2) {
+                unit->battleAttack *= 2;
+                unit->battleHitRate *= 2;
+            }
+        }
+    }
+
+    /* 0x08B50998 */
+    if (CcHasBattleSkill(unit, CC_SKILL_BODY_SLAM))
+        unit->battleAttack += (u8)unit->unit.curHP >> 2;
+
+    /* 0x08B50C6C */
+    if (duel && CcHasBattleSkill(unit, CC_SKILL_OVERWHELM) &&
+        (u8)unit->unit.curHP > (u8)opponent->unit.curHP)
+        unit->battleAttack = 99;
+
+    /* 0x08B5015C: swords add Mag/2 to defense, anything else Mag*2 to crit. */
+    if (CcHasBattleSkill(unit, CC_SKILL_VERSATILE)) {
+        if (unit->weaponType == ITYPE_SWORD)
+            unit->battleDefense += unit->unit._u3A >> 1;
+        else
+            unit->battleCritRate += unit->unit._u3A << 1;
+    }
+
+    /* 0x08B50FE4 */
+    if (duel && fighting && CcHasBattleSkill(unit, CC_SKILL_TENACIOUS)) {
+        if (initiating) {
+            unit->battleAttack += (u8)opponent->unit.maxHP >> 2;
+        } else {
+            unit->battleDefense -= unit->battleDefense >> 2;
+            opponent->battleAttack -= opponent->battleAttack >> 2;
+        }
+    }
+
+    /* 0x08B50BAC: initiating without having moved. */
+    if (initiating && gActionData.moveCount == 0 && CcHasBattleSkill(unit, CC_SKILL_AMPLIFY))
+        unit->battleCritRate += 150;
+
+    if (duel) {
+        /* 0x08B51180 */
+        if (CcHasBattleSkill(unit, CC_SKILL_DARK_MIGHT) &&
+            RECT_DISTANCE(unit->unit.xPos, unit->unit.yPos,
+                opponent->unit.xPos, opponent->unit.yPos) == 1)
+            unit->battleAttack += unit->unit.pow;
+
+        /* 0x08B508B8 and 0x08B504F0 (the latter's HP compare branches to the
+         * next instruction, so it applies at any HP). */
+        if (CcHasBattleSkill(unit, CC_SKILL_INVINCIBLE))
+            opponent->battleAttack = 0;
+        if (CcHasBattleSkill(opponent, CC_SKILL_INVINCIBLE))
+            unit->battleAttack = 0;
+    }
+
+    /* 0x08B50768 */
+    if (CcHasBattleSkill(unit, CC_SKILL_INCORPOREAL))
+        unit->battleAttack = 0;
+    if (duel && CcHasBattleSkill(opponent, CC_SKILL_INCORPOREAL))
+        unit->battleCritRate = 0;
+
+    /* 0x08B5132C: the foe defends with Res. */
+    if (CcHasBattleSkill(unit, CC_SKILL_ENCHANTED_AMMO))
+        unit->weaponAttributes |= IA_MAGIC;
+
+    /* 0x08B500FC */
+    if (duel && fighting && CcHasBattleSkill(unit, CC_SKILL_SHATTER)) {
+        int diff = GetItemWeight(unit->weaponBefore) - GetItemWeight(opponent->weaponBefore);
+
+        if (diff > 0)
+            unit->battleAttack += 4 * diff;
+    }
+
+    /* 0x08B51088 */
+    if (duel && gBattleStats.range > 1 && CcHasBattleSkill(unit, CC_SKILL_TOWER_SHIELD_PLUS))
+        opponent->battleAttack = 0;
+
+    /* 0x08B3D424: Philomath, keyed on the CC tome item ids. */
+    if (CcHasBattleSkill(unit, CC_SKILL_PHILOMATH)) {
+        switch (GetItemIndex(unit->weapon)) {
+        case 0x38: case 0x3A: case 0x3D: case 0x3E: case 0xCF:
+            unit->battleDefense += 8;
+            break;
+        case 0x39: case 0x3B: case 0x8A: case 0xC4: case 0xC5: case 0xC6:
+            unit->battleCritRate += 70;
+            unit->battleHitRate = 0xFF;
+            break;
+        case 0xA7:
+            unit->battleSpeed += 20;
+            break;
+        }
+    }
+
+    /* 0x08B5037C: after every other crit bonus. */
+    if (CcHasBattleSkill(unit, CC_SKILL_KILLING_MACHINE))
+        unit->battleCritRate *= 2;
+}
+
 /* Per-unit skill state tables (always indexed by (u8)unit->index, stamped by chapter/turn).
  * Inner Power (0x28), Quick Rain (0x6C), and Alter Ego (0x71) state is read/reset here;
  * their dedicated unit-menu / combat-art activation commands are deferred to a follow-up task.
@@ -512,6 +673,8 @@ void CcApplyBattleStatModifiers(struct BattleUnit *unit, struct BattleUnit *oppo
         unit->battleDefense += unit->unit.lck;
     }
 
+    CcApplyBattlePassives(unit, opponent, duel);
+
     /* 0x08B3EBA0 and 0x08B3DA8C: weapon-specific stat overrides. */
     if (GetItemCrit(unit->weaponBefore) == 0xFF)
         unit->battleCritRate = 0;
@@ -587,16 +750,74 @@ void CcApplyMiracle(struct BattleUnit *defender, int prevHp)
     }
 }
 
-/* 0xF3 Blade Beam: maximum range of swords is increased by 3. */
+/* 0x08B5B7A4 (table 0x08B5B89C): skill range modifiers, maximum capped at 15. */
 void CcGetUnitRangeBonus(struct Unit *unit, int item, int *minRange, int *maxRange)
 {
-    (void)minRange;
+    int type;
 
-    if (!unit || !item || !maxRange)
+    if (!unit || !item || !minRange || !maxRange)
         return;
 
-    if (GetItemType(item) == ITYPE_SWORD && CcSkillTester(unit, CC_SKILL_BLADE_BEAM))
-        *maxRange += 3;
+    type = GetItemType(item);
+
+    if (type == ITYPE_BOW) {
+        if (CcSkillTester(unit, CC_SKILL_BOW_RANGE_PLUS1) && *maxRange < 15)
+            *maxRange += 1;
+        /* Bird of Prey sets the bow's minimum range to 1. */
+        if (CcSkillTester(unit, CC_SKILL_BIRD_OF_PREY))
+            *minRange = 1;
+    }
+
+    if (type == ITYPE_SWORD && CcSkillTester(unit, CC_SKILL_BLADE_BEAM))
+        *maxRange = *maxRange + 3 > 15 ? 15 : *maxRange + 3;
+}
+
+int CcGetUnitItemMinRange(struct Unit *unit, int item)
+{
+    int minRange = GetItemMinRange(item);
+    int maxRange = GetItemMaxRange(item);
+
+    CcGetUnitRangeBonus(unit, item, &minRange, &maxRange);
+    return minRange;
+}
+
+int CcGetUnitItemMaxRange(struct Unit *unit, int item)
+{
+    int minRange = GetItemMinRange(item);
+    int maxRange = GetItemMaxRange(item);
+
+    CcGetUnitRangeBonus(unit, item, &minRange, &maxRange);
+    return maxRange;
+}
+
+void CcMapAddItemRange(struct Unit *unit, int x, int y, int item)
+{
+    MapAddInBoundedRange(x, y, CcGetUnitItemMinRange(unit, item),
+        CcGetUnitItemMaxRange(unit, item));
+}
+
+/* 0x01 Acrobat. The result is consumed before the next call. */
+const s8 *CcGetAcrobatMovCost(const s8 *cost)
+{
+    static EWRAM_DATA s8 sCost[TERRAIN_COUNT] = {0};
+    int i;
+
+    for (i = 0; i < TERRAIN_COUNT; i++)
+        sCost[i] = cost[i] > 0 ? 1 : cost[i];
+
+    return sCost;
+}
+
+/* 0xC0 Versatile: applies to the staff action in gBattleActor. */
+void CcApplyStaffSelfHeal(int amount)
+{
+    struct Unit *unit = GetUnit(gActionData.subjectIndex);
+
+    if (!unit || !CcHasBattleSkill(&gBattleActor, CC_SKILL_VERSATILE))
+        return;
+
+    AddUnitHp(unit, amount);
+    gBattleActor.unit.curHP = GetUnitCurrentHp(unit);
 }
 
 /* Move bonuses from Devour (0x2F), Rally Mov (0x4B), and Landboat (0x80). */
@@ -696,6 +917,17 @@ void CcApplyPostCombatSkills(struct Unit *actor, struct Unit *target)
         sCcGaleforceTurn[idx] = CC_TURN_STAMP;
     }
 
+    /* 0xBD Bird of Prey: dealing effective damage grants a second action (once
+     * per turn, shared with Galeforce). */
+    if (gActionData.unitActionType == UNIT_ACTION_COMBAT && actor->curHP > 0 &&
+        gPlaySt.faction == FACTION_BLUE && UNIT_FACTION(actor) == FACTION_BLUE &&
+        sCcGaleforceTurn[idx] != CC_TURN_STAMP && gBattleActor.nonZeroDamage &&
+        IsItemEffectiveAgainst(gBattleActor.weaponBefore, &gBattleTarget.unit) &&
+        CcSkillTester(actor, CC_SKILL_BIRD_OF_PREY)) {
+        actor->state &= ~(US_UNSELECTABLE | US_HAS_MOVED | US_HAS_MOVED_AI);
+        sCcGaleforceTurn[idx] = CC_TURN_STAMP;
+    }
+
     /* 0x08B5BD8C: the Lunge command moves the attacker onto the target's tile and
      * the target onto the attacker's, unless the target is flagged immovable. */
     if (gCcCombatArt == CC_ART_LUNGE && actor->curHP > 0 &&
@@ -782,6 +1014,26 @@ bool CcUnitHasCanto(struct Unit *unit)
         return true;
 
     return CcSkillTester(unit, CC_SKILL_CANTO) || CcSkillTester(unit, CC_SKILL_CANTO_PLUS);
+}
+
+/* 0x08B4FCE8: Philomath with a Wind tome may move again with full movement
+ * after waiting, fighting or using a staff. */
+bool CcPhilomathWindCanto(struct Unit *unit)
+{
+    u16 item;
+
+    if (!unit || unit->curHP <= 0 || gActionData.unitActionType >= 4 ||
+        !CcSkillTester(unit, CC_SKILL_PHILOMATH))
+        return false;
+
+    /* The ROM reads the battle actor's equipped slot. */
+    item = gBattleActor.unit.index == unit->index ? gBattleActor.unit.items[0]
+                                                  : unit->items[0];
+    switch (GetItemIndex(item)) {
+    case 0x3C: case 0x8A: case 0xC0: case 0xC1: case 0xC2: case 0xC3:
+        return true;
+    }
+    return false;
 }
 
 bool CcCanShoveUnit(struct Unit *shover, struct Unit *target)

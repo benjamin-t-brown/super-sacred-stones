@@ -294,14 +294,28 @@ inline int GetUnitCurrentHp(struct Unit* unit) {
     return unit->curHP;
 }
 
+#ifdef FE8_GAME_CERULEAN
+/* 0x08B5C214 Insight: +33% with less than 5 damage taken. */
+static int CcApplyInsight(struct Unit* unit, int stat) {
+    if (unit->maxHP - 5 < unit->curHP && CcSkillTester(unit, CC_SKILL_INSIGHT))
+        return stat * 4 / 3;
+
+    return stat;
+}
+#endif
+
 inline int GetUnitPower(struct Unit* unit) {
+#ifdef FE8_GAME_CERULEAN
+    return CcApplyInsight(unit, unit->pow + GetItemPowBonus((u16) GetUnitEquippedWeapon(unit)));
+#else
     return unit->pow + GetItemPowBonus((u16) GetUnitEquippedWeapon(unit));
+#endif
 }
 
 inline int GetUnitSkill(struct Unit* unit) {
     u16 item = GetUnitEquippedWeapon(unit);
 
-    if (unit->state & US_RESCUING)
+    if (UNIT_HAS_RESCUE_PENALTY(unit))
         return unit->skl / 2 + GetItemSklBonus(item);
 
     return unit->skl + GetItemSklBonus(item);
@@ -310,13 +324,23 @@ inline int GetUnitSkill(struct Unit* unit) {
 inline int GetUnitSpeed(struct Unit* unit) {
     u16 item = GetUnitEquippedWeapon(unit);
 
+#ifdef FE8_GAME_CERULEAN
+    return CcApplyInsight(unit, (UNIT_HAS_RESCUE_PENALTY(unit) ? unit->spd / 2 : unit->spd)
+        + GetItemSpdBonus(item));
+#else
     if (unit->state & US_RESCUING)
         return unit->spd / 2 + GetItemSpdBonus(item);
 
     return unit->spd + GetItemSpdBonus(item);
+#endif
 }
 
 inline int GetUnitDefense(struct Unit* unit) {
+#ifdef FE8_GAME_CERULEAN
+    /* 0x08B5E534 Dragon Skin. */
+    if (CcSkillTester(unit, CC_SKILL_DRAGON_SKIN))
+        return unit->def + GetItemDefBonus((u16) GetUnitEquippedWeapon(unit)) + 20;
+#endif
     return unit->def + GetItemDefBonus((u16) GetUnitEquippedWeapon(unit));
 }
 
@@ -1422,7 +1446,11 @@ int GetUnitLastItem(struct Unit* unit) {
     return unit->items[GetUnitItemCount(unit) - 1];
 }
 
+#ifdef FE8_GAME_CERULEAN
+static const s8* GetUnitTerrainMovementCost(struct Unit* unit) {
+#else
 const s8* GetUnitMovementCost(struct Unit* unit) {
+#endif
     if (unit->state & US_IN_BALLISTA)
         return Unk_TerrainTable_0880BC18;
 
@@ -1440,6 +1468,18 @@ const s8* GetUnitMovementCost(struct Unit* unit) {
 
     } // switch (gPlaySt.chapterWeatherId)
 }
+
+#ifdef FE8_GAME_CERULEAN
+const s8* GetUnitMovementCost(struct Unit* unit) {
+    const s8* cost = GetUnitTerrainMovementCost(unit);
+
+    /* 0x01 Acrobat. */
+    if (CcSkillTester(unit, CC_SKILL_ACROBAT))
+        return CcGetAcrobatMovCost(cost);
+
+    return cost;
+}
+#endif
 
 int GetClassSMSId(int classId) {
     return GetClassData(classId)->SMSId;

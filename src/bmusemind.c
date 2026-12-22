@@ -80,6 +80,10 @@ void ExecStandardHeal(ProcPtr proc) {
 
     gBattleTarget.unit.curHP = GetUnitCurrentHp(GetUnit(gActionData.targetIndex));
 
+#ifdef FE8_GAME_CERULEAN
+    CcApplyStaffSelfHeal(amount);
+#endif
+
     BattleApplyItemEffect(proc);
     BeginBattleAnimations();
 
@@ -361,6 +365,10 @@ void ExecFortify(ProcPtr proc) {
     for (i = 0; i < targetCount; i++) {
         AddUnitHp(GetUnit(GetTarget(i)->uid), amount);
     }
+
+#ifdef FE8_GAME_CERULEAN
+    CcApplyStaffSelfHeal(amount);
+#endif
 
     BattleApplyItemEffect(proc);
     BeginBattleAnimations();

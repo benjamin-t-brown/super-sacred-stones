@@ -14,6 +14,9 @@
 #include "cp_data.h"
 
 #include "constants/items.h"
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+#endif
 
 static const struct AiCombatScoreCoefficients * sCombatScoreCoefficients;
 
@@ -239,7 +242,13 @@ else_stmt:
 //! FE8U = 0x0803D880
 void AiFillReversedAttackRangeMap(struct Unit* unit, u16 item) {
     BmMapFill(gBmMapRange, 0);
+#ifdef FE8_GAME_CERULEAN
+    /* Tiles from which the active unit reaches this target. */
+    MapAddInBoundedRange(unit->xPos, unit->yPos,
+        CcGetUnitItemMinRange(gActiveUnit, item), CcGetUnitItemMaxRange(gActiveUnit, item));
+#else
     MapAddInBoundedRange(unit->xPos, unit->yPos, GetItemMinRange(item), GetItemMaxRange(item));
+#endif
 
     return;
 }
@@ -263,7 +272,11 @@ void AiFloodMovementAndRange(struct Unit* unit, u16 move, u16 item) {
                 continue;
             }
 
+#ifdef FE8_GAME_CERULEAN
+            CcMapAddItemRange(unit, ix, iy, item);
+#else
             MapAddInBoundedRange(ix, iy, GetItemMinRange(item), GetItemMaxRange(item));
+#endif
         }
     }
 
@@ -336,7 +349,13 @@ s8 AiAttemptBallistaCombat(s8 (*isEnemy)(struct Unit* unit), struct AiCombatSimu
                     continue;
                 }
 
+#ifdef FE8_GAME_CERULEAN
+                /* Ballistae are not affected by range skills. */
+                BmMapFill(gBmMapRange, 0);
+                MapAddInBoundedRange(unit->xPos, unit->yPos, GetItemMinRange(item), GetItemMaxRange(item));
+#else
                 AiFillReversedAttackRangeMap(unit, item);
+#endif
 
                 tmpResult.targetId = unit->index;
 
@@ -590,6 +609,12 @@ int AiGetDamageDealtCombatScoreComponent(void)
     if (score > 40)
         score = 40;
 
+#ifdef FE8_GAME_CERULEAN
+    /* 0x08B49EB4: Provoke raises the capped damage score to the maximum. */
+    if (CcSkillTester(&gBattleTarget.unit, CC_SKILL_PROVOKE))
+        score = 0xFF;
+#endif
+
     return score;
 }
 
@@ -790,7 +815,11 @@ int AiGetInRangeCombatPositionScoreComponent(int x, int y, struct Unit* unit) {
         return 0;
     }
 
+#ifdef FE8_GAME_CERULEAN
+    if ((dist > CcGetUnitItemMaxRange(unit, item)) || (dist < CcGetUnitItemMinRange(unit, item))) {
+#else
     if ((dist > GetItemMaxRange(item)) || (dist < GetItemMinRange(item))) {
+#endif
         return 50;
     }
 

@@ -13,6 +13,9 @@
 #include "bmmind.h"
 
 #include "bmidoten.h"
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+#endif
 
 static void RevertMovementScript(u8* begin, u8* end);
 
@@ -644,6 +647,25 @@ void GenerateUnitCompleteAttackRange(struct Unit* unit)
 
     } // switch (GetUnitWeaponReachBits(unit, -1))
 
+#ifdef FE8_GAME_CERULEAN
+    /* Weapons whose range is extended by a skill. */
+    {
+        int i, item;
+
+        for (i = 0; (i < UNIT_ITEM_COUNT) && (item = unit->items[i]); ++i)
+        {
+            if (!CanUnitUseWeapon(unit, item) ||
+                (CcGetUnitItemMinRange(unit, item) == GetItemMinRange(item) &&
+                 CcGetUnitItemMaxRange(unit, item) == GetItemMaxRange(item)))
+                continue;
+
+            FOR_EACH_IN_MOVEMENT_RANGE({
+                CcMapAddItemRange(unit, ix, iy, item);
+            })
+        }
+    }
+#endif
+
     if (UNIT_CATTRIBUTES(unit) & CA_BALLISTAE)
     {
         FOR_EACH_IN_MOVEMENT_RANGE({
@@ -721,6 +743,21 @@ void GenerateUnitStandingReachRange(struct Unit* unit, int reach)
         break;
 
     } // switch (reach)
+
+#ifdef FE8_GAME_CERULEAN
+    /* Weapons whose range is extended by a skill. */
+    {
+        int i, item;
+
+        for (i = 0; (i < UNIT_ITEM_COUNT) && (item = unit->items[i]); ++i)
+        {
+            if (CanUnitUseWeapon(unit, item) &&
+                (CcGetUnitItemMinRange(unit, item) != GetItemMinRange(item) ||
+                 CcGetUnitItemMaxRange(unit, item) != GetItemMaxRange(item)))
+                CcMapAddItemRange(unit, x, y, item);
+        }
+    }
+#endif
 }
 
 void GenerateUnitCompleteStaffRange(struct Unit* unit)
