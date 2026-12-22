@@ -475,15 +475,15 @@ void UnitRemoveItem(struct Unit* unit, int slot);
 // The game reads these on empty unit slots and NULL units too (harmless BIOS reads on the GBA)
 #define UNIT_CHAR_ID(aUnit) ((aUnit) && (aUnit)->pCharacterData ? (aUnit)->pCharacterData->number : 0)
 #define UNIT_CLASS_ID(aUnit) ((aUnit) && (aUnit)->pClassData ? (aUnit)->pClassData->number : 0)
+#define UNIT_CATTRIBUTES(aUnit) (((aUnit) && (aUnit)->pCharacterData ? (aUnit)->pCharacterData->attributes : 0) | ((aUnit) && (aUnit)->pClassData ? (aUnit)->pClassData->attributes : 0))
+#define UNIT_NAME_ID(aUnit) ((aUnit) && (aUnit)->pCharacterData ? (aUnit)->pCharacterData->nameTextId : 0)
 #else
 #define UNIT_CHAR_ID(aUnit) ((aUnit)->pCharacterData->number)
 #define UNIT_CLASS_ID(aUnit) ((aUnit)->pClassData->number)
+#define UNIT_CATTRIBUTES(aUnit) ((aUnit)->pCharacterData->attributes | (aUnit)->pClassData->attributes)
+#define UNIT_NAME_ID(aUnit) ((aUnit)->pCharacterData->nameTextId)
 #endif
 #define UNIT_FACTION(aUnit) ((aUnit)->index & 0xC0)
-
-#define UNIT_CATTRIBUTES(aUnit) ((aUnit)->pCharacterData->attributes | (aUnit)->pClassData->attributes)
-
-#define UNIT_NAME_ID(aUnit) ((aUnit)->pCharacterData->nameTextId)
 
 #define UNIT_MHP_MAX(aUnit) (UNIT_FACTION(unit) == FACTION_RED ? 120 : 60)
 #define UNIT_POW_MAX(aUnit) ((aUnit)->pClassData->maxPow)
