@@ -564,6 +564,22 @@ bool DoesUnitHavePairedEnding(struct CharacterEndingEnt * pairingEnt, struct Uni
         return false;
     }
 
+#ifdef PLATFORM_PC
+    {
+        struct Unit * unitA = GetUnitFromCharId(pidA);
+        struct Unit * unitB = GetUnitFromCharId(pidB);
+
+        if (unitA == NULL || (unitA->state & US_DEAD))
+        {
+            return false;
+        }
+
+        if (unitB == NULL || (unitB->state & US_DEAD))
+        {
+            return false;
+        }
+    }
+#else
     if (GetUnitFromCharId(pidA)->state & US_DEAD)
     {
         return false;
@@ -573,6 +589,7 @@ bool DoesUnitHavePairedEnding(struct CharacterEndingEnt * pairingEnt, struct Uni
     {
         return false;
     }
+#endif
 
     for (; pairingEnt->pidA != 0; pairingEnt++)
     {

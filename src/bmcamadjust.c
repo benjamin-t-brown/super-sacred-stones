@@ -30,14 +30,31 @@ void GetPlayerStartCursorPosition(int *px, int *py)
     struct Unit *unit;
     if (1 == gPlaySt.chapterTurnNumber) {
         unit = GetUnitFromCharId(GetPlayerLeaderPid());
+#ifdef PLATFORM_PC
+        if (unit != NULL) {
+            gPlaySt.xCursor = unit->xPos;
+            gPlaySt.yCursor = unit->yPos;
+        }
+#else
         gPlaySt.xCursor = unit->xPos;
         gPlaySt.yCursor = unit->yPos;
+#endif
     }
 
     if (1 != gPlaySt.config.autoCursor) {
         unit = GetUnitFromCharId(GetPlayerLeaderPid());
+#ifdef PLATFORM_PC
+        if (unit != NULL) {
+            *px = unit->xPos;
+            *py = unit->yPos;
+        } else {
+            *px = gPlaySt.xCursor;
+            *py = gPlaySt.yCursor;
+        }
+#else
         *px = unit->xPos;
         *py = unit->yPos;
+#endif
     } else {
         *px = gPlaySt.xCursor;
         *py = gPlaySt.yCursor;

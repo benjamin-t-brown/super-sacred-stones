@@ -976,6 +976,15 @@ void CamMove_OnLoop(struct CamMoveProc* proc) {
 
     proc->distance -= sCameraAnimTable[proc->frame--];
 
+#ifdef PLATFORM_PC
+    if (proc->calibration == 0) {
+        gBmSt.camera.x = proc->to.x;
+        gBmSt.camera.y = proc->to.y;
+        Proc_End(proc);
+        return;
+    }
+#endif
+
     gBmSt.camera.x = proc->to.x + (proc->from.x - proc->to.x) * proc->distance / proc->calibration;
 
 
