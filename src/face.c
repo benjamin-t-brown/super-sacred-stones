@@ -301,12 +301,30 @@ static inline u32 CcReadU32(const u8 *p) {
 }
 #endif
 
+#ifdef FE8_GAME_CERULEAN
+// Empty portrait slots and ids outside the table draw as a transparent face.
+// The image is an LZ77 header for 0x2000 bytes; the zeros that follow decode to
+// blank tiles, and the mouth/eye frame copies stay inside the buffer.
+static const u8 sCcBlankGfx[0x2400] __attribute__((aligned(4))) = { 0x10, 0x00, 0x20, 0x00 };
+static const u16 sCcBlankPal[16];
+static const struct FaceData sCcBlankFace = {
+    .img = sCcBlankGfx,
+    .imgChibi = sCcBlankGfx,
+    .pal = sCcBlankPal,
+    .imgMouth = sCcBlankGfx,
+    .imgCard = sCcBlankGfx,
+};
+#endif
+
 //! FE8U = 0x08005514
 const struct FaceData* GetPortraitData(int fid) {
 #ifdef FE8_GAME_CERULEAN
-    if (fid >= 0 && fid < CC_FACE_COUNT) {
+    if (fid < 0 || fid >= CC_FACE_COUNT)
+        return &sCcBlankFace;
+    else {
         if (!sCcFaceReady[fid]) {
             const u8 *rom = cc_table_portraits + fid * CC_FACE_DATA_SIZE;
+            u32 palAddr = CcReadU32(rom + 0x08);
             struct FaceData *f = &sCcFaces[fid];
             f->img = GBA_GET(const u8 *, CcReadU32(rom + 0x00));
             f->imgChibi = GBA_GET(const u8 *, CcReadU32(rom + 0x04));
@@ -318,12 +336,15 @@ const struct FaceData* GetPortraitData(int fid) {
             f->xEyes = rom[0x16];
             f->yEyes = rom[0x17];
             f->blinkKind = rom[0x18];
+            if (palAddr < 0x08000000u || palAddr >= 0x0A000000u)
+                *f = sCcBlankFace;
             sCcFaceReady[fid] = TRUE;
         }
         return &sCcFaces[fid];
     }
-#endif
+#else
     return portrait_data + fid - 1;
+#endif
 }
 
 //! FE8U = 0x08005528
@@ -370,6 +391,10 @@ int FindFreeFaceSlot(void) {
 
 //! FE8U = 0x08005594
 void Face_OnInit(struct FaceProc* proc) {
+#ifdef PLATFORM_PC
+    if (!proc->pFaceInfo->img)
+        return;
+#endif
     Decompress(proc->pFaceInfo->img, (void *)(sFaceConfig[proc->faceSlot].tileOffset + PORT_VRAM_ADDR(0x06010000)));
     return;
 }
@@ -432,6 +457,9 @@ struct FaceProc* StartFace(int slot, int fid, int x, int y, int disp) {
         CpuFastFill(0, PAL_OBJ(0) + PAL_OFFSET(sFaceConfig[slot].paletteId), 0x20);
         EnablePaletteSync();
     } else {
+#ifdef PLATFORM_PC
+        if (info->pal)
+#endif
         ApplyPalette(info->pal, sFaceConfig[slot].paletteId + 0x10);
     }
 
@@ -1428,6 +1456,9 @@ struct FaceProc* StartFace2(int slot, int fid, int x, int y, int disp) {
         CpuFastFill(0, PAL_OBJ(0) + PAL_OFFSET(sFaceConfig[slot].paletteId), 0x20);
         EnablePaletteSync();
     } else {
+#ifdef PLATFORM_PC
+        if (info->pal)
+#endif
         ApplyPalette(info->pal, sFaceConfig[slot].paletteId + 0x10);
     }
 

@@ -25,17 +25,50 @@ struct ProcCmd CONST_DATA gProcScr_ADJUSTSFROMXI[] = {
 };
 
 
+#ifdef PLATFORM_PC
+// The leader may be absent (chapter jumps, Cerulean Crescent routes). The GBA
+// reads BIOS through the NULL pointer; native hosts fall back to the first
+// deployed blue unit, or leave the cursor where it is.
+static struct Unit *GetStartCursorUnit(void)
+{
+    struct Unit *unit = GetUnitFromCharId(GetPlayerLeaderPid());
+    int i;
+
+    if (unit)
+        return unit;
+
+    for (i = FACTION_BLUE + 1; i < FACTION_BLUE + 0x40; i++) {
+        unit = GetUnit(i);
+        if (UNIT_IS_VALID(unit) && !(unit->state & (US_HIDDEN | US_DEAD | US_NOT_DEPLOYED)))
+            return unit;
+    }
+
+    return NULL;
+}
+#endif
+
 void GetPlayerStartCursorPosition(int *px, int *py)
 {
     struct Unit *unit;
     if (1 == gPlaySt.chapterTurnNumber) {
+#ifdef PLATFORM_PC
+        unit = GetStartCursorUnit();
+        if (unit)
+#else
         unit = GetUnitFromCharId(GetPlayerLeaderPid());
+#endif
+        {
         gPlaySt.xCursor = unit->xPos;
         gPlaySt.yCursor = unit->yPos;
+        }
     }
 
+#ifdef PLATFORM_PC
+    if (1 != gPlaySt.config.autoCursor && (unit = GetStartCursorUnit()) != NULL) {
+#else
     if (1 != gPlaySt.config.autoCursor) {
         unit = GetUnitFromCharId(GetPlayerLeaderPid());
+#endif
         *px = unit->xPos;
         *py = unit->yPos;
     } else {

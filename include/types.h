@@ -264,9 +264,17 @@ enum PlaySt_chapterModeIndex {
 
 struct MsgBuffer
 {
+#ifdef FE8_GAME_CERULEAN
+    // Cerulean Crescent's uncompressed dialogue runs past the vanilla sizes
+    // and overwrites whatever follows the buffer.
+    u8 buffer1[0x4000];
+    u8 buffer2[0x4000];
+    u8 buffer3[0x4000];
+#else
     u8 buffer1[0x555];
     u8 buffer2[0x555];
     u8 buffer3[0x356];
+#endif
     u8 buffer4[0x100];
     u8 buffer5[0x100];
 };

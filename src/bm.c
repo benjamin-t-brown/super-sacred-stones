@@ -903,6 +903,15 @@ void DisplayBmTextShadow(int x, int y)
 //! FE8U = 0x08015BBC
 void SetCursorMapPosition(int x, int y) {
 
+#ifdef PLATFORM_PC
+    // Keep the cursor on the map: the map layers are row pointer tables, so an
+    // off-map row is a NULL dereference on native hosts.
+    if (gBmMapSize.x > 0 && gBmMapSize.y > 0) {
+        x = x < 0 ? 0 : x >= gBmMapSize.x ? gBmMapSize.x - 1 : x;
+        y = y < 0 ? 0 : y >= gBmMapSize.y ? gBmMapSize.y - 1 : y;
+    }
+#endif
+
     gBmSt.playerCursor.x = x;
     gBmSt.playerCursor.y = y;
 
@@ -981,6 +990,15 @@ void CamMove_OnLoop(struct CamMoveProc* proc) {
     }
 
     proc->distance -= sCameraAnimTable[proc->frame--];
+
+#ifdef PLATFORM_PC
+    // A zero-length move: the GBA BIOS divide returns, native hosts trap.
+    if (proc->calibration == 0) {
+        gBmSt.camera.x = proc->to.x;
+        gBmSt.camera.y = proc->to.y;
+        return;
+    }
+#endif
 
     gBmSt.camera.x = proc->to.x + (proc->from.x - proc->to.x) * proc->distance / proc->calibration;
 

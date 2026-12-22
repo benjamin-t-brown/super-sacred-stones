@@ -2361,6 +2361,12 @@ void LoadUnit_800F704(const struct UnitDefinition * def, u16 b, s8 quiet, s8 d)
     {
         unit = LoadUnit(def);
 
+#ifdef PLATFORM_PC
+        // No free slot left for the faction.
+        if (!unit)
+            return;
+#endif
+
         if ((d == 1) && (def->allegiance == FACTION_ID_BLUE))
             unit->state |= US_BIT22;
     }

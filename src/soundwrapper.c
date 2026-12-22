@@ -329,6 +329,12 @@ void PlaySong(int songId, struct MusicPlayerInfo *player)
         UnlockSoundRoomSong(0, songId);
     }
 
+#ifdef PLATFORM_PC
+    // 0xFFFF and negative ids index far outside the song table.
+    if (songId < 0 || songId >= 0x7FFF)
+        return;
+#endif
+
     if (player != NULL)
         MPlayStart(player, M4A_GET(struct SongHeader *, gSongTable[songId].header));
     else

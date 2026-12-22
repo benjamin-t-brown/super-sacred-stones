@@ -15,6 +15,14 @@
 
 #include "muctrl.h"
 
+// Event scripts can move units whose positions lie outside the loaded map. The
+// GBA ignores those stray accesses; native hosts fault on the missing row.
+#ifdef PLATFORM_PC
+#define MU_ON_MAP(mx, my) ((mx) >= 0 && (my) >= 0 && (mx) < gBmMapSize.x && (my) < gBmMapSize.y)
+#else
+#define MU_ON_MAP(mx, my) 1
+#endif
+
 /**
 * "MuCtr" proc and related functions
 * Handles REDA Interpretation
@@ -140,13 +148,15 @@ void MuCtr_InitDefinedMove(struct MuCtrlProc * proc, struct Unit * unit, const s
 
     unit->state |= US_HIDDEN;
 
-    if (gBmMapUnit[unit->yPos][unit->xPos] == (u8)unit->index)
+    if (MU_ON_MAP(unit->xPos, unit->yPos) && gBmMapUnit[unit->yPos][unit->xPos] == (u8)unit->index)
     {
         gBmMapUnit[unit->yPos][unit->xPos] = 0;
     }
 
-    gBmMapOther[y][x] = 0;
-    gBmMapOther[pos.y][pos.x] = unit->pCharacterData->number;
+    if (MU_ON_MAP(x, y))
+        gBmMapOther[y][x] = 0;
+    if (MU_ON_MAP(pos.x, pos.y))
+        gBmMapOther[pos.y][pos.x] = unit->pCharacterData->number;
 
     HideMu(proc->muProc);
 }
@@ -284,7 +294,8 @@ s8 sub_807A0E4(struct MuCtrlProc * proc)
         ShowUnitSprite(unit);
         unit->state &= ~US_HIDDEN;
         HideMu(proc->muProc);
-        gBmMapUnit[unit->yPos][unit->xPos] = unit->index;
+        if (MU_ON_MAP(unit->xPos, unit->yPos))
+            gBmMapUnit[unit->yPos][unit->xPos] = unit->index;
         RefreshUnitSprites();
     }
 
@@ -338,7 +349,8 @@ void MuCtr_OnEnd(struct MuCtrlProc * proc)
         ShowUnitSprite(unit);
         unit->state &= ~US_HIDDEN;
 
-        gBmMapUnit[unit->yPos][unit->xPos] = unit->index;
+        if (MU_ON_MAP(unit->xPos, unit->yPos))
+            gBmMapUnit[unit->yPos][unit->xPos] = unit->index;
 
         RefreshEntityBmMaps();
         RefreshUnitSprites();
@@ -423,7 +435,8 @@ void MuCtr_ExecREDA_807A358(struct MuCtrlProc * proc)
     u16 flagsA = proc->flags;
     int flagsB = flagsA;
 
-    gBmMapOther[proc->y][proc->x] = 0;
+    if (MU_ON_MAP(proc->x, proc->y))
+        gBmMapOther[proc->y][proc->x] = 0;
 
     if (proc->timer < (proc->redaCount - 1))
     {
@@ -444,7 +457,8 @@ void MuCtr_ExecREDA_807A358(struct MuCtrlProc * proc)
 
     commands = sub_807A644(unit, &pos, flagsB & 1);
 
-    gBmMapOther[proc->y][proc->x] = unit->pCharacterData->number;
+    if (MU_ON_MAP(proc->x, proc->y))
+        gBmMapOther[proc->y][proc->x] = unit->pCharacterData->number;
 
     if ((proc->unk_42 != pos.x) || (proc->unk_43 != pos.y))
     {
@@ -474,7 +488,7 @@ void MuCtr_ExecREDA_807A358(struct MuCtrlProc * proc)
         HideUnitSprite(unit);
         unit->state |= US_HIDDEN;
 
-        if (gBmMapUnit[unit->yPos][unit->xPos] == (u8)unit->index)
+        if (MU_ON_MAP(unit->xPos, unit->yPos) && gBmMapUnit[unit->yPos][unit->xPos] == (u8)unit->index)
         {
             gBmMapUnit[unit->yPos][unit->xPos] = 0;
         }
@@ -568,6 +582,15 @@ u8 * sub_807A644(struct Unit * unit, struct Vec2 * pos, s8 flag)
 
     s8 x = pos->x;
     s8 y = pos->y;
+
+#ifdef PLATFORM_PC
+    // No path to search when either end of the move is outside the loaded map.
+    if (!MU_ON_MAP(x, y) || !MU_ON_MAP(unit->xPos, unit->yPos))
+    {
+        gWorkingMovementScript[0] = MOVE_CMD_HALT;
+        return gWorkingMovementScript;
+    }
+#endif
 
     if (flag == 0)
     {
