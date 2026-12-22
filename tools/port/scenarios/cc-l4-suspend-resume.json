@@ -1,0 +1,85 @@
+{
+ "version": 1,
+ "mode": "scenario",
+ "save": {
+  "source": "file",
+  "from_scenario": "cc-l4-suspend.json",
+  "slot": 0
+ },
+ "start": {
+  "resume_suspend": true
+ },
+ "limits": {
+  "frames": 6000,
+  "step_frames": 5900,
+  "wall_seconds": 60
+ },
+ "steps": [
+  {
+   "id": "settle",
+   "at": {
+    "chapter_id": 11,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 30
+  },
+  {
+   "id": "stop",
+   "at": {
+    "chapter_id": 11,
+    "milestone": "map_ready"
+   },
+   "op": "stop"
+  }
+ ],
+ "assertions": [
+  {
+   "id": "reach-11",
+   "kind": "reach_chapter",
+   "chapter_id": 11,
+   "by_frame": 3000
+  },
+  {
+   "id": "ellerie",
+   "kind": "unit",
+   "at": {
+    "chapter_id": 11,
+    "milestone": "map_ready"
+   },
+   "select": {
+    "charId": 1,
+    "faction": "blue"
+   },
+   "exists": true,
+   "equals": {
+    "x": 15,
+    "y": 24,
+    "stats": {
+     "hp": 9,
+     "mag": 17
+    }
+   }
+  },
+  {
+   "id": "second",
+   "kind": "unit",
+   "at": {
+    "chapter_id": 11,
+    "milestone": "map_ready"
+   },
+   "select": {
+    "unitId": 2
+   },
+   "exists": true,
+   "equals": {
+    "x": 14,
+    "y": 14,
+    "stats": {
+     "hp": 7,
+     "mag": 13
+    }
+   }
+  }
+ ]
+}

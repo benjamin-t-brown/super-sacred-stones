@@ -1,0 +1,72 @@
+{
+ "version": 1,
+ "mode": "scenario",
+ "save": {
+  "source": "file",
+  "from_scenario": "cc-l4-progression.json",
+  "slot": 1
+ },
+ "start": {},
+ "limits": {
+  "frames": 6000,
+  "step_frames": 5900,
+  "wall_seconds": 60
+ },
+ "steps": [
+  {
+   "id": "stop",
+   "at": {
+    "chapter_id": 12,
+    "milestone": "map_ready"
+   },
+   "op": "stop"
+  }
+ ],
+ "assertions": [
+  {
+   "id": "reach-12",
+   "kind": "reach_chapter",
+   "chapter_id": 12,
+   "by_frame": 3000
+  },
+  {
+   "id": "ellerie",
+   "kind": "unit",
+   "at": {
+    "chapter_id": 12,
+    "milestone": "map_ready"
+   },
+   "select": {
+    "charId": 1,
+    "faction": "blue"
+   },
+   "exists": true,
+   "equals": {
+    "classId": 2,
+    "level": 10,
+    "stats": {
+     "mag": 17
+    }
+   }
+  },
+  {
+   "id": "second",
+   "kind": "unit",
+   "at": {
+    "chapter_id": 12,
+    "milestone": "map_ready"
+   },
+   "select": {
+    "unitId": 2
+   },
+   "exists": true,
+   "equals": {
+    "classId": 7,
+    "level": 10,
+    "stats": {
+     "mag": 13
+    }
+   }
+  }
+ ]
+}

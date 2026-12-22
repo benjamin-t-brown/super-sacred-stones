@@ -1,0 +1,129 @@
+{
+ "version": 1,
+ "mode": "scenario",
+ "save": {
+  "source": "new",
+  "slot": 0
+ },
+ "start": {
+  "chapter_id": 11,
+  "difficulty": "normal",
+  "animations": false,
+  "cc_chapter_jump": true,
+  "skip_opening": true
+ },
+ "limits": {
+  "frames": 20000,
+  "step_frames": 12000,
+  "wall_seconds": 90
+ },
+ "steps": [
+  {
+   "id": "setup",
+   "at": {
+    "chapter_id": 11,
+    "milestone": "map_ready"
+   },
+   "op": "edit_units",
+   "units": [
+    {
+     "op": "edit",
+     "select": {
+      "charId": 1,
+      "faction": "blue"
+     },
+     "stats": {
+      "mag": 17,
+      "hp": 9
+     },
+     "x": 15,
+     "y": 24
+    },
+    {
+     "op": "edit",
+     "select": {
+      "unitId": 2
+     },
+     "stats": {
+      "mag": 13,
+      "hp": 7
+     }
+    }
+   ]
+  },
+  {
+   "id": "settle",
+   "at": {
+    "chapter_id": 11,
+    "milestone": "map_ready"
+   },
+   "op": "press",
+   "frames": 30
+  },
+  {
+   "id": "suspend",
+   "at": {
+    "chapter_id": 11,
+    "milestone": "map_ready"
+   },
+   "op": "suspend"
+  },
+  {
+   "id": "stop",
+   "at": {
+    "chapter_id": 11,
+    "milestone": "map_ready"
+   },
+   "op": "stop"
+  }
+ ],
+ "assertions": [
+  {
+   "id": "reach-11",
+   "kind": "reach_chapter",
+   "chapter_id": 11,
+   "by_frame": 3000
+  },
+  {
+   "id": "ellerie",
+   "kind": "unit",
+   "at": {
+    "chapter_id": 11,
+    "milestone": "map_ready"
+   },
+   "select": {
+    "charId": 1,
+    "faction": "blue"
+   },
+   "exists": true,
+   "equals": {
+    "x": 15,
+    "y": 24,
+    "stats": {
+     "hp": 9,
+     "mag": 17
+    }
+   }
+  },
+  {
+   "id": "second",
+   "kind": "unit",
+   "at": {
+    "chapter_id": 11,
+    "milestone": "map_ready"
+   },
+   "select": {
+    "unitId": 2
+   },
+   "exists": true,
+   "equals": {
+    "x": 14,
+    "y": 14,
+    "stats": {
+     "hp": 7,
+     "mag": 13
+    }
+   }
+  }
+ ]
+}

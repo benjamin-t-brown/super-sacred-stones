@@ -1,0 +1,53 @@
+{
+ "version": 1,
+ "mode": "scenario",
+ "save": {
+  "source": "file",
+  "from_scenario": "cc-l4-save-copy.json",
+  "slot": 1
+ },
+ "start": {},
+ "limits": {
+  "frames": 6000,
+  "step_frames": 5900,
+  "wall_seconds": 60
+ },
+ "steps": [
+  {
+   "id": "stop",
+   "at": {
+    "chapter_id": 12,
+    "milestone": "map_ready"
+   },
+   "op": "stop"
+  }
+ ],
+ "assertions": [
+  {
+   "id": "reach-12",
+   "kind": "reach_chapter",
+   "chapter_id": 12,
+   "by_frame": 3000
+  },
+  {
+   "id": "promoted",
+   "kind": "unit",
+   "at": {
+    "chapter_id": 12,
+    "milestone": "map_ready"
+   },
+   "select": {
+    "charId": 1,
+    "faction": "blue"
+   },
+   "exists": true,
+   "equals": {
+    "classId": 4,
+    "level": 1,
+    "stats": {
+     "mag": 19
+    }
+   }
+  }
+ ]
+}

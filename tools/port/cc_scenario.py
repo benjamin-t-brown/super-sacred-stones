@@ -8,6 +8,7 @@ game from the map_ready milestone.  It runs through tools/port/test_harness.py
 
 Examples:
   python tools/port/cc_scenario.py --run-all-l3   # also fails on any UNHANDLED ASMC
+  python tools/port/cc_scenario.py --run-all-l4   # progression, promotion, save copy, suspend
   python tools/port/cc_scenario.py --chapter 57 \\
       --edit "charId=1,faction=blue" '{"skills":[83],"x":2,"y":5}' \\
       --edit "unitId=130" '{"x":2,"y":6}' \\
@@ -112,6 +113,7 @@ def run(paths):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--run-all-l3", action="store_true", help="run every scenarios/cc-l3-*.json")
+    parser.add_argument("--run-all-l4", action="store_true", help="run every scenarios/cc-l4-*.json")
     parser.add_argument("--spec", type=Path, help="JSON file with chapter/units/do/assertions")
     parser.add_argument("--chapter", type=int, default=57)
     parser.add_argument("--edit", nargs=2, action="append", default=[], metavar=("SELECT", "JSON"),
@@ -127,10 +129,14 @@ def main():
     parser.add_argument("--no-run", action="store_true")
     args = parser.parse_args()
 
-    if args.run_all_l3:
-        paths = sorted(SCENARIOS.glob("cc-l3-*.json"))
-        if not paths:
-            raise SystemExit("no cc-l3-*.json scenarios found")
+    layers = [layer for layer, wanted in (("l3", args.run_all_l3), ("l4", args.run_all_l4)) if wanted]
+    if layers:
+        paths = []
+        for layer in layers:
+            found = sorted(SCENARIOS.glob(f"cc-{layer}-*.json"))
+            if not found:
+                raise SystemExit(f"no cc-{layer}-*.json scenarios found")
+            paths += found  # save.from_scenario producers must be in the same run
         return run(paths)
 
     spec = json.loads(args.spec.read_text(encoding="utf-8")) if args.spec else {}

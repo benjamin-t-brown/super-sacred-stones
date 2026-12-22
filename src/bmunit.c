@@ -851,6 +851,9 @@ void UnitAutolevelPenalty(struct Unit* unit, u8 classId, int levelCount) {
         unit->def   = unit->pCharacterData->baseDef + unit->pClassData->baseDef;
         unit->res   = unit->pCharacterData->baseRes + unit->pClassData->baseRes;
         unit->lck   = unit->pCharacterData->baseLck;
+#ifdef FE8_GAME_CERULEAN
+        CcUnitLoadMagic(unit); // split Mag: back to base, like Str
+#endif
 
         if (levelCount > unit->pCharacterData->baseLevel) {
             unit->level = levelCount;

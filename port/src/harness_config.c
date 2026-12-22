@@ -619,8 +619,9 @@ void Harness_Parse(Scenario *config, const Json *v, const char *path)
         for (const Json *flag = flags ? flags->child : NULL; flag; flag = flag->next)
             opts->cc_flags[opts->cc_flag_count++] = Range(flag, "flags[]", 1, 0x12F, -2);
 #endif
-    if (opts->title && (opts->from_file || opts->resume_suspend || opts->sweep))
-        Invalid("title", JsonGet(start, "title"), "cannot be combined with a save file, resume_suspend or sweep");
+    // title + source file boots normally with that SRAM (main-menu Copy, etc.).
+    if (opts->title && (opts->resume_suspend || opts->sweep))
+        Invalid("title", JsonGet(start, "title"), "cannot be combined with resume_suspend or sweep");
     bool loaded = opts->from_file || opts->resume_suspend || opts->title;
     opts->chapter = Int(start, "chapter_id", 0, 126, loaded ? -1 : -2);
     opts->difficulty = CHOICE(start, "difficulty", difficulty, loaded ? -1 : 1);

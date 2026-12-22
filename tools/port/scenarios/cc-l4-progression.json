@@ -1,0 +1,282 @@
+{
+ "version": 1,
+ "mode": "scenario",
+ "save": {
+  "source": "new",
+  "slot": 0
+ },
+ "start": {
+  "chapter_id": 11,
+  "difficulty": "normal",
+  "animations": false,
+  "cc_chapter_jump": true,
+  "skip_opening": true
+ },
+ "limits": {
+  "frames": 20000,
+  "step_frames": 12000,
+  "wall_seconds": 90
+ },
+ "steps": [
+  {
+   "id": "set-mag",
+   "at": {
+    "chapter_id": 11,
+    "milestone": "map_ready"
+   },
+   "op": "edit_units",
+   "units": [
+    {
+     "op": "edit",
+     "select": {
+      "charId": 1,
+      "faction": "blue"
+     },
+     "stats": {
+      "mag": 17
+     }
+    },
+    {
+     "op": "edit",
+     "select": {
+      "unitId": 2
+     },
+     "stats": {
+      "mag": 13
+     }
+    }
+   ]
+  },
+  {
+   "id": "clear",
+   "at": {
+    "chapter_id": 11,
+    "milestone": "map_ready"
+   },
+   "op": "win"
+  },
+  {
+   "id": "c0",
+   "at": {
+    "frame": 8400
+   },
+   "op": "press",
+   "frames": 20
+  },
+  {
+   "id": "c1",
+   "at": {
+    "frame": 8421
+   },
+   "op": "dump_screen",
+   "name": "prep"
+  },
+  {
+   "id": "c2",
+   "at": {
+    "frame": 8421
+   },
+   "op": "press",
+   "frames": 3,
+   "keys": "D"
+  },
+  {
+   "id": "c3",
+   "at": {
+    "frame": 8425
+   },
+   "op": "press",
+   "frames": 25
+  },
+  {
+   "id": "c4",
+   "at": {
+    "frame": 8451
+   },
+   "op": "press",
+   "frames": 3,
+   "keys": "D"
+  },
+  {
+   "id": "c5",
+   "at": {
+    "frame": 8455
+   },
+   "op": "press",
+   "frames": 25
+  },
+  {
+   "id": "c6",
+   "at": {
+    "frame": 8481
+   },
+   "op": "press",
+   "frames": 3,
+   "keys": "D"
+  },
+  {
+   "id": "c7",
+   "at": {
+    "frame": 8485
+   },
+   "op": "press",
+   "frames": 25
+  },
+  {
+   "id": "c8",
+   "at": {
+    "frame": 8511
+   },
+   "op": "press",
+   "frames": 3,
+   "keys": "D"
+  },
+  {
+   "id": "c9",
+   "at": {
+    "frame": 8515
+   },
+   "op": "press",
+   "frames": 25
+  },
+  {
+   "id": "c10",
+   "at": {
+    "frame": 8541
+   },
+   "op": "press",
+   "frames": 3,
+   "keys": "A"
+  },
+  {
+   "id": "c11",
+   "at": {
+    "frame": 8545
+   },
+   "op": "press",
+   "frames": 91
+  },
+  {
+   "id": "c12",
+   "at": {
+    "frame": 8637
+   },
+   "op": "dump_screen",
+   "name": "prep_save_menu"
+  },
+  {
+   "id": "c13",
+   "at": {
+    "frame": 8637
+   },
+   "op": "press",
+   "frames": 3,
+   "keys": "D"
+  },
+  {
+   "id": "c14",
+   "at": {
+    "frame": 8641
+   },
+   "op": "press",
+   "frames": 25
+  },
+  {
+   "id": "c15",
+   "at": {
+    "frame": 8667
+   },
+   "op": "press",
+   "frames": 3,
+   "keys": "A"
+  },
+  {
+   "id": "c16",
+   "at": {
+    "frame": 8671
+   },
+   "op": "press",
+   "frames": 61
+  },
+  {
+   "id": "c17",
+   "at": {
+    "frame": 8733
+   },
+   "op": "press",
+   "frames": 3,
+   "keys": "A"
+  },
+  {
+   "id": "c18",
+   "at": {
+    "frame": 8737
+   },
+   "op": "press",
+   "frames": 91
+  },
+  {
+   "id": "c19",
+   "at": {
+    "frame": 8829
+   },
+   "op": "dump_screen",
+   "name": "prep_saved"
+  },
+  {
+   "id": "stop",
+   "at": {
+    "chapter_id": 12,
+    "milestone": "map_ready"
+   },
+   "op": "stop"
+  }
+ ],
+ "assertions": [
+  {
+   "id": "reach-12",
+   "kind": "reach_chapter",
+   "chapter_id": 12,
+   "by_frame": 12000
+  },
+  {
+   "id": "ellerie",
+   "kind": "unit",
+   "at": {
+    "chapter_id": 12,
+    "milestone": "map_ready"
+   },
+   "select": {
+    "charId": 1,
+    "faction": "blue"
+   },
+   "exists": true,
+   "equals": {
+    "classId": 2,
+    "level": 10,
+    "stats": {
+     "mag": 17
+    }
+   }
+  },
+  {
+   "id": "second",
+   "kind": "unit",
+   "at": {
+    "chapter_id": 12,
+    "milestone": "map_ready"
+   },
+   "select": {
+    "unitId": 2
+   },
+   "exists": true,
+   "equals": {
+    "classId": 7,
+    "level": 10,
+    "stats": {
+     "mag": 13
+    }
+   }
+  }
+ ]
+}

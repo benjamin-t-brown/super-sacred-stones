@@ -1,0 +1,153 @@
+{
+ "version": 1,
+ "mode": "scenario",
+ "save": {
+  "source": "file",
+  "from_scenario": "cc-l4-promotion.json",
+  "slot": 0
+ },
+ "start": {
+  "title": true
+ },
+ "limits": {
+  "frames": 4000,
+  "step_frames": 3900,
+  "wall_seconds": 60
+ },
+ "steps": [
+  {
+   "id": "c0",
+   "at": {
+    "frame": 300
+   },
+   "op": "press",
+   "frames": 40
+  },
+  {
+   "id": "c1",
+   "at": {
+    "frame": 341
+   },
+   "op": "press",
+   "frames": 3,
+   "keys": "D"
+  },
+  {
+   "id": "c2",
+   "at": {
+    "frame": 345
+   },
+   "op": "press",
+   "frames": 25
+  },
+  {
+   "id": "c3",
+   "at": {
+    "frame": 371
+   },
+   "op": "press",
+   "frames": 3,
+   "keys": "D"
+  },
+  {
+   "id": "c4",
+   "at": {
+    "frame": 375
+   },
+   "op": "press",
+   "frames": 25
+  },
+  {
+   "id": "c5",
+   "at": {
+    "frame": 401
+   },
+   "op": "press",
+   "frames": 3,
+   "keys": "A"
+  },
+  {
+   "id": "c6",
+   "at": {
+    "frame": 405
+   },
+   "op": "press",
+   "frames": 91
+  },
+  {
+   "id": "c7",
+   "at": {
+    "frame": 497
+   },
+   "op": "dump_screen",
+   "name": "copy_source"
+  },
+  {
+   "id": "c8",
+   "at": {
+    "frame": 497
+   },
+   "op": "press",
+   "frames": 3,
+   "keys": "A"
+  },
+  {
+   "id": "c9",
+   "at": {
+    "frame": 501
+   },
+   "op": "press",
+   "frames": 91
+  },
+  {
+   "id": "c10",
+   "at": {
+    "frame": 593
+   },
+   "op": "press",
+   "frames": 3,
+   "keys": "A"
+  },
+  {
+   "id": "c11",
+   "at": {
+    "frame": 597
+   },
+   "op": "press",
+   "frames": 91
+  },
+  {
+   "id": "c12",
+   "at": {
+    "frame": 689
+   },
+   "op": "press",
+   "frames": 3,
+   "keys": "A"
+  },
+  {
+   "id": "c13",
+   "at": {
+    "frame": 693
+   },
+   "op": "press",
+   "frames": 181
+  },
+  {
+   "id": "c14",
+   "at": {
+    "frame": 875
+   },
+   "op": "dump_screen",
+   "name": "copied"
+  },
+  {
+   "id": "stop",
+   "at": {
+    "frame": 1600
+   },
+   "op": "stop"
+  }
+ ],
+ "assertions": []
+}

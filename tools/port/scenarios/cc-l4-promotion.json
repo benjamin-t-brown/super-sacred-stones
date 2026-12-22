@@ -1,0 +1,277 @@
+{
+ "version": 1,
+ "mode": "scenario",
+ "save": {
+  "source": "new",
+  "slot": 0
+ },
+ "start": {
+  "chapter_id": 11,
+  "difficulty": "normal",
+  "animations": false,
+  "cc_chapter_jump": true,
+  "skip_opening": true
+ },
+ "limits": {
+  "frames": 20000,
+  "step_frames": 12000,
+  "wall_seconds": 90
+ },
+ "steps": [
+  {
+   "id": "seal",
+   "at": {
+    "chapter_id": 11,
+    "milestone": "map_ready"
+   },
+   "op": "edit_units",
+   "units": [
+    {
+     "op": "edit",
+     "select": {
+      "charId": 1,
+      "faction": "blue"
+     },
+     "level": 10,
+     "stats": {
+      "mag": 17
+     },
+     "items": [
+      {
+       "itemId": 136
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hover",
+   "at": {
+    "chapter_id": 11,
+    "milestone": "map_ready"
+   },
+   "op": "cc_hover",
+   "faction": "blue"
+  },
+  {
+   "id": "c0",
+   "at": {
+    "frame": 1224
+   },
+   "op": "press",
+   "frames": 62
+  },
+  {
+   "id": "c1",
+   "at": {
+    "frame": 1287
+   },
+   "op": "press",
+   "frames": 3,
+   "keys": "A"
+  },
+  {
+   "id": "c2",
+   "at": {
+    "frame": 1291
+   },
+   "op": "press",
+   "frames": 41
+  },
+  {
+   "id": "c3",
+   "at": {
+    "frame": 1333
+   },
+   "op": "press",
+   "frames": 3,
+   "keys": "A"
+  },
+  {
+   "id": "c4",
+   "at": {
+    "frame": 1337
+   },
+   "op": "press",
+   "frames": 61
+  },
+  {
+   "id": "c5",
+   "at": {
+    "frame": 1399
+   },
+   "op": "press",
+   "frames": 3,
+   "keys": "A"
+  },
+  {
+   "id": "c6",
+   "at": {
+    "frame": 1403
+   },
+   "op": "press",
+   "frames": 41
+  },
+  {
+   "id": "c7",
+   "at": {
+    "frame": 1445
+   },
+   "op": "press",
+   "frames": 3,
+   "keys": "A"
+  },
+  {
+   "id": "c8",
+   "at": {
+    "frame": 1449
+   },
+   "op": "press",
+   "frames": 41
+  },
+  {
+   "id": "c9",
+   "at": {
+    "frame": 1491
+   },
+   "op": "press",
+   "frames": 3,
+   "keys": "A"
+  },
+  {
+   "id": "c10",
+   "at": {
+    "frame": 1495
+   },
+   "op": "press",
+   "frames": 91
+  },
+  {
+   "id": "c11",
+   "at": {
+    "frame": 1587
+   },
+   "op": "press",
+   "frames": 501
+  },
+  {
+   "id": "c12",
+   "at": {
+    "frame": 2089
+   },
+   "op": "dump_screen",
+   "name": "promotion"
+  },
+  {
+   "id": "c13",
+   "at": {
+    "frame": 2089
+   },
+   "op": "press",
+   "frames": 501
+  },
+  {
+   "id": "c14",
+   "at": {
+    "frame": 2591
+   },
+   "op": "press",
+   "frames": 3,
+   "keys": "A"
+  },
+  {
+   "id": "c15",
+   "at": {
+    "frame": 2595
+   },
+   "op": "press",
+   "frames": 151
+  },
+  {
+   "id": "c16",
+   "at": {
+    "frame": 2747
+   },
+   "op": "press",
+   "frames": 3,
+   "keys": "D"
+  },
+  {
+   "id": "c17",
+   "at": {
+    "frame": 2751
+   },
+   "op": "press",
+   "frames": 25
+  },
+  {
+   "id": "c18",
+   "at": {
+    "frame": 2777
+   },
+   "op": "press",
+   "frames": 3,
+   "keys": "A"
+  },
+  {
+   "id": "c19",
+   "at": {
+    "frame": 2781
+   },
+   "op": "press",
+   "frames": 151
+  },
+  {
+   "id": "c20",
+   "at": {
+    "frame": 2933
+   },
+   "op": "dump_screen",
+   "name": "after_promotion"
+  },
+  {
+   "id": "clear",
+   "at": {
+    "chapter_id": 11,
+    "milestone": "map_ready"
+   },
+   "op": "win"
+  },
+  {
+   "id": "stop",
+   "at": {
+    "chapter_id": 12,
+    "milestone": "map_ready"
+   },
+   "op": "stop"
+  }
+ ],
+ "assertions": [
+  {
+   "id": "reach-12",
+   "kind": "reach_chapter",
+   "chapter_id": 12,
+   "by_frame": 14000
+  },
+  {
+   "id": "promoted",
+   "kind": "unit",
+   "at": {
+    "chapter_id": 12,
+    "milestone": "map_ready"
+   },
+   "select": {
+    "charId": 1,
+    "faction": "blue"
+   },
+   "exists": true,
+   "equals": {
+    "classId": 4,
+    "level": 1,
+    "stats": {
+     "mag": 19
+    }
+   }
+  }
+ ]
+}
