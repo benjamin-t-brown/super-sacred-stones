@@ -465,6 +465,9 @@ class Vita:
         return response
 
     def launch_app(self) -> None:
+        # With the display off the launch is accepted but the app never runs.
+        self.command("screen on")
+        time.sleep(1.0)
         response = self.command(f"launch {TITLE_ID}")
         if "Launched" not in response:
             raise RuntimeError(f"could not launch {TITLE_ID}: {response}")

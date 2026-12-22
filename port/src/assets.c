@@ -84,7 +84,7 @@ PortRomStatus Port_LoadRom(const uint8_t* rom, size_t size)
     Port_ProtectRom(true);
     sRomSize = size;
     sRomGeneration++;
-    Port_Log("ROM %s OK (%zu KiB)", FE8_ROM_REGION_NAME, size / 1024);
+    Port_Log("ROM %s OK (%u KiB)", FE8_ROM_REGION_NAME, (unsigned)(size / 1024));
     return PORT_ROM_OK;
 }
 
