@@ -252,7 +252,7 @@ static const char * CcGetChapterTitleStr(int titleId)
 
     if (!foundOverride && GetBattleMapKind() == 0)
     {
-        u8 chapNum = ((const u8 *)ch)[0x80];
+        u8 chapNum = ch->prepScreenNumber; /* ROM +0x80; the native struct is shifted on 64-bit */
         CcStrAppend(sCcTitleBuf, (int)sizeof(sCcTitleBuf), GetStringFromIndex(0x0157));
         CcStrAppendDec(sCcTitleBuf, (int)sizeof(sCcTitleBuf), (int)(chapNum >> 1));
         if (chapNum & 1)
@@ -402,9 +402,18 @@ int GetChapterTitleWM(struct PlaySt * chapterData)
         return 0x54; // No Data
     }
 
+#ifdef FE8_GAME_CERULEAN
+    // Cerulean Crescent patches 0x080897B2 and 0x080897C4 so both sides of the
+    // node comparison are the chapter index: only the postgame shows the
+    // skirmish titles (also the Battle Prep "Ex. map" header otherwise).
+    unk = chapterData->chapterIndex;
+
+    if (chapterData->chapterStateBits & PLAY_FLAG_POSTGAME)
+#else
     unk = GetPlayChapterId(chapterData->chapterIndex);
 
     if ((chapterData->chapterStateBits & PLAY_FLAG_POSTGAME) || GetNextUnclearedNode(&gGMData) != unk)
+#endif
     {
         for (i = 0; i < gWMMonsterSpawnsSize; i++)
         {

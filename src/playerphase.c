@@ -1008,7 +1008,7 @@ void sub_801D434(ProcPtr proc)
 {
     if (gActionData.unitActionType != UNIT_ACTION_TRAPPED)
     {
-        StartSemiCenteredOrphanMenu(&gUnitActionMenuDef, gBmSt.cursorTarget.x - gBmSt.camera.x, 1, 0x16);
+        StartSemiCenteredOrphanMenu(&gUnitActionMenuDef, gBmSt.cursorTarget.x - gBmSt.camera.x, 1, UNIT_ACTION_MENU_RIGHT);
     }
 
     Proc_Break(proc);
@@ -1039,7 +1039,7 @@ void PlayerPhase_ApplyUnitMovement(ProcPtr proc)
 
     if (gActionData.unitActionType != UNIT_ACTION_TRAPPED)
     {
-        StartSemiCenteredOrphanMenu(&gUnitActionMenuDef, gBmSt.cursorTarget.x - gBmSt.camera.x, 1, 0x16);
+        StartSemiCenteredOrphanMenu(&gUnitActionMenuDef, gBmSt.cursorTarget.x - gBmSt.camera.x, 1, UNIT_ACTION_MENU_RIGHT);
     }
 
     Proc_Break(proc);

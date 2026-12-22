@@ -109,6 +109,11 @@ bool8 HasConvoyAccess(void)
             return true;
     }
 
+#ifdef FE8_GAME_CERULEAN
+    // Cerulean Crescent hooks 0x08031644 (-> 0x080FB5EC): a per-chapter table.
+    return ((const u8 *)PORT_ROM_ADDR(0x080FB608u))[(u8)gPlaySt.chapterIndex] >= 1;
+#endif
+
     if (gPlaySt.chapterIndex <= CHAPTER_L_1)
         return false;
     else if (gPlaySt.chapterIndex == CHAPTER_CASTLE_FRELIA)

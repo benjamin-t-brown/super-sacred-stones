@@ -665,7 +665,13 @@ struct Unit* LoadUnit(const struct UnitDefinition* uDef) {
             UnitAutolevelRealistic(unit);
             UnitAutolevelWExp(unit, uDef);
         } else {
+#ifdef FE8_GAME_CERULEAN
+            // CC patches 0x08017C4E/0x08017C52: bosses no longer level realistically,
+            // only characters up to 0x37 do.
+            if (unit->pCharacterData->number <= 0x37) {
+#else
             if ((UNIT_CATTRIBUTES(unit) & CA_BOSS) || (unit->pCharacterData->number < 0x40)) {
+#endif
                 struct Unit* unit2 = GetFreeUnit(0);
 
                 CopyUnit(unit, unit2);

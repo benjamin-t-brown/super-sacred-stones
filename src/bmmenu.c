@@ -215,7 +215,7 @@ u8 GenericSelection_BackToUM(ProcPtr proc, struct SelectTarget * target) {
     HideMoveRangeGraphics();
 
     EnsureCameraOntoPosition(
-        StartSemiCenteredOrphanMenu(&gUnitActionMenuDef, gBmSt.cursorTarget.x - gBmSt.camera.x, 1, 22),
+        StartSemiCenteredOrphanMenu(&gUnitActionMenuDef, gBmSt.cursorTarget.x - gBmSt.camera.x, 1, UNIT_ACTION_MENU_RIGHT),
         gActiveUnit->xPos,
         gActiveUnit->yPos
     );
@@ -242,7 +242,7 @@ void BackToUnitMenu_CamWatch(ProcPtr proc) {
 }
 
 void BackToUnitMenu_RestartMenu(void) {
-    StartSemiCenteredOrphanMenu(&gUnitActionMenuDef, gBmSt.cursorTarget.x - gBmSt.camera.x, 1, 22);
+    StartSemiCenteredOrphanMenu(&gUnitActionMenuDef, gBmSt.cursorTarget.x - gBmSt.camera.x, 1, UNIT_ACTION_MENU_RIGHT);
 
     return;
 }
@@ -269,7 +269,7 @@ u8 ItemMenu_ButtonBPressed(struct MenuProc* menu, struct MenuItemProc* menuItem)
 
     ResetTextFont();
 
-    StartSemiCenteredOrphanMenu(&gUnitActionMenuDef, gBmSt.cursorTarget.x - gBmSt.camera.x, 1, 22);
+    StartSemiCenteredOrphanMenu(&gUnitActionMenuDef, gBmSt.cursorTarget.x - gBmSt.camera.x, 1, UNIT_ACTION_MENU_RIGHT);
 
     HideMoveRangeGraphics();
 
@@ -1086,7 +1086,7 @@ u8 sub_80235A8(struct MenuProc* menu) {
 
         EndFaceById(0);
 
-        StartSemiCenteredOrphanMenu(&gUnitActionMenuDef, gBmSt.cursorTarget.x - gBmSt.camera.x, 1, 0x16);
+        StartSemiCenteredOrphanMenu(&gUnitActionMenuDef, gBmSt.cursorTarget.x - gBmSt.camera.x, 1, UNIT_ACTION_MENU_RIGHT);
 
         return MENU_ACT_SKIPCURSOR | MENU_ACT_END | MENU_ACT_SND6B | MENU_ACT_CLEAR;
     }

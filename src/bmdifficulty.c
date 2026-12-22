@@ -54,6 +54,10 @@ const struct Outer080D7FD0 gUnknown_080D7FD0 = {
 };
 
 int GetCurrentPromotedLevelBonus() {
+#ifdef FE8_GAME_CERULEAN
+    // CC patches 0x08037B52 (9 -> 5) and 0x08037B5C (19 -> 0).
+    return (gPlaySt.chapterStateBits & PLAY_FLAG_HARD) ? 0 : 5;
+#endif
     if (gPlaySt.chapterStateBits & PLAY_FLAG_HARD) {
         return 19;
     }

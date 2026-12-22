@@ -1596,7 +1596,12 @@ void InitPlayerPhaseInterface(void)
     BG_SetPosition(BG_1, 0, 0);
     BG_SetPosition(BG_2, 0, 0);
 
+#ifdef FE8_GAME_CERULEAN
+    // CC patches 0x0808D01A: effect "none", so the map windows are opaque.
+    SetBlendConfig(BLEND_EFFECT_NONE, 13, 3, 0);
+#else
     SetBlendAlpha(13, 3);
+#endif
     SetBlendTargetA(0, 1, 0, 0, 0);
     SetBlendBackdropA(0);
     SetBlendTargetB(0, 0, 1, 1, 1);

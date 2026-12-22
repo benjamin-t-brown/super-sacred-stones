@@ -1175,7 +1175,12 @@ void GlowBlendCtrl_OnInit(struct StatScreenEffectProc* proc)
     proc->timer = 0;
     proc->blendDirection = 0;
 
+#ifdef FE8_GAME_CERULEAN
+    // CC nops the glow update (0x08087B72 / 0x08087BE8): the header ring stays invisible.
+    SetBlendAlpha(0, 0x10);
+#else
     SetBlendAlpha(proc->timer, 0x10);
+#endif
 
     SetBlendTargetA(0, 1, 0, 0, 0);
     SetBlendTargetB(0, 0, 0, 1, 0);
@@ -1194,7 +1199,12 @@ void GlowBlendCtrl_OnLoop(struct StatScreenEffectProc* proc)
             proc->blendDirection = 0;
     }
 
+#ifdef FE8_GAME_CERULEAN
+    // CC nops the glow update (0x08087B72 / 0x08087BE8): the header ring stays invisible.
+    SetBlendAlpha(0, 0x10);
+#else
     SetBlendAlpha(proc->timer >> 3, 0x10);
+#endif
 }
 
 void StartGlowBlendCtrl(void)

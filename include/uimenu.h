@@ -205,4 +205,12 @@ void AddMenuOverride(int cmdid, int kind, void* func);
 u8 OverriddenMenuAvailability(const struct MenuItemDef* def, int number);
 u8 OverriddenMenuSelected(struct MenuProc* proc, struct MenuItemProc* item);
 
+// Rightmost tile column of the unit command menu (Cerulean Crescent's is two
+// tiles wider, so it starts two tiles further left).
+#ifdef FE8_GAME_CERULEAN
+#define UNIT_ACTION_MENU_RIGHT 20
+#else
+#define UNIT_ACTION_MENU_RIGHT 22
+#endif
+
 #endif // GUARD_UI_MENU_H

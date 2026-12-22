@@ -163,6 +163,10 @@ CONST_DATA struct MenuItemDef gWeaponSelectMenuItems[] = {
 
 CONST_DATA struct MenuItemDef gUnitActionMenuItems[] = {
     {"　制圧", MSG_ID(0x67A), MSG_ID(0x6CC), 0, 0x4E, UnitActionMenu_CanSeize, 0, UnitActionMenu_Seize, 0, 0, 0}, // Seize
+#ifdef FE8_GAME_CERULEAN
+    {"Escape", MSG_ID(0x0F06), MSG_ID(0x0F07), 2, 0x4E, CcEscapeCommandUsability, 0, CcEscapeCommandEffect, 0, 0, 0}, // Escape
+    {"Arrive", MSG_ID(0x0F08), MSG_ID(0x0F09), 2, 0x4E, CcArriveCommandUsability, 0, CcArriveCommandEffect, 0, 0, 0}, // Arrive
+#endif
     {"　攻撃", MSG_ID(0x67B), MSG_ID(0x6C0), 0, 0x4F, AttackCommandUsability, 0, CC_ATTACK_EFFECT, 0, DisplayUnitStandingAttackRange, HideMoveRangeGraphicsWrapper}, // Attack >
     {"　攻撃", MSG_ID(0x67B), MSG_ID(0x6C0), 0, 0x50, AttackBallistaCommandUsability, 0, CC_ATTACK_EFFECT, 0, DisplayUnitStandingAttackRange, HideMoveRangeGraphicsWrapper}, // Attack w/Ballista >
 #ifdef FE8_GAME_CERULEAN
@@ -180,22 +184,22 @@ CONST_DATA struct MenuItemDef gUnitActionMenuItems[] = {
     {"　召喚", MSG_ID(0x693), MSG_ID(0x6DD), 0, 0x57, SummonCommandUsability, 0, SummonCommandEffect, 0, 0, 0}, // Summon (Shoukanshi) >
     {"　呼魔", MSG_ID(0x693), MSG_ID(0x6DD), 0, 0x58, YobimaCommandUsability, 0, YobimaCommandEffect, 0, 0, 0}, // Summon (Deamon King) >
     {"　かぎ開", MSG_ID(0x694), MSG_ID(0x6DE), 0, 0x59, PickCommandUsability, 0, PickCommandEffect, 0, 0, 0}, // Pick >
+#ifdef FE8_GAME_CERULEAN
+    {"Rally", MSG_ID(0x0E09), MSG_ID(0x0E0A), 2, 0x4E, CcRallyCommandUsability, 0, CcRallyCommandEffect, 0, 0, 0}, // Rally
+    {"Leyline", MSG_ID(0x0E11), MSG_ID(0x0E12), 4, 0x4E, CcLeylineCommandUsability, 0, CcLeylineCommandEffect, 0, 0, 0}, // Leyline
+#endif
     {"　話す", MSG_ID(0x680), MSG_ID(0x6C9), 0, 0x5A, TalkCommandUsability, 0, TalkCommandEffect, 0, 0, 0}, // Talk >
     {"　支援", MSG_ID(0x681), MSG_ID(0x6CA), 0, 0x5B, SupportCommandUsability, 0, SupportCommandEffect, 0, 0, 0}, // Support
     {"　訪問", MSG_ID(0x682), MSG_ID(0x6CB), 0, 0x5C, VisitCommandUsability, 0, VisitCommandEffect, 0, 0, 0}, // Visit
+#ifdef FE8_GAME_CERULEAN
+    {"Stairs", MSG_ID(0x0EDF), MSG_ID(0x0EE0), 4, 0x4E, CcStairsCommandUsability, 0, CcStairsCommandEffect, 0, 0, 0}, // Stairs
+#endif
     {"　宝箱", MSG_ID(0x683), MSG_ID(0x6CE), 0, 0x5D, ChestCommandUsability, 0, ChestCommandEffect, 0, 0, 0}, // Chest
     {"　扉", MSG_ID(0x684), MSG_ID(0x6CD), 0, 0x5E, DoorCommandUsability, 0, DoorCommandEffect, 0, 0, 0}, // Door >
     {"　武器屋", MSG_ID(0x685), MSG_ID(0x6CF), 0, 0x5F, ArmoryCommandUsability, 0, ArmoryCommandEffect, 0, 0, 0}, //Armory > 
     {"　道具屋", MSG_ID(0x686), MSG_ID(0x6D0), 0, 0x60, VendorCommandUsability, 0, VendorCommandEffect, 0, 0, 0}, //Vendor > 
     {"　秘密店", MSG_ID(0x687), MSG_ID(0x6D1), 0, 0x61, SecretShopCommandUsability, 0, SecretShopCommandEffect, 0, 0, 0}, //SecretShop > 
     {"　闘技場", MSG_ID(0x688), MSG_ID(0x6D2), 0, 0x62, ArenaCommandUsability, 0, ArenaCommandEffect, 0, 0, 0}, // Arena
-    {"　救出", MSG_ID(0x689), MSG_ID(0x6C5), 0, 0x63, RescueUsability, 0, RescueEffect, 0, 0, 0}, // Rescue > 
-    {"　降ろす", MSG_ID(0x68A), MSG_ID(0x6C6), 0, 0x64, DropUsability, 0, DropEffect, 0, 0, 0}, // Drop > 
-    {"　引受け", MSG_ID(0x68B), MSG_ID(0x6C8), 4, 0x65, TakeUsability, 0, TakeEffect, 0, 0, 0}, // Take > 
-    {"　引渡し", MSG_ID(0x68C), MSG_ID(0x6C7), 4, 0x66, GiveUsability, 0, GiveEffect, 0, 0, 0}, // Give > 
-    {"　持ち物", MSG_ID(0x68D), MSG_ID(0x6D3), 0, 0x67, ItemCommandUsability, 0, ItemCommandEffect, 0, 0, 0}, // Item > 
-    {"　交換", MSG_ID(0x68E), MSG_ID(0x6D4), 4, 0x68, ItemSubMenu_IsTradeAvailable, 0, TradeCommandEffect, 0, 0, 0}, // Trade > 
-    {"　輸送隊", MSG_ID(0x68F), MSG_ID(0x6D5), 4, 0x69, SupplyUsability, 0, SupplyCommandEffect, 0, 0, 0}, // Supply > 
 #ifdef FE8_GAME_CERULEAN
     {"Shove", MSG_ID(0x0E13), MSG_ID(0x0E14), 2, 0x4E, CcShoveCommandUsability, 0, CcShoveCommandEffect, 0, 0, 0}, // Shove
     {"Smite", MSG_ID(0x0E15), MSG_ID(0x0E16), 2, 0x4E, CcSmiteCommandUsability, 0, CcSmiteCommandEffect, 0, 0, 0}, // Smite
@@ -203,12 +207,23 @@ CONST_DATA struct MenuItemDef gUnitActionMenuItems[] = {
     {"Reposition", MSG_ID(0x0E19), MSG_ID(0x0E1A), 2, 0x4E, CcRepositionCommandUsability, 0, CcRepositionCommandEffect, 0, 0, 0}, // Reposition
     {"Swap", MSG_ID(0x0E1B), MSG_ID(0x0E1C), 2, 0x4E, CcSwapCommandUsability, 0, CcSwapCommandEffect, 0, 0, 0}, // Swap
     {"Swarp", MSG_ID(0x0F76), MSG_ID(0x0F77), 2, 0x4E, CcSwarpCommandUsability, 0, CcSwarpCommandEffect, 0, 0, 0}, // Swarp
-    {"Rally", MSG_ID(0x0E09), MSG_ID(0x0E0A), 2, 0x4E, CcRallyCommandUsability, 0, CcRallyCommandEffect, 0, 0, 0}, // Rally
-    {"Escape", MSG_ID(0x0F06), MSG_ID(0x0F07), 2, 0x4E, CcEscapeCommandUsability, 0, CcEscapeCommandEffect, 0, 0, 0}, // Escape
-    {"Arrive", MSG_ID(0x0F08), MSG_ID(0x0F09), 2, 0x4E, CcArriveCommandUsability, 0, CcArriveCommandEffect, 0, 0, 0}, // Arrive
+#endif
+    {"　救出", MSG_ID(0x689), MSG_ID(0x6C5), 0, 0x63, RescueUsability, 0, RescueEffect, 0, 0, 0}, // Rescue > 
+#ifdef FE8_GAME_CERULEAN
+    // Order of the Cerulean Crescent unit menu table (ROM).
+    {"　引渡し", MSG_ID(0x68C), MSG_ID(0x6C7), 4, 0x66, GiveUsability, 0, GiveEffect, 0, 0, 0}, // Give > 
+    {"　引受け", MSG_ID(0x68B), MSG_ID(0x6C8), 4, 0x65, TakeUsability, 0, TakeEffect, 0, 0, 0}, // Take > 
+    {"　降ろす", MSG_ID(0x68A), MSG_ID(0x6C6), 0, 0x64, DropUsability, 0, DropEffect, 0, 0, 0}, // Drop > 
+#else
+    {"　降ろす", MSG_ID(0x68A), MSG_ID(0x6C6), 0, 0x64, DropUsability, 0, DropEffect, 0, 0, 0}, // Drop > 
+    {"　引受け", MSG_ID(0x68B), MSG_ID(0x6C8), 4, 0x65, TakeUsability, 0, TakeEffect, 0, 0, 0}, // Take > 
+    {"　引渡し", MSG_ID(0x68C), MSG_ID(0x6C7), 4, 0x66, GiveUsability, 0, GiveEffect, 0, 0, 0}, // Give > 
+#endif
+    {"　持ち物", MSG_ID(0x68D), MSG_ID(0x6D3), 0, 0x67, ItemCommandUsability, 0, ItemCommandEffect, 0, 0, 0}, // Item > 
+    {"　交換", MSG_ID(0x68E), MSG_ID(0x6D4), 4, 0x68, ItemSubMenu_IsTradeAvailable, 0, TradeCommandEffect, 0, 0, 0}, // Trade > 
+    {"　輸送隊", MSG_ID(0x68F), MSG_ID(0x6D5), 4, 0x69, SupplyUsability, 0, SupplyCommandEffect, 0, 0, 0}, // Supply > 
+#ifdef FE8_GAME_CERULEAN
     {"Special", MSG_ID(0x0F74), MSG_ID(0x0F75), 2, 0x4E, CcSpecialCommandUsability, CcSpecialCommandDraw, CcSpecialCommandEffect, 0, 0, 0}, // Special
-    {"Leyline", MSG_ID(0x0E11), MSG_ID(0x0E12), 4, 0x4E, CcLeylineCommandUsability, 0, CcLeylineCommandEffect, 0, 0, 0}, // Leyline
-    {"Stairs", MSG_ID(0x0EDF), MSG_ID(0x0EE0), 4, 0x4E, CcStairsCommandUsability, 0, CcStairsCommandEffect, 0, 0, 0}, // Stairs
     {"Promote", MSG_ID(0x0FB6), MSG_ID(0x0FB7), 3, 0x4E, CcPromoteCommandUsability, 0, CcPromoteCommandEffect, 0, 0, 0}, // Promote
     {"AoE", MSG_ID(0x0F89), MSG_ID(0x0F8A), 0, 0x4E, CcAoeCommandUsability, 0, CcAoeCommandEffect, 0, 0, 0}, // AoE
 #endif
@@ -389,7 +404,11 @@ CONST_DATA struct MenuDef gWeaponSelectMenuDef = {
 };
 
 CONST_DATA struct MenuDef gUnitActionMenuDef = {
+#ifdef FE8_GAME_CERULEAN
+    {1, 3, 9, 0}, // ROM 0x0859D1F0: wider for "Reposition"
+#else
     {1, 3, 7, 0},
+#endif
     0,
     gUnitActionMenuItems,
     0, 0, 0,

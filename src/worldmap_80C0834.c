@@ -105,6 +105,13 @@ int sub_80C089C(int a, int b, int c, int d)
 //! FE8U = 0x080C0960
 int IsChapterMonsterSpawnActive(int chIndex)
 {
+#ifdef FE8_GAME_CERULEAN
+    // Cerulean Crescent relocates gWMNodeData (literals at 0x080BAC2C/0x080BAC40)
+    // and has no skirmish nodes, so the compiled vanilla node table must not turn
+    // a story chapter into an "Ex. map" skirmish on the Battle Prep header.
+    if (!(gPlaySt.chapterStateBits & PLAY_FLAG_POSTGAME))
+        return 0;
+#endif
     int nodeId = GetPlayChapterId(chIndex);
 
     if ((gPlaySt.chapterStateBits & PLAY_FLAG_POSTGAME) || (GetNextUnclearedNode(&gGMData) != nodeId))

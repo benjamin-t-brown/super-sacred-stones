@@ -1381,7 +1381,12 @@ int GetStatIncrease(int growth) {
 }
 
 int GetAutoleveledStatIncrease(int growth, int levelCount) {
+#ifdef FE8_GAME_CERULEAN
+    // Cerulean Crescent patches 0x0802B9C4: autolevels are fixed, rounded to nearest.
+    return (growth * levelCount + 50) / 100;
+#else
     return GetStatIncrease((growth * levelCount) + (NextRN_N((growth * levelCount) / 4) - (growth * levelCount) / 8));
+#endif
 }
 
 s8 CanBattleUnitGainLevels(struct BattleUnit* bu) {

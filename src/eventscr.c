@@ -2396,7 +2396,12 @@ void LoadUnit_800F704(const struct UnitDefinition * def, u16 b, s8 quiet, s8 d)
     unit->xPos = def->xPosition;
     unit->yPos = def->yPosition;
 
+#ifdef FE8_GAME_CERULEAN
+    // CC patches 0x0800F818: difficulty bonus levels start at character 0x1B.
+    if (def->allegiance == FACTION_ID_RED && unit->pCharacterData->number > 0x1A)
+#else
     if (def->allegiance == FACTION_ID_RED && unit->pCharacterData->number >= 0x3C)
+#endif
     {
         if (!gPlaySt.config.controller)
         {

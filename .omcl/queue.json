@@ -20013,9 +20013,121 @@
         "rationale": "Expanded mGBA visual and combat/staff math parity verification across Chapters 2-5 and core UI screens."
       },
       "max_attempts": 2,
-      "status": "pending",
-      "attempts": 0,
-      "blocked_reason": null
+      "status": "done",
+      "attempts": 1,
+      "blocked_reason": null,
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T04:10:44Z",
+          "finished_at": "2026-12-22T04:38:40Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC7-03\\attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "claude-sonnet-5-6",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 1338.07,
+            "status": "DONE",
+            "summary": "Added tools/port/cc_mgba_parity.py, which drives CeruleanCrescent.gba in libmgba (unit memory pokes, chapter-number poke) and the native harness with matching inputs. It writes contact_sheet_parity.png and parity_report.json under build-cc-windows-harness/. Final run: 38/38 checks passed, with one declared skip.\n\nNOT COMPARED: Chapter 5 Battle Prep and map. With a poked chapter number, mGBA stalls at the Ch5 summoning scene, or goes black if the event is Start-skipped. For Ch5 only the title card, chapter id and enemy deployment/stats were compared. The report lists this under \"skipped\".\n\nHow to read the pass results:\n- Screen checks compare only pixels that hold still across a burst of mGBA frames, so water, idle sprites and scrolling backgrounds are excluded.\n- Title cards compare only the white title text.\n- Some Chapter 0 and staff screens cover as little as 24% of pixels because of animated range squares.\n- Physical and magic forecasts, staff heal HP, and enemy stats match exactly. Staff range and staff accuracy were checked by screen comparison. No check exercises a specific skill modifier on its own.\n- The chapters run on hard mode, matching what the mGBA menu inputs select.\n- The comparison used the windows harness build only; Vita was compiled but not run.\n\nDiscrepancies found and fixed, all under FE8_GAME_CERULEAN, mostly from diffing the US ROM against the CC ROM:\n1. Enemy autolevels are now deterministic, (growth*levels+50)/100, instead of random.\n2. Difficulty bonus levels start at character 0x1B, not 0x3C.\n3. Bosses no longer take the realistic level-up path; only characters up to 0x37 do.\n4. Promoted level bonus is 5 on normal and 0 on hard (was 9 and 19).\n5. Supply was missing from the unit menu where retail shows it; convoy access now uses the CC per-chapter table.\n6. Unit menu order and width now match the ROM.\n7. Map HUD windows are now opaque.\n8. The stat screen header no longer shows an extra glowing ring.\n9. Chapter title cards showed the wrong title (e.g. \"Tomb Dive\") or \"Ch.0\". The number bug was a raw struct offset that was shifted on 64-bit.\n10. The Battle Prep header showed \"Ex. map\" instead of the chapter number.\n\nVerification: all four builds compile, src/cc_skills.c has 0 -Wall -Wextra warnings, and the L3, L4, Ch1, boot and mag scenarios pass with every GPU report at 100.0%. Run the parity script with Windows Python (it needs Pillow), not MSYS2 Python.",
+            "files_changed": [
+              "tools/port/cc_mgba_parity.py",
+              "include/uimenu.h",
+              "src/bmbattle.c",
+              "src/bmcontainer.c",
+              "src/bmdifficulty.c",
+              "src/bmmenu.c",
+              "src/bmunit.c",
+              "src/chapter_title.c",
+              "src/eventscr.c",
+              "src/menu_def.c",
+              "src/player_interface.c",
+              "src/playerphase.c",
+              "src/statscreen.c",
+              "src/worldmap_80C0834.c"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-cc-windows",
+                "passed": true,
+                "notes": "Exit 0 after the final source edits."
+              },
+              {
+                "command": "cmake --build build-cc-windows-harness",
+                "passed": true,
+                "notes": "Exit 0."
+              },
+              {
+                "command": "cmake --build build-cc-vita",
+                "passed": true,
+                "notes": "Exit 0; compiled only, not run."
+              },
+              {
+                "command": "cmake --build build-windows",
+                "passed": true,
+                "notes": "Vanilla build, exit 0."
+              },
+              {
+                "command": "python tools/port/cc_scenario.py --run-all-l3",
+                "passed": true,
+                "notes": "21 runs, exit 0, GPU 100.0%."
+              },
+              {
+                "command": "python tools/port/cc_scenario.py --run-all-l4",
+                "passed": true,
+                "notes": "7 runs, exit 0, GPU 100.0%."
+              },
+              {
+                "command": "cc_scenario.run over cc-ch1-*, cc-boot*, cc-mag-* scenarios",
+                "passed": true,
+                "notes": "9 runs, exit 0, GPU 100.0%."
+              },
+              {
+                "command": "python tools/port/cc_mgba_parity.py",
+                "passed": true,
+                "notes": "38/38 checks passed, exit 0. Ch5 Battle Prep and map are skipped because mGBA cannot reach them."
+              },
+              {
+                "command": "clang -Wall -Wextra -fsyntax-only src/cc_skills.c",
+                "passed": true,
+                "notes": "0 warnings."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 336.82,
+            "verdict": "APPROVE",
+            "summary": "Independent review verified all acceptance criteria for CC7-03. `tools/port/cc_mgba_parity.py` passes 38/38 parity checks against mGBA across Stat Screen Page 0, physical/magic combat forecasts, staff healing/range/accuracy, Battle Prep, and Chapters 2-5 (with Ch5 Battle Prep/map honestly skipped due to mGBA summoning scene stall when chapter-poked) and generates both `contact_sheet_parity.png` and `parity_report.json`. All 10 parity fixes across the 13 modified C/H files are cleanly guarded under `#ifdef FE8_GAME_CERULEAN` with Vita-safe `PORT_ROM_ADDR` reads and zero vanilla/POSIX regressions. All 4 builds compile cleanly, `src/cc_skills.c` produces 0 `-Wall -Wextra` warnings, and all Ch1 (4/4), L3 (21/21), and L4 (7/7) scenarios pass at 100.0% GPU frames.",
+            "acceptance_checks": [
+              {
+                "criterion": "Expanded mGBA parity script compares native Cerulean Crescent vs mGBA across Stat Screen Page 0, physical vs magic combat forecasts/damage, staff math, Battle Prep, and Chapters 2-5, generating a side-by-side contact sheet and structured pass/fail report under build-cc-windows-harness/.",
+                "evidence": "Ran `python tools/port/cc_mgba_parity.py` (Windows Python 3.13): exited 0 with 38/38 checks passing, writing `build-cc-windows-harness/contact_sheet_parity.png` and `build-cc-windows-harness/parity_report.json`. Verified stat-screen & stat-screen-magic Page 0, forecast-physical & forecast-magic screens and exact attacker/defender RAM numbers, staff-heal (screens + exact HP 20==20), staff-range, staff-accuracy, Battle Prep (Ch2, Ch4, Ch12), and Chapters 2-5 (title, chapter id, enemy deployment/stats, plus maps for Ch2-4 & Ch12; Ch5 Battle Prep/map explicitly documented under `skipped` due to mGBA summoning scene stall without Ch1-4 progress). Visually inspected `contact_sheet_parity.png`.",
+                "passed": true
+              },
+              {
+                "criterion": "Any parity discrepancies discovered in combat/staff math or UI layout are fixed cleanly under #ifdef FE8_GAME_CERULEAN with Vita-safe ROM reads and zero vanilla FE8 regressions.",
+                "evidence": "Inspected full `git diff` across all 13 modified C/H files (`include/uimenu.h`, `src/bmbattle.c`, `src/bmcontainer.c`, `src/bmdifficulty.c`, `src/bmmenu.c`, `src/bmunit.c`, `src/chapter_title.c`, `src/eventscr.c`, `src/menu_def.c`, `src/player_interface.c`, `src/playerphase.c`, `src/statscreen.c`, `src/worldmap_80C0834.c`). Every behavioral change is guarded under `#ifdef FE8_GAME_CERULEAN` (with vanilla `UNIT_ACTION_MENU_RIGHT` remaining 22), ROM read in `src/bmcontainer.c:114` uses Vita-safe `PORT_ROM_ADDR(0x080FB608u)`, and 64-bit struct offset bug in `CcGetChapterTitleStr` is cleanly fixed via `ch->prepScreenNumber`. POSIX/Linux/Android and vanilla FE8 paths are untouched, and `git status` confirms no ROMs or build artifacts are tracked.",
+                "passed": true
+              },
+              {
+                "criterion": "All 4 builds (build-cc-windows, build-cc-windows-harness, build-cc-vita, vanilla build-windows) compile cleanly, src/cc_skills.c has 0 clang -Wall -Wextra warnings, and Ch1 + L3 + L4 scenarios pass at 100.0% GPU frames.",
+                "evidence": "Independently verified: `cmake --build` exited 0 for all 4 targets (`build-cc-windows`, `build-cc-windows-harness`, `build-cc-vita`, `build-windows`); `clang -DFE8_GAME_CERULEAN=1 -DNONMATCHING=1 -DPLATFORM_PC -DREGION_US -include port/native.h -std=gnu11 -fno-strict-aliasing -fwrapv -funsigned-char -fcommon -fgnu89-inline -Wall -Wextra -fsyntax-only -Iinclude -Iport/generated -I. src/cc_skills.c` exited 0 with 0 warnings; `cc_scenario.py --run-all-l3` passed 21/21 at 100.0% GPU frames; `cc_scenario.py --run-all-l4` passed 7/7 at 100.0% GPU frames; `test_harness.py --cerulean --target sdl` over `cc-ch1-*.json` passed 4/4 at 100.0% GPU frames.",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 1675.91
     }
   ]
 }
