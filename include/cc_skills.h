@@ -63,6 +63,7 @@
 #define CC_SKILL_CERTAIN_BLOW       0x1E
 #define CC_SKILL_CRIT_BOOST         0x2B
 #define CC_SKILL_NULLIFY            0x40
+#define CC_SKILL_BOW_RANGE_PLUS8    0x4D
 #define CC_SKILL_BOW_RANGE_PLUS1    0x4E
 #define CC_SKILL_BODY_SLAM          0x51
 #define CC_SKILL_SCHEME             0x5B
@@ -265,6 +266,7 @@ u8 CcRallyCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
 u8 CcSwarpCommandUsability(const struct MenuItemDef *def, int number);
 u8 CcSwarpCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem);
 int CcSwarpCommandRange(struct MenuProc *menu, struct MenuItemProc *menuItem);
+int CcSwarpCommandRangeHide(struct MenuProc *menu, struct MenuItemProc *menuItem);
 s8 CcActionSwarp(ProcPtr proc);
 u8 CcSpecialCommandUsability(const struct MenuItemDef *def, int number);
 int CcSpecialCommandDraw(struct MenuProc *menu, struct MenuItemProc *menuItem);

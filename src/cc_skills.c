@@ -2,6 +2,10 @@
 
 #include "global.h"
 #include "cc_skills.h"
+#ifdef FE8_TEST_HARNESS
+#include <stdio.h>
+#include "port_harness.h"
+#endif
 #include "bmbattle.h"
 #include "variables.h"
 #include "classchg.h"
@@ -55,6 +59,7 @@
 
 extern s8 CanUnitCrossTerrain(struct Unit *unit, int terrain);
 extern u8 GenericSelection_BackToUM(ProcPtr proc, struct SelectTarget *target);
+extern struct ProcCmd CONST_DATA gProcScr_TargetSelection[];
 
 u8 CcGetPersonalSkill(int charId)
 {
@@ -889,6 +894,8 @@ static bool CcIsFullAction(int action)
  * for Crescendo), refreshes the singer and discharges. Flags 0x128 / 0x129
  * mark a full charge.
  */
+static void CcPlayMapEffectAtTile(int tx, int ty, u8 effectIndex);
+
 static bool CcTrySong(struct Unit *unit, bool ballad)
 {
     u16 flag = ballad ? 0x128 : 0x129;
@@ -925,6 +932,10 @@ static bool CcTrySong(struct Unit *unit, bool ballad)
         ally->statusIndex = status;
         ally->statusDuration = 1;
     }
+
+    /* The War Ballad event (0x09D21964) shows icon 0x0C; Crescendo's has none. */
+    if (ballad)
+        CcPlayMapEffectAtTile(unit->xPos, unit->yPos, 0x0C);
 
     unit->supports[6] = 0;
     ClearFlag(flag);
@@ -1367,6 +1378,9 @@ void CcGetUnitRangeBonus(struct Unit *unit, int item, int *minRange, int *maxRan
     type = GetItemType(item);
 
     if (type == ITYPE_BOW) {
+        /* 0x08B5B7E8: classes 0xAC and 0xDC. */
+        if (CcSkillTester(unit, CC_SKILL_BOW_RANGE_PLUS8))
+            *maxRange = *maxRange + 8 > 15 ? 15 : *maxRange + 8;
         if (CcSkillTester(unit, CC_SKILL_BOW_RANGE_PLUS1) && *maxRange < 15)
             *maxRange += 1;
         /* Bird of Prey sets the bow's minimum range to 1. */
@@ -1549,6 +1563,10 @@ void CcApplyPostCombatSkills(struct Unit *actor, struct Unit *target)
         CcSkillTester(actor, CC_SKILL_GALEFORCE)) {
         CcState(actor)->flags |= CC_B2_EXTRA;
         sCcGaleforceTurn[idx] = CC_TURN_STAMP;
+        /* 0x08B4FCB0 runs event 0x09E5E318, which only shows icon 3 when the
+         * active unit is character 10 (CHECK_ACTIVEID). */
+        if (UNIT_CHAR_ID(actor) == 10)
+            CcPlayMapEffectAtTile(actor->xPos, actor->yPos, 3);
     }
 
     /* 0xBD Bird of Prey: dealing effective damage grants a second action (once
@@ -1602,8 +1620,6 @@ void CcApplyPostCombatSkills(struct Unit *actor, struct Unit *target)
 
     CcResetAttackState();
 }
-
-static void CcPlayMapEffectAtTile(int tx, int ty, u8 effectIndex);
 
 void CcApplyLeadByExample(struct Unit *actor, const struct Unit *target)
 {
@@ -1786,6 +1802,7 @@ u8 CcShoveCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)
     (void)menu;
     (void)menuItem;
 
+    ClearBg0Bg1();
     CcMakeTargetListForShove(gActiveUnit);
     NewTargetSelection(&gSelectInfo_CcShove);
 
@@ -2024,6 +2041,7 @@ static s8 CcMoveAction(int kind)
     u8 Cc##NAME##CommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)            \
     {                                                                                           \
         (void)menu; (void)menuItem;                                                             \
+        ClearBg0Bg1();                                                                          \
         CcMakeTargetListForMove(KIND, gActiveUnit);                                             \
         NewTargetSelection(&sSelectInfo_Cc##NAME);                                              \
         return MENU_ACT_SKIPCURSOR | MENU_ACT_END | MENU_ACT_SND6A;                             \
@@ -2746,30 +2764,54 @@ static void CcAsmc_SetUnitStatusByte(struct EventEngineProc *proc)
     }
 }
 
-/* 0x08B89481: Play a map AP sprite effect from table 0x08B8AC5C (cmd[3] = index). */
+/*
+ * 0x08B89481: Play a map AP sprite effect from table 0x08B8AC5C (cmd[3] = index).
+ * The proc (0x08B895BC) is the vanilla MuFogBump: an eight frame zoom from 2x
+ * (0x08078B09), then the plain sprite until frame 40 (0x08B8956D). It loads no
+ * palette; the sprite uses OBJ palette 1.
+ */
 struct CcMapEffectProc {
     PROC_HEADER;
-    s32 x;
-    s32 y;
     struct APHandle *ap;
+    s16 x;
+    s16 y;
+    s16 timer;
 };
 
-static void CcMapEffect_OnLoop(struct CcMapEffectProc *proc)
+/* 0x08B89559 */
+static void CcMapEffect_Init(struct CcMapEffectProc *proc)
 {
-    if (!proc->ap) {
-        Proc_Break(proc);
-        return;
-    }
+    proc->timer = 0;
+    SetObjAffineAuto(0, 0, 0x200, 0x200);
+}
 
-    if (!AP_Update(proc->ap, proc->x, proc->y)) {
+static void CcMapEffect_ScaleLoop(struct CcMapEffectProc *proc)
+{
+    int scale;
+
+    if (proc->timer++ >= 8)
+        Proc_Break(proc);
+
+    scale = Interpolate(INTERPOLATE_RCUBIC, 0x200, 0x100, proc->timer, 8);
+    SetObjAffineAuto(0, 0, scale, scale);
+    AP_Update(proc->ap, proc->x - 8, (proc->y - 8) | OAM0_AFFINE_ENABLE | OAM0_DOUBLESIZE);
+}
+
+static void CcMapEffect_EndLoop(struct CcMapEffectProc *proc)
+{
+    bool done = proc->timer++ >= 40;
+
+    AP_Update(proc->ap, proc->x, proc->y | OAM0_AFFINE_ENABLE);
+    if (done) {
         AP_Delete(proc->ap);
-        proc->ap = NULL;
         Proc_Break(proc);
     }
 }
 
 static struct ProcCmd CONST_DATA sProcScr_CcMapEffect[] = {
-    PROC_REPEAT(CcMapEffect_OnLoop),
+    PROC_CALL(CcMapEffect_Init),
+    PROC_REPEAT(CcMapEffect_ScaleLoop),
+    PROC_REPEAT(CcMapEffect_EndLoop),
     PROC_END,
 };
 
@@ -2804,6 +2846,12 @@ static void CcPlayMapEffectAtTile(int tx, int ty, u8 effectIndex)
                 effect->x = (tx << 4) - gBmSt.camera.x + 8;
                 effect->y = (ty << 4) - gBmSt.camera.y - 4;
                 effect->ap = ap;
+#ifdef FE8_TEST_HARNESS
+                char line[32];
+
+                snprintf(line, sizeof(line), "map effect %d", effectIndex);
+                Harness_Popup(line, NULL, 0);
+#endif
             } else {
                 AP_Delete(ap);
             }
@@ -4619,6 +4667,17 @@ int CcSwarpCommandRange(struct MenuProc *menu, struct MenuItemProc *menuItem)
     return 0;
 }
 
+/* EndMenu switches the item out after CcSwarpCommandEffect has started target
+ * selection; keep the range on screen for it. */
+int CcSwarpCommandRangeHide(struct MenuProc *menu, struct MenuItemProc *menuItem)
+{
+    (void)menu; (void)menuItem;
+
+    if (!Proc_Exists(gProcScr_TargetSelection))
+        HideMoveRangeGraphics();
+    return 0;
+}
+
 u8 CcSwarpCommandUsability(const struct MenuItemDef *def, int number)
 {
     (void)def; (void)number;
@@ -4842,6 +4901,7 @@ u8 CcSpecialCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)
         if (CcSkillTester(gActiveUnit, CC_SKILL_ARMSMASTER) && !CcSkillTester(gActiveUnit, CC_SKILL_PROJECTION) &&
             !CcSkillTester(gActiveUnit, CC_SKILL_DRAGON_FORM)) {
             /* The weapon type menu replaces the unit menu. */
+            ClearBg0Bg1();
             CcToggleSpecialSkill(gActiveUnit);
             return MENU_ACT_SKIPCURSOR | MENU_ACT_END | MENU_ACT_SND6A;
         }
@@ -5477,6 +5537,7 @@ static CONST_DATA struct MenuDef sCcAoeMenuDef = {
 u8 CcAoeCommandEffect(struct MenuProc *menu, struct MenuItemProc *menuItem)
 {
     (void)menu; (void)menuItem;
+    ClearBg0Bg1();
     StartOrphanMenu(&sCcAoeMenuDef);
     return MENU_ACT_SKIPCURSOR | MENU_ACT_END | MENU_ACT_SND6A;
 }

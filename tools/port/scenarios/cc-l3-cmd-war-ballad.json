@@ -507,6 +507,13 @@
    "equals": {
     "acted": false
    }
+  },
+  {
+   "id": "map-icon",
+   "kind": "popup",
+   "chapter_id": 57,
+   "text": "map effect 12",
+   "by_frame": 12000
   }
  ]
 }
