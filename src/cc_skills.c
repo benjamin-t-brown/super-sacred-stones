@@ -1047,6 +1047,26 @@ bool CcAssassinates(struct BattleUnit *unit)
     return CcHasBattleSkill(unit, CC_SKILL_ASSASSINATE);
 }
 
+/* The ROM keeps this in byte 4 of its widened 8-byte battle hit. */
+static u8 sCcHitSkill[BATTLE_HIT_MAX];
+
+void CcClearHitSkills(void)
+{
+    for (int i = 0; i < BATTLE_HIT_MAX; i++)
+        sCcHitSkill[i] = 0;
+}
+
+void CcSetHitSkill(int hit, u8 skillId)
+{
+    if (hit >= 0 && hit < BATTLE_HIT_MAX)
+        sCcHitSkill[hit] = skillId;
+}
+
+u8 CcGetHitSkill(int hit)
+{
+    return hit >= 0 && hit < BATTLE_HIT_MAX ? sCcHitSkill[hit] : 0;
+}
+
 /* Forecasts and AI evaluation must not change persistent skill state. */
 static bool CcIsSimulation(void)
 {

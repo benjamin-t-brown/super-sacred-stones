@@ -133,6 +133,11 @@
 #define CC_ITEM_SANCTUARY           0xF8
 
 struct BattleUnit;
+
+/* Proc skill id of each battle hit (0 = none), read by the battle popups. */
+void CcClearHitSkills(void);
+void CcSetHitSkill(int hit, u8 skillId);
+u8 CcGetHitSkill(int hit);
 struct MenuItemDef;
 struct MenuProc;
 struct MenuItemProc;

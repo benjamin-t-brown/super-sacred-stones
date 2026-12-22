@@ -422,6 +422,10 @@ struct ProcEfxSkill {
 void NewEfxSkillType01BG(struct Anim * anim);
 void EfxSkillType01BGMain(struct ProcEfxSkill * proc);
 void NewEfxSkillCommonBG(struct Anim * anim, u8 val);
+#ifdef FE8_GAME_CERULEAN
+void CcNewEfxSkillAttack(struct Anim * anim);
+void CcNewEfxSkillDefend(struct Anim * anim);
+#endif
 void sub_806E610(struct ProcEfxSkill * proc);
 void sub_806E638(struct ProcEfxSkill * proc);
 void sub_806E6E0(struct ProcEfxSkill * proc);

@@ -21094,9 +21094,154 @@
         "rationale": "Bounded battle-animation skill popup port verified directly against ROM hook 0x08B52C15 and table 0x08B49AB4."
       },
       "max_attempts": 2,
-      "status": "pending",
-      "attempts": 0,
-      "blocked_reason": null
+      "status": "done",
+      "attempts": 1,
+      "blocked_reason": null,
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T07:27:49Z",
+          "finished_at": "2026-12-22T07:37:45Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC9-02\\attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "claude-sonnet-5-6",
+            "tier": "competent",
+            "exit_code": 1,
+            "duration_sec": 595.36,
+            "status": "ERROR",
+            "summary": "",
+            "files_changed": [],
+            "checks_run": [],
+            "blocked_reason": null,
+            "error": "claude exited with code 1 and no valid JSON result (see C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC9-02\\attempt_1\\implementor_stderr.log)."
+          },
+          "reviewer": null
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-22T07:37:45Z",
+          "finished_at": "2026-12-22T07:37:47Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC9-02\\attempt_2",
+          "implementor": {
+            "runner": "claude",
+            "model": "claude-sonnet-5-6",
+            "tier": "competent",
+            "exit_code": 1,
+            "duration_sec": 2.27,
+            "status": "ERROR",
+            "summary": "",
+            "files_changed": [],
+            "checks_run": [],
+            "blocked_reason": null,
+            "error": "claude exited with code 1 and no valid JSON result (see C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC9-02\\attempt_2\\implementor_stderr.log)."
+          },
+          "reviewer": null
+        },
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T08:31:40Z",
+          "finished_at": "2026-12-22T08:41:09Z",
+          "log_dir": "C:\\progs\\super-sacred-stones\\.omcl\\runs\\CC9-02\\attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "claude-sonnet-5-6",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 276.88,
+            "status": "DONE",
+            "summary": "Cerulean Crescent in-battle skill popups are wired under FE8_GAME_CERULEAN. An earlier attempt had left this in the working tree before hitting a usage limit; this run verified it and changed no source.\n\nWhat it does:\n- CcNewEfxSkillAttack and CcNewEfxSkillDefend in src/banim-efxskill.c replace the vanilla Sure Shot and Great Shield popup calls in src/banim-main.c.\n- They read ROM table 0x08B49AB4 by the hit's skill id and load that entry's frame, TSA, image and palette lists with GBA_GET.\n- The 11 distinct routines' list addresses were checked against CeruleanCrescent.gba. The routines that load the sound id directly use 0x3D1, as the vanilla popup does; the two defender-side ones were not found by that check and use the vanilla proc's sound.\n- Astra records its skill id on the first strike in src/bmbattle.c. In dense frame dumps of the new scenario the popup is a clean green-streak animation lasting about as long as Astra's 90-frame ROM list (vanilla's is 30).\n\nLimit: only Astra (0x11) can trigger a popup today. The table's other skills (05, 0A, 0E-10, 18, 19, 42, 43, 50, F6, F7, FB-FD) have no battle proc in the port, and nothing calls CcSetHitSkill for them. Their graphics are mapped and will show once each proc records its id; that porting is a separate follow-up task.\n\nThe PS Vita build compiles, but the popup was not run on Vita hardware or Vita3K.\n\nHarness note: the Ch1 smoke crashed once at 0.18 s (exit 0xC06D007E) when run from a shell without C:\\progs\\msys2\\ucrt64\\bin on PATH, and passed with it added. A missing DLL is the likely cause.",
+            "files_changed": [
+              "include/cc_skills.h",
+              "include/efxbattle.h",
+              "src/banim-efxskill.c",
+              "src/banim-main.c",
+              "src/bmbattle.c",
+              "src/cc_skills.c",
+              "tools/port/scenarios/cc-l3-battle-skill-popup.json"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-cc-windows",
+                "passed": true,
+                "notes": "Exit 0; already up to date (no work to do)."
+              },
+              {
+                "command": "cmake --build build-cc-windows-harness",
+                "passed": true,
+                "notes": "Exit 0; already up to date."
+              },
+              {
+                "command": "cmake --build build-cc-vita",
+                "passed": true,
+                "notes": "Exit 0; compile check only, not run on Vita."
+              },
+              {
+                "command": "cmake --build build-windows",
+                "passed": true,
+                "notes": "Vanilla build, exit 0; already up to date."
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-ch1-smoke.json",
+                "passed": true,
+                "notes": "7105/7105 GPU frames with ucrt64 on PATH. A first run without it crashed at startup (0xC06D007E)."
+              },
+              {
+                "command": "python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-l3-battle-skill-popup.json",
+                "passed": true,
+                "notes": "3159/3159 GPU frames (100.0%), 0 oracle mismatches."
+              },
+              {
+                "command": "python tools/port/cc_scenario.py --run-all-l3",
+                "passed": true,
+                "notes": "Exit 0, 60 runs; this runner also fails on any unhandled ASMC."
+              },
+              {
+                "command": "python tools/port/cc_scenario.py --run-all-l4",
+                "passed": true,
+                "notes": "Exit 0, 8 runs."
+              },
+              {
+                "command": "clang -Wall -Wextra -fsyntax-only src/cc_skills.c (with the CC build's flags)",
+                "passed": true,
+                "notes": "0 warnings."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 291.1,
+            "verdict": "APPROVE",
+            "summary": "Independent review verified all acceptance criteria for CC9-02. The Cerulean Crescent in-battle skill popup dispatch in src/banim-efxskill.c, src/banim-main.c, src/bmbattle.c, and src/cc_skills.c matches CeruleanCrescent.gba (0x08059064 -> 0x08B52C15 and all 11 distinct routines across all 16 non-zero entries of table 0x08B49AB4) using Vita-safe GBA_GET reads under #ifdef FE8_GAME_CERULEAN with no vanilla or POSIX regressions. All 4 builds compile cleanly, src/cc_skills.c has 0 clang -Wall -Wextra warnings, and the new cc-l3-battle-skill-popup.json scenario plus Ch1 smoke, all 60 L3 runs, and all 8 L4 runs pass at 100.0% GPU frames with 0 unhandled ASMCs.",
+            "acceptance_checks": [
+              {
+                "criterion": "In-battle skill activation popups in src/banim-efxskill.c match CeruleanCrescent.gba (0x08059064 -> 0x08B52C15, table 0x08B49AB4) using Vita-safe GBA_GET/PORT_ROM_ADDR reads under #ifdef FE8_GAME_CERULEAN.",
+                "evidence": "Verified directly against C:/progs/msys2/tmp/opencode/rom/CeruleanCrescent.gba: 0x08059064 jumps to 0x08B52C15, which indexes 0x08B49AB4 by the hit skill id at anim->nextRoundId - 1. All 16 non-zero table entries (0x05, 0x0A, 0x0E-0x11, 0x18, 0x19, 0x42, 0x43, 0x50, 0xF6, 0xF7, 0xFB-0xFD) map to 11 distinct routines; all 11 are mapped in sCcSkillPopups with 4/4 literal-pool matches (time/tsa/img/pal), 0 invalid ROM pointers, max_frame <= 44 (< CC_SKILL_POPUP_FRAMES 64), and defender=1 verified for 0x08B588A8 and 0x08B59464 (ProcScr_efxSkillCommonBG at 0x085D93F0). All ROM reads use GBA_GET and all source edits are guarded under #ifdef FE8_GAME_CERULEAN.",
+                "passed": true
+              },
+              {
+                "criterion": "tools/port/scenarios/cc-l3-battle-skill-popup.json triggers a battle proc skill with battle animations ON and passes at 100.0% GPU frames with 0 unhandled ASMCs.",
+                "evidence": "Ran python tools/port/test_harness.py --cerulean --target sdl --scenario tools/port/scenarios/cc-l3-battle-skill-popup.json: PASS (3.09s), 3159/3159 GPU frames (100.0%), 0 oracle mismatches, 0 unhandled ASMCs in run.log, with animations=true triggering Astra (skill 0x11) and passing reach-map, five-hits (HP 60->20), and animated-astra assertions.",
+                "passed": true
+              },
+              {
+                "criterion": "All 4 builds (build-cc-windows, build-cc-windows-harness, build-cc-vita, vanilla build-windows) compile cleanly, src/cc_skills.c has 0 clang -Wall -Wextra warnings, and all Ch1, L3, and L4 scenarios remain green.",
+                "evidence": "cmake --build succeeded with exit 0 for build-cc-windows, build-cc-windows-harness, build-cc-vita (producing fe8_vita.velf/self/vpk), and build-windows. clang -Wall -Wextra -fsyntax-only on src/cc_skills.c with CC build flags exited 0 with 0 warnings. Runtime verification: cc-ch1-smoke.json PASS (7105/7105 GPU frames, 100.0%), cc_scenario.py --run-all-l3 PASS (60/60 runs, exit 0), cc_scenario.py --run-all-l4 PASS (8/8 runs, exit 0).",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 1166.65
     },
     {
       "id": "CC9-03",

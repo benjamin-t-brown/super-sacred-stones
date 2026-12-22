@@ -853,6 +853,9 @@ void ClearBattleHits(void) {
     }
 
     gBattleHitIterator = gBattleHitArray;
+#ifdef FE8_GAME_CERULEAN
+    CcClearHitSkills();
+#endif
 }
 
 void BattleUnwind(void) {
@@ -972,7 +975,14 @@ s8 BattleGenerateRoundHits(struct BattleUnit* attacker, struct BattleUnit* defen
          * iterator has advanced past the strike just generated. */
         if (!((gBattleHitIterator - 1)->attributes & BATTLE_HIT_ATTR_MISS) &&
             CcSkillTester(&attacker->unit, CC_SKILL_ASTRA)) {
+            struct BattleHit *first = gBattleHitIterator - 1;
             int extra;
+
+            /* The first strike carries the popup, as in the ROM. */
+            if (!(first->attributes & BATTLE_HIT_ATTR_GREATSHLD)) {
+                first->attributes |= BATTLE_HIT_ATTR_SURESHOT;
+                CcSetHitSkill(first - gBattleHitArray, CC_SKILL_ASTRA);
+            }
 
             for (extra = 0; extra < 4; ++extra) {
                 gBattleHitIterator->attributes |= attrs;

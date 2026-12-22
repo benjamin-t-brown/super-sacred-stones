@@ -193,7 +193,11 @@ void BattleAIS_ExecCommands(void)
                             anim->state3 |= ANIM_BIT3_BLOCKING;
 
                             if (GetAISLayerId(anim) == 0)
+#ifdef FE8_GAME_CERULEAN
+                                CcNewEfxSkillAttack(anim);
+#else
                                 NewEfxSkillType01BG(anim);
+#endif
                         }
                     }
                     // Great shield
@@ -202,7 +206,11 @@ void BattleAIS_ExecCommands(void)
                             anim->state3 |= ANIM_BIT3_BLOCKING;
 
                             if (GetAISLayerId(anim) == 0)
+#ifdef FE8_GAME_CERULEAN
+                                CcNewEfxSkillDefend(anim);
+#else
                                 NewEfxSkillCommonBG(anim, 1);
+#endif
                         }
                     }
                     // Pierce
