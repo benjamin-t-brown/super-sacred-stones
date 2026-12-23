@@ -2294,11 +2294,12 @@ bool LoopStep()
 #endif
         const int batch = !sPaceScenario && !sGpuOracle && !PortMenu_IsOpen() ? Harness_FastForward() : 1;
         sHarnessBatch = batch > 1;
-        // All but the last step of a batch skip drawing. A capture request or
-        // a chapter boundary makes the next step the drawn, final one.
+        // All but the last step of a batch skip drawing. A capture request,
+        // the UI probe or a chapter boundary makes the next step the drawn, final one.
         bool draw = false;
         for (int i = 0;; ++i) {
-            const bool last = draw || i >= batch - 1 || Harness_CapturePending();
+            // The UI probe draws every frame.
+            const bool last = draw || i >= batch - 1 || Harness_CapturePending() || Harness_UiProbeActive();
             const unsigned boundaries = Harness_BoundaryCount();
             sSkipFrame = !last;
             stepped = Port_GameStep();

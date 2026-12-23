@@ -570,7 +570,7 @@ static void Sweep(Scenario *config, const Json *v)
 void Harness_Parse(Scenario *config, const Json *v, const char *path)
 {
     sPath = "$";
-    Object(v, "version mode save start display settings seed limits sweep steps assertions expect fast_forward");
+    Object(v, "version mode save start display settings seed limits sweep steps assertions expect fast_forward probe_ui");
     config->fast_forward = Int(v, "fast_forward", 1, 1000, 1);
     const char *override = getenv("FE8_SWEEP_FF");
     if (override && *override) {
@@ -580,6 +580,14 @@ void Harness_Parse(Scenario *config, const Json *v, const char *path)
             Harness_Fail(2, "FE8_SWEEP_FF must be an integer from 1 to 1000");
         else
             config->fast_forward = (int)value;
+    }
+    config->probe_ui = Flag(v, "probe_ui", 0);
+    const char *probe = getenv("FE8_SWEEP_PROBE_UI");
+    if (probe && *probe) {
+        if (strcmp(probe, "0") && strcmp(probe, "1"))
+            Harness_Fail(2, "FE8_SWEEP_PROBE_UI must be 0 or 1");
+        else
+            config->probe_ui = *probe == '1';
     }
     Int(v, "version", 1, 1, -2);
     const Json *expect = JsonGet(v, "expect");

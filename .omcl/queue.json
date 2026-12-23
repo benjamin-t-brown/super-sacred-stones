@@ -21693,10 +21693,131 @@
         "rationale": "Bounded UI state machine inside harness_game.c/harness.c requiring careful Stat Screen / HelpBox input timing and cross-game (SS + CC) compatibility."
       },
       "max_attempts": 2,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "blocked_reason": null,
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-23T21:05:10Z",
+          "finished_at": "2026-12-23T21:25:13Z",
+          "log_dir": "C:/progs/super-sacred-stones-cc/.omcl/runs/E2E-02/attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "claude-sonnet-5-6",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 912.12,
+            "status": "DONE",
+            "summary": "Added the optional `probe_ui` sweep probe. It is a top-level scenario key, overridable with `FE8_SWEEP_PROBE_UI=0|1`, and is off by default.\n\nAt each `map_ready` in a sweep, before the turn-1 win, it:\n- hovers the blue unit, then the first visible enemy, then returns;\n- opens the Stat Screen;\n- walks R-info on the item slots, the rank page and, on CC, the skill boxes, waiting for the text scroll to finish each time;\n- closes back to idle and restores the cursor and saved stat page;\n- writes a `ui_probe` record to `trace.jsonl`.\n\nEvery probe frame is drawn. `Harness_CcHover` is now `Harness_HoverUnit` and works on both games.\n\nResults: the CC campaign passed with 44 `ui_probe` records for 44 `map_ready` events and 100% GPU frames. On ch 57 it opened Ellerie's only weapon (item 160, Fengyan) and 3 skill boxes. The SS `prologue-to-ch3` sweep passed with 4 records. With the probe off it passed with none. All builds compiled with no warnings.\n\nWhere this differs from the spec:\n- **Which unit is probed:** it is the first visible blue unit that can still act, not strictly the first blue unit. On ch 57 the first unit is charId 2 and already greyed out, so Fengyan would never have been opened.\n- **Frame budget:** the 300-frame limit applies to each wait, not to the whole probe. A whole probe takes about 220–380 frames.\n- **Fog:** the hover helper now skips non-blue units hidden by fog, which also applies to the `cc_hover` step.\n\nNot done: the probe's failure diagnostics were never triggered by a test, the GPU oracle was not run, and nothing was synced to `main`. I added a short \"As implemented\" note to the design doc. A `gdb`/`fe8.exe` pair was still running from the `super-sacred-stones-tui` worktree; it isn't mine, so I left it alone.",
+            "files_changed": [
+              "port/src/harness_config.h",
+              "port/src/harness_config.c",
+              "port/include/port_harness.h",
+              "port/src/harness.c",
+              "port/game/harness_game.c",
+              "port/src/host_sdl2w.cpp",
+              "docs/DESIGN-E2E-CAMPAIGN.md"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-cc-windows-harness",
+                "passed": true,
+                "notes": "No warnings or errors."
+              },
+              {
+                "command": "cmake --build build-cc-vita",
+                "passed": true,
+                "notes": "No warnings or errors."
+              },
+              {
+                "command": "cmake --build build-cc-vita-test",
+                "passed": true,
+                "notes": "No warnings or errors."
+              },
+              {
+                "command": "cmake --build build-windows-harness",
+                "passed": true,
+                "notes": "SS (non-CC) harness build, no warnings or errors."
+              },
+              {
+                "command": "cmake --build build-headless-eu",
+                "passed": true,
+                "notes": "No warnings or errors."
+              },
+              {
+                "command": "FE8_SWEEP_PROBE_UI=1 python tools/port/test_harness.py --cerulean --target sdl --rom CeruleanCrescent.gba --out build-cc-windows-harness/verify-e2e02 --scenario tools/port/scenarios/cc-campaign.json",
+                "passed": true,
+                "notes": "PASS in 115 s, 59293/59293 GPU frames, 44 ui_probe records for 44 map_ready events. ch57: charId 1, items [160], 1 item and 3 skills checked."
+              },
+              {
+                "command": "FE8_SWEEP_PROBE_UI=1 python tools/port/test_harness.py --target sdl --exe build-windows-harness/fe8.exe --rom <EU ROM> --scenario tools/port/scenarios/prologue-to-ch3.json",
+                "passed": true,
+                "notes": "PASS, 4 ui_probe records, 3 items checked each."
+              },
+              {
+                "command": "prologue-to-ch3.json with the probe off (SS)",
+                "passed": true,
+                "notes": "PASS, no ui_probe records."
+              },
+              {
+                "command": "cc-l4-promotion.json and cc-l4-supply.json with the probe off",
+                "passed": true,
+                "notes": "Both PASS; these use the renamed hover helper."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 289.5,
+            "verdict": "APPROVE",
+            "summary": "Independent review of E2E-02 confirms all acceptance criteria are met. The optional `probe_ui` flag and `FE8_SWEEP_PROBE_UI=0|1` override are cleanly wired in `harness_config.h`/`.c`, `Harness_HoverUnit` works on both SS and CC builds with fog-of-war awareness, fast-forward frame skipping is paused during the probe in `host_sdl2w.cpp`, and the bounded per-chapter Stat Screen / HelpBox state machine cleanly probes items, ranks, and CC skill boxes before turn-1 `Win()`. All four build targets (`build-cc-windows-harness`, `build-cc-vita`, `build-cc-vita-test`, `build-windows-harness`) succeeded with zero warnings, and independent SDL harness runs verified `cc-campaign.json` (44/44 `ui_probe` records including Ellerie's Fengyan on ch 57), `prologue-to-ch3.json` with `probe_ui` on (4/4 `ui_probe` records), and `prologue-to-ch3.json` with `probe_ui` off (0 `ui_probe` records).",
+            "acceptance_checks": [
+              {
+                "criterion": "build-cc-windows-harness and build-cc-vita compile cleanly with zero new warnings.",
+                "evidence": "Ran cmake --build build-cc-windows-harness and cmake --build build-cc-vita; both exited with code 0 and produced zero warnings or errors.",
+                "passed": true
+              },
+              {
+                "criterion": "Running cc-campaign.json with FE8_SWEEP_PROBE_UI=1 passes end-to-end, emits ui_probe trace events on playable chapters, and checks equipped items/skills (including Ellerie's Fengyan on ch 57) with 0 crashes.",
+                "evidence": "Ran FE8_SWEEP_PROBE_UI=1 python tools/port/test_harness.py --cerulean --target sdl --rom CeruleanCrescent.gba --scenario tools/port/scenarios/cc-campaign.json. PASS in 116.36s, 59293/59293 GPU frames (100.0%), 0 crashes. trace.jsonl contained 44 ui_probe (version 1) records for 44 map_ready events, including ch 57 (unit_id=5, charId=1, items=[160] Fengyan, items_checked=1, skills_checked=3, frames=288) and 94 total skill boxes checked across the campaign.",
+                "passed": true
+              },
+              {
+                "criterion": "Running prologue-to-ch3.json with FE8_SWEEP_PROBE_UI=1 on the non-CC (windows-harness) build passes and emits ui_probe events cleanly.",
+                "evidence": "Built build-windows-harness (exit 0, 0 warnings) and ran FE8_SWEEP_PROBE_UI=1 python tools/port/test_harness.py --target sdl --exe build-windows-harness/fe8.exe --rom <EU ROM> --scenario tools/port/scenarios/prologue-to-ch3.json. PASS in 46.89s, 44948/44948 GPU frames (100.0%). trace.jsonl contained 4 ui_probe (version 1) records for 4 map_ready events (chapters 0-3, 3 items checked each).",
+                "passed": true
+              },
+              {
+                "criterion": "When probe_ui is off (default), existing scenarios behave identically.",
+                "evidence": "Ran prologue-to-ch3.json on build-windows-harness without FE8_SWEEP_PROBE_UI; PASS in 47.16s, 44020/44020 GPU frames (100.0%), 4 map_ready and 0 ui_probe records in trace.jsonl. Code review confirmed config->probe_ui defaults to false and probe hooks are gated on config->start.sweep && config->probe_ui.",
+                "passed": true
+              },
+              {
+                "criterion": "build-cc-vita-test compiles cleanly with zero new warnings.",
+                "evidence": "Ran cmake --build build-cc-vita-test; exited with code 0 and produced zero warnings or errors.",
+                "passed": true
+              }
+            ],
+            "issues": [
+              {
+                "description": "Unused struct member `u16 pendingKey;` in `sProbe`.",
+                "file": "port/game/harness_game.c",
+                "required_fix": "Remove the unused `pendingKey` field from `sProbe` in a follow-up cleanup.",
+                "severity": "minor"
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 1202.75
     },
     {
       "id": "E2E-03",

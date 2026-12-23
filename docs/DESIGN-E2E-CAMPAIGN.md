@@ -120,6 +120,13 @@ shared by both `main` and `cerulean-crescent`:
   unthrottled speed) with a timeout fallback error if Stat Screen or HelpBox fails to
   open/close cleanly.
 
+- **As implemented (`E2E-02`):** `probe_ui` is a top-level scenario key (or `FE8_SWEEP_PROBE_UI=1`),
+  used by sweeps only. The probed blue unit is the first visible one that can still act (on CC's
+  First Blood that is Ellerie, so *Fengyan* is opened). Pages are probed as items, ranks, then page
+  0 (CC skill boxes). Each wait is limited to 300 frames; a whole probe takes ~220-380 frames, all
+  drawn. The `ui_probe` record has `unit_id`, `charId`, `enemy_id`, `items`, `items_checked`,
+  `skills_checked` and `frames`.
+
 ### 4. Unified Fail-Fast E2E Runner — PC & PS Vita (`E2E-03`)
 
 Add `tools/port/e2e_campaign.py` (synced to both `main` and `cerulean-crescent`),
