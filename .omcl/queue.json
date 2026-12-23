@@ -21487,7 +21487,7 @@
       "id": "E2E-01",
       "phase": "Phase E2E: Full-Campaign Fast-Forward Crash Sweep (Sacred Stones & Cerulean Crescent)",
       "title": "Add fast-forward sweep batching and full Cerulean Crescent campaign sweep (cc-campaign.json)",
-      "description": "Follow docs/DESIGN-E2E-CAMPAIGN.md sections 1 and 2.\n\n1. Fast-forward frame batching (>= 5x real-time on --target sdl):\n   - In port/include/harness_config.h, port/src/harness_config.c, and port/src/harness.c: add an optional integer `fast_forward` field to sweep/scenario JSON (default 1; sweep scenarios like cc-campaign.json set `fast_forward: 8`, overrideable by env var `FE8_SWEEP_FF` >= 1) and expose `int Harness_FastForward(void)`.\n   - In port/src/host_sdl2w.cpp (`LoopStep()`, around line 2282): when `Harness_Active() && !sPaceScenario` and not in oracle mode (`!sGpuOracle`) and `Harness_FastForward() > 1`, batch up to `N` `Port_GameStep()` iterations per SDL present (`sSkipFrame = true` for the first `N - 1` steps, `sSkipFrame = false` on the final step), breaking out of the batch immediately on `Harness_CapturePending()`, `Harness_Status()`, `Port_QuitRequested()`, or a chapter/UI-probe boundary so map_ready / captures / errors always draw cleanly.\n2. Cerulean Crescent full campaign sweep support (all guarded under `#ifdef FE8_GAME_CERULEAN`):\n   - In src/cc_skills.c and include/cc_skills.h: expose `_Bool CcIsChoiceMenuDef(const struct MenuDef *def)` returning `def == &sCcChoiceMenuDef`.\n   - In port/game/harness_game.c:\n     * Guard vanilla SS `sInterlude` check in `Harness_GameEnter` (`CHAPTER_CASTLE_FRELIA` / `CHAPTER_L_5`) and vanilla Ch 10I Beran check in `Harness_GameConsumeVictory` with `#ifndef FE8_GAME_CERULEAN`.\n     * Make `AutoRecruit()` / `Harness_GameVerifyRecruits()` a clean no-op under `#ifdef FE8_GAME_CERULEAN`.\n     * In `Harness_MenuInput`: under `#ifdef FE8_GAME_CERULEAN`, auto-select option 0 (or optional per-chapter override) and press `A_BUTTON` when `CcIsChoiceMenuDef(route->def)` is active during a sweep.\n     * Handle CC's fresh-save opening redirect cleanly (`Sightseeing` ch 0 beginning event runs `MNC2 57` to `First Blood` ch 57 before returning to ch 0) in `Harness_ChapterStarted` without tripping 'sweep left chapter 0 before turn-one victory'.\n     * Wire CC campaign ending (`StartCharacterEndings` / `StartEndingTurnRecordScreen` / ch 62 `MNTS`) to `Harness_EndingStarted()` / `Harness_EndingFinished()` so the sweep completes cleanly at the end of the campaign.\n     * Verify every CC hub chapter (`3, 8, 12, 17, 21, 25, 26, 33`) advances cleanly on turn-1 victory; handle any hub-specific exit condition cleanly under `#ifdef FE8_GAME_CERULEAN`.\n3. Add `tools/port/scenarios/cc-campaign.json` covering the full main CC campaign spine from ch 57 (`First Blood`) through ch 62 (`Waterfall`) to the ending with `fast_forward: 8`, and run it end-to-end under gdb on `build-cc-windows-harness/fe8.exe` (fixing any real CC cutscene/event/transition bugs surfaced by the sweep, with zero `UNHANDLED ASMC` log lines and zero crashes).\n4. Keep vanilla FE8 builds (`build-windows-harness`, `build-headless-eu`) untouched/regression-free.",
+      "description": "Follow docs/DESIGN-E2E-CAMPAIGN.md sections 1 and 2.\n\n1. Fast-forward frame batching (>= 5x real-time on --target sdl):\n   - In port/include/harness_config.h, port/src/harness_config.c, and port/src/harness.c: add an optional integer `fast_forward` field to sweep/scenario JSON (default 1; sweep scenarios like cc-campaign.json set `fast_forward: 8`, overrideable by env var `FE8_SWEEP_FF` >= 1) and expose `int Harness_FastForward(void)`.\n   - In port/src/host_sdl2w.cpp (`LoopStep()`, around line 2282): when `Harness_Active() && !sPaceScenario` and not in oracle mode (`!sGpuOracle`) and `Harness_FastForward() > 1`, batch up to `N` `Port_GameStep()` iterations per SDL present (`sSkipFrame = true` for the first `N - 1` steps, `sSkipFrame = false` on the final step), breaking out of the batch immediately on `Harness_CapturePending()`, `Harness_Status()`, `Port_QuitRequested()`, or a chapter/UI-probe boundary so map_ready / captures / errors always draw cleanly.\n2. Cerulean Crescent full campaign sweep support (all guarded under `#ifdef FE8_GAME_CERULEAN`):\n   - In src/cc_skills.c and include/cc_skills.h: expose `_Bool CcIsChoiceMenuDef(const struct MenuDef *def)` returning `def == &sCcChoiceMenuDef`.\n   - In port/game/harness_game.c:\n     * Guard vanilla SS `sInterlude` check in `Harness_GameEnter` (`CHAPTER_CASTLE_FRELIA` / `CHAPTER_L_5`) and vanilla Ch 10I Beran check in `Harness_GameConsumeVictory` with `#ifndef FE8_GAME_CERULEAN`.\n     * Make `AutoRecruit()` / `Harness_GameVerifyRecruits()` a clean no-op under `#ifdef FE8_GAME_CERULEAN`.\n     * In `Harness_MenuInput`: under `#ifdef FE8_GAME_CERULEAN`, auto-select option 0 (or optional per-chapter override) and press `A_BUTTON` when `CcIsChoiceMenuDef(route->def)` is active during a sweep.\n     * Handle CC's fresh-save opening redirect cleanly (`Sightseeing` ch 0 beginning event runs `MNC2 57` to `First Blood` ch 57 before returning to ch 0) in `Harness_ChapterStarted` without tripping 'sweep left chapter 0 before turn-one victory'.\n     * Wire CC campaign ending (`StartCharacterEndings` / `StartEndingTurnRecordScreen` / ch 62 `MNTS`) to `Harness_EndingStarted()` / `Harness_EndingFinished()` so the sweep completes cleanly at the end of the campaign.\n     * Verify every CC hub chapter (`3, 8, 12, 17, 21, 25, 26, 33`) advances cleanly on turn-1 victory; handle any hub-specific exit condition cleanly under `#ifdef FE8_GAME_CERULEAN`.\n3. Add `tools/port/scenarios/cc-campaign.json` covering the full main CC campaign spine from ch 57 (`First Blood`) through ch 62 (`Waterfall`) to the ending with `fast_forward: 8`, and run it end-to-end under gdb on `build-cc-windows-harness/fe8.exe` (fixing any real CC cutscene/event/transition bugs surfaced by the sweep, with zero `UNHANDLED ASMC` log lines and zero crashes).\n4. Keep vanilla FE8 builds (`build-windows-harness`, `build-headless-eu`) untouched/regression-free.\n5. Ensure fast-forward batching in `port/src/host_sdl2w.cpp` compiles and works cleanly on BOTH desktop AND PS Vita (`FE8_VITA_TEST` builds: `build-cc-vita-test`), skipping redundant GXM draws/flips on batched frames when `!sPaceScenario`.",
       "depends_on": [],
       "target_files": [
         "docs/DESIGN-E2E-CAMPAIGN.md",
@@ -21505,11 +21505,13 @@
         "`build-cc-windows-harness`, `build-cc-vita`, `build-windows-harness`, and `build-headless-eu` compile cleanly with zero new warnings.",
         "`cc-campaign.json` runs under gdb via `tools/port/test_harness.py --cerulean --target sdl --rom C:/progs/msys2/tmp/opencode/rom/CeruleanCrescent.gba --scenario tools/port/scenarios/cc-campaign.json` from ch 57 through the campaign ending with PASS, 0 crashes, 0 `EVC_ERROR`, and 0 `UNHANDLED ASMC` warnings.",
         "Measured effective speed on `--target sdl` with `fast_forward: 8` is >= 5x real-time (>= 300 effective GBA fps).",
-        "`cc-ch1-smoke.json` continues to PASS at 100% GPU frames."
+        "`cc-ch1-smoke.json` continues to PASS at 100% GPU frames.",
+        "`build-cc-vita-test` compiles cleanly with zero new warnings."
       ],
       "verification_commands": [
         "cmake --build build-cc-windows-harness",
         "cmake --build build-cc-vita",
+        "cmake --preset cc-vita-test && cmake --build build-cc-vita-test",
         "python tools/port/test_harness.py --cerulean --target sdl --rom \"C:/progs/msys2/tmp/opencode/rom/CeruleanCrescent.gba\" --out build-cc-windows-harness/verify-e2e01 --scenario tools/port/scenarios/cc-campaign.json",
         "python tools/port/test_harness.py --cerulean --target sdl --rom \"C:/progs/msys2/tmp/opencode/rom/CeruleanCrescent.gba\" --out build-cc-windows-harness/verify-e2e01-smoke --scenario tools/port/scenarios/cc-ch1-smoke.json"
       ],
@@ -21544,11 +21546,13 @@
         "`build-cc-windows-harness` and `build-cc-vita` compile cleanly with zero new warnings.",
         "Running `cc-campaign.json` with `FE8_SWEEP_PROBE_UI=1` passes end-to-end, emits `ui_probe` trace events on playable chapters, and checks equipped items/skills (including Ellerie's Fengyan on ch 57) with 0 crashes.",
         "Running `prologue-to-ch3.json` with `FE8_SWEEP_PROBE_UI=1` on the non-CC (`windows-harness`) build passes and emits `ui_probe` events cleanly.",
-        "When `probe_ui` is off (default), existing scenarios behave identically."
+        "When `probe_ui` is off (default), existing scenarios behave identically.",
+        "`build-cc-vita-test` compiles cleanly with zero new warnings."
       ],
       "verification_commands": [
         "cmake --build build-cc-windows-harness",
         "cmake --build build-cc-vita",
+        "cmake --build build-cc-vita-test",
         "FE8_SWEEP_PROBE_UI=1 python tools/port/test_harness.py --cerulean --target sdl --rom \"C:/progs/msys2/tmp/opencode/rom/CeruleanCrescent.gba\" --out build-cc-windows-harness/verify-e2e02 --scenario tools/port/scenarios/cc-campaign.json"
       ],
       "model_recommendations": {
@@ -21565,19 +21569,20 @@
     {
       "id": "E2E-03",
       "phase": "Phase E2E: Full-Campaign Fast-Forward Crash Sweep (Sacred Stones & Cerulean Crescent)",
-      "title": "Add unified fail-fast E2E campaign runner (tools/port/e2e_campaign.py) and docs",
-      "description": "Follow docs/DESIGN-E2E-CAMPAIGN.md section 4.\n\n1. Create `tools/port/e2e_campaign.py` wrapping `tools/port/test_harness.py` for occasional full-campaign E2E crash sweeps across Sacred Stones (`main` worktree `C:/progs/super-sacred-stones` or `--ss-repo`) and Cerulean Crescent (`C:/progs/super-sacred-stones-cc` or `--cc-repo`):\n   - CLI: `--game {ss,cc,both}` (default `both`), `--target {sdl,headless}` (default `sdl`), `--fast-forward N` (default `8`, enforced >= 5 unless `--oracle` is passed), `--probe-ui / --no-probe-ui` (default `--probe-ui`), `--route {all,eirika,ephraim,main}`, `--stop-on-fail / --no-stop-on-fail` (default ON), `--oracle`, `--out DIR`, `--ss-repo`, `--cc-repo`, `--ss-rom`, `--cc-rom`.\n   - Always runs under `gdb` on the hidden Windows test desktop with `FE8_NO_AUDIO=1` and `SDL_AUDIO_DRIVER=dummy` (never touching `%APPDATA%` saves).\n   - Fails immediately on the first crash/signal, `EVC_ERROR`, unhandled CC ASMC (`UNHANDLED ASMC` in `run.log`), chapter deadline/hang, unexpected chapter sequence, or GPU fallback on `--target sdl`.\n   - Writes structured `e2e-report.md` and `e2e-report.json` under the output directory AND prints a crisp summary to stdout:\n     * On failure: game, route, chapter ID + human chapter name (from `docs/CC-CHAPTER-AUDIT.md` for CC and standard FE8 chapter names for SS), visit count, frame, turn, phase, failure category, `gdb` signal + top backtrace frames + registers, active `Proc` tree & `EventEngine` state, and last 10 `trace.jsonl` entries.\n     * On pass: per-chapter table (chapter ID, name, frames, UI probe items checked, GPU %, effective speed vs 60 Hz, total wall time).\n2. Document the occasional E2E sweep command and options in `docs/DESKTOP.md`.\n3. Verify `python tools/port/e2e_campaign.py --game cc --target sdl --fast-forward 8 --probe-ui` passes cleanly and verify fail-fast reporting (e.g. unit test or synthetic failure check verifying chapter name + backtrace extraction).",
+      "title": "Add unified fail-fast E2E campaign runner (PC + PS Vita) and docs",
+      "description": "Follow docs/DESIGN-E2E-CAMPAIGN.md section 4.\n\n1. Create `tools/port/e2e_campaign.py` wrapping `tools/port/test_harness.py` for occasional full-campaign E2E crash sweeps across Sacred Stones (`main` worktree `C:/progs/super-sacred-stones` or `--ss-repo`) and Cerulean Crescent (`C:/progs/super-sacred-stones-cc` or `--cc-repo`) on BOTH PC and physical PS Vita:\n   - CLI: `--game {ss,cc,both}` (default `both`), `--target {sdl,headless,vita-hw}` (default `sdl`), `--ip IP` (for `--target vita-hw`, default `192.168.0.148` / `FE8_VITA_IP`), `--fast-forward N` (default `8`, enforced >= 5 unless `--oracle` is passed), `--probe-ui / --no-probe-ui` (default `--probe-ui`), `--route {all,eirika,ephraim,main}`, `--stop-on-fail / --no-stop-on-fail` (default ON), `--oracle`, `--out DIR`, `--ss-repo`, `--cc-repo`, `--ss-rom`, `--cc-rom`.\n   - On PC (`sdl` / `headless`): always runs under `gdb` on the hidden Windows test desktop with `FE8_NO_AUDIO=1` and `SDL_AUDIO_DRIVER=dummy` (never touching `%APPDATA%` saves).\n   - On PS Vita (`vita-hw`): deploys `build-vita-test-eu/fe8.vpk` (SS) or `build-cc-vita-test/fe8.vpk` (CC) into isolated `ux0:data/*/test/run/` (never touching player saves), passes `fast_forward` and `probe_ui` in the staged scenario JSON (never enabling `--vita-realtime`), and on crash pulls `.psp2dmp`/`.psp2dmp.tmp` and symbolizes `PC`/`LR`/registers/`FAR` against the matching `fe8_vita` ELF with `arm-vita-eabi-addr2line` (flagging raw `0x08xxxxxx` registers as untranslated GBA ROM pointers).\n   - Fails immediately on the first crash/signal, `EVC_ERROR`, unhandled CC ASMC (`UNHANDLED ASMC` in `run.log`), chapter deadline/hang, unexpected chapter sequence, or GPU fallback.\n   - Writes structured `e2e-report.md` and `e2e-report.json` under the output directory AND prints a crisp summary:\n     * On failure: target, game, route, chapter ID + human chapter name (from `docs/CC-CHAPTER-AUDIT.md` for CC and standard FE8 chapter names for SS), visit count, frame, turn, phase, failure category, PC `gdb` backtrace/signal or Vita `psp2dmp` symbolized `PC`/`LR`/`FAR`/registers, active `Proc` tree & `EventEngine` state, and last 10 `trace.jsonl` entries.\n     * On pass: per-chapter table (chapter ID, name, frames, UI probe items checked, GPU %, effective speed vs 60 Hz, wall time).\n2. Document PC and PS Vita E2E sweep usage in `docs/DESKTOP.md` and `packaging/vita/README.md`.\n3. Verify on PC (`--game cc --target sdl --fast-forward 8 --probe-ui`) and `--self-test` covering both PC `gdb` and Vita `psp2dmp` crash report parsing.",
       "depends_on": [
         "E2E-02"
       ],
       "target_files": [
         "tools/port/e2e_campaign.py",
-        "docs/DESKTOP.md"
+        "docs/DESKTOP.md",
+        "packaging/vita/README.md"
       ],
       "acceptance_criteria": [
         "`python tools/port/e2e_campaign.py --game cc --target sdl --fast-forward 8 --probe-ui` exits 0, runs at >= 5x effective speed, and writes both `e2e-report.md` and `e2e-report.json` with a complete per-chapter table.",
-        "Fail-fast error parser correctly extracts chapter ID, human chapter name, failure category, gdb backtrace/signal, active proc/event diagnostics, and last 10 trace entries (verified by a `--self-test` or unit test).",
-        "`docs/DESKTOP.md` documents how to run the occasional E2E campaign sweep for SS, CC, or both."
+        "`python tools/port/e2e_campaign.py --self-test` verifies both PC `gdb` and PS Vita `psp2dmp` crash-report extraction (chapter ID/name, failure category, symbolized stack/PC/LR/FAR, raw 0x08xxxxxx flag, proc/event diagnostics, last 10 trace entries).",
+        "`docs/DESKTOP.md` and `packaging/vita/README.md` document how to run the occasional E2E sweep on PC and on physical PS Vita."
       ],
       "verification_commands": [
         "python tools/port/e2e_campaign.py --self-test",
@@ -21587,6 +21592,42 @@
         "implementor": "competent",
         "reviewer": "smart",
         "rationale": "Python runner, structured crash/report extraction, and end-to-end verification."
+      },
+      "max_attempts": 2,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "E2E-04",
+      "phase": "Phase E2E: Full-Campaign Fast-Forward Crash Sweep (Sacred Stones & Cerulean Crescent)",
+      "title": "Verify E2E fast-forward sweep and UI probe on physical PS Vita hardware (--target vita-hw)",
+      "description": "Follow docs/DESIGN-E2E-CAMPAIGN.md.\n\n1. Sync the shared E2E harness/runner changes (`E2E-01`..`E2E-03`) as needed and ensure both `build-cc-vita-test/fe8.vpk` (Cerulean Crescent) and `build-vita-test-eu/fe8.vpk` (Sacred Stones in `C:/progs/super-sacred-stones`) are built cleanly.\n2. Run `python tools/port/e2e_campaign.py --game cc --target vita-hw --ip 192.168.0.148 --fast-forward 8 --probe-ui` (and verify SS `--game ss --target vita-hw --ip 192.168.0.148 --fast-forward 8 --probe-ui` on the physical PS Vita), verifying that:\n   - Fast-forward batching works cleanly on Vita hardware (measurably faster than 1x, no GXM/OOM/save-writer issues).\n   - Per-chapter `probe_ui` (Stat Screen + R-info HelpBox) executes cleanly on hardware.\n   - Any Vita-only ARMv7 / `GBA_GET` / memory / GXM crash surfaced during the hardware sweep is diagnosed via the symbolized `psp2dmp` report and fixed.\n   - Player saves in `ux0:data/super-sacred-stones/fe8_eu.sav` and `ux0:data/cerulean-crescent/fe8_us.sav` remain untouched.\n3. Re-deploy the release VPKs (`build-cc-vita/fe8.vpk`, `build-vita-eu/fe8.vpk`) once hardware verification is green.\nNote: If the Vita at `192.168.0.148` is asleep/unreachable, return `BLOCKED` with the standard message so the owner can wake it.",
+      "depends_on": [
+        "E2E-03"
+      ],
+      "target_files": [
+        "port/src/host_sdl2w.cpp",
+        "port/src/harness.c",
+        "port/game/harness_game.c",
+        "tools/port/e2e_campaign.py",
+        "tools/port/test_harness.py",
+        "packaging/vita/README.md"
+      ],
+      "acceptance_criteria": [
+        "`python tools/port/e2e_campaign.py --game cc --target vita-hw --ip 192.168.0.148 --fast-forward 8 --probe-ui` passes on physical PS Vita with 0 crashes, 0 unhandled ASMCs, and writes `e2e-report.md` + `e2e-report.json` with measured Vita effective speed.",
+        "`python tools/port/e2e_campaign.py --game ss --target vita-hw --ip 192.168.0.148 --fast-forward 8 --probe-ui` passes on physical PS Vita (or a verified route/slice if split by route) with 0 crashes.",
+        "Release VPKs (`build-cc-vita/fe8.vpk` and `build-vita-eu/fe8.vpk`) build cleanly and player saves on the Vita are untouched."
+      ],
+      "verification_commands": [
+        "cmake --build build-cc-vita-test",
+        "python tools/port/e2e_campaign.py --game cc --target vita-hw --ip 192.168.0.148 --fast-forward 8 --probe-ui --out build-cc-vita-test/verify-e2e04-cc"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "smart",
+        "rationale": "Physical PS Vita hardware sweep verification and triage of any ARMv7/GXM-specific crashes."
       },
       "max_attempts": 2,
       "status": "pending",
