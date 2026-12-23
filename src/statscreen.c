@@ -2392,6 +2392,11 @@ void ApplyHelpBoxPosition(struct HelpBoxProc* proc, int x, int y)
 
     if (proc->yBoxFinal + ySpan > DISPLAY_HEIGHT)
         proc->yBoxFinal = y - ySpan;
+#ifdef FE8_GAME_CERULEAN
+    /* CC 5-line HelpBox patch (0x08088C88 -> 0x080FA7AD): keep tall 5-line boxes onscreen. */
+    if (proc->yBoxFinal < 0)
+        proc->yBoxFinal = 0;
+#endif
 
     proc->xBoxFinal += 8;
     proc->yBoxFinal += 8;

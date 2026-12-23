@@ -19,6 +19,15 @@
 #include "cgtext.h"
 #include "helpbox.h"
 #include "constants/songs.h"
+#ifdef FE8_GAME_CERULEAN
+#include "bmshop.h"
+#include "prepscreen.h"
+#include "uichapterstatus.h"
+extern struct ProcCmd CONST_DATA ProcScr_SaveMenu[];
+extern struct ProcCmd CONST_DATA gProcScr_SaveMenuPostChapter[];
+extern struct ProcCmd CONST_DATA ProcScr_bmview[];
+static struct Text sCcHelpBoxExtraText[2] = { 0 };
+#endif
 
 EWRAM_DATA u32 unuesed_0203E790 = 0;
 EWRAM_DATA struct HelpBoxSt gHelpBoxSt = { 0 };
@@ -30,7 +39,16 @@ EWRAM_DATA struct BoxDialogueConf gBoxDialogueConf = { 0 };
 void LoadHelpBoxGfx(void * vram, int palId)
 {
     if (vram == NULL) {
+#ifdef FE8_GAME_CERULEAN
+        /* CC 5-line HelpBox patch (0x0808980C -> 0x080FA7D1):
+         * on StatScreen / Shop, place HelpBox OBJ tiles at 0x06012000 so all 5 lines fit. */
+        if (Proc_Find(gProcScr_StatScreen) != NULL || Proc_Find(gProcScr_Shop) != NULL)
+            vram = (void *)PORT_VRAM_ADDR(0x06012000);
+        else
+            vram = (void *)PORT_VRAM_ADDR(0x06013000);
+#else
         vram = (void *)PORT_VRAM_ADDR(0x06013000);
+#endif
     }
 
     if (palId < 0) {
@@ -59,6 +77,11 @@ void LoadHelpBoxGfx(void * vram, int palId)
     InitSpriteText(&gHelpBoxSt.text[0]);
     InitSpriteText(&gHelpBoxSt.text[1]);
     InitSpriteText(&gHelpBoxSt.text[2]);
+#ifdef FE8_GAME_CERULEAN
+    /* CC 5-line HelpBox patch (0x08089874 -> 0x080FA779): allocate lines 3 and 4. */
+    InitSpriteText(&sCcHelpBoxExtraText[0]);
+    InitSpriteText(&sCcHelpBoxExtraText[1]);
+#endif
 
     SetTextFont(0);
 
@@ -101,6 +124,10 @@ void sub_80898C4(void* vram, int palId) {
     InitSpriteText(&gHelpBoxSt.text[1]);
 
     gHelpBoxSt.text[2].tile_width = 0;
+#ifdef FE8_GAME_CERULEAN
+    sCcHelpBoxExtraText[0].tile_width = 0;
+    sCcHelpBoxExtraText[1].tile_width = 0;
+#endif
 
     SetTextFont(0);
 
@@ -140,9 +167,16 @@ void DisplayHelpBoxObj(int x, int y, int w, int h, int noHelpSprite) {
         h = 0x10;
     }
 
+#ifdef FE8_GAME_CERULEAN
+    /* CC 5-line HelpBox patch (0x080899BC/C0): max height 0x50 (5 lines). */
+    if (h > 0x50) {
+        h = 0x50;
+    }
+#else
     if (h > 0x30) {
         h = 0x30;
     }
+#endif
 
     xCount = (w + 0x1f) / 0x20;
     yCount = (h + 0x0f) / 0x10;
@@ -341,6 +375,13 @@ void HelpBoxTextScroll_OnLoop(struct HelpBoxScrollProc * proc)
             continue;
 
         default:
+#ifdef PLATFORM_PC
+            if (proc->pretext_lines < 0 || proc->pretext_lines >= (int)ARRAY_COUNT(proc->texts) ||
+                proc->texts[proc->pretext_lines] == NULL) {
+                Proc_Break(proc);
+                goto _08089EE0;
+            }
+#endif
             proc->string = Text_DrawCharacter(proc->texts[proc->pretext_lines], proc->string);
             continue;
         }
@@ -482,9 +523,25 @@ void HelpBoxIntroDrawTexts(struct ProcHelpBoxIntro * proc)
     otherProc = Proc_Start(gProcScr_HelpBoxTextScroll, PROC_TREE_3);
     otherProc->font = &gHelpBoxSt.font;
 
+#ifdef PLATFORM_PC
+    {
+        int j;
+        for (j = 0; j < (int)ARRAY_COUNT(otherProc->texts); j++)
+            otherProc->texts[j] = NULL;
+    }
+#endif
     otherProc->texts[0] = &gHelpBoxSt.text[0];
     otherProc->texts[1] = &gHelpBoxSt.text[1];
     otherProc->texts[2] = &gHelpBoxSt.text[2];
+#ifdef FE8_GAME_CERULEAN
+    /* CC 5-line HelpBox patch (0x0808A064 -> 0x080FA735): wire lines 3 and 4. */
+    sCcHelpBoxExtraText[0].x = 0;
+    Text_SetColor(&sCcHelpBoxExtraText[0], 6);
+    otherProc->texts[3] = &sCcHelpBoxExtraText[0];
+    sCcHelpBoxExtraText[1].x = 0;
+    Text_SetColor(&sCcHelpBoxExtraText[1], 6);
+    otherProc->texts[4] = &sCcHelpBoxExtraText[1];
+#endif
 
     otherProc->pretext_lines = proc->pretext_lines;
 
@@ -545,6 +602,19 @@ void ClearHelpBoxText(void) {
     SpriteText_DrawBackground(&gHelpBoxSt.text[0]);
     SpriteText_DrawBackground(&gHelpBoxSt.text[1]);
     SpriteText_DrawBackground(&gHelpBoxSt.text[2]);
+#ifdef FE8_GAME_CERULEAN
+    /* CC 5-line HelpBox patch (0x0808A126 -> 0x080FA669): clear lines 3-4 unless
+     * one of the OBJ-VRAM-sharing screens (table 0x080FA64C) is active. */
+    if (!Proc_Find(ProcScr_SaveMenu) &&
+        !Proc_Find(gProcScr_SaveMenuPostChapter) &&
+        !Proc_Find(ProcScr_bmview) &&
+        !Proc_Find(gProcScr_ChapterStatusScreen) &&
+        !Proc_Find(gProcScr_DrawUnitInfoBgSprites) &&
+        !Proc_Find(gProcScr_DrawPrepFundsSprite)) {
+        SpriteText_DrawBackground(&sCcHelpBoxExtraText[0]);
+        SpriteText_DrawBackground(&sCcHelpBoxExtraText[1]);
+    }
+#endif
 
     Proc_EndEach(gProcScr_HelpBoxTextScroll);
     Proc_EndEach(ProcScr_HelpBoxIntro);
@@ -783,6 +853,11 @@ void sub_808A3C4(struct HelpBoxProc * proc, int x, int y) {
     if (proc->yBoxFinal + ySpan > 0xA0) {
         proc->yBoxFinal = y - ySpan;
     }
+#ifdef FE8_GAME_CERULEAN
+    if (proc->yBoxFinal < 0) {
+        proc->yBoxFinal = 0;
+    }
+#endif
 
     proc->xBoxFinal += 8;
     proc->yBoxFinal += 8;
