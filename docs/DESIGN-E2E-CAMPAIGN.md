@@ -143,9 +143,15 @@ python tools/port/e2e_campaign.py --game both --target vita-hw --vita-ip 192.168
     Windows test desktop (`FE8_NO_AUDIO=1`, `SDL_AUDIO_DRIVER=dummy`) with isolated output
     dirs (`build-*/e2e-campaign/`).
 - **PS Vita hardware mode (`--target vita-hw`):**
-  - Reuses the existing Vita test-harness pipeline (`tools/port/vita_test_hw.py` and
-    the `FE8TEST01` test VPK — never touching the user's release `FE8GMEU01` /
-    `FECCUS001` apps or `ux0:data/` saves).
+  - Reuses the existing Vita test-harness pipeline (`tools/port/test_harness.py`'s
+    `run_vita_hw` and `tools/vita/deploy.py` with the `FE8TEST01` test VPK — never
+    touching the user's release `FE8GMEU01` / `FECCUS001` apps or `ux0:data/` saves).
+  - **Vita nosleep (auto-suspend prevention):** In `port/src/host_sdl2w.cpp`, include
+    `<psp2/kernel/processmgr.h>` under `#ifdef __vita__` and call
+    `sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DEFAULT)` periodically (e.g. every ~60
+    `LoopStep()` ticks / ~1 s) whenever `Harness_Active()` is true in
+    `FE8_TEST_HARNESS` builds. This resets the Vita's auto-suspend, OLED-off, and
+    OLED-dimming timers so multi-minute unattended E2E sweeps never sleep mid-run.
   - Builds/selects the Vita test harness (`build-vita-test-eu` for SS,
     `build-cc-vita-test` for CC), uploads `eboot.bin` + `scenario.json` (with
     `"fast_forward"` and `"probe_ui"` baked in) to `ux0:data/fe8-test/`, launches
@@ -156,10 +162,10 @@ python tools/port/e2e_campaign.py --game both --target vita-hw --vita-ip 192.168
     extracts `PC` / `LR` / `SP` / `FAR` / faulting thread + registers, and symbolizes
     against `build-*-vita-test/fe8.elf` via `arm-vita-eabi-addr2line` directly into
     `e2e-report.md` and `e2e-report.json`.
-  - **Vita build target for CC:** Ensure `tools/port/vita_test_hw.py` and CMake support
-    a CC Vita test harness build (`build-cc-vita-test`, `-DFE8_GAME_CERULEAN=ON
-    -DFE8_TEST_HARNESS=ON`) alongside vanilla SS (`build-vita-test-eu`), using
-    `FE8TEST01` so player saves are completely isolated.
+  - **Vita build target for CC:** Uses the `cc-vita-test` preset (`build-cc-vita-test`,
+    `-DFE8_GAME_CERULEAN=ON -DFE8_TEST_HARNESS=ON`) alongside vanilla SS
+    (`build-vita-test-eu`), both targeting `FE8TEST01` so player saves are completely
+    isolated.
 - **Rich failure report (`e2e-report.md` + `e2e-report.json`):**
   - Target (`sdl`, `headless`, or `vita-hw`), game, route, **chapter ID + human chapter
     name**, visit count, frame, turn, phase.
