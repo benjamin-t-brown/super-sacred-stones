@@ -756,6 +756,16 @@ python tools/port/e2e_campaign.py --game both --target vita-hw --fast-forward 8 
 `fast_forward` / `probe_ui` sweep support; the runner reports `BLOCKED` otherwise.
 The test build keeps the screen awake during the run.
 
+Hardware verification (E2E-04, 2026-12-23; `--fast-forward 8 --probe-ui`), all
+passing with no crash dumps, no unhandled ASMCs, every drawn frame on the GPU and
+both player saves unchanged (SHA-1 compared before and after):
+
+| Game / route | Chapter entries | Frames | Wall s | Speed vs 59.73 Hz |
+| --- | ---: | ---: | ---: | ---: |
+| Cerulean Crescent / main | 44 | 369,999 | 704 | 8.8x |
+| Sacred Stones / Eirika | 24 | 300,364 | 506 | 9.9x |
+| Sacred Stones / Ephraim | 24 | 304,931 | 512 | 10.0x |
+
 The test VPK uses the game's normal title ID (`FE8GMEU01` / `FECCUS001`), so it
 **replaces the installed app's `eboot.bin`**. Player saves and settings in
 `ux0:data/` are not touched (the run uses `test/run/`), but redeploy the release

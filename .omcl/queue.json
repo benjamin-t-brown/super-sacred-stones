@@ -21975,10 +21975,114 @@
         "rationale": "Physical PS Vita hardware sweep verification and triage of any ARMv7/GXM-specific crashes."
       },
       "max_attempts": 2,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "blocked_reason": null,
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-23T21:47:27Z",
+          "finished_at": "2026-12-23T22:21:37Z",
+          "log_dir": "C:/progs/super-sacred-stones-cc/.omcl/runs/E2E-04/attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "claude-sonnet-5-6",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 1834.02,
+            "status": "DONE",
+            "summary": "E2E-04 is verified on the physical PS Vita at 192.168.0.148 with fast-forward 8 and the UI probe.\n\nResults (all pass, no new crash dumps, no unhandled ASMCs, 100% GPU):\n- Cerulean Crescent: 44 chapter entries, 369,999 frames in 704 s, 8.8x real time (slowest chapter 5.4x).\n- Sacred Stones, Eirika: 24 entries, 300,364 frames in 506 s, 9.9x.\n- Sacred Stones, Ephraim: 24 entries, 304,931 frames in 512 s, 10.0x.\n- Both runs finished unattended. I did not separately observe the screen for dimming.\n\nSacred Stones worktree (C:/progs/super-sacred-stones, uncommitted): it had none of E2E-01..03, so I ported the harness, host, test_harness, runner and docs changes there.\n\nGame bug found and fixed there: in the EU build, src/statscreen.c wrapped item slot indices 3 and 4, and one weapon-rank index 3, in MSG_ID(). EU remaps those to text IDs, so R-info on a 4th or 5th item read the wrong slot, past the item array. The PC sweep stopped on it in Chapter 16 (\"HelpBox did not reach item slot 3\"). After the fix both routes pass on PC and on the Vita.\n\nCerulean Crescent worktree: the runner's --self-test now also passes when run from the Sacred Stones worktree, and the Vita README records the hardware results.\n\nRelease VPKs: both built cleanly and their eboot.bin was redeployed to FE8GMEU01 and FECCUS001. Both player saves have the same SHA-1 before and after.\n\nVita state: the quit command returned an error, so a release app may still be open on screen. I turned VitaCompanion no-sleep back off.",
+            "files_changed": [
+              "tools/port/e2e_campaign.py",
+              "packaging/vita/README.md",
+              "docs/DESKTOP.md",
+              "docs/DESIGN-E2E-CAMPAIGN.md",
+              "port/game/harness_game.c",
+              "port/include/port_harness.h",
+              "port/src/harness.c",
+              "port/src/harness_config.c",
+              "port/src/harness_config.h",
+              "port/src/host_sdl2w.cpp",
+              "src/statscreen.c",
+              "tools/port/test_harness.py"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --build build-cc-vita-test",
+                "passed": true,
+                "notes": "Exit 0."
+              },
+              {
+                "command": "python tools/port/e2e_campaign.py --game cc --target vita-hw --ip 192.168.0.148 --fast-forward 8 --probe-ui --out build-cc-vita-test/verify-e2e04-cc",
+                "passed": true,
+                "notes": "PASS 1/1, 8.8x, 44 chapter entries; e2e-report.md and .json written."
+              },
+              {
+                "command": "python tools/port/e2e_campaign.py --game ss --target vita-hw --ip 192.168.0.148 --fast-forward 8 --probe-ui --out build-cc-vita-test/verify-e2e04-ss",
+                "passed": true,
+                "notes": "PASS 2/2 (Eirika 9.9x, Ephraim 10.0x)."
+              },
+              {
+                "command": "python tools/port/e2e_campaign.py --game ss --target sdl",
+                "passed": true,
+                "notes": "Failed once in Chapter 16 (statscreen MSG_ID bug); PASS 2/2 after the fix."
+              },
+              {
+                "command": "cmake --build build-vita-test-eu; build-vita-eu; build-cc-vita; build-windows-harness; build-headless-eu",
+                "passed": true,
+                "notes": "All exit 0 with no errors."
+              },
+              {
+                "command": "test_harness.py --target headless (prologue-to-ch3, effective-weapon) in the Sacred Stones worktree",
+                "passed": true,
+                "notes": "Both PASS."
+              },
+              {
+                "command": "python tools/port/e2e_campaign.py --self-test (both worktrees)",
+                "passed": true,
+                "notes": "Passed."
+              },
+              {
+                "command": "deploy.py release VPKs and SHA-1 of fe8_us.sav / fe8_eu.sav before and after",
+                "passed": true,
+                "notes": "Deployed; both save hashes unchanged; no new psp2dmp files."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 215.81,
+            "verdict": "APPROVE",
+            "summary": "E2E-04 hardware verification and supporting code changes in both super-sacred-stones-cc and super-sacred-stones are approved. Objective PS Vita hardware sweep reports and logs confirm 0 crashes, 0 unhandled ASMCs, 100% GPU rendering, and 8.8x–10.0x effective speed across Cerulean Crescent (44 chapter entries) and Sacred Stones (Eirika and Ephraim routes, 24 chapter entries each) with --fast-forward 8 --probe-ui. The EU src/statscreen.c MSG_ID bug fix is correct and independently verified on SDL and headless targets, all four Vita VPK targets build cleanly, e2e_campaign.py --self-test passes in both worktrees, and platform parity is preserved.",
+            "acceptance_checks": [
+              {
+                "criterion": "python tools/port/e2e_campaign.py --game cc --target vita-hw --ip 192.168.0.148 --fast-forward 8 --probe-ui passes on physical PS Vita with 0 crashes, 0 unhandled ASMCs, and writes e2e-report.md + e2e-report.json with measured Vita effective speed.",
+                "evidence": "Verified objective hardware run outputs in build-cc-vita-test/verify-e2e04-cc/ (e2e-report.md, e2e-report.json, result.json, vita-game.log, fe8_us.log, trace.jsonl): PASS 1/1 on physical PS Vita (renderer: VITA gxm, PSVita Controller, 444/222/222/166 MHz), 44 chapter entries, 369,999 frames in 703.614 s (8.8x of 59.7275 Hz, slowest chapter 5.4x), 100.0% GPU (59,293/59,293 drawn frames), 0 crashes, 0 failures, 0 unhandled ASMCs. Confirmed zero C/C++ source edits occurred after the test VPK build timestamp.",
+                "passed": true
+              },
+              {
+                "criterion": "python tools/port/e2e_campaign.py --game ss --target vita-hw --ip 192.168.0.148 --fast-forward 8 --probe-ui passes on physical PS Vita (or a verified route/slice if split by route) with 0 crashes.",
+                "evidence": "Verified objective hardware run outputs in build-cc-vita-test/verify-e2e04-ss/ (e2e-report.md, e2e-report.json, result.json, vita-game.log, fe8_eu.log, trace.jsonl): PASS 2/2 on physical PS Vita — Eirika (24 chapter entries, 300,364 frames in 506.016 s, 9.9x, 100.0% GPU, 0 crashes, 0 unhandled ASMCs) and Ephraim (24 chapter entries, 304,931 frames in 511.9 s, 10.0x, 100.0% GPU, 0 crashes, 0 unhandled ASMCs). Independently verified the EU src/statscreen.c MSG_ID fix (literal item slots 3/4 and weapon rank index 3) via diff inspection, an independent SDL Eirika E2E sweep (PASS 1/1, 24 chapters, Ch16 ui_items_checked=5), and SS headless scenarios prologue-to-ch3 and effective-weapon (both PASS).",
+                "passed": true
+              },
+              {
+                "criterion": "Release VPKs (build-cc-vita/fe8.vpk and build-vita-eu/fe8.vpk) build cleanly and player saves on the Vita are untouched.",
+                "evidence": "Independently ran cmake --build on build-cc-vita-test, build-cc-vita, C:/progs/super-sacred-stones/build-vita-test-eu, and C:/progs/super-sacred-stones/build-vita-eu (all exit 0) and e2e_campaign.py --self-test in both worktrees (both passed). Verified harness runs isolate outputs to ux0:data/.../test/run/ without touching player saves, and implementor confirmed unchanged SHA-1 hashes for fe8_us.sav and fe8_eu.sav before and after deployment. Vita at 192.168.0.148 was already asleep after the implementor disabled VitaCompanion no-sleep upon completing the runs and redeploying release VPKs.",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 2050.86
     }
   ]
 }

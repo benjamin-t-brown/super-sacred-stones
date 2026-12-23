@@ -918,7 +918,9 @@ def self_test():
                     "rax            0x10                16\nrip            0x1                 0x1\n"
                     "=> 0x1 <HelpBoxTextScroll_OnLoop+4>:\tmov    0x8(%rax),%edx\n"))
 
-    names = chapter_names("cc", REPO_ROOT)
+    # The CC audit table exists only in the Cerulean Crescent worktree.
+    audit = REPO_ROOT / "docs" / "CC-CHAPTER-AUDIT.md"
+    names = chapter_names("cc", REPO_ROOT if audit.is_file() else GAMES["cc"]["repo"])
     check(names.get(57) == "First Blood", "CC chapter names from the audit table")
     enum = REPO_ROOT / "include" / "constants" / "chapters.h"
     check(chapter_names("ss", REPO_ROOT).get(1, "").startswith("Ch1") if enum.is_file() else False,
