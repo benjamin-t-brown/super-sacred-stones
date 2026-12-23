@@ -44,8 +44,11 @@ engine/harness plumbing.
       check is active (`FE8_GPU_ORACLE=1` forces `N = 1`).
   - Result: `--target sdl` sweeps exercise the real `sdl2w` host and GPU renderer on
     every map/UI probe and every `N`th cutscene frame while running at **~20x–40x
-    real-time** (finishing a full ~300k–450k frame campaign in ~1–3 minutes instead of
-    10+ minutes). `--target headless` already has no SDL present and runs at ~25x–40x.
+    real-time** on PC (finishing a full ~300k–450k frame campaign in ~1–3 minutes instead
+    of 10+ minutes) and **≥ 5x real-time** on physical PS Vita (`--target vita-hw`,
+    where skipping `DrawScene()` + `SDL_RenderPresent()` on `N - 1` of every `N` frames
+    eliminates the 60 Hz display/GPU bottleneck). `--target headless` already has no SDL
+    present and runs at ~25x–40x on PC.
 
 ### 2. Cerulean Crescent Campaign Sweep (`E2E-01`)
 
@@ -112,41 +115,75 @@ shared by both `main` and `cerulean-crescent`:
   unthrottled speed) with a timeout fallback error if Stat Screen or HelpBox fails to
   open/close cleanly.
 
-### 4. Unified Fail-Fast E2E Runner (`E2E-03`)
+### 4. Unified Fail-Fast E2E Runner — PC & PS Vita (`E2E-03`)
 
-Add `tools/port/e2e_campaign.py` (synced to both `main` and `cerulean-crescent`):
+Add `tools/port/e2e_campaign.py` (synced to both `main` and `cerulean-crescent`),
+supporting `--target sdl` (PC GPU, default), `--target headless` (PC logic-only), and
+`--target vita-hw` (physical PS Vita over VitaCompanion FTP/CMD):
 
 ```powershell
-# Run both SS and CC full campaigns on SDL GPU build at >=8x fast-forward with UI probes
+# Run both SS and CC full campaigns on PC SDL GPU build at >=8x fast-forward with UI probes
 python tools/port/e2e_campaign.py --game both --target sdl --fast-forward 8 --probe-ui
 
-# Run only CC or only SS, or use headless for ultra-fast logic-only sweep
+# Run only CC or only SS on PC, or use headless for ultra-fast logic-only sweep
 python tools/port/e2e_campaign.py --game cc --target sdl --fast-forward 8 --probe-ui
 python tools/port/e2e_campaign.py --game ss --target headless
+
+# Run on physical PS Vita (192.168.0.148 by default or --vita-ip)
+python tools/port/e2e_campaign.py --game both --target vita-hw --vita-ip 192.168.0.148 --fast-forward 8 --probe-ui
 ```
 
 - **Fail-fast (`--stop-on-fail`, default ON):** Stops immediately on the first failing
   route/game (crash/signal, `EVC_ERROR`, unhandled CC ASMC, chapter deadline/hang,
-  unexpected chapter sequence, or GPU fallback on `--target sdl`).
-- **Auto-locates builds & ROMs** across sibling worktrees (`C:/progs/super-sacred-stones`
-  for SS, `C:/progs/super-sacred-stones-cc` for CC, overrideable via `--ss-repo` /
-  `--cc-repo` / `--ss-rom` / `--cc-rom`), always running under `gdb` on the hidden
-  Windows test desktop (`FE8_NO_AUDIO=1`, `SDL_AUDIO_DRIVER=dummy`) with isolated output
-  dirs (`build-*/e2e-campaign/`).
+  unexpected chapter sequence, or GPU fallback on `--target sdl` / `--target vita-hw`).
+- **PC mode (`--target sdl` / `--target headless`):**
+  - Auto-locates builds & ROMs across sibling worktrees (`C:/progs/super-sacred-stones`
+    for SS, `C:/progs/super-sacred-stones-cc` for CC, overrideable via `--ss-repo` /
+    `--cc-repo` / `--ss-rom` / `--cc-rom`), always running under `gdb` on the hidden
+    Windows test desktop (`FE8_NO_AUDIO=1`, `SDL_AUDIO_DRIVER=dummy`) with isolated output
+    dirs (`build-*/e2e-campaign/`).
+- **PS Vita hardware mode (`--target vita-hw`):**
+  - Reuses the existing Vita test-harness pipeline (`tools/port/vita_test_hw.py` and
+    the `FE8TEST01` test VPK — never touching the user's release `FE8GMEU01` /
+    `FECCUS001` apps or `ux0:data/` saves).
+  - Builds/selects the Vita test harness (`build-vita-test-eu` for SS,
+    `build-cc-vita-test` for CC), uploads `eboot.bin` + `scenario.json` (with
+    `"fast_forward"` and `"probe_ui"` baked in) to `ux0:data/fe8-test/`, launches
+    `FE8TEST01` via VitaCompanion, monitors completion/crash, and pulls `trace.jsonl`,
+    `status.json`, and `harness.log`.
+  - **Vita crash-dump symbolization:** On a Vita crash/reboot/unexpected exit, checks
+    `ux0:data/psp2core-*.psp2dmp` for new dumps created since launch, downloads the dump,
+    extracts `PC` / `LR` / `SP` / `FAR` / faulting thread + registers, and symbolizes
+    against `build-*-vita-test/fe8.elf` via `arm-vita-eabi-addr2line` directly into
+    `e2e-report.md` and `e2e-report.json`.
+  - **Vita build target for CC:** Ensure `tools/port/vita_test_hw.py` and CMake support
+    a CC Vita test harness build (`build-cc-vita-test`, `-DFE8_GAME_CERULEAN=ON
+    -DFE8_TEST_HARNESS=ON`) alongside vanilla SS (`build-vita-test-eu`), using
+    `FE8TEST01` so player saves are completely isolated.
 - **Rich failure report (`e2e-report.md` + `e2e-report.json`):**
-  - Game, route, **chapter ID + human chapter name**, visit count, frame, turn, phase.
+  - Target (`sdl`, `headless`, or `vita-hw`), game, route, **chapter ID + human chapter
+    name**, visit count, frame, turn, phase.
   - Failure category (`CRASH`, `EVENT_ERROR`, `UNHANDLED_ASMC`, `DEADLINE_HANG`, `GPU_FALLBACK`).
-  - `gdb` signal, top backtrace frames (`function @ file:line`), faulting address/registers.
+  - On PC: `gdb` signal, top backtrace frames (`function @ file:line`), faulting address/registers.
+  - On Vita: `psp2core-*.psp2dmp` path, `PC` / `LR` / `FAR`, symbolized `addr2line` frames.
   - Active `Proc` tree and `EventEngine` script/command from `Harness_GameDiagnostic`.
   - Last 10 `trace.jsonl` records.
 - **Pass summary:** Per-chapter table (chapter ID, name, frames, UI probe items checked,
   GPU %, effective speed multiplier vs 60 Hz, wall time).
-- Document usage in `docs/DESKTOP.md`.
+- Document PC and Vita usage in `docs/DESKTOP.md` and `docs/VITA.md`.
+
+### 5. Physical PS Vita Hardware Verification (`E2E-04`)
+
+- Build `build-vita-test-eu` (SS) and `build-cc-vita-test` (CC) with `arm-vita-eabi-gcc`.
+- Run `e2e_campaign.py --target vita-hw --vita-ip 192.168.0.148 --fast-forward 8 --probe-ui`
+  on physical PS Vita for both SS and CC, verifying ≥ 5x effective speed, zero crashes,
+  clean `trace.jsonl` + `e2e-report.md`, and intact player saves in `ux0:data/`.
 
 ## OMCL Task Breakdown
 
 | ID | Scope | Summary |
 | --- | --- | --- |
-| `E2E-01` | `cerulean-crescent` | Fast-forward sweep batching (`FE8_SWEEP_FF` / `fast_forward` ≥ 5x), CC sweep hooks (`CcIsChoiceMenuDef`, Ch 0→57 redirect, CC ending, skip vanilla SS assumptions), `cc-campaign.json`, full CC sweep green. |
+| `E2E-01` | `cerulean-crescent` | Fast-forward sweep batching (`FE8_SWEEP_FF` / `fast_forward` ≥ 5x, PC + Vita), CC sweep hooks (`CcIsChoiceMenuDef`, Ch 0→57 redirect, CC ending, skip vanilla SS assumptions), `cc-campaign.json`, full CC sweep green. |
 | `E2E-02` | `cerulean-crescent` (+ sync to `main`) | Optional per-chapter `probe_ui` (unit hover + Stat Screen + item/skill R-info HelpBox cycle) in `harness_config.c`, `harness.c`, `harness_game.c`; verify on SS and CC. |
-| `E2E-03` | `cerulean-crescent` (+ sync to `main`) | Unified fail-fast `tools/port/e2e_campaign.py` runner, structured crash/location reporting, `docs/DESKTOP.md` documentation, and full SS + CC E2E verification. |
+| `E2E-03` | `cerulean-crescent` (+ sync to `main`) | Unified fail-fast `tools/port/e2e_campaign.py` runner for PC (`sdl`/`headless`) **and** PS Vita (`--target vita-hw` via `FE8TEST01` + `psp2dmp` symbolization), CC Vita test build (`build-cc-vita-test`), structured crash/location reporting, docs, and PC verification. |
+| `E2E-04` | `cerulean-crescent` + `main` + Vita HW | Build & run `--target vita-hw` E2E campaign sweeps (SS + CC, `fast_forward >= 8`, `--probe-ui`) on the physical PS Vita (`192.168.0.148`), verify ≥ 5x speed, clean reports, and untouched player saves. |
