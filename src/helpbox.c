@@ -341,6 +341,13 @@ void HelpBoxTextScroll_OnLoop(struct HelpBoxScrollProc * proc)
             continue;
 
         default:
+#ifdef PLATFORM_PC
+            if (proc->pretext_lines < 0 || proc->pretext_lines >= (int)ARRAY_COUNT(proc->texts) ||
+                proc->texts[proc->pretext_lines] == NULL) {
+                Proc_Break(proc);
+                goto _08089EE0;
+            }
+#endif
             proc->string = Text_DrawCharacter(proc->texts[proc->pretext_lines], proc->string);
             continue;
         }
@@ -482,6 +489,13 @@ void HelpBoxIntroDrawTexts(struct ProcHelpBoxIntro * proc)
     otherProc = Proc_Start(gProcScr_HelpBoxTextScroll, PROC_TREE_3);
     otherProc->font = &gHelpBoxSt.font;
 
+#ifdef PLATFORM_PC
+    {
+        int j;
+        for (j = 0; j < (int)ARRAY_COUNT(otherProc->texts); j++)
+            otherProc->texts[j] = NULL;
+    }
+#endif
     otherProc->texts[0] = &gHelpBoxSt.text[0];
     otherProc->texts[1] = &gHelpBoxSt.text[1];
     otherProc->texts[2] = &gHelpBoxSt.text[2];

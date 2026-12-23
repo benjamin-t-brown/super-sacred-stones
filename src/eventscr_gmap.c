@@ -1,7 +1,4 @@
 #include "global.h"
-#ifdef FE8_TEST_HARNESS
-#include "port_harness.h"
-#endif
 
 #include "hardware.h"
 #include "bmunit.h"
@@ -598,6 +595,10 @@ u8 EventA3_WmShowUnitFaded(struct EventEngineProc * proc)
         ShowGmUnit(index);
         return EVC_ADVANCE_CONTINUE;
     }
+#ifdef PLATFORM_PC
+    if (!GM_MAIN)
+        return EVC_ADVANCE_CONTINUE;
+#endif
     GmMu_StartFadeIn(GM_MU, index, delay);
     return EVC_ADVANCE_CONTINUE;
 }
@@ -616,6 +617,10 @@ u8 EventA4_WmHideUnitFaded(struct EventEngineProc * proc)
         return EVC_ADVANCE_CONTINUE;
     }
 
+#ifdef PLATFORM_PC
+    if (!GM_MAIN)
+        return EVC_ADVANCE_CONTINUE;
+#endif
     GmMu_StartFadeOut(GM_MU, index, b);
 
     return EVC_ADVANCE_CONTINUE;
@@ -647,10 +652,10 @@ u8 EventA6_WmUnitSetOnNode(struct EventEngineProc * proc)
 
     gGMData.units[unitId].location = nodeId;
 
-#ifdef FE8_TEST_HARNESS
+#ifdef PLATFORM_PC
     // Chapter 5's ending sets the next node while still on the battle map.
     // The location field is authoritative until the world-map sprite exists.
-    if (Harness_Active() && !GM_MAIN)
+    if (!GM_MAIN)
         return EVC_ADVANCE_CONTINUE;
 #endif
     GmMu_SetNode(GM_MU, unitId, nodeId);
@@ -667,6 +672,10 @@ u8 EventA7_WmUnitSetPosition(struct EventEngineProc * proc)
     s16 x = EVT_CMD_ARGV(proc->pEventCurrent)[3];
     s16 y = EVT_CMD_ARGV(proc->pEventCurrent)[4];
 
+#ifdef PLATFORM_PC
+    if (!GM_MAIN)
+        return EVC_ADVANCE_CONTINUE;
+#endif
     GmMu_SetPosition(GM_MU, index, x, y);
 
     return EVC_ADVANCE_CONTINUE;
@@ -696,6 +705,9 @@ u8 EventA8_WmUnitMoveFree(struct EventEngineProc * proc)
 
     if (EVENT_IS_SKIPPING(proc))
     {
+#ifdef PLATFORM_PC
+        if (GM_MAIN)
+#endif
         GmMu_SetPosition(GM_MU, index, x2, y2);
 
         if ((flag & 2) != 0)
@@ -764,6 +776,10 @@ u8 EventAA_WmUnitPauseMove(struct EventEngineProc * proc)
 
     if (!EVENT_IS_SKIPPING(proc))
     {
+#ifdef PLATFORM_PC
+        if (!GM_MAIN)
+            return EVC_ADVANCE_CONTINUE;
+#endif
         GmMu_PauseMovement(GM_MU, index);
     }
 
@@ -779,6 +795,10 @@ u8 EventAB_WmUnitResumeMove(struct EventEngineProc * proc)
 
     if (!EVENT_IS_SKIPPING(proc))
     {
+#ifdef PLATFORM_PC
+        if (!GM_MAIN)
+            return EVC_ADVANCE_CONTINUE;
+#endif
         GmMu_ResumeMovement(GM_MU, index);
     }
 
