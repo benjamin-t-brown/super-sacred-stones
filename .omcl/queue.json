@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "super-sacred-stones",
-  "facilitator_notes": "Phase 5: Native PlayStation Vita port. Prove VitaSDK section-relative address aliases and VPK packaging first, then integrate the native engine and verify on target.",
+  "facilitator_notes": "Phase E2E: Full-campaign fast-forward (>=5x) crash sweep for Sacred Stones & Cerulean Crescent with optional per-chapter UI/HelpBox probe (docs/DESIGN-E2E-CAMPAIGN.md). Implementor: claude (claude-sonnet-5-6, medium); Reviewer: agy (gemini-4-neon-medium).",
   "context": {
     "memory_model": "GBA regions must stay mapped at exact fixed hardware addresses (EWRAM 0x02000000, IWRAM 0x03000000, IO 0x04000000, palette 0x05000000, VRAM 0x06000000, OAM 0x07000000, ROM 0x08000000, SRAM 0x0E000000) and the x86_64 executable image base must stay below 4 GiB at FE8_IMAGE_BASE=0x10000000 with ASLR/dynamicbase/high-entropy-va disabled, because game code truncates/stores pointers in 32-bit fields.",
     "toolchain": "Windows 11 AMD64 with MSYS2 ucrt64 toolchain (C:\\progs\\msys2\\ucrt64\\bin): clang, clang++, lld, cmake, ninja, python3.",
@@ -21482,6 +21482,117 @@
       ],
       "total_duration_sec": 3097.96,
       "summary": "Facilitator-verified after Sonnet 5.6 attempt 2 passed all physical PS Vita (FECCUS001) scenarios at 100% GPU frames (16.74 ms avg, 0 frames >20 ms, 0 audio underruns) and deployed release build-cc-vita/fe8.vpk (headless agy reviewer hit Bash permission auto-deny; facilitator independently verified diff, all 5 builds, FECCUS001 VPKs, desktop --oracle 7105/7105 0 mismatches, and Vita reachability)."
+    },
+    {
+      "id": "E2E-01",
+      "phase": "Phase E2E: Full-Campaign Fast-Forward Crash Sweep (Sacred Stones & Cerulean Crescent)",
+      "title": "Add fast-forward sweep batching and full Cerulean Crescent campaign sweep (cc-campaign.json)",
+      "description": "Follow docs/DESIGN-E2E-CAMPAIGN.md sections 1 and 2.\n\n1. Fast-forward frame batching (>= 5x real-time on --target sdl):\n   - In port/include/harness_config.h, port/src/harness_config.c, and port/src/harness.c: add an optional integer `fast_forward` field to sweep/scenario JSON (default 1; sweep scenarios like cc-campaign.json set `fast_forward: 8`, overrideable by env var `FE8_SWEEP_FF` >= 1) and expose `int Harness_FastForward(void)`.\n   - In port/src/host_sdl2w.cpp (`LoopStep()`, around line 2282): when `Harness_Active() && !sPaceScenario` and not in oracle mode (`!sGpuOracle`) and `Harness_FastForward() > 1`, batch up to `N` `Port_GameStep()` iterations per SDL present (`sSkipFrame = true` for the first `N - 1` steps, `sSkipFrame = false` on the final step), breaking out of the batch immediately on `Harness_CapturePending()`, `Harness_Status()`, `Port_QuitRequested()`, or a chapter/UI-probe boundary so map_ready / captures / errors always draw cleanly.\n2. Cerulean Crescent full campaign sweep support (all guarded under `#ifdef FE8_GAME_CERULEAN`):\n   - In src/cc_skills.c and include/cc_skills.h: expose `_Bool CcIsChoiceMenuDef(const struct MenuDef *def)` returning `def == &sCcChoiceMenuDef`.\n   - In port/game/harness_game.c:\n     * Guard vanilla SS `sInterlude` check in `Harness_GameEnter` (`CHAPTER_CASTLE_FRELIA` / `CHAPTER_L_5`) and vanilla Ch 10I Beran check in `Harness_GameConsumeVictory` with `#ifndef FE8_GAME_CERULEAN`.\n     * Make `AutoRecruit()` / `Harness_GameVerifyRecruits()` a clean no-op under `#ifdef FE8_GAME_CERULEAN`.\n     * In `Harness_MenuInput`: under `#ifdef FE8_GAME_CERULEAN`, auto-select option 0 (or optional per-chapter override) and press `A_BUTTON` when `CcIsChoiceMenuDef(route->def)` is active during a sweep.\n     * Handle CC's fresh-save opening redirect cleanly (`Sightseeing` ch 0 beginning event runs `MNC2 57` to `First Blood` ch 57 before returning to ch 0) in `Harness_ChapterStarted` without tripping 'sweep left chapter 0 before turn-one victory'.\n     * Wire CC campaign ending (`StartCharacterEndings` / `StartEndingTurnRecordScreen` / ch 62 `MNTS`) to `Harness_EndingStarted()` / `Harness_EndingFinished()` so the sweep completes cleanly at the end of the campaign.\n     * Verify every CC hub chapter (`3, 8, 12, 17, 21, 25, 26, 33`) advances cleanly on turn-1 victory; handle any hub-specific exit condition cleanly under `#ifdef FE8_GAME_CERULEAN`.\n3. Add `tools/port/scenarios/cc-campaign.json` covering the full main CC campaign spine from ch 57 (`First Blood`) through ch 62 (`Waterfall`) to the ending with `fast_forward: 8`, and run it end-to-end under gdb on `build-cc-windows-harness/fe8.exe` (fixing any real CC cutscene/event/transition bugs surfaced by the sweep, with zero `UNHANDLED ASMC` log lines and zero crashes).\n4. Keep vanilla FE8 builds (`build-windows-harness`, `build-headless-eu`) untouched/regression-free.",
+      "depends_on": [],
+      "target_files": [
+        "docs/DESIGN-E2E-CAMPAIGN.md",
+        "include/cc_skills.h",
+        "src/cc_skills.c",
+        "port/include/harness_config.h",
+        "port/include/port_harness.h",
+        "port/src/harness_config.c",
+        "port/src/harness.c",
+        "port/game/harness_game.c",
+        "port/src/host_sdl2w.cpp",
+        "tools/port/scenarios/cc-campaign.json"
+      ],
+      "acceptance_criteria": [
+        "`build-cc-windows-harness`, `build-cc-vita`, `build-windows-harness`, and `build-headless-eu` compile cleanly with zero new warnings.",
+        "`cc-campaign.json` runs under gdb via `tools/port/test_harness.py --cerulean --target sdl --rom C:/progs/msys2/tmp/opencode/rom/CeruleanCrescent.gba --scenario tools/port/scenarios/cc-campaign.json` from ch 57 through the campaign ending with PASS, 0 crashes, 0 `EVC_ERROR`, and 0 `UNHANDLED ASMC` warnings.",
+        "Measured effective speed on `--target sdl` with `fast_forward: 8` is >= 5x real-time (>= 300 effective GBA fps).",
+        "`cc-ch1-smoke.json` continues to PASS at 100% GPU frames."
+      ],
+      "verification_commands": [
+        "cmake --build build-cc-windows-harness",
+        "cmake --build build-cc-vita",
+        "python tools/port/test_harness.py --cerulean --target sdl --rom \"C:/progs/msys2/tmp/opencode/rom/CeruleanCrescent.gba\" --out build-cc-windows-harness/verify-e2e01 --scenario tools/port/scenarios/cc-campaign.json",
+        "python tools/port/test_harness.py --cerulean --target sdl --rom \"C:/progs/msys2/tmp/opencode/rom/CeruleanCrescent.gba\" --out build-cc-windows-harness/verify-e2e01-smoke --scenario tools/port/scenarios/cc-ch1-smoke.json"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "smart",
+        "rationale": "Implementing CC sweep hooks, fast-forward batching, and walking the full CC campaign may uncover chapter-specific event/hub edge cases requiring careful review (~20-35 min cohesive task)."
+      },
+      "max_attempts": 2,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "E2E-02",
+      "phase": "Phase E2E: Full-Campaign Fast-Forward Crash Sweep (Sacred Stones & Cerulean Crescent)",
+      "title": "Add optional per-chapter map-ready UI, Stat Screen, and R-info HelpBox probe (probe_ui)",
+      "description": "Follow docs/DESIGN-E2E-CAMPAIGN.md section 3.\n\n1. Parse optional boolean `probe_ui` (default `false`, overrideable via `FE8_SWEEP_PROBE_UI=1`) in `port/include/harness_config.h` and `port/src/harness_config.c`.\n2. In `port/src/harness.c` and `port/game/harness_game.c`: when `config->start.sweep && config->probe_ui` is enabled, run a bounded per-chapter UI probe state machine on `map_ready` BEFORE queuing turn-1 `Win()`:\n   - Hover the first live visible blue unit (`Harness_HoverUnit(FACTION_BLUE)` \u2014 generalize `Harness_CcHover` so it works on both SS and CC builds), hold a few frames so the widescreen unit panel renders, hover the first live visible enemy unit (if any) for a few frames, then return to the blue unit.\n   - Press `R_BUTTON` to open the Stat Screen (`gProcScr_StatScreen`), flip to Page 1 (Items, `DPAD_RIGHT`), press `R_BUTTON` to open the R-info HelpBox on item slot 0, step `DPAD_DOWN` across equipped item slots (up to 5) waiting enough frames for `HelpBoxTextScroll_OnLoop` to render all lines (including 4-5 line CC item descriptions like Fengyan), then flip to Page 2 / skills (if applicable) and open R-info, then press `B_BUTTON` to close HelpBox and `B_BUTTON` to close the Stat Screen cleanly back to `PlayerPhase_MainIdle`.\n   - Pause fast-forward batching (`sSkipFrame = false`) during the UI probe so every UI/StatScreen/HelpBox frame is rendered through the GPU renderer.\n   - Emit `{\"type\":\"ui_probe\",\"version\":1,...,\"items_checked\":N}` in `trace.jsonl`, and fail cleanly with a diagnostic if the probe cannot open or exit Stat Screen / HelpBox within its bounded frame budget (~300 frames).\n3. Verify `probe_ui` passes across `cc-campaign.json` (CC) AND `prologue-to-ch3.json` / `campaign.json` (SS, using `build-windows-harness` if configured or building `windows-harness` on this branch for verification).",
+      "depends_on": [
+        "E2E-01"
+      ],
+      "target_files": [
+        "port/include/harness_config.h",
+        "port/include/port_harness.h",
+        "port/src/harness_config.c",
+        "port/src/harness.c",
+        "port/game/harness_game.c",
+        "port/src/host_sdl2w.cpp"
+      ],
+      "acceptance_criteria": [
+        "`build-cc-windows-harness` and `build-cc-vita` compile cleanly with zero new warnings.",
+        "Running `cc-campaign.json` with `FE8_SWEEP_PROBE_UI=1` passes end-to-end, emits `ui_probe` trace events on playable chapters, and checks equipped items/skills (including Ellerie's Fengyan on ch 57) with 0 crashes.",
+        "Running `prologue-to-ch3.json` with `FE8_SWEEP_PROBE_UI=1` on the non-CC (`windows-harness`) build passes and emits `ui_probe` events cleanly.",
+        "When `probe_ui` is off (default), existing scenarios behave identically."
+      ],
+      "verification_commands": [
+        "cmake --build build-cc-windows-harness",
+        "cmake --build build-cc-vita",
+        "FE8_SWEEP_PROBE_UI=1 python tools/port/test_harness.py --cerulean --target sdl --rom \"C:/progs/msys2/tmp/opencode/rom/CeruleanCrescent.gba\" --out build-cc-windows-harness/verify-e2e02 --scenario tools/port/scenarios/cc-campaign.json"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "smart",
+        "rationale": "Bounded UI state machine inside harness_game.c/harness.c requiring careful Stat Screen / HelpBox input timing and cross-game (SS + CC) compatibility."
+      },
+      "max_attempts": 2,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "E2E-03",
+      "phase": "Phase E2E: Full-Campaign Fast-Forward Crash Sweep (Sacred Stones & Cerulean Crescent)",
+      "title": "Add unified fail-fast E2E campaign runner (tools/port/e2e_campaign.py) and docs",
+      "description": "Follow docs/DESIGN-E2E-CAMPAIGN.md section 4.\n\n1. Create `tools/port/e2e_campaign.py` wrapping `tools/port/test_harness.py` for occasional full-campaign E2E crash sweeps across Sacred Stones (`main` worktree `C:/progs/super-sacred-stones` or `--ss-repo`) and Cerulean Crescent (`C:/progs/super-sacred-stones-cc` or `--cc-repo`):\n   - CLI: `--game {ss,cc,both}` (default `both`), `--target {sdl,headless}` (default `sdl`), `--fast-forward N` (default `8`, enforced >= 5 unless `--oracle` is passed), `--probe-ui / --no-probe-ui` (default `--probe-ui`), `--route {all,eirika,ephraim,main}`, `--stop-on-fail / --no-stop-on-fail` (default ON), `--oracle`, `--out DIR`, `--ss-repo`, `--cc-repo`, `--ss-rom`, `--cc-rom`.\n   - Always runs under `gdb` on the hidden Windows test desktop with `FE8_NO_AUDIO=1` and `SDL_AUDIO_DRIVER=dummy` (never touching `%APPDATA%` saves).\n   - Fails immediately on the first crash/signal, `EVC_ERROR`, unhandled CC ASMC (`UNHANDLED ASMC` in `run.log`), chapter deadline/hang, unexpected chapter sequence, or GPU fallback on `--target sdl`.\n   - Writes structured `e2e-report.md` and `e2e-report.json` under the output directory AND prints a crisp summary to stdout:\n     * On failure: game, route, chapter ID + human chapter name (from `docs/CC-CHAPTER-AUDIT.md` for CC and standard FE8 chapter names for SS), visit count, frame, turn, phase, failure category, `gdb` signal + top backtrace frames + registers, active `Proc` tree & `EventEngine` state, and last 10 `trace.jsonl` entries.\n     * On pass: per-chapter table (chapter ID, name, frames, UI probe items checked, GPU %, effective speed vs 60 Hz, total wall time).\n2. Document the occasional E2E sweep command and options in `docs/DESKTOP.md`.\n3. Verify `python tools/port/e2e_campaign.py --game cc --target sdl --fast-forward 8 --probe-ui` passes cleanly and verify fail-fast reporting (e.g. unit test or synthetic failure check verifying chapter name + backtrace extraction).",
+      "depends_on": [
+        "E2E-02"
+      ],
+      "target_files": [
+        "tools/port/e2e_campaign.py",
+        "docs/DESKTOP.md"
+      ],
+      "acceptance_criteria": [
+        "`python tools/port/e2e_campaign.py --game cc --target sdl --fast-forward 8 --probe-ui` exits 0, runs at >= 5x effective speed, and writes both `e2e-report.md` and `e2e-report.json` with a complete per-chapter table.",
+        "Fail-fast error parser correctly extracts chapter ID, human chapter name, failure category, gdb backtrace/signal, active proc/event diagnostics, and last 10 trace entries (verified by a `--self-test` or unit test).",
+        "`docs/DESKTOP.md` documents how to run the occasional E2E campaign sweep for SS, CC, or both."
+      ],
+      "verification_commands": [
+        "python tools/port/e2e_campaign.py --self-test",
+        "python tools/port/e2e_campaign.py --game cc --target sdl --fast-forward 8 --probe-ui --out build-cc-windows-harness/verify-e2e03"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "smart",
+        "rationale": "Python runner, structured crash/report extraction, and end-to-end verification."
+      },
+      "max_attempts": 2,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
     }
   ]
 }
