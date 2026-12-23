@@ -7,7 +7,7 @@
       "id": "R6-01",
       "phase": "Phase 6: FE8 Romhack Support (Sacred Trilogy & Vision Quest)",
       "title": "Design romhack compatibility architecture for Sacred Trilogy and Vision Quest",
-      "description": "Research and write docs/DESIGN-ROMHACK-SUPPORT.md detailing how to run major FE8U romhacks (specifically Sacred Trilogy and Vision Quest) natively in super-sacred-stones.\n\nTechnical areas to cover:\n1. Base region & ROM loading (port/src/assets.c): both Sacred Trilogy and Vision Quest are built on FE8U (`FE8_REGION=us`) and expand ROMs up to 32 MiB. Design a clean romhack mode (and optional UPS/BPS/IPS patch loading) that validates the FE8 header without rejecting modified SHA-1s.\n2. Repointed ROM tables: vanilla builds bind symbols in port/data/rom_symbols_us.txt to fixed ROM addresses, but FEBuilderGBA / Event Assembler hacks repoint core tables (characters, classes, items, chapters, text, portraits, animations, songs, chapter events) into free space (`0x08E00000`–`0x09FFFFFF`). Design how the native build resolves repointed tables dynamically by reading the ROM's own pointer tables/literal pools at load time.\n3. Custom ARM/Thumb ASM hooks & ASMCs: hacks like Vision Quest and Sacred Trilogy install SkillSystem, Str/Mag split, custom UI/battle hooks, and event ASMCs (`0x08xxxxxx`/`0x09xxxxxx`) that are not in `Port_GbaFunc()` (tools/port/gen_gba_funcs.py) and also patch vanilla function prologues with `ldr rN, =target; bx rN` trampolines. Design a hybrid execution strategy (e.g., an embedded ARM7TDMI/Thumb CPU fallback sharing the live `0x02000000..0x0E000000` GBA memory map, invoked for unknown `Port_GbaFunc` targets and ROM-hooked vanilla functions, with native-to-Thumb and Thumb-to-native call trampolines).\n4. Save/state isolation: per-ROM save file names (keyed by ROM filename or SHA-1 prefix) so romhack saves never collide with vanilla `fe8_us.sav`/`fe8_eu.sav`.",
+      "description": "Research and write docs/DESIGN-ROMHACK-SUPPORT.md detailing how to run major FE8U romhacks (specifically Sacred Trilogy and Vision Quest) natively in super-sacred-stones.\n\nTechnical areas to cover:\n1. Base region & ROM loading (port/src/assets.c): both Sacred Trilogy and Vision Quest are built on FE8U (`FE8_REGION=us`) and expand ROMs up to 32 MiB. Design a clean romhack mode (and optional UPS/BPS/IPS patch loading) that validates the FE8 header without rejecting modified SHA-1s.\n2. Repointed ROM tables: vanilla builds bind symbols in port/data/rom_symbols_us.txt to fixed ROM addresses, but FEBuilderGBA / Event Assembler hacks repoint core tables (characters, classes, items, chapters, text, portraits, animations, songs, chapter events) into free space (`0x08E00000`\u2013`0x09FFFFFF`). Design how the native build resolves repointed tables dynamically by reading the ROM's own pointer tables/literal pools at load time.\n3. Custom ARM/Thumb ASM hooks & ASMCs: hacks like Vision Quest and Sacred Trilogy install SkillSystem, Str/Mag split, custom UI/battle hooks, and event ASMCs (`0x08xxxxxx`/`0x09xxxxxx`) that are not in `Port_GbaFunc()` (tools/port/gen_gba_funcs.py) and also patch vanilla function prologues with `ldr rN, =target; bx rN` trampolines. Design a hybrid execution strategy (e.g., an embedded ARM7TDMI/Thumb CPU fallback sharing the live `0x02000000..0x0E000000` GBA memory map, invoked for unknown `Port_GbaFunc` targets and ROM-hooked vanilla functions, with native-to-Thumb and Thumb-to-native call trampolines).\n4. Save/state isolation: per-ROM save file names (keyed by ROM filename or SHA-1 prefix) so romhack saves never collide with vanilla `fe8_us.sav`/`fe8_eu.sav`.",
       "depends_on": [],
       "target_files": [
         "docs/DESIGN-ROMHACK-SUPPORT.md"
@@ -123,6 +123,72 @@
         "rationale": "Vision Quest exercises heavy SkillSystem and custom ASM hooks requiring careful interop verification."
       },
       "max_attempts": 3,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "TUI-01",
+      "phase": "Phase TUI: Touch & Mouse Direct R-Info HelpBox Inspection (Windows & PS Vita)",
+      "title": "Design & implement touch/mouse-to-GBA pointer mapping and Stat Screen HelpBox tap-to-inspect",
+      "description": "Allow players using Windows mouse clicks or the PS Vita front touchscreen to tap/click directly on any R-info-able element on the Stat Screen (stats like Str/Mag/Skl/Spd/Lck/Def/Res/HP/Con/Aid/Mov, equipped items/weapons, weapon ranks, supports, affinity, portrait/class/level, and Cerulean Crescent skill icons) to immediately open or move the R-info HelpBox to that item from wherever the UI currently is.\n\nTechnical approach:\n1. Host pointer-to-GBA coordinate bridge (`port/src/host_sdl2w.cpp`, `port/include/port.h`):\n   - On desktop `SDL_MOUSEBUTTONDOWN` (left button) and PS Vita front touchscreen `SDL_FINGERDOWN` (only when the ImGui options menu is closed and the tap did not hit an active on-screen virtual touch-pad control), map window/touch coordinates through the active game viewport rect `dst` into GBA coordinates `(gx, gy)` in `[0..240) x [0..160)` and queue a one-shot tap event for the game loop.\n2. Stat Screen `HelpBoxInfo` graph hit-testing & fast macro/jump (`src/statscreen.c`, `port/game/`):\n   - Every Stat Screen R-info entry (`gHelpInfo_Ss0Pow`, `sHelpInfo_Ss0*`, `gHelpInfo_Ss1Item0`, `gHelpInfo_Ss2Rank0`, plus CC's custom Str/Mag Page 0 and Skill icon nodes) is already a `struct HelpBoxInfo` node with exact `(xDisplay, yDisplay)` GBA pixel coordinates, directional links (`up/down/left/right`), `redirect`, and `populate` callbacks.\n   - When `gProcScr_StatScreen` is active and a tap arrives at `(gx, gy)`:\n     * Walk the reachable `HelpBoxInfo` graph for the current `gStatScreen.page` (including the left unit pane) via BFS, filtering out empty/invalid dynamic slots (e.g., empty item or skill slots).\n     * Hit-test `(gx, gy)` against each reachable node's bounding box around `(xDisplay, yDisplay)`.\n     * If a target node is hit: either open R-info and jump directly to that node (running its `redirect`/`populate` hooks so dynamic item/weapon/skill/status HelpBoxes work identically to pressing R + D-pad) or execute a fast BFS D-pad macro through `gProcScr_HelpBoxMoveCtrl` to reach it cleanly.\n     * If R-info is already open: tapping another valid node moves straight to it; tapping empty space (or the same active node) dismisses the HelpBox cleanly.\n     * Tapping the left/right page arrows on the Stat Screen header switches pages cleanly.\n3. Guard all changes under `#ifdef PLATFORM_PC` (and `#ifdef FE8_GAME_CERULEAN` for CC-only nodes if needed), keeping controller/keyboard behavior and all existing scenarios 100% unchanged.",
+      "depends_on": [],
+      "target_files": [
+        "port/include/port.h",
+        "port/src/host_sdl2w.cpp",
+        "src/statscreen.c"
+      ],
+      "acceptance_criteria": [
+        "Clicking/tapping any Stat Screen stat (e.g. Str, Mag, HP), equipped item, weapon rank, portrait/class, or CC skill icon opens its exact R-info HelpBox from closed state or switches directly to it when another HelpBox is already open.",
+        "Tapping empty space while a HelpBox is open dismisses the HelpBox cleanly.",
+        "Works with both Windows mouse (`build-windows`, `build-cc-windows`) and PS Vita front touchscreen (`build-vita-eu`, `build-cc-vita`) without interfering with ImGui menu clicks or virtual touch-pad buttons.",
+        "All existing desktop and CC scenarios continue to pass with zero regressions."
+      ],
+      "verification_commands": [
+        "cmake --build build-windows-harness",
+        "cmake --build build-vita-eu"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "smart",
+        "rationale": "Clean viewport coordinate mapping + Stat Screen HelpBoxInfo graph traversal and hit-testing."
+      },
+      "max_attempts": 2,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "TUI-02",
+      "phase": "Phase TUI: Touch & Mouse Direct R-Info HelpBox Inspection (Windows & PS Vita)",
+      "title": "Extend touch/mouse R-info HelpBox tap-to-inspect to other R-info screens (Battle Prep, Shop, Trade, Unit List)",
+      "description": "Extend the touch/mouse `HelpBoxInfo` tap-to-inspect mechanism from TUI-01 to other screens that expose R-info HelpBoxes (Battle Prep item/unit screens, Shop/Armory, Trade, Convoy/Supply, Unit List, and Map unit-action/item menus where R opens item/weapon descriptions), plus update the Vita parity checklist in `packaging/vita/README.md`.",
+      "depends_on": [
+        "TUI-01"
+      ],
+      "target_files": [
+        "port/src/host_sdl2w.cpp",
+        "src/statscreen.c",
+        "src/helpbox.c",
+        "packaging/vita/README.md"
+      ],
+      "acceptance_criteria": [
+        "Tapping/clicking R-info-able entries in Battle Prep, Shop, Trade, and Unit List opens or switches their R-info HelpBox cleanly.",
+        "Controller/keyboard play and existing scenarios remain regression-free on both SS and CC.",
+        "`packaging/vita/README.md` documents the touch R-info inspection feature."
+      ],
+      "verification_commands": [
+        "cmake --build build-windows-harness",
+        "cmake --build build-vita-eu"
+      ],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "smart",
+        "rationale": "Generalizes the TUI-01 HelpBox graph hit-testing to additional UI screens."
+      },
+      "max_attempts": 2,
       "status": "pending",
       "attempts": 0,
       "blocked_reason": null,
