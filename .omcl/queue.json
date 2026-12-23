@@ -21847,10 +21847,102 @@
         "rationale": "Python runner, structured crash/report extraction, and end-to-end verification."
       },
       "max_attempts": 2,
-      "status": "pending",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "blocked_reason": null,
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-23T21:25:14Z",
+          "finished_at": "2026-12-23T21:47:25Z",
+          "log_dir": "C:/progs/super-sacred-stones-cc/.omcl/runs/E2E-03/attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "claude-sonnet-5-6",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 1123.6,
+            "status": "DONE",
+            "summary": "Added `tools/port/e2e_campaign.py`, the fail-fast campaign runner for PC (`sdl` and `headless`) and PS Vita (`vita-hw`), and documented it in `docs/DESKTOP.md` and `packaging/vita/README.md`. Both required commands pass. The CC sweep on `sdl` covered 44 chapter entries at 44.7x to 51.9x effective speed with 100% GPU frames, and wrote both reports. A CC `headless` sweep also passed (14.1x); I raised its wall limit to 1200 s afterwards because that run took 440 s of the 540 s allowed, and did not rerun headless.\n\nTwo small changes outside the listed target files:\n- `port/src/harness.c`: sweep traces now record wall-clock time and GPU frame counts, for the per-chapter speed and GPU % columns.\n- `tools/port/test_harness.py`: on a native crash, gdb now also records the faulting instruction and dumps the Proc tree and event engine state.\n\nThings to know before E2E-04:\n- **Sacred Stones cannot be swept yet.** `C:/progs/super-sacred-stones` (main) lacks the `fast_forward` and `probe_ui` support from E2E-01/02. The default `--game both` therefore exits 2 (BLOCKED) before running anything. Those changes and this runner still need syncing to main.\n- **Vita is untested on hardware.** The crash parser is tested on synthetic dumps, the Vita glue against a fake session, and `build-cc-vita-test` compiles and packages.\n- **FAR on Vita is computed, not read.** I found no fault-address field in the dump format, so it is derived from the faulting instruction and registers, labelled as such, and may be wrong for imprecise aborts.\n- **The test VPK replaces the installed app.** It uses the normal title IDs (`FE8GMEU01` / `FECCUS001`), not `FE8TEST01` as the design says. Player saves are not touched, but the release `eboot.bin` needs redeploying afterwards.\n- **Unhandled ASMCs on Vita are caught late.** On PC the run is stopped as soon as one is logged; on Vita it is found only after the run ends.",
+            "files_changed": [
+              "tools/port/e2e_campaign.py",
+              "docs/DESKTOP.md",
+              "packaging/vita/README.md",
+              "port/src/harness.c",
+              "tools/port/test_harness.py"
+            ],
+            "checks_run": [
+              {
+                "command": "python tools/port/e2e_campaign.py --self-test",
+                "passed": true,
+                "notes": "PC gdb and Vita psp2dmp report extraction, on synthetic inputs."
+              },
+              {
+                "command": "python tools/port/e2e_campaign.py --game cc --target sdl --fast-forward 8 --probe-ui --out build-cc-windows-harness/verify-e2e03",
+                "passed": true,
+                "notes": "Final code, exit 0: 369999 frames in 138 s (44.7x), 44 chapter rows, 100% GPU, e2e-report.md and e2e-report.json written. No fe8 or gdb processes left."
+              },
+              {
+                "command": "python tools/port/e2e_campaign.py --game cc --target headless",
+                "passed": true,
+                "notes": "Passed at 14.1x in 440 s, before the headless wall limit was raised."
+              },
+              {
+                "command": "Negative run: CC sweep with a deliberately wrong expected chapter",
+                "passed": true,
+                "notes": "Stopped at the third map with exit 1, category CHAPTER_SEQUENCE, backtrace, Proc tree and event state. It exposed a wrong route label in the report, which is fixed and now covered by the self-test."
+              },
+              {
+                "command": "test_harness.run_debugger on a deliberately segfaulting program, parsed by parse_gdb",
+                "passed": true,
+                "notes": "SIGSEGV, backtrace, fault address 0x18 and the crash-time diagnostic call all captured."
+              },
+              {
+                "command": "python tools/port/e2e_campaign.py",
+                "passed": false,
+                "notes": "Expected today: exit 2 BLOCKED because the Sacred Stones main worktree has no fast_forward support."
+              },
+              {
+                "command": "cmake --build build-cc-windows-harness; cmake --build build-cc-vita-test; cmake --preset cc-headless && cmake --build build-cc-headless",
+                "passed": true,
+                "notes": "All built; the CC Vita test VPK packaged."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "agy",
+            "model": "gemini-4-neon-medium",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 206.19,
+            "verdict": "APPROVE",
+            "summary": "Independent review of E2E-03 approves all changes. `tools/port/e2e_campaign.py` implements the unified fail-fast campaign runner for PC (`sdl`/`headless`) and PS Vita (`vita-hw`) with all required CLI flags, >=5x fast-forward enforcement, isolated runs, PC gdb and Vita psp2dmp crash parsing/symbolization, and structured Markdown/JSON reporting. Supporting additions in `port/src/harness.c` (per-chapter wall-clock/GPU timing in sweep trace records) and `tools/port/test_harness.py` (faulting instruction and crash-time `Harness_GameDiagnostic()` in gdb) preserve POSIX/Windows/Vita parity. Both `--self-test` and the full CC SDL sweep (47.0x speed, 100% GPU, 44 chapters) passed cleanly, and `docs/DESKTOP.md` and `packaging/vita/README.md` document PC and Vita usage.",
+            "acceptance_checks": [
+              {
+                "criterion": "python tools/port/e2e_campaign.py --game cc --target sdl --fast-forward 8 --probe-ui exits 0, runs at >= 5x effective speed, and writes both e2e-report.md and e2e-report.json with a complete per-chapter table.",
+                "evidence": "Ran `python tools/port/e2e_campaign.py --game cc --target sdl --fast-forward 8 --probe-ui --out build-cc-windows-harness/verify-e2e03-review` against the current build; exited 0 after 369,999 frames in 131.87 s (47.0x effective speed vs 59.7275 Hz, 100.0% GPU), writing both `e2e-report.md` and `e2e-report.json` with all 44 chapter entries (ID, name, frames, UI items/skills checked, GPU %, speed, wall time). Verified `--fast-forward 4` without `--oracle` is rejected (exit 2).",
+                "passed": true
+              },
+              {
+                "criterion": "python tools/port/e2e_campaign.py --self-test verifies both PC gdb and PS Vita psp2dmp crash-report extraction (chapter ID/name, failure category, symbolized stack/PC/LR/FAR, raw 0x08xxxxxx flag, proc/event diagnostics, last 10 trace entries).",
+                "evidence": "Ran `python tools/port/e2e_campaign.py --self-test`; exited 0 with all checks passing for CC/SS chapter names, truncated trace handling, PC gdb signal/backtrace/registers/fault address/proc+event diagnostics/last 10 trace records/failure categories, PS Vita psp2dmp stop-reason thread selection/load-delta PC+LR symbolization/computed FAR/raw 0x08xxxxxx ROM pointer flag/damaged dump handling, and report file generation.",
+                "passed": true
+              },
+              {
+                "criterion": "docs/DESKTOP.md and packaging/vita/README.md document how to run the occasional E2E sweep on PC and on physical PS Vita.",
+                "evidence": "Inspected `git diff` for `docs/DESKTOP.md` (+37 lines under 'End-to-end campaign sweep') and `packaging/vita/README.md` (+38 lines under 'End-to-end campaign sweep on a physical Vita'); both document commands, options, isolation, crash symbolization, and operational caveats accurately.",
+                "passed": true
+              }
+            ],
+            "issues": [],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 1330.84
     },
     {
       "id": "E2E-04",

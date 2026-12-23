@@ -8,6 +8,7 @@
 #include <errno.h>
 #include <stdarg.h>
 #include <stdlib.h>
+#include <sys/time.h>
 #ifdef _WIN32
 #include <direct.h>
 #elif defined(__vita__)
@@ -140,6 +141,20 @@ static void Trace(const char *type)
         JsonWriteString(sRun.trace, HarnessRoutes[sRun.route - 1]);
     else
         fputs("null", sRun.trace);
+}
+
+// Sweep records that delimit chapters carry the wall clock and the GPU frame
+// counters, so tools/port/e2e_campaign.py can report speed and GPU % per chapter.
+static void SweepTiming(void)
+{
+    if (!sRun.config.start.sweep)
+        return;
+    struct timeval now;
+    gettimeofday(&now, NULL);
+    const GpuStats *gpu = Gpu_Stats();
+    fprintf(sRun.trace, ",\"ms\":%llu,\"gpu_total\":%llu,\"gpu_drawn\":%llu",
+            (unsigned long long)now.tv_sec * 1000u + (unsigned long long)(now.tv_usec / 1000),
+            (unsigned long long)gpu->frames, (unsigned long long)gpu->gpuFrames);
 }
 
 static void RecordEnd(void)
@@ -893,6 +908,7 @@ void Harness_ChapterStarted(int chapter, int route, int kind)
     ++sRun.boundaries;
     Trace("chapter_entry");
     fprintf(sRun.trace, ",\"map_kind\":%d", kind);
+    SweepTiming();
     RecordEnd();
 }
 
@@ -1120,6 +1136,7 @@ void Harness_Close(void)
         }
         Trace("run_end");
         fprintf(sRun.trace, ",\"status\":%d,\"chapters\":%d", sRun.status, sRun.progress);
+        SweepTiming();
         RecordEnd();
         if (fclose(sRun.trace) && !sRun.status)
             sRun.status = 5;
