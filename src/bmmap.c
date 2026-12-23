@@ -21,7 +21,13 @@ static void RefreshUnitsOnBmMap(void);
 static void RefreshTorchlightsOnBmMap(void);
 static void RefreshMinesOnBmMap(void);
 
+#ifdef FE8_GAME_CERULEAN
+// Cerulean Crescent has maps of 30x45 tiles; with the size header they do not
+// fit the vanilla 0x800 bytes and would overwrite the movement map on PC.
+EWRAM_OVERLAY(bmstart) u16 gBmMapBuffer[0x1000 / 2] = {};
+#else
 EWRAM_OVERLAY(bmstart) u16 gBmMapBuffer[0x800 / 2] = {};
+#endif
 
 #ifdef PLATFORM_PC
 // Row pointers are twice as big, and the AI reads up to 3 rows past the map edges

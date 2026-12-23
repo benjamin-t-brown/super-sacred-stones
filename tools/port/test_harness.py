@@ -198,7 +198,7 @@ def scenarios(path):
         raise InputError("$.sweep must be an object")
     routes, expected = sweep.get("routes"), sweep.get("expected_chapters")
     if (not isinstance(routes, list) or not routes
-            or any(route not in ("eirika", "ephraim") for route in routes)
+            or any(route not in ("eirika", "ephraim", "common") for route in routes)
             or len(set(routes)) != len(routes)):
         raise InputError("$.sweep.routes must contain one or both distinct campaign routes")
     if not isinstance(expected, dict) or set(expected) != set(routes):

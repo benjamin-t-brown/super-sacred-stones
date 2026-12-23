@@ -181,7 +181,10 @@ const struct NodeIcon gWMNodeIconData[] =
     },
 };
 
-const struct GMapNodeData gWMNodeData[] =
+#ifndef FE8_GAME_CERULEAN
+const
+#endif
+struct GMapNodeData gWMNodeData[] =
 {
     [NODE_BORDER_MULAN] =
     {
@@ -706,3 +709,42 @@ const struct GMapNodeData gWMNodeData[] =
         .shipTravelFlag = 1,
     },
 };
+
+#ifdef FE8_GAME_CERULEAN
+/* Cerulean Crescent edits the node table in place (chapters, positions,
+ * icons, shops), so the compiled vanilla values must not be used. The ROM
+ * records are 32 bytes with 32-bit shop list pointers. */
+extern const u8 cc_table_wm_nodes[];
+
+static u32 CcNodeU32(const u8 *p)
+{
+    return (u32)p[0] | ((u32)p[1] << 8) | ((u32)p[2] << 16) | ((u32)p[3] << 24);
+}
+
+void CcLoadWorldMapNodes(void)
+{
+    int i, j;
+
+    for (i = 0; i < (int)ARRAY_COUNT(gWMNodeData); i++) {
+        const u8 *rom = cc_table_wm_nodes + i * 0x20;
+        struct GMapNodeData *node = &gWMNodeData[i];
+
+        node->placementFlag = rom[0x00];
+        node->encounters = (s8)rom[0x01];
+        node->iconPreClear = rom[0x02];
+        node->iconPostClear = rom[0x03];
+        node->chapteridx_eirika = rom[0x04];
+        node->chapteridx_ephram = rom[0x05];
+        node->unk_06 = (s16)(rom[0x06] | (rom[0x07] << 8));
+        for (j = 0; j < 4; j++)
+            node->unk_08[j] = (s8)rom[0x08 + j];
+        node->armory = (u16 *)GBA_GET(const void *, CcNodeU32(rom + 0x0C));
+        node->vendor = (u16 *)GBA_GET(const void *, CcNodeU32(rom + 0x10));
+        node->secretShop = (u16 *)GBA_GET(const void *, CcNodeU32(rom + 0x14));
+        node->x = (s16)(rom[0x18] | (rom[0x19] << 8));
+        node->y = (s16)(rom[0x1A] | (rom[0x1B] << 8));
+        node->nameTextId = (u16)(rom[0x1C] | (rom[0x1D] << 8));
+        node->shipTravelFlag = rom[0x1E];
+    }
+}
+#endif

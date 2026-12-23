@@ -774,6 +774,9 @@ void StartGame(void)
 {
     struct GameCtrlProc* proc;
 
+#ifdef FE8_GAME_CERULEAN
+    CcLoadWorldMapNodes();
+#endif
     SetMainUpdateRoutine(OnMain);
     SetInterrupt_LCDVBlank(OnVBlank);
 

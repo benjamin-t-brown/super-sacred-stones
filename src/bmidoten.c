@@ -169,6 +169,16 @@ void GenerateBestMovementScript(int x, int y, u8 output[])
 
     // As we build the list *in reverse*, the directions are also "reversed" as we traverse the path.
 
+#ifdef PLATFORM_PC
+    // With every neighbour unreachable the walk can step off the map, where the
+    // row pointers are garbage: give up there too.
+    if (x < 0 || y < 0 || x >= gBmMapSize.x || y >= gBmMapSize.y)
+    {
+        output[0] = MOVE_CMD_HALT;
+        return;
+    }
+#endif
+
     while (((s8**) gWorkingBmMap)[y][x] != 0)
     {
         // Build neighbor cost list
@@ -268,6 +278,14 @@ void GenerateBestMovementScript(int x, int y, u8 output[])
             break;
 
         } // switch (nextDirection)
+
+#ifdef PLATFORM_PC
+        if (x < 0 || y < 0 || x >= gBmMapSize.x || y >= gBmMapSize.y)
+        {
+            outputStart[0] = MOVE_CMD_HALT;
+            return;
+        }
+#endif
     }
 
     // reverse and terminate output

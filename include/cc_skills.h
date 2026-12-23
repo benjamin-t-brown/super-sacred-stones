@@ -307,4 +307,8 @@ u8 CcMapMenuTTurnsCommandEffect(struct MenuProc *menu, struct MenuItemProc *menu
 
 #endif /* FE8_GAME_CERULEAN */
 
+// True for the menu built by a cutscene's choice-menu ASMC.
+struct MenuDef;
+_Bool CcIsChoiceMenuDef(const struct MenuDef *def);
+
 #endif /* GUARD_CC_SKILLS_H */

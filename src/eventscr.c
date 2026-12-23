@@ -2164,6 +2164,9 @@ u8 Event2A_MoveToChapter(struct EventEngineProc * proc)
 
     switch (subcode) {
     case EVSUBCMD_MNTS:
+#if defined(FE8_GAME_CERULEAN) && defined(FE8_TEST_HARNESS)
+        Harness_GameTitleReturn();
+#endif
         SetNextGameActionId(GAME_ACTION_EVENT_RETURN);
         proc->evStateBits |= EV_STATE_CHANGEGM;
 
@@ -3406,7 +3409,12 @@ u8 Event38_ChangeActiveUnit(struct EventEngineProc * proc)
 
     if (!unit)
     {
+#ifdef FE8_GAME_CERULEAN
+        // CC patches 0x0801063C: an absent unit is skipped.
+        return EVC_ADVANCE_CONTINUE;
+#else
         return EVC_ERROR;
+#endif
     }
 
     ClearActiveUnit(unit);

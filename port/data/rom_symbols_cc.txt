@@ -692,6 +692,9 @@ cc_table_battle_animations 09258ad0
 cc_table_classes 0925c970
 cc_table_promotion_branches 09261d70
 cc_table_moving_map_sprites 09261f70
+cc_table_wm_nodes 082060b0
+cc_table_ending_titles 09e808d0
+cc_table_character_endings 09e810d0
 cc_table_items 09262770
 cc_table_item_menu_items 09482848
 cc_table_item_usability_dispatch 098231d0

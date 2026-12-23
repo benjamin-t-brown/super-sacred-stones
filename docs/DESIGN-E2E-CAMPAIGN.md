@@ -90,6 +90,11 @@ Add full campaign sweep support under `#ifdef FE8_GAME_CERULEAN`:
     → 26 → 27 → 28 → 29 → 30 → 31 → 32 → 33 → 35 → 37 → 34 → 36 → 38 → 39 → 62 → Ending`,
     verified against runtime transitions).
   - Fails immediately on any `UNHANDLED ASMC` log line or `EVC_ERROR`.
+- **As implemented (`E2E-01`):** the CC scenario uses the single route key `"common"` and
+  starts at chapter 0; chapter 57 is the first expected entry. Choice menus always take
+  option 0 (no per-chapter override yet). The sweep also required CC ROM-hack parity fixes:
+  relocated world-map node and ending tables (`port/data/rom_symbols_cc.txt`), the patched
+  leader lookup, a larger map buffer for 30x45 maps, and off-map unit guards.
 
 ### 3. Per-Chapter Map-Ready UI & HelpBox Probe (`E2E-02`)
 

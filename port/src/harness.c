@@ -22,6 +22,7 @@ static struct {
     bool active, booted, stop, complete, ready, won, ending, save_owned, scripted;
     int status, chapter, phase, route, language, progress, visits[128];
     uint64_t sequence, boundary, transition, action_start, press_end;
+    unsigned boundaries;
     uint16_t press_keys;
     Step *action;
     FILE *trace;
@@ -191,6 +192,8 @@ void Harness_Fail(int status, const char *format, ...)
 }
 
 bool Harness_Active(void) { return sRun.active; }
+int Harness_FastForward(void) { return sRun.active ? sRun.config.fast_forward : 1; }
+unsigned Harness_BoundaryCount(void) { return sRun.boundaries; }
 int Harness_Status(void) { return sRun.status; }
 const HarnessStart *Harness_Options(void) { return sRun.active ? &sRun.config.start : NULL; }
 
@@ -587,6 +590,7 @@ static void Ready(void)
 {
     Scenario *config = &sRun.config;
     sRun.ready = true;
+    ++sRun.boundaries;
     sRun.transition = Port_FrameCount();
     if (!sRun.progress && config->start.turn != HARNESS_UNSET)
         Harness_GameTurn(config->start.turn);
@@ -855,6 +859,7 @@ void Harness_ChapterStarted(int chapter, int route, int kind)
     sRun.phase = -1;
     sRun.transition = Port_FrameCount();
     ++sRun.visits[chapter];
+    ++sRun.boundaries;
     Trace("chapter_entry");
     fprintf(sRun.trace, ",\"map_kind\":%d", kind);
     RecordEnd();
@@ -875,6 +880,7 @@ void Harness_EndingStarted(void)
     if (!sRun.active || sRun.status)
         return;
     sRun.ending = true;
+    ++sRun.boundaries;
     sRun.transition = Port_FrameCount();
     Trace("ending_start");
     RecordEnd();

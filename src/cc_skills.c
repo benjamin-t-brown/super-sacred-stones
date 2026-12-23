@@ -3078,6 +3078,11 @@ static void CcAsmc_CountUnits(struct EventEngineProc *proc)
 static struct MenuItemDef sCcChoiceMenuItems[16];
 static struct MenuDef sCcChoiceMenuDef;
 
+_Bool CcIsChoiceMenuDef(const struct MenuDef *def)
+{
+    return def == &sCcChoiceMenuDef;
+}
+
 static u8 CcEventChoiceMenu_OnSelected(struct MenuProc *menu, struct MenuItemProc *menuItem)
 {
     (void)menu;

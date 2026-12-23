@@ -1207,6 +1207,17 @@ s8 AiGetUnitClosestValidPosition(struct Unit* unit, s16 x, s16 y, struct Vec2* o
     s16 iy;
     u8 bestRange;
 
+#ifdef PLATFORM_PC
+    // Cutscenes can leave a unit or a destination outside the loaded map. A
+    // movement flood from there writes out of bounds, so keep the destination.
+    if (x < 0 || y < 0 || x >= gBmMapSize.x || y >= gBmMapSize.y ||
+        unit->xPos < 0 || unit->yPos < 0 || unit->xPos >= gBmMapSize.x || unit->yPos >= gBmMapSize.y) {
+        out->x = x;
+        out->y = y;
+        return 0;
+    }
+#endif
+
     if ((gBmMapUnit[y][x] | gBmMapOther[y][x] | gBmMapHidden[y][x]) == 0) {
         out->x = x;
         out->y = y;

@@ -324,6 +324,20 @@ int GetPlayerLeaderPid(void)
     int i;
     int pid;
 
+#ifdef FE8_GAME_CERULEAN
+    // Cerulean Crescent patches 0x0803325A to skip the route lord: the leader
+    // is the first available blue unit.
+    for (i = FACTION_BLUE + 1; i < FACTION_GREEN; ++i)
+    {
+        struct Unit * unit = GetUnit(i);
+
+        if (UNIT_IS_VALID(unit) && !(unit->state & US_UNAVAILABLE))
+            return unit->pCharacterData->number;
+    }
+
+    return CHARACTER_EIRIKA;
+#endif
+
     switch (gPlaySt.chapterModeIndex)
     {
         case CHAPTER_MODE_COMMON:

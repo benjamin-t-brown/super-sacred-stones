@@ -97,6 +97,10 @@ _Bool Harness_Present(const uint32_t *pixels, const uint32_t *screen_frame, int 
 // Writes <name>.ppm into the run directory (GPU oracle images).
 void Harness_WriteImage(const char *name, const uint32_t *pixels, int width, int height);
 _Bool Harness_CapturePending(void);
+// Game frames to step per presented frame (the sweep's fast_forward).
+int Harness_FastForward(void);
+// Changes when a chapter or map-ready boundary is reached.
+unsigned Harness_BoundaryCount(void);
 _Bool Harness_RawCapturePending(void);
 _Bool Harness_ScreenCapturePending(void);
 void Harness_CaptureScreen(const uint32_t *pixels, int width, int height);
@@ -138,6 +142,9 @@ void Harness_GameBoot(struct GameCtrlProc *proc);
 const HarnessStart *Harness_Options(void);
 _Bool Harness_GameWarp(void);
 void Harness_GameEnter(int chapter);
+#ifdef FE8_GAME_CERULEAN
+void Harness_GameTitleReturn(void);
+#endif
 void Harness_GameMapChanged(void);
 _Bool Harness_GameValidate(const HarnessStart *start);
 _Bool Harness_GameIdle(void);

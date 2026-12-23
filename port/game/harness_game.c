@@ -38,6 +38,7 @@
 #include "constants/worldmap.h"
 #ifdef FE8_GAME_CERULEAN
 #include "cc_skills.h"
+#include "sio.h"
 #include "statscreen.h"
 #endif
 #ifdef REGION_EU
@@ -81,7 +82,9 @@ static _Bool sWarpPending;
 static _Bool sWinQueued;
 static _Bool sInterlude;
 static int sChapter = -1;
+#ifndef FE8_GAME_CERULEAN
 static _Bool sVerifyRecruit[256];
+#endif
 struct Proc *sHarnessActiveProc;
 static struct {
     _Bool active, seen;
@@ -386,9 +389,15 @@ void Harness_GameEnter(int chapter)
         return;
     // The chapter 8 ending revisits Serafew for a flashback before the
     // Frelia audience and route choice. Neither map is a new battle.
+#ifdef FE8_GAME_CERULEAN
+    // A fresh file enters Sightseeing (0) only to be sent on to First Blood
+    // (57) by its opening event, until that event's flag 0x78 is set.
+    sInterlude = Harness_Options()->sweep && chapter == 0 && sChapter < 0 && !CheckFlag(0x78);
+#else
     sInterlude = Harness_Options()->sweep &&
                  (chapter == CHAPTER_CASTLE_FRELIA ||
                   (chapter == CHAPTER_L_5 && (sChapter == CHAPTER_L_8 || (sChapter < 0 && CheckFlag(136)))));
+#endif
     if (sInterlude) {
         Harness_InterludeStarted(chapter);
         return;
@@ -398,6 +407,16 @@ void Harness_GameEnter(int chapter)
     sTrigger.active = false;
     Harness_ChapterStarted(chapter, gPlaySt.chapterModeIndex, GetBattleMapKind());
 }
+
+#ifdef FE8_GAME_CERULEAN
+void Harness_GameTitleReturn(void)
+{
+    // Waterfall (62) is the last map: its event returns to the title screen
+    // after the credits and character endings.
+    if (Harness_Active() && sChapter == 62)
+        Harness_EndingFinished();
+}
+#endif
 
 int Harness_GamePhase(void) { return gPlaySt.faction; }
 int Harness_GameRoute(void) { return gPlaySt.chapterModeIndex; }
@@ -663,6 +682,13 @@ _Bool Harness_CcStatScreenOpen(void)
 
 uint16_t Harness_GamePromptKeys(void)
 {
+#ifdef FE8_GAME_CERULEAN
+    // Name entry (a cutscene ASMC): keep the current name, or type one
+    // letter if there is none, then Start moves the hand to OK.
+    struct ProcTactician *name = Proc_Find(ProcScr_TacticianNameSelection);
+    if (name)
+        return !name->str[0] || name->conf_idx == 5 ? A_BUTTON : START_BUTTON;
+#endif
     struct YesNoChoiceProc *yes_no = Proc_Find(gProcScr_YesNoChoice);
     if (yes_no)
         return yes_no->currentChoice == TALK_CHOICE_YES ? A_BUTTON : DPAD_LEFT;
@@ -716,6 +742,10 @@ void Harness_MenuInput(void *menu)
     int requested;
     if (route->def == &MenuDef_RouteSplit && start->sweep)
         requested = start->sweep_route == CHAPTER_MODE_EPHRAIM;
+#ifdef FE8_GAME_CERULEAN
+    else if (start->sweep && CcIsChoiceMenuDef(route->def))
+        requested = 0; // Cutscene choices take the first branch.
+#endif
     else if (route->def == &gSendToConvoyMenuDef || route->def == &gConvoyMenuDef)
         requested = route->itemCount - 1; // Send or discard the incoming item.
     else
@@ -1093,6 +1123,7 @@ _Bool Harness_GameEdit(const HarnessEdit *edits, size_t count)
     return true;
 }
 
+#ifndef FE8_GAME_CERULEAN
 static const struct {
     int chapter, pid, prerequisite;
     const struct UnitDefinition *definition;
@@ -1136,8 +1167,11 @@ static _Bool Alive(const struct Unit *unit)
     return unit && !(unit->state & US_DEAD);
 }
 
+#endif
+
 void Harness_GameVerifyRecruits(void)
 {
+#ifndef FE8_GAME_CERULEAN
     // The temporary Ephraim roster does not contain Eirika's party.
     if (sChapter == CHAPTER_L_5X)
         return;
@@ -1148,10 +1182,12 @@ void Harness_GameVerifyRecruits(void)
         }
         sVerifyRecruit[pid] = false;
     }
+#endif
 }
 
 static _Bool AutoRecruit(void)
 {
+#ifndef FE8_GAME_CERULEAN
     for (size_t i = 0; i < sizeof(sRecruits) / sizeof(*sRecruits); ++i) {
         int pid = sRecruits[i].pid;
         if (sRecruits[i].chapter != sChapter)
@@ -1194,7 +1230,8 @@ static _Bool AutoRecruit(void)
         Harness_Recruitment(pid, "simulated", unit ? "faction transfer" : "chapter join definition");
         sVerifyRecruit[pid] = true;
     }
-    return true;
+#endif
+    return true; // Cerulean recruits come from its own events.
 }
 
 _Bool Harness_GameWin(_Bool recruit, _Bool turn_one)
@@ -1231,10 +1268,12 @@ _Bool Harness_GameConsumeVictory(void *proc)
         return false;
     sWinQueued = false;
     EndPlayerPhaseSideWindows();
+#ifndef FE8_GAME_CERULEAN
     // Before Beran spawns in Turning Traitor, its survival ending cannot
     // focus the camera on him. The native boss-defeat branch has no such wait.
     if (sChapter == CHAPTER_I_10 && !FindPid(CHARACTER_BERAN, FACTION_RED))
         SetFlag(EVFLAG_DEFEAT_BOSS);
+#endif
     SetFlag(EVFLAG_WIN);
     Harness_PlayerVictory(proc);
     return true;

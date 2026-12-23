@@ -25,6 +25,9 @@
 #include "constants/characters.h"
 #include "constants/msg.h"
 #include "constants/songs.h"
+#ifdef FE8_TEST_HARNESS
+#include "port_harness.h"
+#endif
 
 EWRAM_OVERLAY(gameending) u16 gEndingDetailBuf[0x3D0] = {};
 EWRAM_OVERLAY(gameending) u16 gEndingTmScratchA[0x800 / 2] = {};
@@ -325,7 +328,13 @@ int GetPidTitleTextId(int pid)
 {
     struct EndingTitleEnt * ent;
 
+#ifdef FE8_GAME_CERULEAN
+    // Cerulean Crescent has its own title list, with the vanilla record layout.
+    extern u8 cc_table_ending_titles[];
+    for (ent = (struct EndingTitleEnt *)cc_table_ending_titles; ent->pid != 0; ent++)
+#else
     for (ent = gCharacterEndingTitleLut; ent->pid != 0; ent++)
+#endif
     {
         if (ent->pid == pid)
         {
@@ -472,7 +481,15 @@ void CharacterEnding_Init(struct CharacterEndingProc * proc)
     {
         case CHAPTER_MODE_COMMON:
         case CHAPTER_MODE_EIRIKA:
+#ifdef FE8_GAME_CERULEAN
+        {
+            // The common (and only) route's ending list in the ROM.
+            extern u8 cc_table_character_endings[];
+            proc->pCharacterEnding = (struct CharacterEndingEnt *)cc_table_character_endings;
+        }
+#else
             proc->pCharacterEnding = gCharacterEndingsByRoute[0];
+#endif
             break;
 
         case CHAPTER_MODE_EPHRAIM:
@@ -787,6 +804,10 @@ PROC_LABEL(100),
 //! FE8U = 0x080B6C94
 void StartCharacterEndings(ProcPtr parent)
 {
+#if defined(FE8_GAME_CERULEAN) && defined(FE8_TEST_HARNESS)
+    // Cerulean Crescent's last map runs the endings from its own event.
+    Harness_EndingStarted();
+#endif
     Proc_StartBlocking(gProcScr_CharacterEndings, parent);
     return;
 }
@@ -808,6 +829,17 @@ void CharacterEnding_LoadUnitBattleStats(struct EndingBattleDisplayProc * proc)
         }
 
         bwl = GetPidStats(unit->pCharacterData->number);
+
+#ifdef PLATFORM_PC
+        // Characters past the record table have none (a stray read on the GBA).
+        if (bwl == NULL)
+        {
+            proc->battleAmounts[i] = 0;
+            proc->winAmounts[i] = 0;
+            proc->lossAmounts[i] = 0;
+            continue;
+        }
+#endif
 
         proc->battleAmounts[i] = bwl->battleAmt < 999 ? bwl->battleAmt : 999;
         proc->winAmounts[i] = bwl->winAmt < 999 ? bwl->winAmt : 999;

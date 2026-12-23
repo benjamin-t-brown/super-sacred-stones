@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "mode": "sweep",
+  "fast_forward": 8,
+  "save": {"source": "new", "slot": 0},
+  "start": {"chapter_id": 0, "difficulty": "normal"},
+  "limits": {"frames": 900000, "step_frames": 60000, "wall_seconds": 540},
+  "sweep": {
+    "routes": ["common"],
+    "recruitment": "natural",
+    "expected_chapters": {
+      "common": [57, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 61, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 60, 26, 27, 28, 29, 30, 31, 32, 33, 35, 37, 34, 36, 38, 39, 62]
+    }
+  },
+  "assertions": [
+    {"id": "campaign-ending", "kind": "campaign_end", "route": "common", "by_frame": 900000}
+  ]
+}

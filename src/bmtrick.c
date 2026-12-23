@@ -402,6 +402,13 @@ void UpdateRoofedUnits(void)
         if (!(unit->state & US_UNDER_A_ROOF))
             continue;
 
+#ifdef PLATFORM_PC
+        // A cutscene can load a smaller map while units keep their positions;
+        // the GBA reads stray memory here, which would fault on PC.
+        if (unit->xPos < 0 || unit->xPos >= gBmMapSize.x || unit->yPos < 0 || unit->yPos >= gBmMapSize.y)
+            continue;
+#endif
+
         if (gBmMapTerrain[unit->yPos][unit->xPos] != TERRAIN_ROOF)
         {
             unit->state = (unit->state &~ (US_UNDER_A_ROOF | US_HIDDEN)) | US_BIT8;

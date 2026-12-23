@@ -939,6 +939,12 @@ int GetStringTextLenASCII(const char *str)
     {
         struct Glyph *glyph = gActiveFont->glyphs[*str++];
 
+#ifdef PLATFORM_PC
+        // As the drawing functions do; the GBA reads BIOS memory here.
+        if (glyph == NULL)
+            glyph = gActiveFont->glyphs['?'];
+#endif
+
         width += glyph->width;
     }
     return width;

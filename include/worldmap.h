@@ -351,7 +351,13 @@ struct GMapNodeData
     /* 1F */ STRUCT_PAD(0x1F, 0x20);
 };
 
+#ifdef FE8_GAME_CERULEAN
+// Filled from the ROM's node table by CcLoadWorldMapNodes().
+extern struct GMapNodeData gWMNodeData[];
+void CcLoadWorldMapNodes(void);
+#else
 extern const struct GMapNodeData gWMNodeData[];
+#endif
 
 struct NodeIcon
 {

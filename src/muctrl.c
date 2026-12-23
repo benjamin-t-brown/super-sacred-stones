@@ -609,6 +609,17 @@ u8 * sub_807A644(struct Unit * unit, struct Vec2 * pos, s8 flag)
             x = pos->x;
             y = pos->y;
             terrainFlag = 0;
+
+#ifdef PLATFORM_PC
+            // No free tile is reachable: pos is (-1, ...), which the path
+            // search would index out of bounds.
+            if (!MU_ON_MAP(x, y))
+            {
+                EnableAllLightRunes();
+                gWorkingMovementScript[0] = MOVE_CMD_HALT;
+                return gWorkingMovementScript;
+            }
+#endif
         }
 
         GenerateExtendedMovementMapOnRange(unit->xPos, unit->yPos, GBA_GET(const s8 *, unit->pClassData->pMovCostTable[0]));

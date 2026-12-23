@@ -33,6 +33,7 @@ typedef struct {
     Observation *observations;
     int step_count, observation_count, frames, step_frames;
     int chapters[128], chapter_count;
+    int fast_forward; // game frames per presented frame in unpaced runs
     bool manual, recruit;
     char fixture[4096];
 } Scenario;
