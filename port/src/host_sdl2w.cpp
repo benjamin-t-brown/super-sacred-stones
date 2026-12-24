@@ -739,8 +739,9 @@ bool QueuePointerTap(float px, float py)
 void HandleFinger(const SDL_TouchFingerEvent& e, bool down, bool pressed)
 {
 #ifdef FE8_VITA
-    // Ignore the PS Vita rear touchpad (port 1); only accept front screen (port 0).
-    if (e.touchId != 0)
+    // Ignore the PS Vita rear touchpad (SDL_vitatouch registers front as
+    // touchId 1 / DIRECT and rear as touchId 2 / INDIRECT_ABSOLUTE).
+    if (SDL_GetTouchDeviceType(e.touchId) == SDL_TOUCH_DEVICE_INDIRECT_ABSOLUTE)
         return;
 #endif
     int w, h;
