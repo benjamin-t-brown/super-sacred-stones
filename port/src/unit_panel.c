@@ -657,3 +657,154 @@ void Port_UnitPanelDrawMapBattleColumn(uint32_t* px, int pitch, int x, int y, co
     StatRow(&p, 10, "MT", f->mt);
     StatRow(&p, 19, "CRT", f->crit);
 }
+
+// ---- unified 8x8 GBA HUD map-battle banner bar ------------------------------
+// Crisp 6 px tall HUD letters with a 1 px black outline (8 px total height),
+// paired with FE8's native 8x8 Img_MapBattleInfoNum digits.
+struct HudLetter {
+    unsigned char w;
+    unsigned char rows[6]; // bit 0 = leftmost pixel
+};
+
+static const struct HudLetter* HudLetterGlyph(char c)
+{
+    static const struct HudLetter kA = { 4, { 0x6, 0x9, 0x9, 0xF, 0x9, 0x9 } };
+    static const struct HudLetter kC = { 4, { 0xE, 0x1, 0x1, 0x1, 0x1, 0xE } };
+    static const struct HudLetter kD = { 4, { 0x7, 0x9, 0x9, 0x9, 0x9, 0x7 } };
+    static const struct HudLetter kG = { 4, { 0xE, 0x1, 0x1, 0xD, 0x9, 0xE } };
+    static const struct HudLetter kH = { 4, { 0x9, 0x9, 0xF, 0x9, 0x9, 0x9 } };
+    static const struct HudLetter kI = { 3, { 0x7, 0x2, 0x2, 0x2, 0x2, 0x7 } };
+    static const struct HudLetter kM = { 5, { 0x11, 0x1B, 0x15, 0x11, 0x11, 0x11 } };
+    static const struct HudLetter kR = { 4, { 0x7, 0x9, 0x9, 0x7, 0x5, 0x9 } };
+    static const struct HudLetter kS = { 4, { 0xE, 0x1, 0x6, 0x8, 0x8, 0x7 } };
+    static const struct HudLetter kT = { 3, { 0x7, 0x2, 0x2, 0x2, 0x2, 0x2 } };
+    switch (c) {
+    case 'A': return &kA;
+    case 'C': return &kC;
+    case 'D': return &kD;
+    case 'G': return &kG;
+    case 'H': return &kH;
+    case 'I': return &kI;
+    case 'M': return &kM;
+    case 'R': return &kR;
+    case 'S': return &kS;
+    case 'T': return &kT;
+    default: return NULL;
+    }
+}
+
+static void DrawHudLabel(const struct Panel* p, int x, int y, const char* text)
+{
+    static const uint32_t kOutline = RGB(16, 16, 24);
+    static const uint32_t kGrad[6] = {
+        RGB(255, 247, 148), RGB(255, 239, 115), RGB(247, 214, 74),
+        RGB(247, 206, 58),  RGB(231, 181, 41),  RGB(214, 156, 24),
+    };
+    // Pass 1: 1 px black outline around every lit pixel.
+    int gx = x + 1;
+    for (const char* s = text; *s; s++) {
+        const struct HudLetter* g = HudLetterGlyph(*s);
+        if (!g) {
+            gx += 3;
+            continue;
+        }
+        for (int dy = 0; dy < 6; dy++) {
+            for (int dx = 0; dx < g->w; dx++) {
+                if (!(g->rows[dy] & (1u << dx)))
+                    continue;
+                for (int oy = -1; oy <= 1; oy++)
+                    for (int ox = -1; ox <= 1; ox++)
+                        if (ox || oy)
+                            Fill(p, gx + dx + ox, y + 1 + dy + oy, 1, 1, kOutline);
+            }
+        }
+        gx += g->w + 1;
+    }
+    // Pass 2: yellow-gold HUD gradient fill.
+    gx = x + 1;
+    for (const char* s = text; *s; s++) {
+        const struct HudLetter* g = HudLetterGlyph(*s);
+        if (!g) {
+            gx += 3;
+            continue;
+        }
+        for (int dy = 0; dy < 6; dy++)
+            for (int dx = 0; dx < g->w; dx++)
+                if (g->rows[dy] & (1u << dx))
+                    Fill(p, gx + dx, y + 1 + dy, 1, 1, kGrad[dy]);
+        gx += g->w + 1;
+    }
+}
+
+static void DrawHudDash(const struct Panel* p, int x, int y)
+{
+    static const uint32_t kOutline = RGB(16, 16, 24);
+    static const uint32_t kFillTop = RGB(255, 247, 222);
+    static const uint32_t kFillBot = RGB(231, 198, 132);
+    Fill(p, x + 1, y + 2, 6, 4, kOutline);
+    Fill(p, x + 2, y + 3, 4, 1, kFillTop);
+    Fill(p, x + 2, y + 4, 4, 1, kFillBot);
+}
+
+static void DrawHudNum(const struct Panel* p, int rightX, int y, int value)
+{
+    if (value < 0) {
+        DrawHudDash(p, rightX - 15, y);
+        DrawHudDash(p, rightX - 8, y);
+        return;
+    }
+    char buf[8];
+    const int len = snprintf(buf, sizeof(buf), "%d", value);
+    // Use 7 px advance for 3-digit numbers (e.g. 100) so there is always a
+    // clean gap after the label; 8 px advance for 1-2 digits.
+    const int step = len >= 3 ? 7 : 8;
+    const int startX = rightX - (len - 1) * step - 8;
+    for (int i = 0; i < len; i++) {
+        const int d = buf[i] - '0';
+        const uint32_t* glyph = Port_MapBattleNumGlyph(d);
+        if (!glyph)
+            continue;
+        const int gx = startX + i * step;
+        for (int dy = 0; dy < 8; dy++) {
+            const int py = y + dy;
+            if (py < p->yMin || py >= p->yMax)
+                continue;
+            uint32_t* row = p->px + py * p->pitch;
+            for (int dx = 0; dx < 8; dx++) {
+                const int px = gx + dx;
+                if (px < 0 || px >= p->width)
+                    continue;
+                const uint32_t c = glyph[dy * 8 + dx];
+                if (c)
+                    row[px] = c;
+            }
+        }
+    }
+}
+
+void Port_UnitPanelDrawMapBattleBar(uint32_t* px, int pitch, int x, int y, int w, const struct PortS2Fighter* f,
+                                    unsigned short fill555)
+{
+    const int h = PORT_MAP_BATTLE_BAR_H;
+    const struct Panel p = { px + (size_t)y * pitch + x, pitch, w, 0, w, false, 0, h };
+    static const uint32_t kMapBattleBlue = RGB(66, 74, 140);
+    const uint32_t fill = fill555
+        ? RGB((fill555 & 31) << 3, ((fill555 >> 5) & 31) << 3, ((fill555 >> 10) & 31) << 3)
+        : kMapBattleBlue;
+
+    Fill(&p, 0, 0, w, h, kDark);
+    Fill(&p, 1, 1, w - 2, h - 2, fill);
+
+    const int mid = w / 2;
+    // Row 0: HIT / DMG
+    DrawHudLabel(&p, 2, 1, "HIT");
+    DrawHudNum(&p, mid - 1, 1, f->hit);
+    DrawHudLabel(&p, mid + 1, 1, "DMG");
+    DrawHudNum(&p, w - 2, 1, f->mt);
+
+    // Row 1: CRT / AS
+    DrawHudLabel(&p, 2, 10, "CRT");
+    DrawHudNum(&p, mid - 1, 10, f->crit);
+    DrawHudLabel(&p, mid + 1, 10, "AS");
+    DrawHudNum(&p, w - 2, 10, f->as);
+}

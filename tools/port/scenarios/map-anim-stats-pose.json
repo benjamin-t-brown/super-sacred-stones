@@ -247,7 +247,7 @@
           "name": "map-anim-stats-pose-transition",
           "width": 240,
           "height": 160,
-          "sha256": "f74f687ee832bdaa1475c9644bec7c405ef8fb5a93db8f5aafc5c1bdfe9bfbde"
+          "sha256": "34d95d8cffde0c3fa9b7d793f78089234711903928238eb1ac5ad71f47b50839"
         },
         {
           "id": "map-anim-stats-pose-after-rgb",
@@ -255,7 +255,7 @@
           "name": "map-anim-stats-pose-after",
           "width": 240,
           "height": 160,
-          "sha256": "fd69447c34456a4f0e1bf4444f1acf9b847b17fdd0e7513e57d4d46ae6e79392"
+          "sha256": "ad362c84c7a0a1bac5dab8c5483a53f41567e6d5ddd1ca54de6fcfa69d97e90a"
         }
       ]
     },
@@ -272,7 +272,7 @@
           "name": "map-anim-stats-pose-transition",
           "width": 284,
           "height": 160,
-          "sha256": "18611d8e4ddc32a225afb90b8f951253884a8e206740bfbafcb3b84acdd2f8af"
+          "sha256": "13ea099792d4697fe9421ea088b114e66da037f83202e6f9e58dbb1376941eb9"
         },
         {
           "id": "map-anim-stats-pose-after-rgb",
@@ -280,7 +280,7 @@
           "name": "map-anim-stats-pose-after",
           "width": 284,
           "height": 160,
-          "sha256": "38c4c0d2a1e79921dc81eaacb173579c5556e365669406fe9b11924efd41d627"
+          "sha256": "11eb4703b2414056ebabf2ff21282a93ff20b2f20db765503840d004de81eec7"
         }
       ]
     }

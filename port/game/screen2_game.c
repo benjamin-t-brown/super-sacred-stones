@@ -329,7 +329,7 @@ static void FillFighter(struct SnapshotText *text, struct PortS2Fighter *out, st
     out->hp = bu->hpInitial;
     out->maxHp = bu->unit.maxHP;
     out->def = bu->battleDefense;
-    out->as = bu->battleSpeed;
+    out->as = (bu->battleSpeed == 0xFF || bu->battleSpeed < 0) ? -1 : bu->battleSpeed;
     if (canAttack) {
         out->mt = bu->battleAttack - foe->battleDefense;
         if (out->mt < 0)
