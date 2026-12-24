@@ -88,6 +88,13 @@ void EventEngine_OnUpdate(struct EventEngineProc * proc)
         gLCDControlBuffer.dispcnt.bg2_on = TRUE;
         gLCDControlBuffer.dispcnt.bg3_on = TRUE;
         gLCDControlBuffer.dispcnt.obj_on = TRUE;
+#ifdef FE8_GAME_CERULEAN
+        if ((proc->evStateBits & EV_STATE_SKIPPING) && !FadeExists()) {
+            SetBlendDarken(0x10);
+            SetBlendTargetA(1, 1, 1, 1, 1);
+            SetBlendBackdropA(1);
+        }
+#endif
     }
 
     if (proc->pCallback) {
@@ -177,6 +184,14 @@ void EventEngine_OnEnd(struct EventEngineProc* proc) {
             ChangeUnitSpritePalette(proc->mapSpritePalIdOverride);
 
         sub_800E640(proc);
+#ifdef FE8_GAME_CERULEAN
+        if (proc->execType == EV_EXEC_GAMEPLAY &&
+            !(proc->evStateBits & EV_STATE_CHANGEGM) &&
+            !FadeExists() &&
+            gLCDControlBuffer.bldcnt.effect == BLEND_EFFECT_DARKEN &&
+            gLCDControlBuffer.blendY == 0x10)
+            StartFadeFromBlack(0x10);
+#endif
     }
 
     if (!(proc->evStateBits & EV_STATE_ABORT))
@@ -453,6 +468,9 @@ void SetDialogueSkipEvBit(void) {
 
 void EventEngine_StartSkip(struct EventEngineProc* proc) {
     proc->evStateBits |= EV_STATE_SKIPPING;
+#ifdef FE8_GAME_CERULEAN
+    proc->evStateBits &= ~EV_STATE_NOFADE;
+#endif
 
     if (!GetZero()) {
         if (WM_Exists() == TRUE) // World Map check

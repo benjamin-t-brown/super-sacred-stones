@@ -18,6 +18,11 @@
 #include "proc.h"
 #include "soundwrapper.h"
 #include "statscreen.h"
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+extern void HbPopulate_CcSkill(struct HelpBoxProc* proc);
+extern int CcStatHelpTargetValid(const struct HelpBoxInfo* info);
+#endif
 
 enum {
     MAX_NODES = 32,
@@ -74,6 +79,11 @@ static int IsUsable(const struct HelpBoxInfo* info)
 
     if (info->redirect == HbRedirect_SSSupports)
         return GetUnitTotalSupportLevel(gStatScreen.unit) != 0;
+
+#ifdef FE8_GAME_CERULEAN
+    if (info->populate == HbPopulate_CcSkill)
+        return CcStatHelpTargetValid(info);
+#endif
 
     return TRUE;
 }
@@ -197,6 +207,88 @@ static int GetNodeRects(const struct HelpBoxInfo* info, struct TapRect rects[2])
     switch (gStatScreen.page)
     {
     case STATSCREEN_PAGE_0:
+#ifdef FE8_GAME_CERULEAN
+        if (info->populate == HbPopulate_CcSkill)
+        {
+            // 16x16 skill icons laid out on a 24x16 grid (x = 166, 190, 214; y = 120, 136).
+            SetRect(&rects[0], info->xDisplay, y, info->xDisplay + 20, y + ROW_HEIGHT);
+            return 1;
+        }
+        switch (node)
+        {
+        case NODE(102, 24): // Str
+            right = StatRight(LEFT_BAR, LEFT_VALUE_END,
+                unit->pow, GetUnitPower(unit), UNIT_POW_MAX(unit));
+            break;
+
+        case NODE(102, 40): // Mag
+            right = StatRight(LEFT_BAR, LEFT_VALUE_END,
+                CcGetUnitMagicBase(unit), CcGetBattleMagic(unit), CcGetUnitMagicMax(unit));
+            break;
+
+        case NODE(102, 56): // Skl
+            right = StatRight(LEFT_BAR, LEFT_VALUE_END,
+                unit->skl / half, GetUnitSkill(unit), UNIT_SKL_MAX(unit) / half);
+            break;
+
+        case NODE(102, 72): // Spd
+            right = StatRight(LEFT_BAR, LEFT_VALUE_END,
+                unit->spd / half, GetUnitSpeed(unit), UNIT_SPD_MAX(unit) / half);
+            break;
+
+        case NODE(102, 88): // Lck
+            right = StatRight(LEFT_BAR, LEFT_VALUE_END,
+                unit->lck, GetUnitLuck(unit), UNIT_LCK_MAX(unit));
+            break;
+
+        case NODE(102, 104): // Def
+            right = StatRight(LEFT_BAR, LEFT_VALUE_END,
+                unit->def, GetUnitDefense(unit), UNIT_DEF_MAX(unit));
+            break;
+
+        case NODE(102, 120): // Res
+            right = StatRight(LEFT_BAR, LEFT_VALUE_END,
+                unit->res, GetUnitResistance(unit), UNIT_RES_MAX(unit));
+            break;
+
+        case NODE(102, 136): // Mov
+            right = StatRight(LEFT_BAR, LEFT_VALUE_END,
+                UNIT_MOV_BASE(unit), UNIT_MOV(unit), UNIT_MOV_MAX(unit));
+            break;
+
+        case NODE(166, 24): // Con
+            right = StatRight(RIGHT_BAR, RIGHT_VALUE_END,
+                UNIT_CON_BASE(unit), UNIT_CON(unit), UNIT_CON_MAX(unit));
+            break;
+
+        case NODE(166, 40): // Aid
+            right = RIGHT_VALUE_END
+                + (GetUnitAidIconId(UNIT_CATTRIBUTES(unit)) < 0 ? 0 : 16);
+            break;
+
+        case NODE(166, 56): // Cond / Status
+            if (unit->statusIndex == UNIT_STATUS_NONE)
+                right = RIGHT_VALUE_TEXT + GetStringTextLen(GetUnitStatusName(unit));
+            else
+                right = 232;
+            break;
+
+        case NODE(166, 72): // Lead
+            right = 232;
+            break;
+
+        case NODE(166, 88): // Talk
+            right = 232;
+            break;
+
+        case NODE(182, 104): // Skills header
+            SetRect(&rects[0], 176, y, 224, y + ROW_HEIGHT);
+            return 1;
+
+        default:
+            return 0;
+        }
+#else
         switch (node)
         {
         case NODE(102, 24): // Str / Mag
@@ -262,6 +354,7 @@ static int GetNodeRects(const struct HelpBoxInfo* info, struct TapRect rects[2])
         default:
             return 0;
         }
+#endif
 
         left = info->xDisplay < RIGHT_LABEL - 2 ? LEFT_LABEL : RIGHT_LABEL;
         SetRect(&rects[0], left, y, right, y + ROW_HEIGHT);
