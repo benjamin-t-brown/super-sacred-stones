@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "mode": "scenario",
+  "save": {"source": "new", "slot": 0},
+  "start": {"chapter_id": 2, "animations": false},
+  "limits": {"frames": 9000, "step_frames": 8800, "wall_seconds": 150},
+  "assertions": [
+    {"id": "loaded", "kind": "reach_chapter", "chapter_id": 2, "by_frame": 9000},
+    {"id": "list-column-a-image", "kind": "ppm", "name": "list-column-a", "width": 240, "height": 160, "sha256": "ca6d812c2474b9782d900fe491115f1b82026deca7f9c14ad67c2e70f3675746"},
+    {"id": "list-column-b-image", "kind": "ppm", "name": "list-column-b", "width": 240, "height": 160, "sha256": "c8c07b7da4613689e096551f5015199528858484e16f230d03817590a135d5d5"},
+    {"id": "list-dismissed-image", "kind": "ppm", "name": "list-dismissed", "width": 240, "height": 160, "sha256": "d4afd26a024565f7ba897e3ab49f79e1f3fac58bf81df5e917f0e607feeebf17"},
+    {"id": "list-reclosed-image", "kind": "ppm", "name": "list-reclosed", "width": 240, "height": 160, "sha256": "1e60067f0257ba9aa4539a1581aa51dd6404ff5cca29b5dba9f8148144714125"}
+  ],
+  "steps": [
+    {"id": "key-00", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "U", "frames": 10},
+    {"id": "key-01", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "L", "frames": 10},
+    {"id": "key-02", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "L", "frames": 10},
+    {"id": "key-03", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "L", "frames": 10},
+    {"id": "key-04", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 40},
+    {"id": "key-05", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 90},
+    {"id": "key-06", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "B", "frames": 40},
+    {"id": "key-07", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "B", "frames": 60},
+    {"id": "key-08", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "D", "frames": 10},
+    {"id": "key-09", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "D", "frames": 10},
+    {"id": "key-10", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "D", "frames": 10},
+    {"id": "key-11", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 60},
+    {"id": "key-12", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "keys": "A", "frames": 120},
+    {"id": "tap-13", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "tap", "x": 185, "y": 47, "frames": 90},
+    {"id": "list-column-a-capture", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "dump_ppm", "name": "list-column-a"},
+    {"id": "list-column-a-settle", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "frames": 2},
+    {"id": "tap-15", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "tap", "x": 140, "y": 47, "frames": 90},
+    {"id": "list-column-b-capture", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "dump_ppm", "name": "list-column-b"},
+    {"id": "list-column-b-settle", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "frames": 2},
+    {"id": "tap-17", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "tap", "x": 120, "y": 120, "frames": 90},
+    {"id": "list-dismissed-capture", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "dump_ppm", "name": "list-dismissed"},
+    {"id": "list-dismissed-settle", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "frames": 2},
+    {"id": "tap-19", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "tap", "x": 140, "y": 47, "frames": 90},
+    {"id": "tap-20", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "tap", "x": 140, "y": 47, "frames": 90},
+    {"id": "list-reclosed-capture", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "dump_ppm", "name": "list-reclosed"},
+    {"id": "list-reclosed-settle", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "press", "frames": 2},
+    {"id": "done", "at": {"chapter_id": 2, "milestone": "map_ready"}, "op": "stop"}
+  ]
+}

@@ -58,31 +58,69 @@ uint64_t Port_FrameCount(void)
 }
 
 // ---- pointer taps (include/port/platform.h) ----------------------------------
-enum { PORT_TAP_LIFETIME_FRAMES = 8 };
+enum {
+    PORT_TAP_LIFETIME_FRAMES = 8,
+    // A screen is listening if it polled within this many frames.
+    PORT_TAP_LISTEN_FRAMES = 2,
+};
 static struct {
     int x, y;
+    const void* owner; // the listening screen, or NULL for the stat screen
     uint64_t frame;
     bool pending;
 } sTap;
+static const void* sListener;
+static uint64_t sListenFrame;
+
+static bool Listening(void)
+{
+    return sListener && Port_FrameCount() - sListenFrame <= PORT_TAP_LISTEN_FRAMES;
+}
 
 void Port_PointerQueueTap(int x, int y)
 {
-    if (!Port_StatScreenTapReady())
-        return;
+    const void* owner = NULL;
+
+    if (!Port_StatScreenTapReady()) {
+        if (!Listening())
+            return;
+        owner = sListener;
+    }
     sTap.x = x;
     sTap.y = y;
+    sTap.owner = owner;
     sTap.frame = Port_FrameCount();
     sTap.pending = true;
 }
 
-int Port_PointerPeekTap(int* x, int* y)
+int Port_PointerTakesTaps(void)
+{
+    return Port_StatScreenTakesTaps() || Listening();
+}
+
+static int PeekFor(const void* owner, int* x, int* y)
 {
     if (sTap.pending && Port_FrameCount() - sTap.frame > PORT_TAP_LIFETIME_FRAMES)
         sTap.pending = false;
-    if (!sTap.pending)
+    if (!sTap.pending || sTap.owner != owner)
         return 0;
     *x = sTap.x;
     *y = sTap.y;
+    return 1;
+}
+
+int Port_PointerPeekTap(int* x, int* y)
+{
+    return PeekFor(NULL, x, y);
+}
+
+int Port_PointerTakeTap(const void* owner, int* x, int* y)
+{
+    sListener = owner;
+    sListenFrame = Port_FrameCount();
+    if (!PeekFor(owner, x, y))
+        return 0;
+    sTap.pending = false;
     return 1;
 }
 

@@ -390,6 +390,13 @@ _Bool Harness_GameEventActive(void)
            Proc_Find(ProcScr_BrownTextBox) || Proc_Find(gProcScr_BoxDialogue) || IsTalkActive() || CgTextExists();
 }
 
+_Bool Harness_GamePrepReady(void)
+{
+    struct Proc *menu = Proc_Find(ProcScr_PrepMenu);
+    return menu && menu->proc_idleCb == (ProcFunc)PrepMenu_CtrlLoop && !menu->proc_lockCnt &&
+           !DoesBMXFADEExist() && !FadeExists();
+}
+
 _Bool Harness_GameIdle(void)
 {
     struct Proc *phase = Proc_Find(gProcScr_PlayerPhase);

@@ -5,7 +5,7 @@
 enum { EDIT, MAP_EVENT, PRESS, WIN, DUMP, STOP, SAVE_STATE, LOAD_STATE, SUSPEND, DUMP_SCREEN, TAP };
 enum { PENDING, RUNNING, FINISHED };
 
-typedef struct { int frame, chapter, visit; } Checkpoint;
+typedef struct { int frame, chapter, visit; bool prep; } Checkpoint; // prep: "prep_ready", not "map_ready"
 typedef struct {
     const char *id, *name;
     Checkpoint at;

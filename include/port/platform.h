@@ -57,10 +57,15 @@ unsigned int Port_NativeToGba(const void *ptr);
 
 /* One-shot pointer tap (mouse click / touch) in GBA screen pixels, queued by
  * the host and consumed by the game (port/src/frame.c). Only queued while
- * Port_StatScreenTapReady(), and expires after a few frames. */
+ * Port_StatScreenTapReady() or a screen is listening, and expires after a few
+ * frames. */
 void Port_PointerQueueTap(int x, int y);
-int Port_PointerPeekTap(int *x, int *y);
+int Port_PointerPeekTap(int *x, int *y); /* the stat screen's */
 void Port_PointerClearTap(void);
+/* Called every frame a screen waits for input: makes `owner` the listening
+ * screen and takes a tap queued for it. */
+int Port_PointerTakeTap(const void *owner, int *x, int *y);
+int Port_PointerTakesTaps(void); /* a finger on the picture is the game's */
 int Port_StatScreenTakesTaps(void); /* port/game/statscreen_tap.c */
 int Port_StatScreenTapReady(void);  /* likewise; taps at other times are dropped */
 

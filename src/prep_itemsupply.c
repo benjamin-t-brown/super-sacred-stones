@@ -23,6 +23,9 @@
 #include "constants/faces.h"
 
 #include "prepscreen.h"
+#ifdef PLATFORM_PC
+#include "port/screen_tap.h"
+#endif
 #include "constants/songs.h"
 
 EWRAM_OVERLAY(0) struct PrepItemSuppyText PrepItemSuppyTexts = {};
@@ -489,6 +492,11 @@ void PrepItemSupply_Loop_GiveTakeKeyHandler(struct PrepItemSupplyProc * proc)
 {
     int idx = proc->unk_33;
 
+#ifdef PLATFORM_PC
+    Port_TapSupplyMenu(proc);
+    idx = proc->unk_33;
+#endif
+
     if (proc->unk_38 == 0) {
         if (gKeyStatusPtr->newKeys & A_BUTTON) {
             switch (idx) {
@@ -814,6 +822,10 @@ void sub_809E420(struct PrepItemSupplyProc * proc)
     int idx = proc->idxPerPage[proc->currentPage];
 
     if ((proc->yOffsetPerPage[proc->currentPage] & 0xf) == 0) {
+#ifdef PLATFORM_PC
+        Port_TapConvoyList(proc, &proc->idxPerPage[proc->currentPage],
+            proc->yOffsetPerPage[proc->currentPage], &proc->unk_38);
+#endif
         if ((proc->unk_38 == 0) || (proc->unk_38 == 0xff)) {
             if (gKeyStatusPtr->newKeys & R_BUTTON) {
                 if (gUnknown_02012F56 != 0) {
@@ -1038,6 +1050,10 @@ void PrepItemSupply_GiveItemToSupply(struct PrepItemSupplyProc * proc)
 void PrepItemSupply_Loop_UnitInvKeyHandler(struct PrepItemSupplyProc * proc)
 {
     u16 item;
+
+#ifdef PLATFORM_PC
+    Port_TapSupplyInventory(proc);
+#endif
 
     if (proc->unk_38 == 1) {
         if (gKeyStatusPtr->newKeys & (R_BUTTON | B_BUTTON)) {

@@ -195,9 +195,10 @@ static Checkpoint At(const Json *v, int frames)
     }
     Object(v, "chapter_id milestone visit");
     const char *name = String(v, "milestone", true);
-    if (name && strcmp(name, "map_ready"))
-        Invalid("milestone", JsonGet(v, "milestone"), "expected map_ready");
-    return (Checkpoint){-1, Int(v, "chapter_id", 0, 126, -2), Int(v, "visit", 1, INT_MAX, 1)};
+    const bool prep = name && !strcmp(name, "prep_ready");
+    if (name && !prep && strcmp(name, "map_ready"))
+        Invalid("milestone", JsonGet(v, "milestone"), "expected map_ready or prep_ready");
+    return (Checkpoint){-1, Int(v, "chapter_id", 0, 126, -2), Int(v, "visit", 1, INT_MAX, 1), prep};
 }
 
 static bool SafeName(const char *name)

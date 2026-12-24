@@ -112,6 +112,13 @@ entries explain the missing hardware or platform feature.
 | Keyboard menu navigation and activation (arrows/Tab, Enter/Space, Esc) | N/A | No physical keyboard; the shared ImGui keyboard navigation code is unchanged. |
 | Controller menu navigation and activation (D-pad / left stick, Cross, Start) | Works | ImGui gamepad navigation, including focus moving into the selected page on Vita. |
 | Touch/mouse menu interaction | Works | Front touchscreen taps map to ImGui pointer input; layout editor dragging works. |
+| Tap/click R-info: Stat Screen (every HelpBox entry and the page arrows) | Works | Shared code; the front touchscreen replaces the desktop mouse. Desktop scenario `help-box`. Not re-run on Vita hardware. |
+| Tap/click R-info: unit action, item and map menus | Works | A tap on a command or item whose R button shows a description opens or switches it; a tap on the open entry or elsewhere closes it. Taps never select. Desktop scenario `help-box-menus`. Not re-run on Vita hardware. |
+| Tap/click R-info: Unit List column headers | Works | On a unit row R opens the Stat Screen, so rows are not tap targets. Desktop scenario `help-box-unit-list`. Not re-run on Vita hardware. |
+| Tap/click R-info: Trade (map) and Battle Preparations (menu, item prompt, Trade, List, Supply) | Works | Desktop scenarios `help-box-menus`, `help-box-prep` and `help-box-prep-items`. Not re-run on Vita hardware. |
+| Tap/click R-info: armory and vendor lists | Works | Buy list covered by `help-box-prep` and sell list by `help-box-prep-items`; the browse list uses the same code. Not re-run on Vita hardware. |
+| Tap/click R-info: Use items | Works | Desktop scenario `help-box-prep-items`. Not run on Vita hardware. |
+| Tap/click R-info: World Map sell | Works | Same shared code; not yet exercised by a scenario or by hand on any platform. |
 | Fullscreen toggle (F11) | N/A | Always fullscreen; no keyboard. |
 | Save state hotkey (F5) | N/A | No keyboard; use L+R+Up or Quick saves. |
 | Load state hotkey (F8) | N/A | No keyboard; use L+R+Down or Quick saves. |

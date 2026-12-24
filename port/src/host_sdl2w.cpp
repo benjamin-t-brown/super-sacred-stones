@@ -720,7 +720,7 @@ bool OverTouchPad(float px, float py)
 
 // ---- pointer taps ------------------------------------------------------------------
 // A click or a touch on the game picture, in GBA pixels, for the game's tap
-// targets (port/game/statscreen_tap.c). (px, py) are output pixels; taps outside
+// targets (port/game/statscreen_tap.c, screen_tap.c). (px, py) are output pixels; taps outside
 // the GBA picture are not game taps. Returns whether (px, py) is on that picture.
 bool QueuePointerTap(float px, float py)
 {
@@ -770,7 +770,7 @@ void HandleFinger(const SDL_TouchFingerEvent& e, bool down, bool pressed)
     if (pressed) {
         const float px = e.x * (float)w, py = e.y * (float)h;
         sFingers[slot].direct =
-            !OverTouchPad(px, py) && QueuePointerTap(px, py) && Port_StatScreenTakesTaps();
+            !OverTouchPad(px, py) && QueuePointerTap(px, py) && Port_PointerTakesTaps();
     }
     sFingers[slot].id = e.fingerId;
     sFingers[slot].down = down;
@@ -3129,7 +3129,7 @@ void Port_HostInjectTap(int x, int y, bool touch, bool pad)
         sTouchVisible = visible;
         if (!overButton)
             Harness_Fail(5, "touch tap (%d,%d) is not over a touch-pad button", x, y);
-        else if ((keys != 0) == (Port_StatScreenTakesTaps() != 0))
+        else if ((keys != 0) == (Port_PointerTakesTaps() != 0))
             Harness_Fail(5, "touch tap (%d,%d): touch-pad keys 0x%03x", x, y, keys);
         return;
     }

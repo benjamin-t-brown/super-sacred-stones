@@ -14,6 +14,9 @@
 #include "m4a.h"
 #include "soundwrapper.h"
 #include "prepscreen.h"
+#ifdef PLATFORM_PC
+#include "port/screen_tap.h"
+#endif
 #include "bmlib.h"
 #include "helpbox.h"
 #include "sysutil.h"
@@ -339,6 +342,10 @@ void sub_80A03C4(struct WmSellProc* proc) {
 //! FE8U = 0x080A0424
 void WmSell_OnLoop_MainKeyHandler(struct WmSellProc* proc) {
     u16 item;
+
+#ifdef PLATFORM_PC
+    Port_TapWmSell(proc);
+#endif
 
     if (proc->unk_34 == 1) {
         if (gKeyStatusPtr->newKeys & (R_BUTTON | B_BUTTON)) {
