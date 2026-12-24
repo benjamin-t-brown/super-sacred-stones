@@ -19,6 +19,9 @@
 #include "sysutil.h"
 #include "worldmap.h"
 #include "prepscreen.h"
+#ifdef PLATFORM_PC
+#include "port/screen_tap.h"
+#endif
 
 #include "constants/classes.h"
 #include "constants/items.h"
@@ -474,6 +477,10 @@ void PrepItemUse_InitDisplay(struct ProcPrepItemUse *proc)
 void PrepItemUse_CtrlLoop(struct ProcPrepItemUse *proc)
 {
     u16 item;
+
+#ifdef PLATFORM_PC
+    Port_TapItemUse(proc);
+#endif
 
     if (proc->slot_rtext != 0xFF) {
         if (gKeyStatusPtr->newKeys & (R_BUTTON | B_BUTTON)) {

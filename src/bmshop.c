@@ -20,6 +20,9 @@
 #include "scene.h"
 #include "prepscreen.h"
 #include "bmshop.h"
+#ifdef PLATFORM_PC
+#include "port/screen_tap.h"
+#endif
 #include "bmlib.h"
 #include "mapanim.h"
 #include "helpbox.h"
@@ -493,6 +496,10 @@ void Shop_Loop_BuyKeyHandler(struct ProcShop * proc)
     if (IsShopPageScrolling() != 0)
         return;
 
+#ifdef PLATFORM_PC
+    Port_TapShop(proc, proc->shopItems);
+#endif
+
     if (proc->helpTextActive != 0)
     {
         if (gKeyStatusPtr->newKeys & (B_BUTTON | R_BUTTON))
@@ -694,6 +701,10 @@ void Shop_Loop_SellKeyHandler(struct ProcShop * proc)
     if (IsShopPageScrolling() != 0)
         return;
 
+#ifdef PLATFORM_PC
+    Port_TapShop(proc, proc->unit->items);
+#endif
+
     if (proc->helpTextActive)
     {
         if (gKeyStatusPtr->newKeys & (B_BUTTON | R_BUTTON))
@@ -862,6 +873,10 @@ void Shop_Loop_UnkKeyHandler(struct ProcShop * proc)
 
     if (IsShopPageScrolling())
         return;
+
+#ifdef PLATFORM_PC
+    Port_TapShop(proc, proc->shopItems);
+#endif
 
     if (proc->helpTextActive)
     {

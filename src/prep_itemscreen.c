@@ -26,6 +26,9 @@
 #include "sysutil.h"
 
 #include "prepscreen.h"
+#ifdef PLATFORM_PC
+#include "port/screen_tap.h"
+#endif
 
 #include "constants/characters.h"
 #include "constants/items.h"
@@ -1059,6 +1062,11 @@ void sub_80996B0(struct PrepItemScreenProc * proc)
 void sub_80996E8(struct PrepItemScreenProc * proc)
 {
     int previous = proc->popupPromptIdx;
+
+#ifdef PLATFORM_PC
+    Port_TapItemScreenPrompt(proc);
+    previous = proc->popupPromptIdx;
+#endif
 
     if (proc->helpboxActiveIdx == 0xff)
     {

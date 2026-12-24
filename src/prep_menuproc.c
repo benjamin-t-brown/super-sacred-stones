@@ -14,6 +14,9 @@
 #include "fontgrp.h"
 #include "hardware.h"
 #include "prepscreen.h"
+#ifdef PLATFORM_PC
+#include "port/screen_tap.h"
+#endif
 #include "soundwrapper.h"
 #include "statscreen.h"
 #include "sysutil.h"
@@ -410,6 +413,13 @@ void PrepMenu_CtrlLoop(struct ProcPrepMenu * proc)
     int yPos = (proc->yPos + 1) * 8 + proc->cur_index * 16;
 
     ShowSysHandCursor(xPos, yPos, 6, 0x400);
+
+#ifdef PLATFORM_PC
+    Port_TapPrepMenu(proc);
+    index = proc->cur_index;
+    xPos = (proc->xPos + 1) * 8 + 4;
+    yPos = (proc->yPos + 1) * 8 + proc->cur_index * 16;
+#endif
 
     cmd = proc->cmds[proc->cur_index];
 

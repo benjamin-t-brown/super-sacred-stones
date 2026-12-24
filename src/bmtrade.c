@@ -13,6 +13,9 @@
 #include "bm.h"
 #include "bmitem.h"
 #include "bmtrade.h"
+#ifdef PLATFORM_PC
+#include "port/screen_tap.h"
+#endif
 #include "bmunit.h"
 #include "bmmind.h"
 #include "m4a.h"
@@ -389,6 +392,10 @@ void TradeMenu_OnLoopUnselected(struct TradeMenuProc * proc)
     }
     else
     {
+#ifdef PLATFORM_PC
+        if (Port_TapTradeIdle(proc))
+            return;
+#endif
         TradeMenu_UpdateSelection(proc);
 
         DisplayUiHand(
@@ -449,6 +456,10 @@ void TradeMenu_OnLoopSelected(struct TradeMenuProc * proc)
     }
     else
     {
+#ifdef PLATFORM_PC
+        if (Port_TapTradeIdle(proc))
+            return;
+#endif
         TradeMenu_UpdateSelection(proc);
 
         DisplayUiHand(
@@ -544,6 +555,10 @@ void TradeMenu_HelpBox_OnLoop(struct Proc * proc)
 
     s8 changedSelection = TradeMenu_UpdateSelection(tradeMenu);
     int item = tradeMenu->units[tradeMenu->hoverColumn]->items[tradeMenu->hoverRow];
+
+#ifdef PLATFORM_PC
+    Port_TapTradeHelp(proc, tradeMenu);
+#endif
 
     if (changedSelection)
     {

@@ -24,6 +24,9 @@
 #include "sio.h"
 
 #include "unitlistscreen.h"
+#ifdef PLATFORM_PC
+#include "port/screen_tap.h"
+#endif
 #include "constants/songs.h"
 
 #ifdef REGION_EU
@@ -1483,10 +1486,59 @@ void UnitList_SetBlendEffects(void)
     return;
 }
 
+#ifdef PLATFORM_PC
+// Click / touch R-info: the column headers are the list's R-info entries (on a
+// unit row R opens the stat screen instead). A tap on one moves the cursor to
+// the headers and opens or switches its HelpBox; a tap on the open one or
+// elsewhere closes it.
+static void UnitList_TapColumn(struct UnitListScreenProc * proc)
+{
+    int x, y, i, entry = -1;
+
+    if (!Port_PointerTakeTap(proc, &x, &y))
+        return;
+
+    if (y >= 40 && y < 56 && x < 232)
+    {
+        for (i = 0; i < 9 && (i == 0 || UNITLIST_COLUMN_X(proc->page, i) != 0); i++)
+        {
+            if (x >= UNITLIST_COLUMN_X(proc->page, i) - 4)
+                entry = i;
+        }
+    }
+
+    switch (Port_InfoTapAction(entry, proc->unk_2d, proc->helpActive != 0))
+    {
+        case PORT_INFO_OPEN:
+            proc->unk_29 = 3;
+            proc->unk_2d = entry;
+            proc->unk_33 = 1;
+            proc->helpActive = 1;
+            StartHelpBox(
+                UNITLIST_COLUMN_X(proc->page, entry), 40,
+                gUnitListScreenFields[proc->page][entry].helpTextId);
+            break;
+
+        case PORT_INFO_CLOSE:
+            CloseHelpBox();
+            proc->helpActive = 0;
+            break;
+    }
+}
+#endif
+
 //! FE8U = 0x08091AEC
 void sub_8091AEC(struct UnitListScreenProc * proc)
 {
-    int prev = proc->unk_2d;
+    int prev;
+
+#ifdef PLATFORM_PC
+    // Waiting for input on a row (0) or on the headers (3), not scrolling.
+    if (proc->unk_29 == 0 || proc->unk_29 == 3)
+        UnitList_TapColumn(proc);
+#endif
+
+    prev = proc->unk_2d;
 
     if (((gKeyStatusPtr->newKeys & B_BUTTON) != 0) && (proc->helpActive == 0))
     {

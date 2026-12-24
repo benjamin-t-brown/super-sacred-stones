@@ -15,6 +15,9 @@
 #include "face.h"
 #include "helpbox.h"
 #include "uimenu.h"
+#ifdef PLATFORM_PC
+#include "port/screen_tap.h"
+#endif
 #include "constants/songs.h"
 
 // data
@@ -411,6 +414,11 @@ void Menu_OnIdle(struct MenuProc* proc)
         return;
     }
 
+#ifdef PLATFORM_PC
+    if (Port_TapMenuIdle(proc))
+        return;
+#endif
+
     ProcessMenuDpadInput(proc);
     actions = ProcessMenuSelectInput(proc);
 
@@ -586,6 +594,15 @@ void Menu_AutoHelpBox_OnLoop(struct MenuProc* proc)
 
     ProcessMenuDpadInput(proc);
 
+#ifdef PLATFORM_PC
+    if (Port_TapMenuHelp(proc))
+    {
+        CloseHelpBox();
+        Proc_GotoScript(proc, sProc_MenuMain);
+        return;
+    }
+#endif
+
     GetMenuCursorPosition(proc, &x, &y);
     ApplyMenuCursorVScroll(proc, &x, &y);
 
@@ -616,6 +633,15 @@ u8 MenuAutoHelpBoxSelect(struct MenuProc* menu)
 void Menu_FrozenHelpBox_OnLoop(struct MenuProc* proc)
 {
     int x, y;
+
+#ifdef PLATFORM_PC
+    if (Port_TapMenuFrozenHelp(proc))
+    {
+        CloseHelpBox();
+        Proc_GotoScript(proc, sProc_MenuMain);
+        return;
+    }
+#endif
 
     GetMenuCursorPosition(proc, &x, &y);
     ApplyMenuCursorVScroll(proc, &x, &y);

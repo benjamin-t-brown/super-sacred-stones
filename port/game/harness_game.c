@@ -641,6 +641,13 @@ static void Harness_CcVerifySkillsOnce(void)
 }
 #endif
 
+_Bool Harness_GamePrepReady(void)
+{
+    struct Proc *menu = Proc_Find(ProcScr_PrepMenu);
+    return menu && menu->proc_idleCb == (ProcFunc)PrepMenu_CtrlLoop && !menu->proc_lockCnt &&
+           !DoesBMXFADEExist() && !FadeExists();
+}
+
 _Bool Harness_GameIdle(void)
 {
     struct Proc *phase = Proc_Find(gProcScr_PlayerPhase);
