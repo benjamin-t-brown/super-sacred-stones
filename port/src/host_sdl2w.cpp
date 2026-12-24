@@ -164,6 +164,7 @@ struct Finger {
     SDL_FingerID id;
     bool down;
     float x, y; // output pixels
+    bool direct; // inspects the game picture: no touch-pad input
 };
 Finger sFingers[kMaxFingers];
 bool sTouchVisible;
@@ -618,7 +619,7 @@ uint16_t TouchKeys()
     if (!sTouchVisible)
         return 0;
     for (const Finger& f : sFingers) {
-        if (!f.down)
+        if (!f.down || f.direct)
             continue;
         for (int i = 0; i < PORT_TOUCH_BUTTON_COUNT; i++) {
             const int input = sConfig.touch[i].input;
@@ -705,6 +706,36 @@ void MenuDrawTouchPad(int highlight)
     DrawTouchPad(0, highlight);
 }
 
+// Whether a finger here would work the touch pad. The mouse never does.
+bool OverTouchPad(float px, float py)
+{
+    if (!sTouchVisible)
+        return false;
+    for (int i = 0; i < PORT_TOUCH_BUTTON_COUNT; i++) {
+        if (TouchHit(i, px, py))
+            return true;
+    }
+    return false;
+}
+
+// ---- pointer taps ------------------------------------------------------------------
+// A click or a touch on the game picture, in GBA pixels, for the game's tap
+// targets (port/game/statscreen_tap.c, screen_tap.c). (px, py) are output pixels; taps outside
+// the GBA picture are not game taps. Returns whether (px, py) is on that picture.
+bool QueuePointerTap(float px, float py)
+{
+    const SDL_FRect dst = GameRect();
+    if (dst.w <= 0 || dst.h <= 0 || px < dst.x || py < dst.y || px >= dst.x + dst.w || py >= dst.y + dst.h)
+        return false;
+    // A widescreen frame holds the GBA screen at nativeOrigin.
+    const int x = (int)((px - dst.x) * sFrameW / dst.w) - sLastLayout.nativeOrigin;
+    const int y = (int)((py - dst.y) * GBA_SCREEN_HEIGHT / dst.h);
+    if (x < 0 || x >= GBA_SCREEN_WIDTH || y < 0 || y >= GBA_SCREEN_HEIGHT)
+        return false;
+    Port_PointerQueueTap(x, y);
+    return true;
+}
+
 void HandleFinger(const SDL_TouchFingerEvent& e, bool down, bool pressed)
 {
 #ifdef FE8_VITA
@@ -732,6 +763,14 @@ void HandleFinger(const SDL_TouchFingerEvent& e, bool down, bool pressed)
         }
         if (slot < 0)
             return;
+        sFingers[slot].direct = false;
+    }
+    // Decided at finger-down, before the pad can appear, and kept until release:
+    // a contact either inspects the game picture or works the touch pad.
+    if (pressed) {
+        const float px = e.x * (float)w, py = e.y * (float)h;
+        sFingers[slot].direct =
+            !OverTouchPad(px, py) && QueuePointerTap(px, py) && Port_PointerTakesTaps();
     }
     sFingers[slot].id = e.fingerId;
     sFingers[slot].down = down;
@@ -1450,6 +1489,18 @@ void HandleEvent(const SDL_Event& e)
     case SDL_FINGERDOWN:
         HandleFinger(e.tfinger, true, true);
         break;
+#ifndef __vita__
+    case SDL_MOUSEBUTTONDOWN:
+        // A touchscreen's synthetic mouse was already handled as a finger.
+        if (e.button.button == SDL_BUTTON_LEFT && e.button.which != SDL_TOUCH_MOUSEID) {
+            int w, h, ww = 0, wh = 0;
+            OutputSize(&w, &h);
+            SDL_GetWindowSize(sSdlWindow, &ww, &wh);
+            if (ww > 0 && wh > 0)
+                QueuePointerTap((float)e.button.x * w / ww, (float)e.button.y * h / wh);
+        }
+        break;
+#endif
     case SDL_FINGERMOTION:
         HandleFinger(e.tfinger, true, false);
         break;
@@ -3034,6 +3085,78 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
     ++sPresented;
     return true;
 }
+
+#ifdef FE8_TEST_HARNESS
+// A front-screen contact at (nx, ny), fractions of the output, down then up.
+// Returns what the touch pad read from it while it was down.
+static uint16_t InjectFinger(float nx, float ny)
+{
+    SDL_Event e = {};
+    e.type = SDL_FINGERDOWN;
+    e.tfinger.type = SDL_FINGERDOWN;
+    e.tfinger.x = nx;
+    e.tfinger.y = ny;
+    HandleEvent(e);
+    const uint16_t keys = TouchKeys();
+    e.type = SDL_FINGERUP;
+    e.tfinger.type = SDL_FINGERUP;
+    HandleEvent(e);
+    return keys;
+}
+
+void Port_HostInjectTap(int x, int y, bool touch, bool pad)
+{
+    const SDL_FRect dst = GameRect();
+    const float px = dst.x + (x + sLastLayout.nativeOrigin + 0.5f) * dst.w / sFrameW;
+    const float py = dst.y + (y + 0.5f) * dst.h / GBA_SCREEN_HEIGHT;
+    int w, h;
+    OutputSize(&w, &h);
+    if (touch) {
+        // First contact with the Automatic pad still hidden, on a spot where
+        // one of its buttons will appear.
+        const int controls = sConfig.touchControls;
+        const bool visible = sTouchVisible;
+        sConfig.touchControls = PORT_TOUCH_AUTO;
+        sTouchVisible = false;
+        bool overButton = false;
+        for (int i = 0; i < PORT_TOUCH_BUTTON_COUNT; i++) {
+            const int input = sConfig.touch[i].input;
+            if (input >= 0 && input < PORT_INPUT_GBA_COUNT && TouchHit(i, px, py))
+                overButton = true;
+        }
+        const uint16_t keys = InjectFinger(px / w, py / h);
+        sConfig.touchControls = controls;
+        sTouchVisible = visible;
+        if (!overButton)
+            Harness_Fail(5, "touch tap (%d,%d) is not over a touch-pad button", x, y);
+        else if ((keys != 0) == (Port_PointerTakesTaps() != 0))
+            Harness_Fail(5, "touch tap (%d,%d): touch-pad keys 0x%03x", x, y, keys);
+        return;
+    }
+#ifdef __vita__
+    (void)pad; // no mouse
+    InjectFinger(px / w, py / h);
+#else
+    int ww = 0, wh = 0;
+    SDL_GetWindowSize(sSdlWindow, &ww, &wh);
+    SDL_Event e = {};
+    e.type = SDL_MOUSEBUTTONDOWN;
+    e.button.type = SDL_MOUSEBUTTONDOWN;
+    e.button.button = SDL_BUTTON_LEFT;
+    e.button.x = (int)(px * ww / w);
+    e.button.y = (int)(py * wh / h);
+    // `pad`: the click lands on a button of the shown touch pad.
+    const bool visible = sTouchVisible;
+    if (pad) {
+        sTouchVisible = true;
+        if (!OverTouchPad(px, py))
+            Harness_Fail(5, "pad tap (%d,%d) is not over a touch-pad button", x, y);
+    }
+    HandleEvent(e);
+    sTouchVisible = visible;
+#endif
+}
+#endif
 
 uint16_t Port_HostPollKeys(void)
 {

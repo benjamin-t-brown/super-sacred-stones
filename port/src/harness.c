@@ -20,7 +20,7 @@
 static struct {
     Scenario config;
     Json *json;
-    bool active, booted, stop, complete, ready, won, ending, save_owned, scripted;
+    bool active, booted, stop, complete, ready, prep, won, ending, save_owned, scripted;
     bool probing;
     uint16_t probe_keys;
     int status, chapter, phase, route, language, progress, visits[128];
@@ -419,12 +419,15 @@ static void Finished(Step *step)
     StepRecord(step, "ok");
 }
 
+enum { KEY_START = 1 << 3 };
+
 static bool Due(Checkpoint at)
 {
     if (Port_FrameCount() > (unsigned)sRun.config.frames)
         return false;
     return at.frame >= 0 ? (uint64_t)at.frame == Port_FrameCount() :
-           sRun.ready && sRun.chapter == at.chapter && sRun.visits[sRun.chapter] == at.visit;
+           (at.prep ? sRun.prep : sRun.ready) && sRun.chapter == at.chapter &&
+               sRun.visits[sRun.chapter] == at.visit;
 }
 
 static void Observe(Observation *obs)
@@ -490,6 +493,11 @@ static void Dispatch(Step *step)
         return;
     case PRESS:
         sRun.press_keys = step->keys;
+        sRun.press_end = Port_FrameCount() + step->frames;
+        return;
+    case TAP:
+        Port_HostInjectTap(step->x, step->y, step->touch, step->pad);
+        sRun.press_keys = 0;
         sRun.press_end = Port_FrameCount() + step->frames;
         return;
     case WIN:
@@ -660,11 +668,13 @@ void Harness_Boundary(void)
     // Input is polled during presentation and consumed by the following update.
     if (sRun.press_end && frame > sRun.press_end) {
         for (int i = 0; i < config->step_count; ++i)
-            if (config->steps[i].op == PRESS && config->steps[i].state == RUNNING)
+            if ((config->steps[i].op == PRESS || config->steps[i].op == TAP) && config->steps[i].state == RUNNING)
                 Finished(&config->steps[i]);
         sRun.press_end = 0;
     }
     FinishAction();
+    if (!sRun.prep && sRun.chapter >= 0 && Harness_GamePrepReady())
+        sRun.prep = true;
     idle = !sRun.probing && Harness_GameIdle();
     bool milestone_blocked = false;
     for (int i = 0; i < config->step_count && !sRun.status; ++i) {
@@ -675,7 +685,9 @@ void Harness_Boundary(void)
                           step->op == SUSPEND;
         if (step->at.frame < 0 && milestone_blocked)
             continue;
-        if (Busy() || (needs_idle && !idle)) {
+        // Edits may also run on the preparations screen ("prep_ready").
+        bool prep_edit = step->op == EDIT && step->at.prep && Harness_GamePrepReady();
+        if (Busy() || (needs_idle && !idle && !prep_edit)) {
             if (step->at.frame >= 0)
                 Harness_Fail(3, "step \"%s\" has an unsafe or conflicting exact-frame checkpoint", step->id);
             else
@@ -813,6 +825,18 @@ void Harness_CaptureScreen(const uint32_t *pixels, int width, int height)
     }
 }
 
+// Whether this chapter has "prep_ready" steps still to run: the preparations
+// screen is then left to them instead of pressing Start.
+static bool PrepPending(void)
+{
+    for (int i = 0; i < sRun.config.step_count; ++i) {
+        const Step *step = &sRun.config.steps[i];
+        if (step->at.prep && step->at.chapter == sRun.chapter && step->state != FINISHED)
+            return true;
+    }
+    return false;
+}
+
 bool Harness_AutoAdvance(void)
 {
     return sRun.active && !sRun.config.manual && !sRun.config.start.title && !sRun.scripted && !sRun.probing &&
@@ -831,7 +855,12 @@ uint16_t Harness_Keys(void)
     sRun.scripted = sRun.press_end > Port_FrameCount();
     if (sRun.scripted)
         return sRun.press_keys;
-    return Harness_AutoAdvance() ? Harness_AutoKeys(Harness_GamePromptKeys()) : 0;
+    if (!Harness_AutoAdvance())
+        return 0;
+    uint16_t keys = Harness_GamePromptKeys();
+    if (keys == KEY_START && PrepPending())
+        keys = 0; // only the preparations prompt presses Start
+    return Harness_AutoKeys(keys);
 }
 
 void Harness_ChapterStarted(int chapter, int route, int kind)
@@ -861,7 +890,7 @@ void Harness_ChapterStarted(int chapter, int route, int kind)
     }
     sRun.chapter = chapter;
     sRun.route = route;
-    sRun.ready = sRun.won = false;
+    sRun.ready = sRun.won = sRun.prep = false;
     sRun.phase = -1;
     sRun.transition = Port_FrameCount();
     ++sRun.visits[chapter];

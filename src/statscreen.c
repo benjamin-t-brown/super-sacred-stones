@@ -1643,6 +1643,11 @@ void StatScreen_OnIdle(struct Proc* proc)
 {
     struct Unit* unit;
 
+#ifdef PLATFORM_PC
+    if (Port_StatScreenTapIdle(proc))
+        return;
+#endif
+
     if (gKeyStatusPtr->newKeys & B_BUTTON)
     {
         SetDispEnable(TRUE, FALSE, TRUE, TRUE, TRUE);
@@ -2141,6 +2146,11 @@ void HbMoveCtrl_OnIdle(struct HelpBoxProc* proc)
     DisplayUiHand(
         sHbOrigin.x*8 + proc->info->xDisplay,
         sHbOrigin.y*8 + proc->info->yDisplay);
+
+#ifdef PLATFORM_PC
+    if (Port_StatScreenTapHelp(proc))
+        return;
+#endif
 
     if (gKeyStatusPtr->repeatedKeys & DPAD_UP)
         boxMoved |= TryRelocateHbUp(proc);

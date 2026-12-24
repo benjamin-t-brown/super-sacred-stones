@@ -146,6 +146,13 @@ boundary immediately before the next engine update. If an operation needs an
 idle map and that boundary is unsafe, fail with the active state at the requested
 frame. An exact-frame step never slides to a later frame.
 
+A step may instead use `"milestone":"prep_ready"`, which fires when the chapter's
+Battle Preparations main menu is waiting for input (before `map_ready`). While
+such steps remain, automatic advance does not press Start to leave the screen.
+`edit_units` may also run at `prep_ready`, for example to give a unit the items
+the item screens need.
+End the run with a `stop` step if the scenario does not go on to the battle.
+
 | Operation | Additional keys |
 | --- | --- |
 | `edit_units` | `units`, a nonempty array of unit edit records applied as one batch at a safe map boundary. |
@@ -153,6 +160,7 @@ frame. An exact-frame step never slides to a later frame.
 | `press` | `keys` in the format accepted by the existing `--press` parser, and positive `frames`. Scenario parsing additionally accepts `x/X/y/Y` for virtual right-stick directions (`rightx`/`righty` + or -) so Vita tests can drive analog fast-forward bindings. On SDL frontend test builds (sdl and vita3k targets) pressed keys also drive the controller combos: L+R+Select or Select+Start opens the options menu (then driven as a virtual gamepad), L+R+Up saves and L+R+Down loads a save state; combo buttons do not reach the game. `savestate-combo.json` covers them; the headless host has no save-state hotkeys. Inject starting with the next key poll. Scheduled presses take priority over automatic prompt advancement. |
 | `win` | Optional `recruitment` (`natural` or `auto`, default `natural`). Requires a live map and delegates to the chapter victory hook. |
 | `dump_ppm` | `name`, a basename containing only letters, digits, underscores or hyphens, unique per run. Capture the first presentation after dispatch and record the actual rendered frame. |
+| `tap` | `x` (0-239), `y` (0-159) in GBA screen pixels, and positive `frames` to let the game react before the next step; optional `touch: true` sends a front-touch with the Automatic touch pad hidden over one of its buttons, and fails the run unless the contact stays out of the pad exactly when a screen is taking taps; optional `pad: true` sends the mouse click with the touch pad shown over that point (it must still reach the game). The sdl target feeds a synthetic left click (Vita: front-touch) through the host's real window-to-GBA mapping; headless queues the tap directly. On every target the game drops a tap unless a screen with R-info is waiting for input (with or without its HelpBox open). `help-box.json` covers the stat screen's click-to-inspect; `help-box-menus.json`, `help-box-unit-list.json`, `help-box-prep.json` and `help-box-prep-items.json` cover the other screens. |
 | `dump_screen` | `name`, same basename rules. Capture the first final presented host output after dispatch through the renderer's completed-output readback (including window letterbox/pillarbox bars, effects and any ImGui overlay) and record its actual dimensions. Fail the scenario if renderer readback is unavailable or returns a black frame instead of substituting the raw game buffer. |
 | `suspend` | No additional keys. At a safe map boundary perform the game's own suspend save (player-idle suspend point). |
 | `stop` | No additional keys. End an isolated scenario after due observations and captures. Omit in sweep mode, which stops at the verified ending. |

@@ -15,6 +15,9 @@
 #include "sysutil.h"
 #include "worldmap.h"
 #include "prepscreen.h"
+#ifdef PLATFORM_PC
+#include "port/screen_tap.h"
+#endif
 #include "constants/songs.h"
 
 //! FE8U = 0x0809EB78
@@ -500,6 +503,10 @@ void PrepItemList_Loop_MainKeyHandler(struct PrepItemListProc * proc)
     int idx = proc->idxPerPage[proc->currentPage];
 
     if ((proc->yOffsetPerPage[proc->currentPage] & 0xf) == 0) {
+#ifdef PLATFORM_PC
+        Port_TapConvoyList(proc, &proc->idxPerPage[proc->currentPage],
+            proc->yOffsetPerPage[proc->currentPage], &proc->unk_36);
+#endif
         if ((proc->unk_36 == 0) || (proc->unk_36 == 0xff)) {
             if (gKeyStatusPtr->newKeys & R_BUTTON) {
                 if (gUnknown_02012F56 == 0) {
@@ -742,6 +749,10 @@ void sub_809FB70(struct PrepItemListProc * proc)
 void PrepItemList_Loop_UnitInvKeyHandler(struct PrepItemListProc * proc)
 {
     u16 item;
+
+#ifdef PLATFORM_PC
+    Port_TapListInventory(proc);
+#endif
 
     if (proc->unk_36 == 1) {
         if (gKeyStatusPtr->newKeys & (R_BUTTON | B_BUTTON)) {

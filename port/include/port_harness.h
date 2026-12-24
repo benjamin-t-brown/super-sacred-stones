@@ -116,6 +116,7 @@ void Harness_GameTitleReturn(void);
 void Harness_GameMapChanged(void);
 _Bool Harness_GameValidate(const HarnessStart *start);
 _Bool Harness_GameIdle(void);
+_Bool Harness_GamePrepReady(void); // preparations main menu waiting for input
 // Moves the cursor and camera to the faction's first live visible unit.
 // Returns its unit ID, or 0 if there is none.
 int Harness_HoverUnit(int faction);

@@ -28,6 +28,23 @@
       }
     },
     {
+      "name": "headless-eu",
+      "displayName": "Headless with the scenario harness (EU)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-headless-eu",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_ASM_COMPILER": "clang",
+        "FE8_HOST": "headless",
+        "FE8_REGION": "eu",
+        "FE8_TEST_HARNESS": "ON",
+        "FE8_SDL2W_DIR": "C:/progs/sdl2w",
+        "FE8_BMIN_DIR": "C:/progs/bmin-074285f"
+      }
+    },
+    {
       "name": "vita",
       "displayName": "PS Vita (VitaSDK, EU)",
       "generator": "Ninja",

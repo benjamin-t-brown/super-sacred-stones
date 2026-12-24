@@ -15,6 +15,9 @@
 #include "sysutil.h"
 #include "helpbox.h"
 #include "prepscreen.h"
+#ifdef PLATFORM_PC
+#include "port/screen_tap.h"
+#endif
 #include "constants/songs.h"
 
 //! FE8U = 0x0809B538
@@ -299,6 +302,10 @@ void PrepItemTrade_Init(struct PrepMenuTradeProc * proc)
 //! FE8U = 0x0809BB34
 void PrepItemTrade_Loop_MainKeyHandler(struct PrepMenuTradeProc* proc) {
     int item;
+
+#ifdef PLATFORM_PC
+    Port_TapPrepTrade(proc);
+#endif
 
     if (proc->helpBoxItemSlot != 0xff) {
         if (gKeyStatusPtr->newKeys & (B_BUTTON | R_BUTTON)) {

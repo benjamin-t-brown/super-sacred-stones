@@ -2085,7 +2085,8 @@ def main():
     if not args.scenario and not args.starter and not args.campaign:
         parser.error("one of --scenario, --starter, --campaign is required")
     if not args.out:
-        parser.error("--out is required")
+        args.out = REPO_ROOT / "build-windows-harness" / "test-runs"  # gitignored
+        args.out.mkdir(parents=True, exist_ok=True)
     args.out = args.out.resolve()
     if args.exe:
         args.exe = args.exe.resolve()
