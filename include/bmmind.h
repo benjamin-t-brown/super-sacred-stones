@@ -43,6 +43,35 @@ struct ActionData
     /* 38 */
 };
 
+/* Fixed 32-bit GBA SRAM representation of ActionData so suspend saves are
+ * byte-identical across 32-bit ARM (GBA/Vita) and 64-bit PC. */
+struct ActionDataSram
+{
+    /* 00 */ u16 _u00[3];
+    /* 06 */ u16 item;
+    /* 08 */ u16 unk08;
+    /* 0A */ u16 unk0A;
+    /* 0C */ u8 subjectIndex;
+    /* 0D */ u8 targetIndex;
+    /* 0E */ u8 xMove;
+    /* 0F */ u8 yMove;
+    /* 10 */ u8 moveCount;
+    /* 11 */ u8 unitActionType;
+    /* 12 */ u8 itemSlotIndex;
+    /* 13 */ u8 xOther;
+    /* 14 */ u8 yOther;
+    /* 15 */ u8 trapType;
+    /* 16 */ u8 suspendPointType;
+    /* 17 */ u8 _pad17;
+    /* 18 */ u32 scriptedBattleHits;
+    /* 1C */ struct BattleHit script_hits[7];
+    /* 38 */
+};
+
+#ifdef PLATFORM_PC
+_Static_assert(sizeof(struct ActionDataSram) == 0x38, "ActionDataSram must match 32-bit GBA ActionData size");
+#endif
+
 extern struct ActionData gActionData;
 
 struct AfterDropActionProc {

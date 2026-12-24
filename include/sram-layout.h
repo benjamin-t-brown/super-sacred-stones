@@ -39,7 +39,7 @@ enum game_save_memory_map {
 
 enum suspend_save_blocks {
     SUSPENDSAVE_SIZE_PLAYST         = sizeof(struct PlaySt),
-    SUSPENDSAVE_SIZE_ACTION         = sizeof(struct ActionData),
+    SUSPENDSAVE_SIZE_ACTION         = sizeof(struct ActionDataSram),
     SUSPENDSAVE_SIZE_UNITS_BLUE     = UNIT_SAVE_AMOUNT_BLUE * sizeof(struct SuspendSavePackedUnit),
     SUSPENDSAVE_SIZE_GMMONSTER      = sizeof(struct SuspendSavePackedUnit),
     SUSPENDSAVE_SIZE_UNITS_RED      = UNIT_SAVE_AMOUNT_RED * sizeof(struct SuspendSavePackedUnit),
