@@ -159,6 +159,78 @@
       "attempts": 0,
       "blocked_reason": null,
       "history": []
+    },
+    {
+      "id": "HACK-01",
+      "phase": "Phase HACK: Custom FE8 ROM Hack & Web Hack Studio",
+      "title": "Buildfile pipeline & shared-C custom mechanics (dual GBA + native engine)",
+      "description": "Create a clean FE8 US buildfile project for a ~10-map original campaign with custom sprites/portraits that outputs both a GBA-compatible `.gba`/`.bps` ROM hack (mGBA/hardware) and a native `super-sacred-stones` preset.\n\nShared-C custom mechanics (compiled via devkitARM for GBA and natively in super-sacred-stones):\n- Enemy-less maps with ambush spawns triggered by tile/interaction events.\n- Multi-floor maps switchable during gameplay.\n- Teleporter tiles/commands.\n- Destructible tiles and pushable block tiles (with pressure-plate triggers).\n- Inventory-gated retaliation (can only counter-attack if carrying a specific weapon kind).\n- New weapon type with no weapon rank / mastery.",
+      "depends_on": [],
+      "target_files": [],
+      "acceptance_criteria": [
+        "1-map vertical slice builds to both a valid GBA ROM (`.gba`/`.bps`, verified in mGBA) and a native `super-sacred-stones` build.",
+        "All listed custom mechanics work identically in mGBA and the native engine."
+      ],
+      "verification_commands": [],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "smart",
+        "rationale": "Buildfile architecture + shared-C mechanics across GBA devkitARM and native engine."
+      },
+      "max_attempts": 2,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "HACK-02",
+      "phase": "Phase HACK: Custom FE8 ROM Hack & Web Hack Studio",
+      "title": "Web-based FE8 Hack Studio (map, cutscene/script, trigger, and metadata editor)",
+      "description": "Build a local web-based editor for authoring chapters in a Git-friendly JSON format that exports directly to the FE8 buildfile (`.map`, `.event`, `.csv`, text tables):\n- Visual 2D map & tileset editor (tile changes, destructible/pushable blocks, linked teleporters, multi-floor tabs).\n- Unit & trigger placement editor (`AREA`, `LOCA`, reinforcement/ambush waves).\n- Editable cutscenes & scripts (dialogue with portrait previews, camera moves, unit moves, flags, choices).\n- Map metadata editor (title, objective, BGM, tileset/palette, fog, prep screen, victory flags, floor links).",
+      "depends_on": [
+        "HACK-01"
+      ],
+      "target_files": [],
+      "acceptance_criteria": [
+        "Can visually create/edit a map, its triggers, cutscenes/scripts, and metadata in the browser and export a clean buildfile that compiles to `.gba`."
+      ],
+      "verification_commands": [],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "smart",
+        "rationale": "Web studio frontend + deterministic JSON-to-buildfile exporter."
+      },
+      "max_attempts": 2,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
+    },
+    {
+      "id": "HACK-03",
+      "phase": "Phase HACK: Custom FE8 ROM Hack & Web Hack Studio",
+      "title": "1-click in-browser WASM mGBA & native engine playtest from Hack Studio",
+      "description": "Wire the Web Hack Studio to a fast incremental local build backend (~1-2s rebuild) with:\n- 1-click 'Test in Browser' loading the freshly built `.gba` into embedded mGBA-WASM directly on the chapter being edited.\n- 1-click 'Test in Native Engine' launching the chapter in `super-sacred-stones` (widescreen, touch/mouse, E2E sweep).",
+      "depends_on": [
+        "HACK-02"
+      ],
+      "target_files": [],
+      "acceptance_criteria": [
+        "Clicking 'Test in Browser' rebuilds the edited chapter and boots it directly in embedded mGBA-WASM.",
+        "Clicking 'Test in Native Engine' launches the same chapter cleanly in `super-sacred-stones`."
+      ],
+      "verification_commands": [],
+      "model_recommendations": {
+        "implementor": "competent",
+        "reviewer": "smart",
+        "rationale": "Local incremental build server + mGBA-WASM browser integration."
+      },
+      "max_attempts": 2,
+      "status": "pending",
+      "attempts": 0,
+      "blocked_reason": null,
+      "history": []
     }
   ]
 }
