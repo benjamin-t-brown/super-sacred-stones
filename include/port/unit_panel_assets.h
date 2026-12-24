@@ -12,6 +12,8 @@ struct Unit;
 struct PortS2Detail;
 void Port_UnitPanelBattleInfo(struct PortS2Detail* detail, struct Unit* unit);
 const struct PortPanelGlyph* Port_UnitPanelGlyph(unsigned char ch);
+/* 8 x 8 ABGR numeral from Img_MapBattleInfoNum + Pal_MapBattleInfoNum (0..9, 0: transparent). */
+const uint32_t* Port_MapBattleNumGlyph(int digit);
 const uint32_t* Port_UnitPanelBattleSprite(int id, int uniquePal, int faction, int* w, int* h);
 const uint32_t* Port_UnitPanelIcon(int id); /* 16 x 16 */
 /* The 80 x 72 face of the status screen as ABGR (0: transparent); NULL for no

@@ -12,9 +12,12 @@ void Port_UnitPanelDrawBattleFaces(uint32_t* px, int pitch, int width, int windo
 enum {
     PORT_MAP_BATTLE_COLUMN_W = 45,
     PORT_MAP_BATTLE_COLUMN_H = 27,
+    PORT_MAP_BATTLE_BAR_H = 19,
 };
 struct PortS2Fighter;
 void Port_UnitPanelDrawMapBattleColumn(uint32_t* px, int pitch, int x, int y, const struct PortS2Fighter* f,
                                        unsigned short fill555);
+void Port_UnitPanelDrawMapBattleBar(uint32_t* px, int pitch, int x, int y, int w, const struct PortS2Fighter* f,
+                                    unsigned short fill555);
 
 #endif

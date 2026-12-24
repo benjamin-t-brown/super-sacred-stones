@@ -22,7 +22,7 @@
   "assertions": [
     {"id": "target-defeated", "kind": "unit", "at": {"frame": 5200}, "select": {"unitId": 129}, "exists": false},
     {"id": "map-battle-forecast-pixels", "kind": "ppm", "name": "map-battle-forecast", "width": 284, "height": 160,
-     "sha256": "7cba133ca8f2574ce4446cf02e712ea6d7e08c5d93400641f84a0a9b46819285"},
+     "sha256": "d64774254037e8d98af7cadeaad82bc19f1163e88cb86c9dd792ee04425fe43f"},
     {"id": "map-battle-hit-pixels", "kind": "ppm", "name": "map-battle-hit", "width": 284, "height": 160,
      "sha256": "8543ebfb2ea8853ffd72edb0a6e00bed7185a2d8e938cf473fecf0490207e842"},
     {"id": "map-battle-hp-gauges-pixels", "kind": "ppm", "name": "map-battle-hp-gauges", "width": 284, "height": 160,

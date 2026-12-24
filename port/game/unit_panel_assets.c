@@ -43,6 +43,8 @@ static u8 sScript[0x2A00], sOam[0x5800], sSheet[0x2000], sPalette[0x100];
 static u32 sCanvas[ART_WIDTH * ART_HEIGHT];
 static struct PortPanelGlyph sGlyphs[256];
 static bool8 sGlyphsReady;
+static u32 sMapBattleNums[10][8 * 8];
+static bool8 sMapBattleNumsReady;
 static u32 sIcons[224][16 * 16];
 static bool8 sIconReady[ARRAY_COUNT(sIcons)];
 
@@ -504,4 +506,33 @@ const u32* Port_UnitPanelBattleSprite(int id, int uniquePal, int faction, int *w
     *w = art->width;
     *h = art->height;
     return art->width ? art->pixels : NULL;
+}
+
+const uint32_t* Port_MapBattleNumGlyph(int digit)
+{
+    if (digit < 0 || digit > 9)
+        return NULL;
+    if (!sMapBattleNumsReady) {
+        u8 raw[11 * 32];
+        const size_t n = DecodeLz(Img_MapBattleInfoNum, raw, sizeof(raw));
+        u32 pal[16];
+        pal[0] = 0;
+        for (int i = 1; i < 16; i++)
+            pal[i] = PortPanel_Bgr555(Pal_MapBattleInfoNum[i]);
+        memset(sMapBattleNums, 0, sizeof(sMapBattleNums));
+        if (n >= 10 * 32) {
+            for (int d = 0; d < 10; d++) {
+                const u8 *tile = raw + d * 32;
+                for (int y = 0; y < 8; y++) {
+                    for (int x = 0; x < 8; x++) {
+                        const u8 b = tile[y * 4 + (x >> 1)];
+                        const u8 ci = (x & 1) ? (b >> 4) : (b & 0xF);
+                        sMapBattleNums[d][y * 8 + x] = pal[ci];
+                    }
+                }
+            }
+        }
+        sMapBattleNumsReady = TRUE;
+    }
+    return sMapBattleNums[digit];
 }
