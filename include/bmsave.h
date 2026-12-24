@@ -362,7 +362,7 @@ struct GameSaveBlock {
 
 struct SuspendSaveBlock {
     struct PlaySt playSt;
-    struct ActionData action;
+    struct ActionDataSram action;
     struct SuspendSavePackedUnit blueUnits[UNIT_SAVE_AMOUNT_BLUE];
     struct SuspendSavePackedUnit wmMonsterUnit; // TODO: update this to `struct Dungeon dungeons[2]; u8 filler[0x1C];`?
     struct SuspendSavePackedUnit redUnits[UNIT_SAVE_AMOUNT_RED];
@@ -393,6 +393,16 @@ struct SaveBlocks {
     /* 0x73A4 */ u8 _pad_[0x7400 - 0x73A4];
     /* 0x7400 */ struct ExtraMapSaveHead xmap; // see bmsave-xmap.c
 };
+
+#ifdef PLATFORM_PC
+_Static_assert(offsetof(struct SuspendSaveBlock, action) == 0x4C, "SuspendSaveBlock.action offset mismatch");
+_Static_assert(offsetof(struct SuspendSaveBlock, blueUnits) == 0x84, "SuspendSaveBlock.blueUnits offset mismatch");
+_Static_assert(sizeof(struct SuspendSaveBlock) == 0x1F7C, "SuspendSaveBlock size mismatch");
+_Static_assert(sizeof(struct GameSaveBlock) == 0x0DD0, "GameSaveBlock size mismatch");
+_Static_assert(offsetof(struct SaveBlocks, suspendSaveBlocks) == 0x00D4, "SaveBlocks.suspendSaveBlocks[0] offset mismatch");
+_Static_assert(offsetof(struct SaveBlocks, suspendSaveBlocks[1]) == 0x2050, "SaveBlocks.suspendSaveBlocks[1] offset mismatch");
+_Static_assert(offsetof(struct SaveBlocks, gameSaveBlocks) == 0x3FCC, "SaveBlocks.gameSaveBlocks[0] offset mismatch");
+#endif
 
 // TODO: figure out how these structs work
 struct GameSaveBlockEwram {

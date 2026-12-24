@@ -129,38 +129,6 @@
       "history": []
     },
     {
-      "id": "SAV-01",
-      "phase": "Phase SAV: Cross-Platform Portable .sav Format (GBA / 32-bit Vita / 64-bit PC)",
-      "title": "Make SRAM GameSaveBlock and SuspendSaveBlock byte-identical across 32-bit ARM (Vita/GBA) and 64-bit PC",
-      "description": "Eliminate 32-bit vs. 64-bit struct layout drift in `include/bmsave.h` (`struct SramMain`, `struct SuspendSaveBlock`, `struct GameSaveBlock`, `struct PlaySt`, `struct ActionData`, `struct SuspendSavePackedUnit`, `struct GameSavePackedUnit`) so `.sav` files (both chapter saves and suspend saves) are 100% portable between 32-bit PS Vita, 64-bit Windows/Linux/macOS, and real GBA/mGBA.\n\nKnown root causes observed when copying Vita `fe8_eu.sav` / `fe8_us.sav` to 64-bit Windows:\n1. `sizeof(struct SuspendSaveBlock)` is `0x1F82` on 64-bit PC vs `0x1F7A` on 32-bit Vita/GBA, shifting `suspendSaveBlocks[1]` and `gameSaveBlocks[0]` offsets so writing a 64-bit suspend save clobbers the start of a 32-bit Slot 0 (`0x3FCC`) and reading a 32-bit suspend save on 64-bit PC shifts packed unit fields (corrupting unit IDs and coordinates).\n2. Add `_Static_assert` checks on `offsetof(struct SramMain, ...)` and `sizeof(...)` matching the exact GBA SRAM map (`suspendSaveBlocks` at `0x00D4`, `gameSaveBlocks` at `0x3FC4`, etc.), and fix any pointer-sized or alignment-padded fields inside SRAM structs.\n3. Add a round-trip test verifying a 32-bit GBA/Vita `.sav` (both chapter save and suspend save) loads and resumes cleanly on 64-bit PC with identical checksums and unit state.",
-      "depends_on": [],
-      "target_files": [
-        "include/bmsave.h",
-        "include/bm.h",
-        "src/bmsave-lib.c",
-        "src/bmsave-misc.c"
-      ],
-      "acceptance_criteria": [
-        "`_Static_assert` verifies exact GBA SRAM offsets and sizes for `SramMain`, `SuspendSaveBlock`, and `GameSaveBlock` on both 32-bit ARM (`build-vita-eu`) and 64-bit x86-64 (`build-windows-harness`).",
-        "A Vita-created `.sav` (chapter save + suspend save) loads and resumes cleanly on 64-bit PC without corrupting unit data or invalidating Slot 0's checksum, and vice versa.",
-        "All existing suspend/resume and save-state scenarios pass on desktop and Vita."
-      ],
-      "verification_commands": [
-        "cmake --build build-windows-harness",
-        "cmake --build build-vita-eu"
-      ],
-      "model_recommendations": {
-        "implementor": "competent",
-        "reviewer": "smart",
-        "rationale": "Exact C struct packing/alignment audit + cross-bitness SRAM verification."
-      },
-      "max_attempts": 2,
-      "status": "pending",
-      "attempts": 0,
-      "blocked_reason": null,
-      "history": []
-    },
-    {
       "id": "HACK-01",
       "phase": "Phase HACK: Custom FE8 ROM Hack & Web Hack Studio",
       "title": "Buildfile pipeline & shared-C custom mechanics (dual GBA + native engine)",

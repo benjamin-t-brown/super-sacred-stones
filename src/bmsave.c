@@ -518,32 +518,27 @@ void WriteSuspendSave(int slot)
     gPlaySt.time_saved = GetGameClock();
     WriteAndVerifySramFast(&gPlaySt, &dest->playSt, sizeof(gPlaySt));
     StoreRNStateToActionStruct();
-#ifdef FE8_VITA
-    // Pointer fields in the save data use GBA bus addresses on the GBA. The
-    // inline script-hit buffer lives outside the translated GBA regions on
-    // Vita, so convert through the port helpers instead of storing whatever
-    // native pointer the current process happened to use.
     {
-        struct ActionData action = gActionData;
-        if (action.scriptedBattleHits == gActionData.script_hits)
+        struct ActionDataSram sramAction;
+        memset(&sramAction, 0, sizeof(sramAction));
+        memcpy(&sramAction, &gActionData, offsetof(struct ActionDataSram, scriptedBattleHits));
+        if (gActionData.scriptedBattleHits == gActionData.script_hits)
         {
-            // The inline hit script is only used inside gActionData; save it
-            // as a GBA EWRAM address. ReadSuspendSave rebinds it to the live
-            // gActionData.script_hits array (its host address is outside the
-            // translated GBA regions).
-            action.scriptedBattleHits = (struct BattleHit *)(uintptr_t)
-                (0x02000000u + (unsigned int)offsetof(struct ActionData, script_hits));
+            sramAction.scriptedBattleHits =
+                0x02000000u + (u32)offsetof(struct ActionDataSram, script_hits);
         }
-        else if (action.scriptedBattleHits)
+        else if (gActionData.scriptedBattleHits)
         {
-            action.scriptedBattleHits = (struct BattleHit *)(uintptr_t)
-                Port_NativeToGba(action.scriptedBattleHits);
-        }
-        WriteAndVerifySramFast(&action, &dest->action, sizeof(action));
-    }
+#ifdef FE8_VITA
+            sramAction.scriptedBattleHits = Port_NativeToGba(gActionData.scriptedBattleHits);
 #else
-    WriteAndVerifySramFast(&gActionData, &dest->action, sizeof(struct ActionData));
+            sramAction.scriptedBattleHits =
+                0x02000000u + (u32)offsetof(struct ActionDataSram, script_hits);
 #endif
+        }
+        memcpy(sramAction.script_hits, gActionData.script_hits, sizeof(sramAction.script_hits));
+        WriteAndVerifySramFast(&sramAction, &dest->action, sizeof(sramAction));
+    }
 
     buf = (struct SuspendSavePackedUnit *)gGenericBuffer;
     for (i = 0; i < UNIT_SAVE_AMOUNT_BLUE; i++)
@@ -602,24 +597,24 @@ void ReadSuspendSave(int slot)
     ReadSramFast(&src->playSt, &gPlaySt, sizeof(gPlaySt));
     SetGameTime(gPlaySt.time_saved);
 
-    ReadSramFast(&src->action, &gActionData, sizeof(struct ActionData));
-#ifdef FE8_VITA
-    // Translate the saved scripted-battle pointer back to native storage.
-    // The only inline hit script on the GBA is gActionData.script_hits, so
-    // fall back to it when an older save kept a raw native address.
-    if (gActionData.scriptedBattleHits)
     {
-        struct BattleHit *hits = Port_GbaToNative(
-            (unsigned int)(uintptr_t)gActionData.scriptedBattleHits);
-        if (hits != gActionData.script_hits)
-            hits = gActionData.script_hits;
-        gActionData.scriptedBattleHits = hits;
-    }
-#elif defined(PLATFORM_PC)
-    // Suspend saves carry the inline hit script with its old native address.
-    if (gActionData.scriptedBattleHits)
-        gActionData.scriptedBattleHits = gActionData.script_hits;
+        struct ActionDataSram sramAction;
+        ReadSramFast(&src->action, &sramAction, sizeof(sramAction));
+        memset(&gActionData, 0, sizeof(gActionData));
+        memcpy(&gActionData, &sramAction, offsetof(struct ActionDataSram, scriptedBattleHits));
+        memcpy(gActionData.script_hits, sramAction.script_hits, sizeof(gActionData.script_hits));
+        if (sramAction.scriptedBattleHits)
+        {
+#ifdef FE8_VITA
+            struct BattleHit *hits = Port_GbaToNative(sramAction.scriptedBattleHits);
+            if (hits != gActionData.script_hits)
+                hits = gActionData.script_hits;
+            gActionData.scriptedBattleHits = hits;
+#else
+            gActionData.scriptedBattleHits = gActionData.script_hits;
 #endif
+        }
+    }
     LoadRNStateFromActionStruct();
     InitUnits();
 
