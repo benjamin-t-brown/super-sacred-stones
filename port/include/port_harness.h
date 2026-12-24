@@ -73,6 +73,10 @@ _Bool Harness_Present(const uint32_t *pixels, const uint32_t *screen_frame, int 
 // Writes <name>.ppm into the run directory (GPU oracle images).
 void Harness_WriteImage(const char *name, const uint32_t *pixels, int width, int height);
 _Bool Harness_CapturePending(void);
+// Game frames to step per presented frame (the sweep's fast_forward).
+int Harness_FastForward(void);
+// Changes when a chapter or map-ready boundary is reached.
+unsigned Harness_BoundaryCount(void);
 _Bool Harness_RawCapturePending(void);
 _Bool Harness_ScreenCapturePending(void);
 void Harness_CaptureScreen(const uint32_t *pixels, int width, int height);
@@ -106,9 +110,29 @@ void Harness_GameBoot(struct GameCtrlProc *proc);
 const HarnessStart *Harness_Options(void);
 _Bool Harness_GameWarp(void);
 void Harness_GameEnter(int chapter);
+#ifdef FE8_GAME_CERULEAN
+void Harness_GameTitleReturn(void);
+#endif
 void Harness_GameMapChanged(void);
 _Bool Harness_GameValidate(const HarnessStart *start);
 _Bool Harness_GameIdle(void);
+// Moves the cursor and camera to the faction's first live visible unit.
+// Returns its unit ID, or 0 if there is none.
+int Harness_HoverUnit(int faction);
+#ifdef FE8_GAME_CERULEAN
+_Bool Harness_CcStatScreenOpen(void);
+#endif
+// The per-chapter UI probe: hover, Stat Screen and R-info HelpBox cycle.
+typedef struct {
+    int unit, character, enemy, items_checked, skills_checked, frames;
+    int items[HARNESS_ITEM_COUNT];    // the inspected unit's item IDs
+} HarnessUiProbe;
+void Harness_GameUiProbeBegin(void);
+// Advances the probe by one frame, setting the keys to hold for the next one.
+// Returns true once finished; failures are reported through Harness_Fail.
+_Bool Harness_GameUiProbe(uint16_t *keys, HarnessUiProbe *result);
+// True while the probe runs; the host draws every frame then.
+_Bool Harness_UiProbeActive(void);
 void Harness_GameTurn(int turn);
 int Harness_GamePhase(void);
 int Harness_GameRoute(void);
