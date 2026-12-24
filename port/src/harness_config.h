@@ -3,7 +3,7 @@
 #include "port_harness.h"
 
 enum {
-    EDIT, MAP_EVENT, PRESS, WIN, DUMP, STOP, SAVE_STATE, LOAD_STATE, SUSPEND, DUMP_SCREEN,
+    EDIT, MAP_EVENT, PRESS, WIN, DUMP, STOP, SAVE_STATE, LOAD_STATE, SUSPEND, DUMP_SCREEN, TAP,
 #ifdef FE8_GAME_CERULEAN
     CC_HOVER, CC_CHECK_STAT_SCREEN,
 #endif
@@ -14,9 +14,9 @@ typedef struct { int frame, chapter, visit; } Checkpoint;
 typedef struct {
     const char *id, *name;
     Checkpoint at;
-    int op, state, frames, count;
+    int op, state, frames, count, x, y;
     uint16_t keys;
-    bool recruit;
+    bool recruit, touch, pad;
     HarnessEdit *units;
     HarnessEvent event;
     const Json *joins;

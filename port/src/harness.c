@@ -513,6 +513,11 @@ static void Dispatch(Step *step)
         sRun.press_keys = step->keys;
         sRun.press_end = Port_FrameCount() + step->frames;
         return;
+    case TAP:
+        Port_HostInjectTap(step->x, step->y, step->touch, step->pad);
+        sRun.press_keys = 0;
+        sRun.press_end = Port_FrameCount() + step->frames;
+        return;
     case WIN:
         Win(step->recruit, false);
         break;
@@ -685,7 +690,7 @@ void Harness_Boundary(void)
     // Input is polled during presentation and consumed by the following update.
     if (sRun.press_end && frame > sRun.press_end) {
         for (int i = 0; i < config->step_count; ++i)
-            if (config->steps[i].op == PRESS && config->steps[i].state == RUNNING)
+            if ((config->steps[i].op == PRESS || config->steps[i].op == TAP) && config->steps[i].state == RUNNING)
                 Finished(&config->steps[i]);
         sRun.press_end = 0;
     }

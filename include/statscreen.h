@@ -178,6 +178,11 @@ void HbPopulate_SSItem(struct HelpBoxProc* proc);
 void HbPopulate_SSStatus(struct HelpBoxProc* proc);
 void HbPopulate_SSPower(struct HelpBoxProc* proc);
 void HbRedirect_SSItem(struct HelpBoxProc* proc);
+#ifdef PLATFORM_PC
+// port/game/statscreen_tap.c: click/touch R-info on the stat screen.
+int Port_StatScreenTapIdle(struct Proc* proc);
+int Port_StatScreenTapHelp(struct HelpBoxProc* proc);
+#endif
 void HbPopulate_SSWExp(struct HelpBoxProc* proc);
 void HbPopulate_SSCharacter(struct HelpBoxProc* proc);
 void HbPopulate_SSClass(struct HelpBoxProc* proc);

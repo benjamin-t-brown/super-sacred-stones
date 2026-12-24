@@ -55,6 +55,15 @@ unsigned int Port_NativeToGba(const void *ptr);
 #define PORT_VRAM_PTR_OFFSET(p) ((uintptr_t)(p))
 #endif
 
+/* One-shot pointer tap (mouse click / touch) in GBA screen pixels, queued by
+ * the host and consumed by the game (port/src/frame.c). Only queued while
+ * Port_StatScreenTapReady(), and expires after a few frames. */
+void Port_PointerQueueTap(int x, int y);
+int Port_PointerPeekTap(int *x, int *y);
+void Port_PointerClearTap(void);
+int Port_StatScreenTakesTaps(void); /* port/game/statscreen_tap.c */
+int Port_StatScreenTapReady(void);  /* likewise; taps at other times are dropped */
+
 #if defined(FE8_VITA)
 void Port_HostLog(const char *text);
 #endif

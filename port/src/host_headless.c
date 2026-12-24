@@ -319,6 +319,13 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
     return frame + 1 < sMaxFrames;
 }
 
+void Port_HostInjectTap(int x, int y, bool touch, bool pad)
+{
+    (void)touch;
+    (void)pad;
+    Port_PointerQueueTap(x, y); // no window to map from
+}
+
 uint16_t Port_HostPollKeys(void)
 {
     if (Harness_Active())

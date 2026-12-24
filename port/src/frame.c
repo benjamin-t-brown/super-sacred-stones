@@ -57,6 +57,40 @@ uint64_t Port_FrameCount(void)
     return sFrameCount;
 }
 
+// ---- pointer taps (include/port/platform.h) ----------------------------------
+enum { PORT_TAP_LIFETIME_FRAMES = 8 };
+static struct {
+    int x, y;
+    uint64_t frame;
+    bool pending;
+} sTap;
+
+void Port_PointerQueueTap(int x, int y)
+{
+    if (!Port_StatScreenTapReady())
+        return;
+    sTap.x = x;
+    sTap.y = y;
+    sTap.frame = Port_FrameCount();
+    sTap.pending = true;
+}
+
+int Port_PointerPeekTap(int* x, int* y)
+{
+    if (sTap.pending && Port_FrameCount() - sTap.frame > PORT_TAP_LIFETIME_FRAMES)
+        sTap.pending = false;
+    if (!sTap.pending)
+        return 0;
+    *x = sTap.x;
+    *y = sTap.y;
+    return 1;
+}
+
+void Port_PointerClearTap(void)
+{
+    sTap.pending = false;
+}
+
 static bool IrqEnabled(uint16_t irqBit, uint16_t dispstatBit)
 {
     if (!(Port_IoRead16(IO_IME) & 1))
