@@ -15331,7 +15331,7 @@
       "id": "TUI-01",
       "phase": "Phase TUI: Touch & Mouse Direct R-Info HelpBox Inspection (Windows & PS Vita)",
       "title": "Design & implement touch/mouse-to-GBA pointer mapping and Stat Screen HelpBox tap-to-inspect",
-      "description": "Allow players using Windows mouse clicks or the PS Vita front touchscreen to tap/click directly on any R-info-able element on the Stat Screen (stats like Str/Mag/Skl/Spd/Lck/Def/Res/HP/Con/Aid/Mov, equipped items/weapons, weapon ranks, supports, affinity, portrait/class/level, and Cerulean Crescent skill icons) to immediately open or move the R-info HelpBox to that item from wherever the UI currently is.\n\nTechnical approach:\n1. Host pointer-to-GBA coordinate bridge (`port/src/host_sdl2w.cpp`, `port/include/port.h`):\n   - On desktop `SDL_MOUSEBUTTONDOWN` (left button) and PS Vita front touchscreen `SDL_FINGERDOWN` (only when the ImGui options menu is closed and the tap did not hit an active on-screen virtual touch-pad control), map window/touch coordinates through the active game viewport rect `dst` into GBA coordinates `(gx, gy)` in `[0..240) x [0..160)` and queue a one-shot tap event for the game loop.\n2. Stat Screen `HelpBoxInfo` graph hit-testing & fast macro/jump (`src/statscreen.c`, `port/game/`):\n   - Every Stat Screen R-info entry (`gHelpInfo_Ss0Pow`, `sHelpInfo_Ss0*`, `gHelpInfo_Ss1Item0`, `gHelpInfo_Ss2Rank0`, plus CC's custom Str/Mag Page 0 and Skill icon nodes) is already a `struct HelpBoxInfo` node with exact `(xDisplay, yDisplay)` GBA pixel coordinates, directional links (`up/down/left/right`), `redirect`, and `populate` callbacks.\n   - When `gProcScr_StatScreen` is active and a tap arrives at `(gx, gy)`:\n     * Walk the reachable `HelpBoxInfo` graph for the current `gStatScreen.page` (including the left unit pane) via BFS, filtering out empty/invalid dynamic slots (e.g., empty item or skill slots).\n     * Hit-test `(gx, gy)` against each reachable node's bounding box around `(xDisplay, yDisplay)`.\n     * If a target node is hit: either open R-info and jump directly to that node (running its `redirect`/`populate` hooks so dynamic item/weapon/skill/status HelpBoxes work identically to pressing R + D-pad) or execute a fast BFS D-pad macro through `gProcScr_HelpBoxMoveCtrl` to reach it cleanly.\n     * If R-info is already open: tapping another valid node moves straight to it; tapping empty space (or the same active node) dismisses the HelpBox cleanly.\n     * Tapping the left/right page arrows on the Stat Screen header switches pages cleanly.\n3. Guard all changes under `#ifdef PLATFORM_PC` (and `#ifdef FE8_GAME_CERULEAN` for CC-only nodes if needed), keeping controller/keyboard behavior and all existing scenarios 100% unchanged.\n\nScope & testing notes (Sacred Stones desktop worktree):\n- Implement on Sacred Stones (`main` branch) first; keep the Vita `SDL_FINGERDOWN` coordinate bridge clean in `port/src/host_sdl2w.cpp` under `#ifdef __vita__`, but DO NOT run Vita hardware tests (desktop verification only).\n- Add a desktop harness test or synthetic tap helper (`tap` op or `Harness_InjectTap(gx, gy)`) so `tools/port/test_harness.py --target sdl` can verify clicking stats (e.g. Str, Skl, HP), equipped items, weapon ranks, page arrows, switching between HelpBoxes, and dismissing on empty space automatically on desktop.\n- Use CMake presets (`windows`, `windows-harness`, `headless-eu`) in this worktree.",
+      "description": "Allow players using Windows mouse clicks or the PS Vita front touchscreen to tap/click directly on any R-info-able element on the Stat Screen (stats like Str/Mag/Skl/Spd/Lck/Def/Res/HP/Con/Aid/Mov, equipped items/weapons, weapon ranks, supports, affinity, portrait/class/level, and Cerulean Crescent skill icons) to immediately open or move the R-info HelpBox to that item from wherever the UI currently is.\n\nTechnical approach:\n1. Host pointer-to-GBA coordinate bridge (`port/src/host_sdl2w.cpp`, `port/include/port.h`):\n   - On desktop `SDL_MOUSEBUTTONDOWN` (left button) and PS Vita front touchscreen `SDL_FINGERDOWN` (only when the ImGui options menu is closed and the tap did not hit an active on-screen virtual touch-pad control), map window/touch coordinates through the active game viewport rect `dst` into GBA coordinates `(gx, gy)` in `[0..240) x [0..160)` and queue a one-shot tap event for the game loop.\n2. Stat Screen `HelpBoxInfo` graph hit-testing & fast macro/jump (`src/statscreen.c`, `port/game/`):\n   - Every Stat Screen R-info entry (`gHelpInfo_Ss0Pow`, `sHelpInfo_Ss0*`, `gHelpInfo_Ss1Item0`, `gHelpInfo_Ss2Rank0`, plus CC's custom Str/Mag Page 0 and Skill icon nodes) is already a `struct HelpBoxInfo` node with exact `(xDisplay, yDisplay)` GBA pixel coordinates, directional links (`up/down/left/right`), `redirect`, and `populate` callbacks.\n   - When `gProcScr_StatScreen` is active and a tap arrives at `(gx, gy)`:\n     * Walk the reachable `HelpBoxInfo` graph for the current `gStatScreen.page` (including the left unit pane) via BFS, filtering out empty/invalid dynamic slots (e.g., empty item or skill slots).\n     * Hit-test `(gx, gy)` against each reachable node's bounding box around `(xDisplay, yDisplay)`.\n     * If a target node is hit: either open R-info and jump directly to that node (running its `redirect`/`populate` hooks so dynamic item/weapon/skill/status HelpBoxes work identically to pressing R + D-pad) or execute a fast BFS D-pad macro through `gProcScr_HelpBoxMoveCtrl` to reach it cleanly.\n     * If R-info is already open: tapping another valid node moves straight to it; tapping empty space (or the same active node) dismisses the HelpBox cleanly.\n     * Tapping the left/right page arrows on the Stat Screen header switches pages cleanly.\n3. Guard all changes under `#ifdef PLATFORM_PC` (and `#ifdef FE8_GAME_CERULEAN` for CC-only nodes if needed), keeping controller/keyboard behavior and all existing scenarios 100% unchanged.\n\nScope & testing notes (Sacred Stones desktop worktree):\n- Implement on Sacred Stones (`main` branch) first; keep the Vita `SDL_FINGERDOWN` coordinate bridge clean in `port/src/host_sdl2w.cpp` under `#ifdef __vita__`, but DO NOT run Vita hardware tests (desktop verification only).\n- Add a desktop harness test or synthetic tap helper (`tap` op or `Harness_InjectTap(gx, gy)`) so `tools/port/test_harness.py --target sdl` can verify clicking stats (e.g. Str, Skl, HP), equipped items, weapon ranks, page arrows, switching between HelpBoxes, and dismissing on empty space automatically on desktop.\n- Use CMake presets (`windows`, `windows-harness`) and build `build-headless-eu` (existing headless build dir; no `headless-eu` preset required) in this worktree.",
       "depends_on": [],
       "target_files": [
         "port/include/port.h",
@@ -15354,11 +15354,777 @@
         "reviewer": "smart",
         "rationale": "Clean viewport coordinate mapping + Stat Screen HelpBoxInfo graph traversal and hit-testing."
       },
-      "max_attempts": 2,
-      "status": "pending",
-      "attempts": 0,
+      "max_attempts": 6,
+      "status": "done",
+      "attempts": 6,
       "blocked_reason": null,
-      "history": []
+      "history": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-23T20:06:28Z",
+          "finished_at": "2026-12-23T20:57:55Z",
+          "log_dir": "C:/progs/super-sacred-stones-tui/.omcl/runs/TUI-01/attempt_1",
+          "implementor": {
+            "runner": "claude",
+            "model": "claude-sonnet-5-6",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 2119.13,
+            "status": "DONE",
+            "summary": "Clicking or tapping R-info elements on the Stat Screen now opens the HelpBox there, or moves it if one is already open.\n\nImplementation:\n- Host (`host_sdl2w.cpp`): a desktop left click, or a Vita front-touch under `__vita__`, is mapped through the game rect and widescreen origin to GBA pixels. It is ignored while the options menu is open or when it lands on a visible touch-pad button.\n- Tap queue: one-shot, in `frame.c`, expiring after 8 frames.\n- Game side (`port/game/statscreen_tap.c`): walks the current page's HelpBoxInfo D-pad graph, skipping empty item slots and the support node when there are no supports, and hit-tests each node's cell. Jumps run the normal redirect/populate hooks.\n- Dismissal and arrows: tapping empty space or the active node closes the HelpBox, and the header arrows switch pages whether it is open or not.\n- Hooks: `src/statscreen.c` has two small `PLATFORM_PC` hooks, so controller and keyboard code paths are otherwise unchanged.\n\nTesting:\n- Added a scenario `tap` op. On SDL it sends a synthetic mouse event through the real mapping; headless queues the tap directly.\n- Added `tools/port/scenarios/help-box.json` (the file named in the verification command did not exist). It pins its captures by SHA-256, taken from a run whose captures I checked by eye, and passes on both SDL and headless.\n- A throwaway 284-wide widescreen run matched the 240 captures pixel for pixel.\n\nOne change beyond the spec: `test_harness.py` required `--out`, so the required verification command could not run as written. It now defaults to `build-windows-harness/test-runs`.\n\nNot covered:\n- No physical mouse click and no Vita hardware or emulator run; the Vita test build only compiles.\n- A tap on a populated support list is untested because the scenario unit has no supports.\n- There are no Cerulean Crescent nodes in this repository.\n\n`.omcl/queue.json` was already modified when I started and I did not edit it.",
+            "files_changed": [
+              "include/port/platform.h",
+              "include/statscreen.h",
+              "port/include/port.h",
+              "port/src/frame.c",
+              "port/src/host_sdl2w.cpp",
+              "port/src/host_headless.c",
+              "port/src/harness.c",
+              "port/src/harness_config.c",
+              "port/src/harness_config.h",
+              "port/game/statscreen_tap.c",
+              "src/statscreen.c",
+              "tools/port/test_harness.py",
+              "tools/port/scenarios/help-box.json",
+              "docs/DESIGN-TEST-HARNESS.md"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --preset windows-harness && cmake --build build-windows-harness",
+                "passed": true,
+                "notes": "Build succeeded, rebuilt after the last code change."
+              },
+              {
+                "command": "cmake --preset windows && cmake --build build-windows",
+                "passed": true,
+                "notes": "Release build succeeded."
+              },
+              {
+                "command": "cmake -S . -B build-headless-eu -G Ninja -DFE8_HOST=headless -DFE8_REGION=eu ... && cmake --build build-headless-eu",
+                "passed": true,
+                "notes": "First build failed on an undeclared Port_HostInjectTap; fixed by removing the ifdef guard, then passed. Configured by hand because CMakePresets.json has no headless preset."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --rom <EU ROM> --scenario tools/port/scenarios/help-box.json",
+                "passed": true,
+                "notes": "PASS, including all capture hash assertions."
+              },
+              {
+                "command": "test_harness.py --target headless --exe build-headless-eu/fe8_headless.exe --scenario help-box.json",
+                "passed": true,
+                "notes": "PASS with the same image hashes as SDL."
+              },
+              {
+                "command": "help-box scenario at widescreen width 284 (temporary variant)",
+                "passed": true,
+                "notes": "26 captures identical to the centre crop of the 240 run."
+              },
+              {
+                "command": "test_harness.py --target sdl for every non-Vita scenario in tools/port/scenarios",
+                "passed": true,
+                "notes": "All passed. suspend-save and the two resume scenarios were run together because of their dependency. The campaign sweep passed both the Eirika and Ephraim routes."
+              },
+              {
+                "command": "cmake --preset vita-test && cmake --build build-vita-test-eu",
+                "passed": true,
+                "notes": "Compiles and packages the VPK. Not run."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 967.09,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "The required builds and submitted desktop scenarios passed. Independent SDL probes found incorrect HelpBoxes for Level and Bow, unclickable fourth and fifth inventory slots in the EU build, and blank areas that select a HelpBox instead of dismissing it.",
+            "acceptance_checks": [
+              {
+                "criterion": "Tapping a Stat Screen element opens or switches to its exact HelpBox.",
+                "passed": false,
+                "evidence": "Verified Str, Skl, Spd, HP, portrait, class, the equipped Rapier, and the tested Sword and Axe ranks. Tapping the visible level digit at (36,124) opened Experience, while D-pad navigation opened Unit level. With all five inventory slots populated, taps on slots four and five left the HelpBox closed. Tapping the Bow icon at (174,44) opened Dark magic mastery."
+              },
+              {
+                "criterion": "Empty-space taps dismiss the HelpBox, and page arrows switch pages cleanly.",
+                "passed": false,
+                "evidence": "Both page arrows worked, including a right-arrow tap while a HelpBox was open. The submitted empty-space and same-node dismissal cases passed. An additional tap at (236,30), in the blank right gutter, switched from Class to Movement instead of closing the HelpBox."
+              },
+              {
+                "criterion": "ImGui, keyboard, and controller input remain functional, and Vita front touches respect the virtual touch pad.",
+                "passed": false,
+                "evidence": "The SDL display and menu scenarios, keyboard and virtual-controller self-test, and same-build save/load round trip passed. The Vita test preset compiled and packaged successfully. Source inspection found that Automatic touch controls can queue a direct tap and accept the same finger as virtual-pad input. Vita verification was limited to compilation and source inspection as requested."
+              },
+              {
+                "criterion": "The required desktop builds and submitted scenarios pass, with Windows memory and platform parity preserved.",
+                "passed": true,
+                "evidence": "The windows and windows-harness presets built successfully. Headless EU configured and built from its existing configuration because the tree has no headless-eu preset. All 41 desktop regression runs, both campaign routes, and the submitted HelpBox scenario passed. HelpBox also passed on headless, and all 27 captures from the 284-pixel SDL run matched the 240-pixel center crops. All three Windows executables were AMD64 with image base 0x10000000, dynamic-base and high-entropy VA disabled, and no relocation directory. The diff leaves platform memory mapping, POSIX linker flags, and save-state serialization intact. No ROMs or build artifacts are tracked."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "src/statscreen.c",
+                "description": "The fourth and fifth inventory nodes and fourth weapon-rank node use MSG_ID for numeric slot indices. EU translation turns 3 and 4 into 6 and 7. This makes the new tap scan read beyond the five-entry inventory, makes Bow resolve to Dark magic, and makes the Staff path index past the eight-entry mastery message table.",
+                "required_fix": "Keep inventory and rank slot indices untranslated, and use the same valid indices for hit-test filtering and the existing redirect and populate hooks. Add EU scenario assertions for populated fourth and fifth inventory slots and for Bow and Staff."
+              },
+              {
+                "severity": "major",
+                "file": "port/game/statscreen_tap.c",
+                "description": "HitTest extends targets to the pane boundary and derives adjacent boundaries from cursor anchors. The Movement region absorbs blank space at (236,30), while the Experience region starts at x=30 and overlaps the displayed level digit at x=36. The populated support region similarly extends through the entire lower-right pane.",
+                "required_fix": "Use bounds that follow the rendered elements and leave blank gaps untargeted. Separate the level value from Experience and restrict support hits to the visible support rows. Add scenario coverage for taps on the level digit and blank space beside a populated row."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/host_sdl2w.cpp",
+                "description": "In Automatic mode, a Vita front finger-down can queue a tap while the pad is hidden. HandleFinger then records the same finger and shows the pad, so TouchKeys can also emit a virtual button for that contact.",
+                "required_fix": "Assign each front contact to direct inspection or virtual-pad input at finger-down and keep that assignment through release. Cover the first touch over a virtual-button position while the Automatic pad is hidden."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-23T20:57:55Z",
+          "finished_at": "2026-12-23T21:14:56Z",
+          "log_dir": "C:/progs/super-sacred-stones-tui/.omcl/runs/TUI-01/attempt_2",
+          "implementor": {
+            "runner": "claude",
+            "model": "claude-sonnet-5-6",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 633.22,
+            "status": "DONE",
+            "summary": "All three findings from the attempt 1 review are fixed. Clicking or tapping a Stat Screen element now opens or moves to its HelpBox, blank space dismisses it, and the page arrows switch pages.\n\n1. **EU slot indices** (`src/statscreen.c`): inventory slots 4 and 5 and weapon-rank slot 4 wrapped their indices in `MSG_ID`, which turned 3 and 4 into 6 and 7 on EU. They are plain numbers again. This was already broken for R + D-pad in the EU build, so controller behaviour changes there too.\n\n2. **Hit boxes** (`port/game/statscreen_tap.c`): boxes derived from cursor positions are replaced by an explicit box per element, measured from screenshots. The level digit opens Unit level, the right gutter is blank, and support hits cover only the drawn rows.\n\n3. **Touch pad overlap** (`port/src/host_sdl2w.cpp`): each contact is now assigned at finger-down. While the Stat Screen is up, a tap on the picture stays out of the virtual pad until release; elsewhere the pad behaves as before. Desktop touchscreens use the same finger path, and their synthetic mouse events are ignored.\n\n**Testing:** `help-box.json` now also covers inventory slots 4 and 5, Bow, Staff, the level digit, the blank gutter and the hidden Automatic pad (`touch: true` on a `tap` step). I checked the captures by eye, then pinned their hashes. It passes on SDL, on headless and with the input self-test. With the pad exclusion removed, the touch step fails as expected.\n\nThere is no `headless-eu` configure preset in this repository, so I built the existing `build-headless-eu` directory.\n\n**Not covered:**\n- A populated support list, because the scenario tools cannot give a unit supports.\n- A physical mouse click or touch.\n- Vita hardware or emulator. The Vita test build compiles; I did not build the non-test `vita` preset.\n- The scenarios not listed in the checks.\n\nThere are no Cerulean Crescent nodes in this repository. `.omcl/queue.json` was already modified when I started and I did not edit it.",
+            "files_changed": [
+              "docs/DESIGN-TEST-HARNESS.md",
+              "include/port/platform.h",
+              "include/statscreen.h",
+              "port/include/port.h",
+              "port/game/statscreen_tap.c",
+              "port/src/frame.c",
+              "port/src/harness.c",
+              "port/src/harness_config.c",
+              "port/src/harness_config.h",
+              "port/src/host_headless.c",
+              "port/src/host_sdl2w.cpp",
+              "src/statscreen.c",
+              "tools/port/test_harness.py",
+              "tools/port/scenarios/help-box.json"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --preset windows-harness && cmake --build build-windows-harness",
+                "passed": true,
+                "notes": "Built."
+              },
+              {
+                "command": "cmake --preset windows && cmake --build build-windows",
+                "passed": true,
+                "notes": "Built."
+              },
+              {
+                "command": "cmake --build build-headless-eu",
+                "passed": true,
+                "notes": "No headless-eu preset exists; built the existing configured directory."
+              },
+              {
+                "command": "cmake --build build-vita-test-eu",
+                "passed": true,
+                "notes": "Compile only."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --rom <EU ROM> --scenario tools/port/scenarios/help-box.json",
+                "passed": true,
+                "notes": "Exact required command. Also passes with FE8_INPUT_SELFTEST=1 (input selftest: PASS)."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target headless --exe build-headless-eu/fe8_headless.exe --rom <EU ROM> --scenario tools/port/scenarios/help-box.json",
+                "passed": true,
+                "notes": "Same capture hashes as SDL; the touch flag is ignored on headless."
+              },
+              {
+                "command": "test_harness.py --target sdl: vita-help-box, savestate-combo, sdl-display-menu, sdl-menu-parity, suspend-save, prologue-to-ch3, wide-title-menu, wide-chapter-intro, animated-battle, map-anim-stats, gpu-staff-heal, gpu-level-up, eu-juna-fruit-popup",
+                "passed": true,
+                "notes": "All passed."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 386.98,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "The Windows, headless EU, and Vita builds passed, and the supplied tap scenario passed on SDL and headless. Two additional SDL checks reproduced missed clicks on visible Stat Screen targets.",
+            "acceptance_checks": [
+              {
+                "criterion": "Clicking Stat Screen elements opens or switches to their exact R-info HelpBox.",
+                "passed": false,
+                "evidence": "The supplied scenario matched its capture hashes for Str, Skl, Spd, HP, items, weapon ranks, portrait, class, and level. With a Swordmaster at 30 Spd, clicking the painted bar at (163, 66) left the HelpBox closed. Clicking the Spd label opened Speed help. An HP click at (30, 142) also worked with the virtual pad off and failed with it on. The scenario covers empty supports. Populated supports were reviewed in code only."
+              },
+              {
+                "criterion": "Empty space and the active node dismiss the HelpBox, and the page arrows switch pages.",
+                "passed": true,
+                "evidence": "The SDL and headless runs matched the captures for empty space, the blank gutter, and a second tap on HP. Both page arrows worked, including a page change while a HelpBox was open."
+              },
+              {
+                "criterion": "ImGui, controller, and keyboard input remain compatible, and the Vita front-touch path compiles.",
+                "passed": true,
+                "evidence": "Open-menu events route to ImGui before game pointer handling. The input self-test, both SDL menu scenarios, and the D-pad HelpBox scenario passed. The production Vita preset compiled the shared host and produced a VPK. Vita runtime and physical input were outside this verification. The EU slot-index correction also affects R-plus-D-pad help for the corrected slots."
+              },
+              {
+                "criterion": "Windows and headless EU builds succeed and desktop regressions pass.",
+                "passed": true,
+                "evidence": "Both Windows presets configured and built. The existing build-headless-eu configuration built successfully. This checkout has no headless-eu preset. The new scenario passed on SDL and headless, and all 14 runs from the 13 reported SDL regression files passed. The save-state scenario logged a save and load within the same build."
+              },
+              {
+                "criterion": "The fixed-address model, existing platform plumbing, and repository artifact rules are preserved.",
+                "passed": true,
+                "evidence": "All three Windows executables were AMD64 PE32+ at 0x10000000 with dynamic base and high-entropy VA disabled. The diff leaves fixed mappings, platform linker flags, and save-state serialization untouched. Git reported no tracked ROMs, frame dumps, or build outputs."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/game/statscreen_tap.c:47",
+                "description": "The Spd hit box stops at x=159, but the rendered bar for a class capped at 30 extends beyond it. A synthetic click at (163, 66) landed on the visible bar and was ignored.",
+                "required_fix": "Make the stat hit boxes cover the full rendered widths across supported class caps while preserving the gap between columns. Add a capture assertion for clicking the far end of a 30-cap bar."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/host_sdl2w.cpp:710",
+                "description": "The shared pointer helper rejects desktop mouse clicks over the virtual touch pad. The same synthetic HP click at (30, 142) opened HP help with touch controls off and did nothing with touch controls on. The virtual pad does not consume desktop mouse presses as pad input.",
+                "required_fix": "Apply virtual-pad hit rejection to finger contacts so desktop left clicks can still inspect the game picture. Keep ImGui gating for both inputs and add a mouse regression case with the pad enabled."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 3,
+          "started_at": "2026-12-23T21:15:26Z",
+          "finished_at": "2026-12-23T21:27:28Z",
+          "log_dir": "C:/progs/super-sacred-stones-tui/.omcl/runs/TUI-01/attempt_3",
+          "implementor": {
+            "runner": "claude",
+            "model": "claude-sonnet-5-6",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 348.79,
+            "status": "DONE",
+            "summary": "Both findings from the attempt 2 review are fixed. Clicking a Stat Screen element opens or moves to its HelpBox, blank space dismisses it, and the page arrows switch pages.\n\n1. **Far end of stat bars** (`port/game/statscreen_tap.c`): a bar at the 30 cap ends at x=166, but the left-column hit boxes stopped at 160 (165 for Luck). They now cover up to 166. The right column starts at its labels (x=168), so the two columns do not overlap. I also widened the class-name box to the 8 tiles the text can use, since a long class name could have run past the old box.\n2. **Mouse over the touch pad** (`port/src/host_sdl2w.cpp`): touch-pad rejection now applies only to finger contacts, so a desktop left click inspects the picture with the pad shown.\n\n**Regression coverage:** the `tap` scenario step has a new `pad: true` option (click with the pad shown under it), used on the HP click. `help-box.json` also makes the unit a Swordmaster with 30 Spd and clicks the far end of the bar at (166,66); I checked those captures by eye before pinning their hashes. With both old behaviours temporarily restored, the scenario failed on the HP and far-end captures (and the EXP capture that follows HP). It passes with the fixes on SDL and headless.\n\nThe `windows`, `windows-harness`, headless and `build-vita-test-eu` builds succeed. There is no `headless-eu` configure preset, so I built the existing `build-headless-eu` directory. The other SDL scenarios listed in the checks pass.\n\n**Not covered:**\n- A populated support list, because the scenario tools cannot give a unit supports.\n- A physical mouse click or touch.\n- Vita hardware or emulator, and the non-test `vita` build.\n- Desktop scenarios not listed in the checks.\n\nThere are no Cerulean Crescent nodes in this repository. `.omcl/queue.json` was already modified and I did not edit it. Outside the spec, `test_harness.py` now defaults `--out` to `build-windows-harness/test-runs`, so the required verification command runs as written.",
+            "files_changed": [
+              "docs/DESIGN-TEST-HARNESS.md",
+              "include/port/platform.h",
+              "include/statscreen.h",
+              "port/include/port.h",
+              "port/src/frame.c",
+              "port/src/harness.c",
+              "port/src/harness_config.c",
+              "port/src/harness_config.h",
+              "port/src/host_headless.c",
+              "port/src/host_sdl2w.cpp",
+              "src/statscreen.c",
+              "tools/port/test_harness.py",
+              "port/game/statscreen_tap.c",
+              "tools/port/scenarios/help-box.json"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --preset windows-harness && cmake --build build-windows-harness",
+                "passed": true,
+                "notes": "No warnings in the final build."
+              },
+              {
+                "command": "cmake --preset windows && cmake --build build-windows",
+                "passed": true,
+                "notes": "No warnings."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --rom <EU ROM> --scenario tools/port/scenarios/help-box.json",
+                "passed": true,
+                "notes": "PASS. With the two old behaviours temporarily restored it failed on the hp, exp and cap-bar-end captures."
+              },
+              {
+                "command": "cmake --build build-headless-eu; test_harness.py --target headless --exe build-headless-eu/fe8_headless.exe --scenario help-box.json",
+                "passed": true,
+                "notes": "Built the existing directory (no headless-eu configure preset); scenario PASS."
+              },
+              {
+                "command": "cmake --build build-vita-test-eu",
+                "passed": true,
+                "notes": "Compile only; no Vita hardware or emulator run."
+              },
+              {
+                "command": "test_harness.py --target sdl: sdl-display-menu, sdl-menu-parity, savestate-combo, suspend-save + resume-suspend, map-anim-stats-layout, prologue-to-ch3",
+                "passed": true,
+                "notes": "All PASS. resume-suspend must be run together with its producer, suspend-save."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 372.2,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "The requested desktop builds and regression runs passed, and both Vita targets compiled. Source review found one tap hit-testing defect. A blank inventory row on a Gorgon Egg can select an item that the Stat Screen deliberately hides.",
+            "acceptance_checks": [
+              {
+                "criterion": "Stat, item, weapon rank, portrait, and class taps open or directly switch to the exact HelpBox.",
+                "passed": true,
+                "evidence": "The independent SDL and headless help-box.json runs passed their frame assertions for Str, Skl, Spd, the capped Spd bar endpoint, HP, portrait, class, all five inventory slots, and weapon ranks. A populated support list was reviewed in source only."
+              },
+              {
+                "criterion": "Empty-space and same-node taps dismiss the HelpBox, and page arrows switch pages cleanly.",
+                "passed": false,
+                "evidence": "The shipped scenario passed blank-space dismissal, same-node dismissal, and page arrows with HelpBox open and closed. The item filter only checks whether the unit carries an item. DisplayPage1 hides all inventory rows for both Gorgon Egg classes, and shipped enemy definitions include Gorgon Eggs carrying items. Both supplemental synthetic egg runs crashed before the capture comparison, so this finding is based on source inspection."
+              },
+              {
+                "criterion": "ImGui and controller or keyboard play remain isolated from game taps, and the Vita front-touch path compiles.",
+                "passed": true,
+                "evidence": "The host routes events to ImGui and returns while the options menu is open. Both SDL menu scenarios passed, and the tap scenario exercised the synthetic mouse and finger paths alongside game-key input. Both Vita targets built successfully. Physical input and Vita runtime were outside this desktop verification."
+              },
+              {
+                "criterion": "The requested builds succeed and the desktop regression scenarios pass.",
+                "passed": true,
+                "evidence": "Both Windows presets configured and built. The existing build-headless-eu directory built successfully, and the repository has no headless-eu configure preset. Nine SDL runs passed across the new HelpBox scenario, both menu scenarios, same-build save/load, suspend/resume, map animation layout variants, and the prologue-to-Chapter-3 scenario. The headless HelpBox run also passed."
+              },
+              {
+                "criterion": "The diff preserves fixed-address and platform plumbing and introduces no tracked ROMs or build artifacts.",
+                "passed": true,
+                "evidence": "The three Windows executables are AMD64 PE32+ at image base 0x10000000, with dynamic base and high-entropy VA disabled and no relocation directory. The diff leaves GBA mapping code, POSIX and ELF linker plumbing, and save-state serialization untouched. Git lists no tracked ROMs, frame dumps, or files under build directories."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/game/statscreen_tap.c:89",
+                "description": "IsUsable treats a populated inventory slot as a tap target even when DisplayPage1 suppresses the entire inventory for a Gorgon Egg. Shipped Gorgon Eggs carry items, so tapping a blank row can open a hidden weapon HelpBox or switch to it when the tap should dismiss the current HelpBox.",
+                "required_fix": "Make item tap eligibility follow the inventory rendering rules. Skip hidden Gorgon Egg rows and empty slots while preserving R and D-pad navigation. Add a regression check that a hidden populated row does not open a HelpBox and dismisses an already-open box."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 4,
+          "started_at": "2026-12-23T21:27:50Z",
+          "finished_at": "2026-12-23T21:38:51Z",
+          "log_dir": "C:/progs/super-sacred-stones-tui/.omcl/runs/TUI-01/attempt_4",
+          "implementor": {
+            "runner": "claude",
+            "model": "claude-sonnet-5-6",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 396.31,
+            "status": "DONE",
+            "summary": "The attempt 3 finding is fixed: tapping a hidden inventory row on a Gorgon Egg no longer opens a HelpBox, and it dismisses one that is already open. Clicking a Stat Screen element still opens or moves to its HelpBox, blank space dismisses it, and the page arrows switch pages.\n\n- **Fix** (`port/game/statscreen_tap.c`): inventory rows are no longer tap targets for either egg class, matching `DisplayPage1`. The equipment panel is still drawn for eggs, so Atk and the other values remain tappable. R + D-pad navigation is unchanged.\n- **Harness crash** (`port/game/harness_game.c`): the reviewer's egg runs segfaulted because `edit_units` ran a terrain check on a class with no movement-cost table. It now skips that check for egg classes.\n- **Regression coverage** (`help-box.json`): the map refuses R on an egg, so the new steps turn Eirika into one and open the Stat Screen from the Unit list. They tap a hidden populated row, open Atk, then tap the hidden row to dismiss. I checked the captures by eye before pinning their hashes. With the fix removed, the three captures taken after those taps fail; with it, they pass.\n\nThe `windows`, `windows-harness`, headless and `build-vita-test-eu` builds succeed. There is no `headless-eu` configure preset, so I built the existing `build-headless-eu` directory. The tap scenario passes on SDL, on headless and with the input self-test, and the other SDL scenarios listed in the checks pass.\n\n**Not covered:**\n- A populated support list, because the scenario tools cannot give a unit supports.\n- A physical mouse click or touch.\n- Vita hardware or emulator, and the non-test `vita` build.\n- Desktop scenarios not listed in the checks.\n\nThere are no Cerulean Crescent nodes in this repository. `.omcl/queue.json` was already modified and I did not edit it. Outside the spec, `test_harness.py` defaults `--out` to `build-windows-harness/test-runs`, so the required verification command runs as written. A `gdb.exe` and `fe8_headless.exe` belonging to the `super-sacred-stones-cc` worktree were running when I finished; I left them alone.",
+            "files_changed": [
+              "docs/DESIGN-TEST-HARNESS.md",
+              "include/port/platform.h",
+              "include/statscreen.h",
+              "port/game/harness_game.c",
+              "port/game/statscreen_tap.c",
+              "port/include/port.h",
+              "port/src/frame.c",
+              "port/src/harness.c",
+              "port/src/harness_config.c",
+              "port/src/harness_config.h",
+              "port/src/host_headless.c",
+              "port/src/host_sdl2w.cpp",
+              "src/statscreen.c",
+              "tools/port/scenarios/help-box.json",
+              "tools/port/test_harness.py"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --preset windows-harness && cmake --build build-windows-harness",
+                "passed": true,
+                "notes": "Built cleanly."
+              },
+              {
+                "command": "cmake --preset windows && cmake --build build-windows",
+                "passed": true,
+                "notes": "Built cleanly."
+              },
+              {
+                "command": "cmake --build build-headless-eu",
+                "passed": true,
+                "notes": "No headless-eu configure preset exists, so the existing build directory was used."
+              },
+              {
+                "command": "cmake --build build-vita-test-eu",
+                "passed": true,
+                "notes": "Compile check only; nothing run on Vita."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --rom <EU ROM> --scenario tools/port/scenarios/help-box.json",
+                "passed": true,
+                "notes": "Includes the new Gorgon Egg captures. With the egg check removed, the three post-tap egg captures fail."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target headless --exe build-headless-eu/fe8_headless.exe --rom <EU ROM> --scenario tools/port/scenarios/help-box.json",
+                "passed": true,
+                "notes": "PASS."
+              },
+              {
+                "command": "FE8_INPUT_SELFTEST=1 python tools/port/test_harness.py --target sdl --rom <EU ROM> --scenario tools/port/scenarios/help-box.json",
+                "passed": true,
+                "notes": "Scenario PASS and input selftest PASS."
+              },
+              {
+                "command": "test_harness.py --target sdl: sdl-display-menu, sdl-menu-parity, savestate-combo, suspend-save, resume-suspend, prologue-to-ch3",
+                "passed": true,
+                "notes": "All 6 runs passed."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 264.26,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "The tap scenario passed on SDL and headless, but an independent SDL probe confirmed that tapping blank space beside the right arrow changes pages while HelpBox is open. The requested headless-eu configure preset is also missing.",
+            "acceptance_checks": [
+              {
+                "criterion": "Open the exact HelpBox from closed state and switch directly between targets.",
+                "passed": true,
+                "evidence": "The SDL and headless help-box.json runs passed their frame assertions for Str, Skl, Spd, HP, portrait, class, level, inventory items, weapon ranks, and the Gorgon Egg hidden-row regression. Populated supports were not exercised. This worktree contains no Cerulean Crescent skill nodes."
+              },
+              {
+                "criterion": "Dismiss HelpBox on empty space or the same target, and switch pages on arrow taps.",
+                "passed": false,
+                "evidence": "The checked-in scenario passed its dismissal and arrow cases. In a review copy, changing the open-HelpBox right-arrow tap from (221,10) to the blank header pixel (230,2) still produced a byte-identical capture of the next page. The right-arrow sprite starts at y=3."
+              },
+              {
+                "criterion": "Preserve ImGui, keyboard, and controller input, and compile the Vita touch path.",
+                "passed": true,
+                "evidence": "HandleEvent routes menu-open events to ImGui before game tap handling. Both SDL menu scenarios passed, the SDL input self-test reported PASS, and production and harness Vita builds completed. No physical input or Vita runtime test was performed."
+              },
+              {
+                "criterion": "Build all three desktop targets and pass the desktop regression checks.",
+                "passed": true,
+                "evidence": "The windows and windows-harness configure and build commands passed, and build-headless-eu succeeded from its existing configuration. Six existing SDL scenarios passed: sdl-display-menu, sdl-menu-parity, savestate-combo, suspend-save, resume-suspend, and prologue-to-ch3. The save-state combo restored the original HP within the same build. Desktop scenarios outside this set were not run."
+              },
+              {
+                "criterion": "Provide the specified headless-eu configure preset.",
+                "passed": false,
+                "evidence": "cmake --list-presets listed windows, windows-harness, vita, and vita-test. The headless build check used the existing build-headless-eu configuration."
+              },
+              {
+                "criterion": "Preserve fixed-address and platform plumbing and keep ROMs and generated outputs out of Git.",
+                "passed": true,
+                "evidence": "Git diff showed no memory-mapping, linker, or save-state serialization changes. The three desktop executables were x86-64 PE images with base 0x10000000, stripped relocations, and both dynamic-base and high-entropy VA bits clear. Git listed no tracked ROMs, executables, VPKs, PPM captures, or build-directory contents."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/game/statscreen_tap.c:200",
+                "description": "The right-arrow hit box accepts blank header pixels. In the SDL harness, tapping (230,2) with the equipment HelpBox open advanced from Items to Weapon and Support Level.",
+                "required_fix": "Use the rendered arrow bounds for hit testing, including the animated horizontal position. Add a regression that taps blank header space beside each arrow while HelpBox is open and asserts that the HelpBox closes and the page stays the same."
+              },
+              {
+                "severity": "minor",
+                "file": "CMakePresets.json",
+                "description": "The specified headless-eu configure preset is absent, so the verified headless build depended on an existing build directory.",
+                "required_fix": "Add a headless-eu configure preset targeting build-headless-eu and verify configuration and build through it."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 5,
+          "started_at": "2026-12-23T21:39:18Z",
+          "finished_at": "2026-12-23T22:11:22Z",
+          "log_dir": "C:/progs/super-sacred-stones-tui/.omcl/runs/TUI-01/attempt_5",
+          "implementor": {
+            "runner": "claude",
+            "model": "claude-sonnet-5-6",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 592.16,
+            "status": "DONE",
+            "summary": "Both attempt 4 findings are fixed. Clicking a Stat Screen element opens or moves to its HelpBox, blank space dismisses it, and the page arrows switch pages.\n\n1. **Page arrows** (`port/game/statscreen_tap.c`): the hit area is now the 8x16 arrow sprite where it is drawn, including its jump and drift after a page change. Blank header pixels beside an arrow close the HelpBox and leave the page unchanged. The targets are now small for a finger on Vita, which has not been tried on hardware.\n2. **`headless-eu` preset** (`CMakePresets.json`): added, targeting `build-headless-eu`. The task said it was not required, but the reviewer counted its absence as a failed criterion. Configuring over the old cache discarded its settings, so I configured that directory again with `--fresh`.\n\nI also trimmed the portrait hit box by a few blank pixels at its top and left.\n\n**Regression coverage:** `help-box.json` now taps blank space beside each arrow with a HelpBox open. Each new capture failed when the old bounds for that arrow were restored. The added steps shift animation timing, so I checked the changed captures by eye and re-pinned their hashes.\n\n**Results:** the `windows`, `windows-harness`, `headless-eu` and `vita-test` builds succeed. The tap scenario passes on SDL, on headless and with the input self-test. The other non-Vita SDL scenarios pass; `campaign.json` was not run.\n\n**Not covered:**\n- A populated support list, because the scenario tools cannot give a unit supports.\n- A physical mouse click or touch.\n- Vita hardware or emulator, and the non-test `vita` build.\n\nThere are no Cerulean Crescent nodes in this repository. `.omcl/queue.json` was already modified and I did not edit it. Outside the spec, `test_harness.py` now defaults `--out` to `build-windows-harness/test-runs`, so the required verification command runs as written. The builds used the clang in `C:/msys64/ucrt64`; there is no `clang.exe` at the documented `C:/progs/msys2/ucrt64/bin` path.",
+            "files_changed": [
+              "CMakePresets.json",
+              "docs/DESIGN-TEST-HARNESS.md",
+              "include/port/platform.h",
+              "include/statscreen.h",
+              "port/game/harness_game.c",
+              "port/game/statscreen_tap.c",
+              "port/include/port.h",
+              "port/src/frame.c",
+              "port/src/harness.c",
+              "port/src/harness_config.c",
+              "port/src/harness_config.h",
+              "port/src/host_headless.c",
+              "port/src/host_sdl2w.cpp",
+              "src/statscreen.c",
+              "tools/port/scenarios/help-box.json",
+              "tools/port/test_harness.py"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --preset windows-harness && cmake --build build-windows-harness",
+                "passed": true,
+                "notes": "No warnings or errors matched."
+              },
+              {
+                "command": "cmake --preset windows && cmake --build build-windows",
+                "passed": true,
+                "notes": "No warnings or errors matched."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --rom <EU ROM> --scenario tools/port/scenarios/help-box.json",
+                "passed": true,
+                "notes": "Also passes with FE8_INPUT_SELFTEST=1."
+              },
+              {
+                "command": "cmake --preset headless-eu --fresh && cmake --build build-headless-eu; test_harness.py --target headless --scenario help-box.json",
+                "passed": true,
+                "notes": "Cache confirmed as headless, EU, harness on."
+              },
+              {
+                "command": "cmake --preset vita-test && cmake --build build-vita-test-eu",
+                "passed": true,
+                "notes": "Compile and package only; not run."
+              },
+              {
+                "command": "test_harness.py --target sdl --scenario help-box.json with the old arrow bounds temporarily restored",
+                "passed": true,
+                "notes": "Failed as expected on beside-right-arrow and, separately, beside-left-arrow. Source restored and the scenario passed again."
+              },
+              {
+                "command": "test_harness.py --target sdl for the other non-vita scenarios except campaign.json",
+                "passed": true,
+                "notes": "All runs passed, including the gpu-* scenarios."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 1331.02,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "The required builds, the checked-in tap scenario, and all 43 existing desktop regression runs passed. Independent SDL probes reproduced three defects involving blank-space dismissal, moving page arrows, and map clicks carrying over into the Stat Screen.",
+            "acceptance_checks": [
+              {
+                "criterion": "Direct taps open or switch to the exact Stat Screen HelpBox",
+                "passed": true,
+                "evidence": "The checked-in help-box.json passed on SDL and headless. Its captures verified Str, Skl, Spd, HP, portrait, class, inventory items, and weapon ranks. A populated support list was inspected in source only."
+              },
+              {
+                "criterion": "Empty space dismisses HelpBoxes and page arrows switch pages",
+                "passed": false,
+                "evidence": "The checked-in cases passed. An additional tap at (90, 94) opened character help from blank space. A tap at (225, 10) on the visible drifting right arrow closed the HelpBox and left page 2 selected. The same sequence with a tap at (222, 10) reached page 3."
+              },
+              {
+                "criterion": "ImGui and controller or keyboard input remain isolated from game taps",
+                "passed": false,
+                "evidence": "The menu click probe matched its control, and controller HelpBox navigation and the SDL input self-test passed. A map click at (124, 30) followed two frames later by R opened the Stat Screen with the Strength HelpBox already displayed. The R-only control opened without a HelpBox."
+              },
+              {
+                "criterion": "The Vita front-touch path compiles",
+                "passed": true,
+                "evidence": "The vita and vita-test builds both compiled and packaged. Both linked the finger handler. Vita runtime testing was outside the requested scope."
+              },
+              {
+                "criterion": "Required desktop builds and checked-in scenarios pass",
+                "passed": true,
+                "evidence": "The windows, windows-harness, and headless-eu builds passed using UCRT64 from C:/msys64. All 43 existing SDL runs passed, including both campaign routes and the same-build save/load round trip. All three desktop PE files used image base 0x10000000 with relocations stripped and dynamic base and high-entropy VA disabled."
+              },
+              {
+                "criterion": "Platform guards, fixed mappings, and repository hygiene",
+                "passed": false,
+                "evidence": "The diff left the memory mapping, POSIX linker flags, and save-state serialization unchanged. No ROMs, build outputs, or frame dumps were tracked. Three Stat Screen node definitions changed outside PLATFORM_PC."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/game/statscreen_tap.c",
+                "description": "The shared portrait and name rectangle accepts blank pixels beside and below the name. Tapping (90, 94) with HP help open switched to character help instead of dismissing it.",
+                "required_fix": "Use separate bounds for the displayed portrait and name. Add a dismissal assertion for blank space beside the name."
+              },
+              {
+                "severity": "major",
+                "file": "port/game/statscreen_tap.c",
+                "description": "The open-HelpBox path leaves the raw arrow tap queued. The Stat Screen checks those coordinates again after closing help, when the arrow may have moved. The SDL probe clicked a visible edge of the drifting arrow and stayed on page 2.",
+                "required_fix": "Resolve the direction against the displayed arrow position and carry that direction through HelpBox closure. Add a regression case for clicking a moving arrow with help open."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/host_sdl2w.cpp",
+                "description": "Mouse clicks queue without checking whether the Stat Screen is active. The finger path queues before checking eligibility. A click on the map can therefore be consumed by the Stat Screen if the player opens it within the tap lifetime.",
+                "required_fix": "Check Stat Screen eligibility before queuing a game tap and discard pending taps when their target screen changes. Add the map-click-then-R sequence to the SDL scenario."
+              },
+              {
+                "severity": "minor",
+                "file": "src/statscreen.c",
+                "description": "The item slot 3 and 4 and weapon rank slot 3 edits replace localized message macros with raw indices in shared node definitions, changing non-PC EU data.",
+                "required_fix": "Keep the index correction under PLATFORM_PC or separate the non-PC EU correction into its own change."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        },
+        {
+          "attempt": 6,
+          "started_at": "2026-12-24T00:06:10Z",
+          "finished_at": "2026-12-24T00:46:57Z",
+          "log_dir": "C:/progs/super-sacred-stones-tui/.omcl/runs/TUI-01/attempt_6",
+          "implementor": {
+            "runner": "claude",
+            "model": "claude-sonnet-5-6",
+            "tier": "competent",
+            "exit_code": 0,
+            "duration_sec": 1497.37,
+            "status": "DONE",
+            "summary": "The four findings from the attempt 5 review are fixed. Clicking a Stat Screen element opens or moves to its HelpBox, blank space dismisses it, and the page arrows switch pages.\n\n1. **Blank space** (`port/game/statscreen_tap.c`): hit areas now follow what is drawn. The portrait frame and the centred name are separate. The class name and Trv/Cond text use their actual text length. Stat rows end at their value, bar or \"+n\" bonus. Only the equipped item row reaches its \"E\".\n2. **Arrow tapped with a HelpBox open**: the direction is decided at the click and carried through closing the box, so a drifting arrow still turns the page.\n3. **Stray taps**: a tap is queued only while the Stat Screen is waiting for input, with or without its HelpBox. Map clicks and clicks during slides are dropped. A tap in the few frames while a box opens or closes is dropped too.\n4. **EU slot indices** (`src/statscreen.c`): the corrected numbers apply only under `PLATFORM_PC`; other builds keep the original `MSG_ID` values.\n\n**Regression coverage** (`help-box.json`): added a map click followed by R, blank taps beside the name, class name and a short stat bar, and a click on a drifting arrow with a HelpBox open. I checked the captures by eye and re-pinned the hashes. With the old behaviour temporarily restored, the relevant captures failed, and they pass with the fixes. The drifting-arrow step depends on exact frame timing, so a change to stat screen timing would need it retuned.\n\n**Results:** the `windows-harness`, `windows`, `headless-eu`, `build-vita-test-eu` and `build-vita-eu` builds succeed. The tap scenario passes on SDL, on headless and with the input self-test. The other non-Vita SDL scenarios pass, including the three suspend/resume ones run together. `campaign.json` and `prologue-to-ch3.json` were not run.\n\n**Not covered:**\n- A populated support list, because the scenario tools cannot give a unit supports.\n- A physical mouse click or touch.\n- Vita hardware or emulator.\n- The page arrows are only 8x16 pixels, which may be hard to hit with a finger on Vita.\n\nThere are no Cerulean Crescent nodes in this repository. `.omcl/queue.json` was already modified and I did not edit it. Outside the spec, `test_harness.py` defaults `--out` to `build-windows-harness/test-runs`, so the required verification command runs as written. The builds used the clang in `C:/msys64/ucrt64`, not the documented `C:/progs/msys2/ucrt64/bin`.",
+            "files_changed": [
+              "CMakePresets.json",
+              "docs/DESIGN-TEST-HARNESS.md",
+              "include/port/platform.h",
+              "include/statscreen.h",
+              "port/game/harness_game.c",
+              "port/game/statscreen_tap.c",
+              "port/include/port.h",
+              "port/src/frame.c",
+              "port/src/harness.c",
+              "port/src/harness_config.c",
+              "port/src/harness_config.h",
+              "port/src/host_headless.c",
+              "port/src/host_sdl2w.cpp",
+              "src/statscreen.c",
+              "tools/port/test_harness.py",
+              "tools/port/scenarios/help-box.json"
+            ],
+            "checks_run": [
+              {
+                "command": "cmake --preset windows-harness && cmake --build build-windows-harness",
+                "passed": true,
+                "notes": "Builds cleanly."
+              },
+              {
+                "command": "cmake --preset windows && cmake --build build-windows",
+                "passed": true,
+                "notes": "Builds cleanly."
+              },
+              {
+                "command": "cmake --preset headless-eu && cmake --build build-headless-eu",
+                "passed": true,
+                "notes": "Builds cleanly."
+              },
+              {
+                "command": "cmake --build build-vita-test-eu && cmake --build build-vita-eu",
+                "passed": true,
+                "notes": "Both compile; not run on hardware or emulator."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl --rom <EU ROM> --scenario tools/port/scenarios/help-box.json",
+                "passed": true,
+                "notes": "PASS, also with FE8_INPUT_SELFTEST=1 (input selftest: PASS)."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target headless --exe build-headless-eu/fe8_headless.exe --rom <EU ROM> --scenario tools/port/scenarios/help-box.json --out build-headless-eu/test-runs",
+                "passed": true,
+                "notes": "PASS."
+              },
+              {
+                "command": "python tools/port/test_harness.py --target sdl over the other non-Vita scenarios",
+                "passed": true,
+                "notes": "All run scenarios PASS; suspend-save, resume-suspend and resume-suspend-wrong-slot run together. campaign.json and prologue-to-ch3.json not run."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          },
+          "reviewer": {
+            "runner": "codex",
+            "model": "gpt-6.2-sol",
+            "tier": "smart",
+            "exit_code": 0,
+            "duration_sec": 949.29,
+            "verdict": "REQUEST_CHANGES",
+            "summary": "The builds and desktop regression suite passed. A blank tap on the Items page can switch HelpBoxes, and the reviewed branch needs verification against current Sacred Stones main.",
+            "acceptance_checks": [
+              {
+                "criterion": "Taps open the correct HelpBox and switch directly between targets",
+                "passed": true,
+                "evidence": "The SDL and headless help-box.json runs passed their frame assertions for Str, Skl, Spd, HP, portrait, class, equipment, and weapon ranks. The SDL mouse checks also passed across two window resizes. Populated supports were inspected in source only."
+              },
+              {
+                "criterion": "Blank taps dismiss HelpBoxes and page arrows switch pages",
+                "passed": false,
+                "evidence": "The supplied scenario passed its dismissal and page-arrow checks, including a moving arrow tapped with a HelpBox open. A separate SDL probe showed that tapping blank space at GBA (226, 142) with Crit help open switches to Avoid help."
+              },
+              {
+                "criterion": "ImGui, keyboard, and controller behavior is preserved and Vita front touch compiles",
+                "passed": true,
+                "evidence": "Both SDL menu scenarios and the keyboard/controller input self-test passed. The event handler routes clicks to ImGui while its menu is open. Both Vita builds completed. Pointer verification used synthetic SDL events."
+              },
+              {
+                "criterion": "All required builds and desktop scenarios pass",
+                "passed": true,
+                "evidence": "build-windows, build-windows-harness, and build-headless-eu passed using the available UCRT64 toolchain at C:/msys64/ucrt64/bin. All 44 bundled desktop runs passed, including the new tap scenario, Prologue through Chapter 3, and both full campaign routes."
+              },
+              {
+                "criterion": "Fixed memory mappings, POSIX linker paths, save-state compatibility within one build, and repository hygiene are preserved",
+                "passed": true,
+                "evidence": "All three AMD64 PE files use image base 0x10000000, with dynamic base and high-entropy VA disabled and an empty relocation directory. The memory allocator, ELF linker options, and save-state serialization match HEAD. savestate-combo.json passed a same-build round trip. Git checks found no tracked ROMs, build outputs, or frame dumps."
+              },
+              {
+                "criterion": "The feature is verified against current Sacred Stones main",
+                "passed": false,
+                "evidence": "The reviewed feat/touch-helpbox branch lacks main commit 5cbdd40, which changes the harness and Stat Screen code. The passing runs apply to the submitted worktree."
+              }
+            ],
+            "issues": [
+              {
+                "severity": "major",
+                "file": "port/game/statscreen_tap.c",
+                "description": "The Range, Crit, and Avoid hitboxes extend to x=228 exclusive. That includes blank pixels beyond the displayed fields. With Crit help open, a tap at (226, 142) opens Avoid help and leaves a HelpBox on screen.",
+                "required_fix": "Bound these hitboxes to the drawn fields and add a regression assertion that tapping (226, 142) with Crit help open dismisses the box."
+              },
+              {
+                "severity": "major",
+                "file": "port/src/harness.c",
+                "description": "The feature branch diverges from Sacred Stones main and omits the overlapping campaign harness changes in 5cbdd40.",
+                "required_fix": "Integrate the feature with current main, preserve its harness and Stat Screen changes, and rerun verification on the integrated tree."
+              }
+            ],
+            "blocked_reason": null,
+            "error": null
+          }
+        }
+      ],
+      "total_duration_sec": 9863.9
     },
     {
       "id": "TUI-02",
@@ -15389,7 +16155,7 @@
         "reviewer": "smart",
         "rationale": "Generalizes the TUI-01 HelpBox graph hit-testing to additional UI screens."
       },
-      "max_attempts": 2,
+      "max_attempts": 4,
       "status": "pending",
       "attempts": 0,
       "blocked_reason": null,

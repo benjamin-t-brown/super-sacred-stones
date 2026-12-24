@@ -150,6 +150,11 @@ int Port_WideSideColor(void);
 void Port_RunFrame(void);
 void Port_StepBegin(void); // sdl2w: start of a Port_GameStep (one-frame debug check)
 uint64_t Port_FrameCount(void);
+// Scenario "tap" step: a click at GBA pixel (x, y). The sdl2w host feeds a
+// synthetic mouse (Vita or `touch`: finger) event through its real pointer
+// path; `touch` also checks the finger against the hidden Automatic touch pad,
+// and `pad` clicks the mouse with the touch pad shown under it.
+void Port_HostInjectTap(int x, int y, bool touch, bool pad);
 
 // ---- host (frontend) interface: host_sdl.c / host_headless.c ---------------
 typedef struct PortHostConfig {

@@ -10,7 +10,7 @@ const char *const HarnessRoutes[] = {"common","eirika","ephraim"};
 const char *const HarnessFactions[] = {"blue","green","red"};
 const char *const HarnessOperations[] = {
     "edit_units","map_event","press","win","dump_ppm","stop","save_state","load_state","suspend",
-    "dump_screen"
+    "dump_screen","tap"
 };
 static const char *const sRecruit[] = {"natural","auto"};
 static const char *sPath;
@@ -247,7 +247,7 @@ static void Steps(Scenario *config, const Json *array)
     }
     static const char *const fields[] = {"id at op units","id at op trigger expect_join","id at op keys frames",
                                         "id at op recruitment","id at op name","id at op","id at op","id at op",
-                                        "id at op","id at op name"};
+                                        "id at op","id at op name","id at op x y frames touch pad"};
     char path[100];
     int i = 0;
     for (const Json *v = array->child; v && !Harness_Status(); v = v->next, ++i) {
@@ -299,6 +299,13 @@ static void Steps(Scenario *config, const Json *array)
             step->frames = Int(v, "frames", 1, config->frames, -2);
             break;
         }
+        case TAP:
+            step->x = Int(v, "x", 0, 239, -2);
+            step->y = Int(v, "y", 0, GBA_SCREEN_HEIGHT - 1, -2);
+            step->frames = Int(v, "frames", 1, config->frames, -2);
+            step->touch = Flag(v, "touch", 0);
+            step->pad = Flag(v, "pad", 0);
+            break;
         case WIN:
             if (config->start.sweep)
                 Invalid("op", JsonGet(v, "op"), "sweep victory is implicit");

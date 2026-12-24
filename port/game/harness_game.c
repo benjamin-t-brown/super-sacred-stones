@@ -634,6 +634,7 @@ static const char *ApplyEdit(struct Unit *unit, const HarnessEdit *edit, int slo
             return "reserves must be blue and have no placement coordinates";
     } else if (!TileInBounds(unit->xPos, unit->yPos) ||
                ((!existing || edit->class_id >= 0 || edit->x >= 0 || edit->reserve == 0) &&
+                !UNIT_IS_GORGON_EGG(unit) && // eggs have no movement cost table
                 !CanUnitCrossTerrain(unit, gBmMapTerrain[unit->yPos][unit->xPos]))) {
         return "unit cannot occupy the requested map tile";
     }

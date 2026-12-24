@@ -1643,6 +1643,11 @@ void StatScreen_OnIdle(struct Proc* proc)
 {
     struct Unit* unit;
 
+#ifdef PLATFORM_PC
+    if (Port_StatScreenTapIdle(proc))
+        return;
+#endif
+
     if (gKeyStatusPtr->newKeys & B_BUTTON)
     {
         SetDispEnable(TRUE, FALSE, TRUE, TRUE, TRUE);
@@ -2142,6 +2147,11 @@ void HbMoveCtrl_OnIdle(struct HelpBoxProc* proc)
         sHbOrigin.x*8 + proc->info->xDisplay,
         sHbOrigin.y*8 + proc->info->yDisplay);
 
+#ifdef PLATFORM_PC
+    if (Port_StatScreenTapHelp(proc))
+        return;
+#endif
+
     if (gKeyStatusPtr->repeatedKeys & DPAD_UP)
         boxMoved |= TryRelocateHbUp(proc);
 
@@ -2454,6 +2464,14 @@ const struct HelpBoxInfo* GetLastHelpBoxInfo(void)
 
 // TODO (maybe, eventually): maybe generate this from file(s)?
 
+// An item or weapon-rank slot number in msgId. MSG_ID translates message ids
+// for EU, turning slots 3 and 4 into 6 and 7.
+#ifdef PLATFORM_PC
+#define SS_SLOT(n) (n)
+#else
+#define SS_SLOT(n) MSG_ID(n)
+#endif
+
 // Stat Screen Page 0 (Core stats & status) (Ss0)
 
 DECL_INFO sHelpInfo_Char =
@@ -2627,13 +2645,13 @@ static DECL_INFO sHelpInfo_08A00DD8 =
 static DECL_INFO sHelpInfo_08A00DF4 =
 {
     &sHelpInfo_08A00DD8, &sHelpInfo_08A00E10, &gHelpInfo_Ss1CharName, NULL,
-    104, 72, MSG_ID(0x003), HbRedirect_SSItem, HbPopulate_SSItem,
+    104, 72, SS_SLOT(0x003), HbRedirect_SSItem, HbPopulate_SSItem,
 };
 
 static DECL_INFO sHelpInfo_08A00E10 =
 {
     &sHelpInfo_08A00DF4, &sHelpInfo_08A00E2C, &gHelpInfo_Ss1CharName, &sHelpInfo_08A00E64,
-    104, 88, MSG_ID(0x004), HbRedirect_SSItem, HbPopulate_SSItem,
+    104, 88, SS_SLOT(0x004), HbRedirect_SSItem, HbPopulate_SSItem,
 };
 
 static DECL_INFO sHelpInfo_08A00E2C =
@@ -2730,7 +2748,7 @@ static DECL_INFO sHelpInfo_08A00F7C =
 static DECL_INFO sHelpInfo_08A00F98 =
 {
     &sHelpInfo_08A00F7C, &sHelpInfo_08A00FB4, &sHelpInfo_08A00F60, NULL,
-    168, 40, MSG_ID(0x003), NULL, HbPopulate_SSWExp,
+    168, 40, SS_SLOT(0x003), NULL, HbPopulate_SSWExp,
 };
 
 static DECL_INFO sHelpInfo_08A00FB4 =

@@ -2,16 +2,16 @@
 #include "harness_json.h"
 #include "port_harness.h"
 
-enum { EDIT, MAP_EVENT, PRESS, WIN, DUMP, STOP, SAVE_STATE, LOAD_STATE, SUSPEND, DUMP_SCREEN };
+enum { EDIT, MAP_EVENT, PRESS, WIN, DUMP, STOP, SAVE_STATE, LOAD_STATE, SUSPEND, DUMP_SCREEN, TAP };
 enum { PENDING, RUNNING, FINISHED };
 
 typedef struct { int frame, chapter, visit; } Checkpoint;
 typedef struct {
     const char *id, *name;
     Checkpoint at;
-    int op, state, frames, count;
+    int op, state, frames, count, x, y;
     uint16_t keys;
-    bool recruit;
+    bool recruit, touch, pad;
     HarnessEdit *units;
     HarnessEvent event;
     const Json *joins;
