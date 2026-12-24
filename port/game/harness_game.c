@@ -27,6 +27,7 @@
 #include "prepscreen.h"
 #include "rng.h"
 #include "scene.h"
+#include "statscreen.h"
 #include "uimenu.h"
 #include "uiselecttarget.h"
 #include "worldmap.h"
@@ -36,6 +37,10 @@
 #include "constants/event-flags.h"
 #include "constants/items.h"
 #include "constants/worldmap.h"
+#ifdef FE8_GAME_CERULEAN
+#include "cc_skills.h"
+#include "sio.h"
+#endif
 #ifdef REGION_EU
 #include "port/eu.h"
 #endif
@@ -77,7 +82,9 @@ static _Bool sWarpPending;
 static _Bool sWinQueued;
 static _Bool sInterlude;
 static int sChapter = -1;
+#ifndef FE8_GAME_CERULEAN
 static _Bool sVerifyRecruit[256];
+#endif
 struct Proc *sHarnessActiveProc;
 static struct {
     _Bool active, seen;
@@ -338,9 +345,15 @@ void Harness_GameEnter(int chapter)
         return;
     // The chapter 8 ending revisits Serafew for a flashback before the
     // Frelia audience and route choice. Neither map is a new battle.
+#ifdef FE8_GAME_CERULEAN
+    // A fresh file enters Sightseeing (0) only to be sent on to First Blood
+    // (57) by its opening event, until that event's flag 0x78 is set.
+    sInterlude = Harness_Options()->sweep && chapter == 0 && sChapter < 0 && !CheckFlag(0x78);
+#else
     sInterlude = Harness_Options()->sweep &&
                  (chapter == CHAPTER_CASTLE_FRELIA ||
                   (chapter == CHAPTER_L_5 && (sChapter == CHAPTER_L_8 || (sChapter < 0 && CheckFlag(136)))));
+#endif
     if (sInterlude) {
         Harness_InterludeStarted(chapter);
         return;
@@ -350,6 +363,16 @@ void Harness_GameEnter(int chapter)
     sTrigger.active = false;
     Harness_ChapterStarted(chapter, gPlaySt.chapterModeIndex, GetBattleMapKind());
 }
+
+#ifdef FE8_GAME_CERULEAN
+void Harness_GameTitleReturn(void)
+{
+    // Waterfall (62) is the last map: its event returns to the title screen
+    // after the credits and character endings.
+    if (Harness_Active() && sChapter == 62)
+        Harness_EndingFinished();
+}
+#endif
 
 int Harness_GamePhase(void) { return gPlaySt.faction; }
 int Harness_GameRoute(void) { return gPlaySt.chapterModeIndex; }
@@ -377,8 +400,273 @@ _Bool Harness_GameIdle(void)
            !Harness_MenuActive() && !PrepScreenMenuExists() && !sWinQueued;
 }
 
+static _Bool UnitVisible(int id)
+{
+    struct Unit *unit = GetUnit(id);
+    return UNIT_IS_VALID(unit) && !(unit->state & (US_HIDDEN | US_DEAD | US_NOT_DEPLOYED)) &&
+           unit->xPos >= 0 && unit->xPos < gBmMapSize.x && unit->yPos >= 0 && unit->yPos < gBmMapSize.y &&
+           gBmMapUnit[unit->yPos][unit->xPos] == id &&
+           (gPlaySt.chapterVisionRange == 0 || (id & 0xc0) == FACTION_BLUE || gBmMapFog[unit->yPos][unit->xPos]);
+}
+
+static void HoverOnto(int id)
+{
+    struct Unit *unit = GetUnit(id);
+    SetCursorMapPosition(unit->xPos, unit->yPos);
+    EnsureCameraOntoPosition(NULL, unit->xPos, unit->yPos);
+}
+
+int Harness_HoverUnit(int faction)
+{
+    // FACTION_BLUE/GREEN/RED are unit ID bases; scenario steps pass 0..2.
+    int base = faction < FACTION_GREEN ? faction << 6 : faction;
+    for (int id = base + 1; id < base + 0x40; ++id) {
+        if (UnitVisible(id)) {
+            HoverOnto(id);
+            return id;
+        }
+    }
+    return 0;
+}
+
+// The probe inspects the first visible blue unit the player can command (First
+// Blood starts with every unit but Ellerie already greyed out), else the first.
+static int HoverProbeUnit(void)
+{
+    for (int id = FACTION_BLUE + 1; id < FACTION_BLUE + 0x40; ++id) {
+        if (UnitVisible(id) && !(GetUnit(id)->state & US_UNSELECTABLE)) {
+            HoverOnto(id);
+            return id;
+        }
+    }
+    return Harness_HoverUnit(FACTION_BLUE);
+}
+
+#ifdef FE8_GAME_CERULEAN
+_Bool Harness_CcStatScreenOpen(void)
+{
+    return Proc_Find(gProcScr_StatScreen) != NULL;
+}
+#endif
+
+// Frames each wait of the UI probe may take.
+enum { PROBE_DEADLINE = 300, PROBE_HOVER_FRAMES = 20 };
+
+enum ProbeStage {
+    PROBE_HOVER_BLUE, PROBE_HOVER_ENEMY, PROBE_HOVER_BACK, PROBE_OPEN, PROBE_TURN_PAGE, PROBE_HELP_OPEN,
+    PROBE_HELP_BOX, PROBE_HELP_CLOSE, PROBE_CLOSE,
+};
+
+// The pages in the order they are probed: items, ranks, then page 0 (CC skills).
+static const u8 sProbePages[] = {STATSCREEN_PAGE_1, STATSCREEN_PAGE_2, STATSCREEN_PAGE_0};
+
+static struct {
+    int stage, wait, page, move, moves;
+    int cursorX, cursorY, savedPage;
+    u32 visited; // item slots (bits 0-4) and skill slots (bits 8-13) shown
+    u16 pendingKey;
+    const struct HelpBoxInfo *expected;
+    HarnessUiProbe result;
+} sProbe;
+
+static void ProbeStageSet(int stage)
+{
+    sProbe.stage = stage;
+    sProbe.wait = 0;
+}
+
+void Harness_GameUiProbeBegin(void)
+{
+    memset(&sProbe, 0, sizeof(sProbe));
+    sProbe.cursorX = gBmSt.playerCursor.x;
+    sProbe.cursorY = gBmSt.playerCursor.y;
+    sProbe.savedPage = gPlaySt.chapterStateBits & 3;
+}
+
+static _Bool ProbeStatScreenIdle(void)
+{
+    struct Proc *screen = Proc_Find(gProcScr_StatScreen);
+    return screen && screen->proc_idleCb == (ProcFunc)StatScreen_OnIdle && !screen->proc_lockCnt;
+}
+
+static void ProbeRestore(void)
+{
+    gPlaySt.chapterStateBits = (gPlaySt.chapterStateBits & ~3) | sProbe.savedPage;
+    SetCursorMapPosition(sProbe.cursorX, sProbe.cursorY);
+    EnsureCameraOntoPosition(NULL, sProbe.cursorX, sProbe.cursorY);
+}
+
+// The D-pad walk over the open box: item slots on page 1, and the skill grid
+// (top row rightwards, back left, then the bottom row) on CC's page 0.
+static int ProbeMoveCount(int page)
+{
+    if (page == STATSCREEN_PAGE_1) {
+        int count = GetUnitItemCount(gStatScreen.unit);
+        return count > 1 ? count - 1 : 0;
+    }
+#ifdef FE8_GAME_CERULEAN
+    if (page == STATSCREEN_PAGE_0 && CcStatHelpTargetValid(&sHelpInfo_CcSkills[0]))
+        return 7;
+#endif
+    return 0;
+}
+
+static u16 ProbeMoveKey(int page, int move)
+{
+#ifdef FE8_GAME_CERULEAN
+    static const u16 skills[] = {DPAD_RIGHT, DPAD_RIGHT, DPAD_LEFT, DPAD_LEFT, DPAD_DOWN, DPAD_RIGHT, DPAD_RIGHT};
+    if (page == STATSCREEN_PAGE_0)
+        return skills[move];
+#endif
+    return DPAD_DOWN;
+}
+
+// Records what the settled box shows. False if it is not the expected entry.
+static _Bool ProbeRecordBox(int page)
+{
+    struct HelpBoxProc *control = Proc_Find(gProcScr_HelpBoxMoveCtrl);
+    struct HelpBoxProc *box = Proc_Find(gProcScr_HelpBox);
+    if (!control || !box || !control->info) {
+        Harness_Fail(3, "ui probe: chapter %d has no HelpBox on page %d", sChapter, page);
+        return false;
+    }
+    const struct HelpBoxInfo *info = control->info;
+    if (page == STATSCREEN_PAGE_1 && GetUnitItemCount(gStatScreen.unit)) {
+        if (info != sProbe.expected || box->item != gStatScreen.unit->items[info->msgId]) {
+            Harness_Fail(3, "ui probe: chapter %d HelpBox did not reach item slot %d", sChapter, sProbe.move);
+            return false;
+        }
+        sProbe.visited |= 1u << info->msgId;
+    }
+#ifdef FE8_GAME_CERULEAN
+    if (page == STATSCREEN_PAGE_0 && info >= sHelpInfo_CcSkills &&
+        info < sHelpInfo_CcSkills + CC_STATSCREEN_SKILL_SLOTS)
+        sProbe.visited |= 0x100u << (info - sHelpInfo_CcSkills);
+#endif
+    return true;
+}
+
+_Bool Harness_GameUiProbe(uint16_t *keys, HarnessUiProbe *result)
+{
+    static const char *const stages[] = {"hover the blue unit", "hover the enemy", "return to the blue unit",
+        "open the Stat Screen", "turn the page", "open the HelpBox", "finish the HelpBox text",
+        "close the HelpBox", "close the Stat Screen"};
+    const int page = sProbePages[sProbe.page];
+    _Bool done = false;
+
+    ++sProbe.result.frames;
+    if (++sProbe.wait > PROBE_DEADLINE) {
+        Harness_Fail(3, "ui probe: chapter %d could not %s on page %d within %d frames", sChapter,
+                     stages[sProbe.stage], page, PROBE_DEADLINE);
+        return false;
+    }
+
+    switch (sProbe.stage) {
+    case PROBE_HOVER_BLUE:
+    case PROBE_HOVER_ENEMY:
+    case PROBE_HOVER_BACK:
+        if (sProbe.wait == 1) {
+            int id = sProbe.stage == PROBE_HOVER_ENEMY ? Harness_HoverUnit(FACTION_RED) : HoverProbeUnit();
+            if (sProbe.stage == PROBE_HOVER_ENEMY) {
+                sProbe.result.enemy = id;
+                if (!id)
+                    ProbeStageSet(PROBE_HOVER_BACK);
+            } else if (!id) {
+                Harness_Fail(3, "ui probe: chapter %d has no visible blue unit", sChapter);
+            } else {
+                sProbe.result.unit = id;
+                sProbe.result.character = UNIT_CHAR_ID(GetUnit(id));
+                for (int i = 0; i < HARNESS_ITEM_COUNT; ++i)
+                    sProbe.result.items[i] = GetItemIndex(GetUnit(id)->items[i]);
+            }
+        } else if (sProbe.wait > PROBE_HOVER_FRAMES && Harness_GameIdle()) {
+            ProbeStageSet(sProbe.stage + 1);
+        }
+        break;
+    case PROBE_OPEN:
+        if (sProbe.wait == 1)
+            *keys = R_BUTTON;
+        else if (ProbeStatScreenIdle())
+            ProbeStageSet(PROBE_TURN_PAGE);
+        break;
+    case PROBE_TURN_PAGE:
+        // One press per few frames until the wanted page has slid in.
+        if (sProbe.wait < 4 || !ProbeStatScreenIdle())
+            break;
+        if (gStatScreen.page != page) {
+            if ((sProbe.wait & 7) == 4)
+                *keys = DPAD_RIGHT;
+            break;
+        }
+        sProbe.move = 0;
+        sProbe.moves = ProbeMoveCount(page);
+        sProbe.expected = &gHelpInfo_Ss1Item0;
+#ifdef FE8_GAME_CERULEAN
+        // Start on the first skill: R then opens the box there.
+        if (page == STATSCREEN_PAGE_0 && sProbe.moves)
+            gStatScreen.help = &sHelpInfo_CcSkills[0];
+#endif
+        ProbeStageSet(PROBE_HELP_OPEN);
+        break;
+    case PROBE_HELP_OPEN:
+        if (sProbe.wait == 1)
+            *keys = R_BUTTON;
+        else if (Proc_Find(gProcScr_HelpBoxMoveCtrl) && Proc_Find(gProcScr_HelpBox))
+            ProbeStageSet(PROBE_HELP_BOX);
+        break;
+    case PROBE_HELP_BOX:
+        // Let the box open and every line of its text scroll in.
+        if (sProbe.wait < 8 || Proc_Find(ProcScr_HelpBoxIntro) || Proc_Find(gProcScr_HelpBoxTextScroll))
+            break;
+        if (!ProbeRecordBox(page))
+            break;
+        if (sProbe.move < sProbe.moves) {
+            *keys = ProbeMoveKey(page, sProbe.move++);
+            if (page == STATSCREEN_PAGE_1)
+                sProbe.expected = sProbe.expected->adjDown;
+            sProbe.wait = 0;
+        } else {
+            *keys = B_BUTTON;
+            ProbeStageSet(PROBE_HELP_CLOSE);
+        }
+        break;
+    case PROBE_HELP_CLOSE:
+        if (sProbe.wait < 4 || Proc_Find(gProcScr_HelpBoxMoveCtrl) || Proc_Find(gProcScr_HelpBox) ||
+            !ProbeStatScreenIdle())
+            break;
+        if (sProbe.page + 1 < (int)ARRAY_COUNT(sProbePages)) {
+            ++sProbe.page;
+            ProbeStageSet(PROBE_TURN_PAGE);
+        } else {
+            ProbeStageSet(PROBE_CLOSE);
+        }
+        break;
+    case PROBE_CLOSE:
+        if (sProbe.wait == 1)
+            *keys = B_BUTTON;
+        else if (!Proc_Find(gProcScr_StatScreen) && Harness_GameIdle()) {
+            ProbeRestore();
+            for (int bit = 0; bit < 16; ++bit) {
+                if (sProbe.visited & (1u << bit))
+                    ++*(bit < 8 ? &sProbe.result.items_checked : &sProbe.result.skills_checked);
+            }
+            done = true;
+        }
+        break;
+    }
+    *result = sProbe.result;
+    return done;
+}
+
 uint16_t Harness_GamePromptKeys(void)
 {
+#ifdef FE8_GAME_CERULEAN
+    // Name entry (a cutscene ASMC): keep the current name, or type one
+    // letter if there is none, then Start moves the hand to OK.
+    struct ProcTactician *name = Proc_Find(ProcScr_TacticianNameSelection);
+    if (name)
+        return !name->str[0] || name->conf_idx == 5 ? A_BUTTON : START_BUTTON;
+#endif
     struct YesNoChoiceProc *yes_no = Proc_Find(gProcScr_YesNoChoice);
     if (yes_no)
         return yes_no->currentChoice == TALK_CHOICE_YES ? A_BUTTON : DPAD_LEFT;
@@ -432,6 +720,10 @@ void Harness_MenuInput(void *menu)
     int requested;
     if (route->def == &MenuDef_RouteSplit && start->sweep)
         requested = start->sweep_route == CHAPTER_MODE_EPHRAIM;
+#ifdef FE8_GAME_CERULEAN
+    else if (start->sweep && CcIsChoiceMenuDef(route->def))
+        requested = 0; // Cutscene choices take the first branch.
+#endif
     else if (route->def == &gSendToConvoyMenuDef || route->def == &gConvoyMenuDef)
         requested = route->itemCount - 1; // Send or discard the incoming item.
     else
@@ -746,6 +1038,7 @@ _Bool Harness_GameEdit(const HarnessEdit *edits, size_t count)
     return true;
 }
 
+#ifndef FE8_GAME_CERULEAN
 static const struct {
     int chapter, pid, prerequisite;
     const struct UnitDefinition *definition;
@@ -789,8 +1082,11 @@ static _Bool Alive(const struct Unit *unit)
     return unit && !(unit->state & US_DEAD);
 }
 
+#endif
+
 void Harness_GameVerifyRecruits(void)
 {
+#ifndef FE8_GAME_CERULEAN
     // The temporary Ephraim roster does not contain Eirika's party.
     if (sChapter == CHAPTER_L_5X)
         return;
@@ -801,10 +1097,12 @@ void Harness_GameVerifyRecruits(void)
         }
         sVerifyRecruit[pid] = false;
     }
+#endif
 }
 
 static _Bool AutoRecruit(void)
 {
+#ifndef FE8_GAME_CERULEAN
     for (size_t i = 0; i < sizeof(sRecruits) / sizeof(*sRecruits); ++i) {
         int pid = sRecruits[i].pid;
         if (sRecruits[i].chapter != sChapter)
@@ -847,7 +1145,8 @@ static _Bool AutoRecruit(void)
         Harness_Recruitment(pid, "simulated", unit ? "faction transfer" : "chapter join definition");
         sVerifyRecruit[pid] = true;
     }
-    return true;
+#endif
+    return true; // Cerulean recruits come from its own events.
 }
 
 _Bool Harness_GameWin(_Bool recruit, _Bool turn_one)
@@ -884,10 +1183,12 @@ _Bool Harness_GameConsumeVictory(void *proc)
         return false;
     sWinQueued = false;
     EndPlayerPhaseSideWindows();
+#ifndef FE8_GAME_CERULEAN
     // Before Beran spawns in Turning Traitor, its survival ending cannot
     // focus the camera on him. The native boss-defeat branch has no such wait.
     if (sChapter == CHAPTER_I_10 && !FindPid(CHARACTER_BERAN, FACTION_RED))
         SetFlag(EVFLAG_DEFEAT_BOSS);
+#endif
     SetFlag(EVFLAG_WIN);
     Harness_PlayerVictory(proc);
     return true;

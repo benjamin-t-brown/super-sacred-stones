@@ -195,7 +195,7 @@ def scenarios(path):
         raise InputError("$.sweep must be an object")
     routes, expected = sweep.get("routes"), sweep.get("expected_chapters")
     if (not isinstance(routes, list) or not routes
-            or any(route not in ("eirika", "ephraim") for route in routes)
+            or any(route not in ("eirika", "ephraim", "common") for route in routes)
             or len(set(routes)) != len(routes)):
         raise InputError("$.sweep.routes must contain one or both distinct campaign routes")
     if not isinstance(expected, dict) or set(expected) != set(routes):
@@ -413,13 +413,18 @@ def run_debugger(gdb, command, directory, timeout):
             def receive(until):
                 return messages.get(timeout=max(0, until - time.monotonic()))
 
-            def snapshot():
+            def snapshot(crashed=False):
                 commands = [
                     "info threads", "thread apply all bt full", "info registers",
                     "p sFrameCount", "p sRun.boundary", "p sRun.chapter", "p sRun.phase",
                     "p sRun.action ? sRun.action->id : 0", "p sHarnessActiveProc",
                     "p *sHarnessActiveProc", "p *(struct Proc *)sHarnessActiveProc->proc_parent",
+                    "x/i $pc",
                 ]
+                if crashed:
+                    # A native crash never reaches Harness_Fail, so ask for the
+                    # Proc tree and event engine state here (logged to run.log).
+                    commands += ["set unwindonsignal on", "call Harness_GameDiagnostic()"]
                 send(*(f'7-interpreter-exec console "{cmd}"' for cmd in commands), "91-gdb-version")
                 until = time.monotonic() + 5
                 while (line := receive(until)) is not None:
@@ -456,7 +461,7 @@ def run_debugger(gdb, command, directory, timeout):
                         match = re.search(rb'signal-name="([^"]+)"', line)
                         crash_signal = match[1].decode("ascii") if match else "unknown signal"
                         diagnostic = f"native crash ({crash_signal})"
-                        snapshot()
+                        snapshot(crashed=True)
                         if re.fullmatch(r"SIG[A-Z0-9]+", crash_signal):
                             # Windows can report the same SEH exception on two
                             # chances. Pass it through both to get the OS exit code.

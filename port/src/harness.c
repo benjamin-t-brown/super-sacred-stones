@@ -8,6 +8,7 @@
 #include <errno.h>
 #include <stdarg.h>
 #include <stdlib.h>
+#include <sys/time.h>
 #ifdef _WIN32
 #include <direct.h>
 #elif defined(__vita__)
@@ -20,8 +21,11 @@ static struct {
     Scenario config;
     Json *json;
     bool active, booted, stop, complete, ready, won, ending, save_owned, scripted;
+    bool probing;
+    uint16_t probe_keys;
     int status, chapter, phase, route, language, progress, visits[128];
     uint64_t sequence, boundary, transition, action_start, press_end;
+    unsigned boundaries;
     uint16_t press_keys;
     Step *action;
     FILE *trace;
@@ -139,6 +143,20 @@ static void Trace(const char *type)
         fputs("null", sRun.trace);
 }
 
+// Sweep records that delimit chapters carry the wall clock and the GPU frame
+// counters, so tools/port/e2e_campaign.py can report speed and GPU % per chapter.
+static void SweepTiming(void)
+{
+    if (!sRun.config.start.sweep)
+        return;
+    struct timeval now;
+    gettimeofday(&now, NULL);
+    const GpuStats *gpu = Gpu_Stats();
+    fprintf(sRun.trace, ",\"ms\":%llu,\"gpu_total\":%llu,\"gpu_drawn\":%llu",
+            (unsigned long long)now.tv_sec * 1000u + (unsigned long long)(now.tv_usec / 1000),
+            (unsigned long long)gpu->frames, (unsigned long long)gpu->gpuFrames);
+}
+
 static void RecordEnd(void)
 {
     fputs("}\n", sRun.trace);
@@ -191,6 +209,9 @@ void Harness_Fail(int status, const char *format, ...)
 }
 
 bool Harness_Active(void) { return sRun.active; }
+int Harness_FastForward(void) { return sRun.active ? sRun.config.fast_forward : 1; }
+bool Harness_UiProbeActive(void) { return sRun.probing && !sRun.status; }
+unsigned Harness_BoundaryCount(void) { return sRun.boundaries; }
 int Harness_Status(void) { return sRun.status; }
 const HarnessStart *Harness_Options(void) { return sRun.active ? &sRun.config.start : NULL; }
 
@@ -517,7 +538,7 @@ static void Dispatch(Step *step)
 
 static bool Busy(void)
 {
-    return sRun.action || (sRun.press_end && Port_FrameCount() <= sRun.press_end);
+    return sRun.probing || sRun.action || (sRun.press_end && Port_FrameCount() <= sRun.press_end);
 }
 
 bool Harness_CapturePending(void)
@@ -567,10 +588,30 @@ static void FinishAction(void)
     }
 }
 
+static void UiProbe(void)
+{
+    HarnessUiProbe result;
+    sRun.probe_keys = 0;
+    if (!Harness_GameUiProbe(&sRun.probe_keys, &result) || sRun.status)
+        return;
+    sRun.probing = false;
+    sRun.transition = Port_FrameCount();
+    Trace("ui_probe");
+    fprintf(sRun.trace, ",\"unit_id\":%d,\"charId\":%d,\"enemy_id\":%d,\"items_checked\":%d,"
+            "\"skills_checked\":%d,\"frames\":%d", result.unit, result.character, result.enemy,
+            result.items_checked, result.skills_checked, result.frames);
+    fputs(",\"items\":[", sRun.trace);
+    for (int i = 0; i < HARNESS_ITEM_COUNT && result.items[i]; ++i)
+        fprintf(sRun.trace, "%s%d", i ? "," : "", result.items[i]);
+    fputc(']', sRun.trace);
+    RecordEnd();
+}
+
 static void Ready(void)
 {
     Scenario *config = &sRun.config;
     sRun.ready = true;
+    ++sRun.boundaries;
     sRun.transition = Port_FrameCount();
     if (!sRun.progress && config->start.turn != HARNESS_UNSET)
         Harness_GameTurn(config->start.turn);
@@ -586,6 +627,10 @@ static void Ready(void)
         if (sRun.chapter != expected)
             Harness_Fail(3, "sweep expected chapter %d at position %d, reached %d",
                          expected, sRun.progress, sRun.chapter);
+        if (config->probe_ui && !sRun.status) {
+            sRun.probing = true;
+            Harness_GameUiProbeBegin();
+        }
     }
     ++sRun.progress;
 }
@@ -614,6 +659,8 @@ void Harness_Boundary(void)
     }
     if (!sRun.ready && sRun.chapter >= 0 && idle && !sRun.ending)
         Ready();
+    if (sRun.probing && !sRun.status)
+        UiProbe();
 
     // Input is polled during presentation and consumed by the following update.
     if (sRun.press_end && frame > sRun.press_end) {
@@ -623,7 +670,7 @@ void Harness_Boundary(void)
         sRun.press_end = 0;
     }
     FinishAction();
-    idle = Harness_GameIdle();
+    idle = !sRun.probing && Harness_GameIdle();
     bool milestone_blocked = false;
     for (int i = 0; i < config->step_count && !sRun.status; ++i) {
         Step *step = &config->steps[i];
@@ -773,7 +820,8 @@ void Harness_CaptureScreen(const uint32_t *pixels, int width, int height)
 
 bool Harness_AutoAdvance(void)
 {
-    return sRun.active && !sRun.config.manual && !sRun.config.start.title && !sRun.scripted && !sRun.status;
+    return sRun.active && !sRun.config.manual && !sRun.config.start.title && !sRun.scripted && !sRun.probing &&
+           !sRun.status;
 }
 
 uint16_t Harness_AutoKeys(uint16_t keys)
@@ -783,6 +831,8 @@ uint16_t Harness_AutoKeys(uint16_t keys)
 
 uint16_t Harness_Keys(void)
 {
+    if (sRun.probing)
+        return sRun.status ? 0 : sRun.probe_keys;
     sRun.scripted = sRun.press_end > Port_FrameCount();
     if (sRun.scripted)
         return sRun.press_keys;
@@ -820,8 +870,10 @@ void Harness_ChapterStarted(int chapter, int route, int kind)
     sRun.phase = -1;
     sRun.transition = Port_FrameCount();
     ++sRun.visits[chapter];
+    ++sRun.boundaries;
     Trace("chapter_entry");
     fprintf(sRun.trace, ",\"map_kind\":%d", kind);
+    SweepTiming();
     RecordEnd();
 }
 
@@ -840,6 +892,7 @@ void Harness_EndingStarted(void)
     if (!sRun.active || sRun.status)
         return;
     sRun.ending = true;
+    ++sRun.boundaries;
     sRun.transition = Port_FrameCount();
     Trace("ending_start");
     RecordEnd();
@@ -1016,6 +1069,7 @@ void Harness_Close(void)
         }
         Trace("run_end");
         fprintf(sRun.trace, ",\"status\":%d,\"chapters\":%d", sRun.status, sRun.progress);
+        SweepTiming();
         RecordEnd();
         if (fclose(sRun.trace) && !sRun.status)
             sRun.status = 5;

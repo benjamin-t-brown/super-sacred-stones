@@ -2464,14 +2464,6 @@ const struct HelpBoxInfo* GetLastHelpBoxInfo(void)
 
 // TODO (maybe, eventually): maybe generate this from file(s)?
 
-// An item or weapon-rank slot number in msgId. MSG_ID translates message ids
-// for EU, turning slots 3 and 4 into 6 and 7.
-#ifdef PLATFORM_PC
-#define SS_SLOT(n) (n)
-#else
-#define SS_SLOT(n) MSG_ID(n)
-#endif
-
 // Stat Screen Page 0 (Core stats & status) (Ss0)
 
 DECL_INFO sHelpInfo_Char =
@@ -2645,13 +2637,13 @@ static DECL_INFO sHelpInfo_08A00DD8 =
 static DECL_INFO sHelpInfo_08A00DF4 =
 {
     &sHelpInfo_08A00DD8, &sHelpInfo_08A00E10, &gHelpInfo_Ss1CharName, NULL,
-    104, 72, SS_SLOT(0x003), HbRedirect_SSItem, HbPopulate_SSItem,
+    104, 72, 3, HbRedirect_SSItem, HbPopulate_SSItem,
 };
 
 static DECL_INFO sHelpInfo_08A00E10 =
 {
     &sHelpInfo_08A00DF4, &sHelpInfo_08A00E2C, &gHelpInfo_Ss1CharName, &sHelpInfo_08A00E64,
-    104, 88, SS_SLOT(0x004), HbRedirect_SSItem, HbPopulate_SSItem,
+    104, 88, 4, HbRedirect_SSItem, HbPopulate_SSItem,
 };
 
 static DECL_INFO sHelpInfo_08A00E2C =
@@ -2748,7 +2740,7 @@ static DECL_INFO sHelpInfo_08A00F7C =
 static DECL_INFO sHelpInfo_08A00F98 =
 {
     &sHelpInfo_08A00F7C, &sHelpInfo_08A00FB4, &sHelpInfo_08A00F60, NULL,
-    168, 40, SS_SLOT(0x003), NULL, HbPopulate_SSWExp,
+    168, 40, 3, NULL, HbPopulate_SSWExp,
 };
 
 static DECL_INFO sHelpInfo_08A00FB4 =

@@ -710,3 +710,50 @@ The paced map, animated battle, map battle, and SRAM save regressions also
 passed. The worst measured frame was 16.81 ms in those intervals. The save
 scenario confirmed 13 real SRAM writes, and the suspend scenario passed
 (`build-vita-test-eu/v1105-r5-perf/`).
+
+## End-to-end campaign sweep on a physical Vita
+
+`tools/port/e2e_campaign.py` plays every chapter with turn-one wins, probes the
+Stat Screen and HelpBox on each one, and stops at the first crash. It is an
+occasional check, not part of the normal test run. See `docs/DESKTOP.md` for
+the PC form and the options.
+
+1. Build the test VPKs: `cmake --preset vita-test && cmake --build build-vita-test-eu`
+   in the Sacred Stones worktree and `cmake --preset cc-vita-test && cmake --build
+   build-cc-vita-test` in the Cerulean Crescent worktree.
+2. Wake the Vita, leave it on the home screen with VitaCompanion running, and:
+
+```sh
+python tools/port/e2e_campaign.py --game cc --target vita-hw --ip 192.168.0.148
+python tools/port/e2e_campaign.py --game both --target vita-hw --fast-forward 8 --probe-ui
+```
+
+`--ip` defaults to `FE8_VITA_IP`, then `192.168.0.148`. Both worktrees need the
+`fast_forward` / `probe_ui` sweep support; the runner reports `BLOCKED` otherwise.
+The test build keeps the screen awake during the run.
+
+Hardware verification (E2E-04, 2026-12-23; `--fast-forward 8 --probe-ui`), all
+passing with no crash dumps, no unhandled ASMCs, every drawn frame on the GPU and
+both player saves unchanged (SHA-1 compared before and after):
+
+| Game / route | Chapter entries | Frames | Wall s | Speed vs 59.73 Hz |
+| --- | ---: | ---: | ---: | ---: |
+| Cerulean Crescent / main | 44 | 369,999 | 704 | 8.8x |
+| Sacred Stones / Eirika | 24 | 300,364 | 506 | 9.9x |
+| Sacred Stones / Ephraim | 24 | 304,931 | 512 | 10.0x |
+
+The test VPK uses the game's normal title ID (`FE8GMEU01` / `FECCUS001`), so it
+**replaces the installed app's `eboot.bin`**. Player saves and settings in
+`ux0:data/` are not touched (the run uses `test/run/`), but redeploy the release
+build afterwards (`python tools/vita/deploy.py --cerulean --vpk build-cc-vita/fe8.vpk`).
+The sweep is never paced (`--vita-realtime` is not used).
+
+On a crash the runner downloads new `ux0:data/*.psp2dmp` (or `.psp2dmp.tmp`)
+files and symbolizes `PC` and `LR` against the `fe8_vita` ELF that matches the
+VPK's build stamp, with `arm-vita-eabi-addr2line`. Registers holding raw
+`0x08xxxxxx` / `0x09xxxxxx` values are flagged as untranslated GBA ROM pointers.
+The dump notes carry no fault address, so `FAR` is computed from the faulting
+load or store and the registers (`arm-vita-eabi-objdump`); treat it with care
+for imprecise aborts. A native crash has no Proc tree; event errors and hangs do,
+from the game log. Unhandled CC ASMCs are found in the game log after the run
+ends, not during it.

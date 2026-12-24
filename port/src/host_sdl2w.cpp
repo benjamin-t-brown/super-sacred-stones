@@ -25,6 +25,7 @@
 #ifdef FE8_VITA_TEST
 #include <psp2/display.h>
 #include <psp2/gxm.h>
+#include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/sysmem.h>
 #endif
 #include <psp2/io/fcntl.h>
@@ -188,6 +189,9 @@ int sSkipPhase;             // 0=off, 1=fading out, 2=skipping burst, 3=fading i
 int sSkipMode;              // 1=enemy phase, 2=battle animation
 float sSkipFade;            // 0..1 black overlay opacity during skip
 bool sSkipFrame;            // true while stepping a non-rendered skip burst frame
+#ifdef FE8_TEST_HARNESS
+bool sHarnessBatch;         // scenario fast-forward: several game steps per present
+#endif
 int sSkipDeadBlueBaseline;  // blue unit death count when skip began
 bool sPrevMenuCombo, sPrevSaveCombo, sPrevLoadCombo;
 int sStateSlot = 1;         // F5 / F8
@@ -2330,7 +2334,36 @@ bool LoopStep()
         if (sSkipFade <= 0.0f)
             sSkipPhase = 0;
     }
-    const bool running = (menuPause || Port_GameStep()) && !Port_QuitRequested();
+    bool stepped = menuPause;
+#ifdef FE8_TEST_HARNESS
+    if (sHarness && Harness_Active()) {
+#ifdef __vita__
+        // Unattended runs must not dim the screen or auto-suspend.
+        static unsigned powerTick;
+        if (powerTick++ % 60 == 0)
+            sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DEFAULT);
+#endif
+        const int batch = !sPaceScenario && !sGpuOracle && !PortMenu_IsOpen() ? Harness_FastForward() : 1;
+        sHarnessBatch = batch > 1;
+        // All but the last step of a batch skip drawing. A capture request,
+        // the UI probe or a chapter boundary makes the next step the drawn, final one.
+        bool draw = false;
+        for (int i = 0;; ++i) {
+            // The UI probe draws every frame.
+            const bool last = draw || i >= batch - 1 || Harness_CapturePending() || Harness_UiProbeActive();
+            const unsigned boundaries = Harness_BoundaryCount();
+            sSkipFrame = !last;
+            stepped = Port_GameStep();
+            sSkipFrame = false;
+            if (!stepped || last || Harness_Status() || Port_QuitRequested())
+                break;
+            draw = Harness_BoundaryCount() != boundaries || PortMenu_IsOpen();
+        }
+    } else
+#endif
+    if (!menuPause)
+        stepped = Port_GameStep();
+    const bool running = stepped && !Port_QuitRequested();
     if (!running
 #ifdef FE8_VITA_TEST
         && !(sPaceScenario && Port_FrameCount() > frameBefore)
@@ -2968,7 +3001,7 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
         if (sConfig.widescreen == PORT_WIDE_AUTO && SDL_getenv("FE8_TEST_WINDOW"))
             Port_WideSetWidth(WantedFrameWidth());
         const bool menuOpen = PortMenu_IsOpen();
-        if ((Port_FrameCount() % 4) != 0 && !capture && !menuOpen
+        if ((Port_FrameCount() % 4) != 0 && !capture && !menuOpen && !sHarnessBatch
 #ifdef FE8_VITA_TEST
             && !sPaceScenario
 #endif
@@ -3127,9 +3160,10 @@ void Port_HostInjectTap(int x, int y, bool touch, bool pad)
 
 uint16_t Port_HostPollKeys(void)
 {
-    if (sSkipFrame)
-        return 0;
 #ifdef FE8_TEST_HARNESS
+    // Scenario input is frame-counted, so batched frames read it too.
+    if (sSkipFrame && !Harness_Active())
+        return 0;
     if (Harness_Active()) {
         const uint16_t rawKeys = Harness_Keys();
         const uint16_t keys = rawKeys & PORT_KEY_MASK;
@@ -3148,6 +3182,9 @@ uint16_t Port_HostPollKeys(void)
         }
         return keys;
     }
+#else
+    if (sSkipFrame)
+        return 0;
 #endif
     return PollRealKeys();
 }

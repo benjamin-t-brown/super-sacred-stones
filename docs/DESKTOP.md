@@ -81,6 +81,43 @@ the windowed app without a ROM argument, place `fe8_eu.gba` next to `fe8.exe`
   `0x10000000` with ASLR and relocations off.
 - `FE8_HOST=vita` is rejected by CMake until the Vita phase of the port.
 
+### End-to-end campaign sweep
+
+An occasional crash sweep of every chapter of Sacred Stones and Cerulean
+Crescent (`docs/DESIGN-E2E-CAMPAIGN.md`). Build the harness first
+(`windows-harness` in the Sacred Stones worktree, `cc-windows-harness` in the
+Cerulean Crescent one), then:
+
+```sh
+python tools/port/e2e_campaign.py --game cc --target sdl --fast-forward 8 --probe-ui
+python tools/port/e2e_campaign.py                      # both games, sdl, FF 8, UI probe
+python tools/port/e2e_campaign.py --game ss --route eirika --target headless
+python tools/port/e2e_campaign.py --self-test          # crash report parsers only
+```
+
+Every run is under `gdb`, on the hidden test desktop, with audio off and its own
+save and settings in the output directory (`--out`, default
+`build-e2e-campaign/<time>/`); `%APPDATA%` saves are not touched.
+
+| Option | Meaning |
+| --- | --- |
+| `--game ss\|cc\|both` | default `both` |
+| `--route all\|eirika\|ephraim\|main` | `main` is Cerulean Crescent's one route |
+| `--target sdl\|headless\|vita-hw` | default `sdl`; see `packaging/vita/README.md` for the Vita |
+| `--fast-forward N` | game frames per drawn frame, default 8, at least 5 unless `--oracle` |
+| `--no-probe-ui` | skip the Stat Screen and HelpBox probe |
+| `--no-stop-on-fail` | keep going after a failing route |
+| `--ss-repo`, `--cc-repo`, `--ss-rom`, `--cc-rom` | default to `C:/progs/super-sacred-stones[-cc]` and the ROMs under `C:/progs/msys2/tmp/opencode/rom/` |
+
+Both worktrees need the `fast_forward` / `probe_ui` sweep support; the runner
+reports `BLOCKED` (exit 2) if one lacks it or a build or ROM is missing. A
+failure exits 1 and stops at the first crash, event error, unhandled CC ASMC,
+hang, wrong chapter or GPU fallback. `e2e-report.md` and `e2e-report.json` give
+the chapter, frame, turn, phase and category, the `gdb` backtrace, registers
+and fault address, the Proc tree and event engine state, and the last 10 trace
+records. A passing run lists each chapter's frames, probed items, GPU share,
+speed against 59.73 Hz and wall time.
+
 ## 3. Desktop parity checklist (sdl2w host vs the removed SDL3 host)
 
 Status on the sdl2w host (`port/src/host_sdl2w.cpp`, `port/src/menu.cpp`)
