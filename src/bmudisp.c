@@ -883,7 +883,7 @@ void RefreshUnitSprites(void)
         if (unit->state & (US_HIDDEN | US_BIT9))
             continue;
 
-#ifdef FE8_GAME_CERULEAN
+#ifdef PLATFORM_PC
         if (unit->yPos < 0 || unit->yPos >= gBmMapSize.y ||
             unit->xPos < 0 || unit->xPos >= gBmMapSize.x ||
             !gBmMapUnit || !gBmMapUnit[unit->yPos])
